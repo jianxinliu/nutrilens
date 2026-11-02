@@ -384,7 +384,7 @@ private fun EmptyResult() {
     ) {
         Text("未能识别到营养成分信息", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("请重试，或改用手动输入营养成分表文本。", color = Muted, fontSize = 13.sp)
+        Text("请重拍，或从相册选一张更清晰的照片。", color = Muted, fontSize = 13.sp)
     }
 }
 

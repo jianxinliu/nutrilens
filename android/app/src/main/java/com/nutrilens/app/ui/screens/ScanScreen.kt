@@ -28,8 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,26 +120,22 @@ fun ScanScreen(vm: MainViewModel) {
             ScanFrameOverlay(controller, ui.scanMode)
         }
 
-        // 模式切换必须放在相机预览之后绘制，否则会被 PreviewView 盖住
+        // 从相册：右上角（必须在相机预览之后绘制，否则会被 PreviewView 盖住）
         Row(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 36.dp)
+                .align(Alignment.TopEnd)
+                .padding(top = 28.dp, end = 16.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color(0x77000000))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .clickable(enabled = !ui.processing) {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            ModeChip(
-                label = "营养成分表",
-                selected = ui.scanMode == ScanMode.NUTRITION,
-                onClick = { vm.setScanMode(ScanMode.NUTRITION) }
-            )
-            ModeChip(
-                label = "配料表",
-                selected = ui.scanMode == ScanMode.INGREDIENTS,
-                onClick = { vm.setScanMode(ScanMode.INGREDIENTS) }
-            )
+            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("从相册", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
 
         Column(
@@ -186,17 +185,23 @@ fun ScanScreen(vm: MainViewModel) {
             }
 
             Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        picker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }
-                ) { Text("从相册", color = Color.White) }
-                OutlinedButton(onClick = { vm.navigate(Screen.MANUAL) }) {
-                    Text("手动输入", color = Color.White)
-                }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0x77000000))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ModeChip(
+                    label = "营养成分表",
+                    selected = ui.scanMode == ScanMode.NUTRITION,
+                    onClick = { vm.setScanMode(ScanMode.NUTRITION) }
+                )
+                ModeChip(
+                    label = "配料表",
+                    selected = ui.scanMode == ScanMode.INGREDIENTS,
+                    onClick = { vm.setScanMode(ScanMode.INGREDIENTS) }
+                )
             }
         }
     }

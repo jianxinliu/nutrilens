@@ -196,14 +196,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val first = if (t == AiTopic.INGREDIENTS) {
             val a = _ingredientResult.value
             if (a == null || !a.ok) {
-                chat.update { it.copy(error = "没有可解读的配料表，请先扫描或手动输入配料表。") }
+                chat.update { it.copy(error = "没有可解读的配料表，请先扫描配料表。") }
                 return
             }
             AiMessage("user", IngredientAdvisorPrompt.interpretationRequest())
         } else {
             val result = _result.value
             if (result == null || !result.ok) {
-                chat.update { it.copy(error = "没有可解读的分析结果，请先扫描或手动输入营养成分表。") }
+                chat.update { it.copy(error = "没有可解读的分析结果，请先扫描营养成分表。") }
                 return
             }
             AiMessage("user", HealthAdvisorPrompt.interpretationRequest())
@@ -315,7 +315,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         processing = false,
                         screen = if (analysis.ok) Screen.RESULT else it.screen,
-                        error = if (analysis.ok) null else "未能识别出营养信息。" + (hintHolder ?: "请重拍或手动输入"),
+                        error = if (analysis.ok) null else "未能识别出营养信息。" + (hintHolder ?: "请重拍或换一张更清晰的照片"),
                         debugText = if (analysis.ok) null else if (text.isBlank()) "未识别到任何文字。\n诊断：$ocrDebug" else text
                     )
                 }
@@ -359,7 +359,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         processing = false,
                         screen = if (analysis.ok) Screen.INGREDIENT_RESULT else it.screen,
-                        error = if (analysis.ok) null else "未能识别出配料表。" + (hintHolder ?: "请重拍或手动输入"),
+                        error = if (analysis.ok) null else "未能识别出配料表。" + (hintHolder ?: "请重拍或换一张更清晰的照片"),
                         debugText = if (analysis.ok) null else if (text.isBlank()) "未识别到任何文字。\n诊断：$ocrDebug" else text
                     )
                 }

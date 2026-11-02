@@ -85,7 +85,7 @@ fun IngredientResultScreen(
             ) {
                 Text("还没有配料表识别结果", color = Muted)
                 Spacer(Modifier.height(8.dp))
-                Text("请拍摄配料表，或在“手动输入”里粘贴配料表文字。", color = Muted, fontSize = 13.sp)
+                Text("请拍摄配料表，或从相册选择照片。", color = Muted, fontSize = 13.sp)
             }
             return@Column
         }

@@ -77,7 +77,7 @@ fun HistoryScreen(
             ) {
                 Text("还没有扫描记录", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
-                Text("扫描或手动输入一个食品标签后，结果会保存到这里。", color = Muted, fontSize = 13.sp)
+                Text("扫描一个食品标签后，结果会保存到这里。", color = Muted, fontSize = 13.sp)
             }
         } else {
             LazyColumn(

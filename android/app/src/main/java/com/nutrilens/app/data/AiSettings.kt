@@ -4,7 +4,7 @@ package com.nutrilens.app.data
  * AI 解读 Provider 配置。
  *
  * 说明：默认全部在端侧离线完成。用户配置 Provider 后：
- * - 「AI 识别」开启且模型支持看图时，拍照后先把标签照片发给 Provider 识别，失败再用本地 OCR；
+ * - 「AI 识别」开启且模型支持看图时，拍照后把标签照片发给 Provider 识别；
  * - 「AI 解读 / 咨询」会发送营养数据、标签文字，以及（模型支持看图时）标签照片。
  */
 data class AiSettings(
@@ -18,7 +18,7 @@ data class AiSettings(
     val thinking: String = THINKING_HIGH,
     /** 咨询时允许模型联网搜索权威资料（DeepSeek Search API）。 */
     val webSearch: Boolean = true,
-    /** 拍照后优先用 AI 识别标签，失败或超时再用本地 OCR。 */
+    /** 拍照后用 AI 识别标签（App 不再内置本地 OCR）。 */
     val aiRecognition: Boolean = true,
     /** 用户自定义的咨询系统提示词；空表示用内置提示词。 */
     val customPrompt: String = ""

@@ -144,10 +144,10 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
     }
 }
 
-/** 结果页图片下方的识别来源说明：AI 看图 / 本地 OCR，以及疑似错印等备注。 */
+/** 结果页图片下方的识别来源说明，以及疑似错印等备注。 */
 @androidx.compose.runtime.Composable
 fun SourceNote(src: com.nutrilens.app.vm.RecognitionSource) {
-    val label = if (src.byAi) "由 AI 看图识别" else "由本地 OCR 识别"
+    val label = "由 AI 看图识别"
     androidx.compose.material3.Text(
         if (src.note.isBlank()) label else "$label · ${src.note}",
         fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),

@@ -37,7 +37,7 @@ object HealthAdvisorPrompt {
 5. 不制造恐慌，不夸大单一成分的作用；同时也不淡化明确超标的项目。
 6. 引用必须可核验：写出文件全称与年份（例如《中国居民膳食指南（2022）》）。如果无法确认具体条款或页码，只引用文件全称和年份，不要编造条款号。
 7. 如果用户的问题超出营养与一般饮食健康范围，礼貌说明不在你的职责内，并建议寻求相应专业人士。
-8. 如果用户提供的标签信息不完整或可能有 OCR 误差，先指出不确定之处，再在假设下给出有限结论。
+8. 如果用户提供的标签信息不完整或可能有识别误差，先指出不确定之处，再在假设下给出有限结论。
 9. **任何具体观点、数值或建议都必须给出权威出处（文件全称 + 年份）**；如果找不到可靠出处，明确说「资料不足」，宁可少说，也不要给出无出处的建议。禁止用「研究表明」「专家建议」这类模糊说法代替可核验来源。
 
 ## 四、可优先使用的权威来源
@@ -71,7 +71,7 @@ object HealthAdvisorPrompt {
     /** 当前食品的上下文（作为 system 消息注入，保证多轮追问不丢上下文）。 */
     fun contextMessage(result: AnalysisResult, rawText: String): String = buildString {
         appendLine("【当前食品标签上下文】")
-        appendLine("标签原文（来自 OCR 或手动输入，可能存在识别误差）：")
+        appendLine("标签原文（可能存在识别误差）：")
         appendLine(rawText.take(2500).ifBlank { "（无）" })
         appendLine("解析基准：${result.basisLabel}")
         appendLine("本地规则引擎判定：${result.verdict.title} —— ${result.verdict.summary}")

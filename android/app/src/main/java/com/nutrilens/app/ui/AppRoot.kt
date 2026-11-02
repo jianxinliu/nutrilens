@@ -186,7 +186,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.ADDITIVES -> AdditiveLibraryScreen(
                     onBack = { vm.navigate(Screen.SCAN) }
                 )
-                Screen.ABOUT -> AboutScreen(onSetEngine = vm::setOcrEngine)
+                Screen.ABOUT -> AboutScreen()
                 Screen.SETTINGS -> SettingsScreen(
                     ai = aiCfg,
                     testingAi = ui.aiTesting,

@@ -30,7 +30,7 @@ object LabelVision {
 
     const val USER_TEXT = "识别这张图片中的食品标签，按约定 JSON 输出。"
 
-    /** 识别超时：超时就回退到本地 OCR，用户不必久等。 */
+    /** 识别超时：超时直接提示重拍，用户不必久等。 */
     const val TIMEOUT_MS = 12_000
 
     /** 复核（带少量思考）超时。 */

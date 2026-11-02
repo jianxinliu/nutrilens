@@ -17,16 +17,11 @@ import com.nutrilens.app.ai.VisionLabel
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.HistoryEntity
 import com.nutrilens.app.data.MemoryEntity
-import com.nutrilens.app.ocr.BitmapMapper
-import com.nutrilens.app.ocr.OnnxOcrEngine
-import com.nutrilens.app.ocr.OcrEngineProvider
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.Analyzer
 import com.nutrilens.engine.IngredientAnalysis
 import com.nutrilens.engine.IngredientParser
 import com.nutrilens.engine.LabelParser
-import com.nutrilens.engine.OcrEngine
-import com.nutrilens.engine.OcrMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +42,7 @@ enum class ScanMode { NUTRITION, INGREDIENTS }
 enum class AiTopic { NUTRITION, INGREDIENTS, GENERAL }
 
 /** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
-data class RecognitionSource(val byAi: Boolean, val note: String = "")
+data class RecognitionSource(val note: String = "")
 
 /** 结果页上按记忆给出的提醒（由本地规则产生，不经过模型）。 */
 data class MemoryAlert(val level: String, val title: String, val detail: String)
@@ -130,8 +125,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = application.settings
     private val scanImages = application.scanImages
 
-    private var engine: OcrEngine = OnnxOcrEngine(app)
-
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
@@ -150,25 +143,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _ingredientImage = MutableStateFlow<String?>(null)
     val ingredientImage: StateFlow<String?> = _ingredientImage.asStateFlow()
 
-    /** 当前结果的识别来源（AI 看图 / 本地 OCR），显示在结果页。 */
+    /** 当前结果的识别来源备注（AI 看图，含疑似错印提示）。 */
     private val _resultSource = MutableStateFlow<RecognitionSource?>(null)
     val resultSource: StateFlow<RecognitionSource?> = _resultSource.asStateFlow()
     private val _ingredientSource = MutableStateFlow<RecognitionSource?>(null)
     val ingredientSource: StateFlow<RecognitionSource?> = _ingredientSource.asStateFlow()
 
-    /** 最近一次 AI 识别耗时与回退原因（仅在识别协程内读写）。 */
+    /** 最近一次 AI 识别耗时（仅在识别协程内读写）。 */
     @Volatile private var aiLastMs: Long = 0
-    @Volatile private var aiFallbackNote: String = ""
 
     /**
-     * AI 看图识别。未配置视觉模型、超时或解析失败时返回 null，由本地 OCR 兜底。
+     * AI 看图识别。超时、请求失败或输出无法解析时返回 null，由调用方提示重拍。
      */
     private suspend fun aiRecognize(
         bitmap: Bitmap,
         purpose: String,
         recheckIssues: List<String> = emptyList()
     ): VisionLabel? {
-        aiFallbackNote = ""
         val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull() ?: return null
         if (!cfg.canRecognize) return null
         val recheck = recheckIssues.isNotEmpty()
@@ -186,18 +177,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val label = res.getOrNull()?.let { LabelVision.parse(it) }
         android.util.Log.i("NutriLensAI", "recognize ${aiLastMs}ms ok=${label != null} err=${res.exceptionOrNull()?.message}\n${res.getOrNull()?.take(3000)}")
         if (label == null) {
-            aiFallbackNote = "AI 识别失败（${res.exceptionOrNull()?.message?.take(60) ?: "输出无法解析"}），已改用本地识别"
-            _ui.update { it.copy(statusText = "改用本地识别…") }
-        } else {
-            _ui.update { it.copy(statusText = "正在本地识别…") }
+            aiLastError = res.exceptionOrNull()?.message?.take(80) ?: "输出无法解析"
         }
         return label
     }
 
+    /** 最近一次 AI 识别失败的原因（用于错误提示）。 */
+    @Volatile private var aiLastError: String = ""
+
     /** 当前分析对应的标签原文（供 AI 上下文使用）。 */
     private var currentRawText: String = ""
 
-    /** AI 看图识别出的产品名（历史标题、AI 上下文用）；本地 OCR 时为空。 */
+    /** AI 看图识别出的产品名（历史标题、AI 上下文用）。 */
     private var currentProductName: String? = null
 
     /** 营养解读与配料表解读各自一份对话，互不覆盖。 */
@@ -380,26 +371,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _memoryAlerts.value = list
-    }
-
-    init {
-        viewModelScope.launch {
-            val pref = runCatching { settings.ocrEngineFlow.first() }.getOrDefault("onnx")
-            if (pref != "onnx") {
-                runCatching { engine.close() }
-                engine = OcrEngineProvider.create(getApplication(), pref)
-            }
-        }
-        // 后台预加载 OCR 模型，首次拍照不再额外等待模型加载
-        viewModelScope.launch(Dispatchers.Default) { (engine as? OnnxOcrEngine)?.warmUp() }
-    }
-
-    fun setOcrEngine(pref: String) {
-        viewModelScope.launch {
-            settings.setOcrEngine(pref)
-            runCatching { engine.close() }
-            engine = OcrEngineProvider.create(getApplication(), pref)
-        }
     }
 
     fun navigate(screen: Screen) {
@@ -647,37 +618,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * 根据 OCR 质量信号给出重拍建议（识别失败时展示）。
-     * 阈值来自桌面标定：检测输入里字高低于约 12–14px 时 DB 检测开始漏字；
-     * 送检图长边 ≤3200、检测最高按 2400 跑，换算到原图约 20px。
-     */
-    private fun captureHint(res: com.nutrilens.engine.OcrResult, longSide: Int): String? {
-        // 换算成高分辨率检测（长边 2400）输入里的字高
-        val detPx = res.medianTextPx * minOf(1f, 2400f / longSide.coerceAtLeast(1))
-        return when {
-        res.fullText.isBlank() -> "没有读到文字：请让表格充满取景框，点按屏幕对焦后再拍"
-        res.medianTextPx > 0 && detPx < SMALL_TEXT_PX -> "文字太小：请靠近一些，或点「2x」放大后再拍"
-        res.meanConfidence in 0.01f..LOW_CONF -> "画面可能模糊或反光：点按文字处对焦、保持手稳，必要时打开补光灯或换个角度避开反光"
-        else -> null
-        }
-    }
-
-    /** 识别单帧位图 → 解析 → 分析。 */
+    /** 识别单帧位图 → 解析 → 分析（AI 看图识别；未配置或不支持看图时提示去设置）。 */
     fun processBitmap(bitmap: Bitmap) {
         _ui.update { it.copy(processing = true, statusText = "正在识别标签…", error = null) }
         viewModelScope.launch {
+            val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
+            if (cfg == null || !cfg.canRecognize) {
+                _ui.update { it.copy(processing = false, error = AI_REQUIRED_HINT) }
+                return@launch
+            }
             var imagePathHolder: String? = null
-            var hintHolder: String? = null
             var sourceHolder: RecognitionSource? = null
             var productHolder: String? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
-                    // 1) 配置了视觉模型：先让 AI 看图转录，结果仍走本地解析与校验
                     var vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_NUTRITION)
                     var aiText = vision?.takeIf { it.hasNutrition }?.nutritionText()
                     var aiAnalysis = aiText?.let { analyzeText(it) }?.takeIf { it.ok }
-                    // 2) 数值自洽校验（能量 vs 宏量、子项 ≤ 母项、NRV%）。明显矛盾 → 让 AI 复核一次
+                    // 数值自洽校验（能量 vs 宏量、子项 ≤ 母项、NRV%）。明显矛盾 → 让 AI 复核一次
                     if (aiAnalysis != null && aiAnalysis.hasSevereIssue) {
                         val firstMs = aiLastMs
                         val issues = aiAnalysis.labelIssues.filter { it.severe }.map { it.message }
@@ -688,109 +646,74 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             vision = v2; aiText = t2; aiAnalysis = a2
                         }
                         aiLastMs += firstMs
-                        aiFallbackNote = ""
                     }
-                    val okAnalysis = aiAnalysis
-                    val (text, analysis, debug) = if (okAnalysis != null) {
-                        sourceHolder = RecognitionSource(true, vision!!.remark())
-                        productHolder = vision!!.productName.takeIf { it.isNotBlank() }
-                        Triple(aiText.orEmpty(), okAnalysis, "source=ai ${aiLastMs}ms")
-                    } else {
-                        // 2) 本地 OCR 兜底
-                        val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.NUTRITION))
-                        hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
-                        sourceHolder = RecognitionSource(false, aiFallbackNote)
-                        Triple(res.fullText, analyzeText(res.fullText), res.debug)
-                    }
-                    // 识别成功才保存原图，和历史记录一一对应
-                    imagePathHolder = if (analysis.ok) withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) } else null
-                    Triple(text, analysis, debug)
+                    val analysis = aiAnalysis ?: throw IllegalStateException(
+                        "没能读出营养成分表。" + (aiLastError.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "") +
+                            "请重拍或换一张更清晰的照片。"
+                    )
+                    sourceHolder = RecognitionSource(vision!!.remark())
+                    productHolder = vision.productName.takeIf { it.isNotBlank() }
+                    imagePathHolder = withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) }
+                    Triple(aiText.orEmpty(), analysis, "source=ai ${aiLastMs}ms")
                 }
             }
-            outcome.onSuccess { (text, analysis, ocrDebug) ->
-                // 失败时不覆盖上一次成功的结果（否则结果页会变成空白）
-                if (analysis.ok) {
-                    _result.value = analysis
-                    _resultSource.value = sourceHolder
-                    _resultImage.value = imagePathHolder
-                    currentRawText = text
-                    currentProductName = productHolder
-                }
-                android.util.Log.i("NutriLensOCR", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$ocrDebug")
-                _ui.update {
-                    it.copy(
-                        processing = false,
-                        screen = if (analysis.ok) Screen.RESULT else it.screen,
-                        error = if (analysis.ok) null else "未能识别出营养信息。" + (hintHolder ?: "请重拍或换一张更清晰的照片"),
-                        debugText = if (analysis.ok) null else if (text.isBlank()) "未识别到任何文字。\n诊断：$ocrDebug" else text
-                    )
-                }
-                if (analysis.ok) {
-                    _ai.value = AiChatState()
-                    persist(analysis, text, imagePathHolder, productHolder)
-                    computeMemoryAlerts(analysis = analysis)
-                } else {
-                    _memoryAlerts.value = emptyList()
-                }
+            outcome.onSuccess { (text, analysis, debug) ->
+                _result.value = analysis
+                _resultSource.value = sourceHolder
+                _resultImage.value = imagePathHolder
+                currentRawText = text
+                currentProductName = productHolder
+                android.util.Log.i("NutriLensLabel", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$debug")
+                _ui.update { it.copy(processing = false, screen = Screen.RESULT, error = null, debugText = null) }
+                _ai.value = AiChatState()
+                persist(analysis, text, imagePathHolder, productHolder)
+                computeMemoryAlerts(analysis = analysis)
             }.onFailure { t ->
-                _ui.update {
-                    it.copy(processing = false, error = t.message ?: "识别失败，请重试")
-                }
+                _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
             }
         }
     }
 
-    /** 识别单帧位图 → 配料表解析 → 添加剂匹配。 */
+    /** 识别单帧位图 → 配料表解析 → 添加剂匹配（AI 看图识别）。 */
     fun processIngredientBitmap(bitmap: Bitmap) {
         _ui.update { it.copy(processing = true, statusText = "正在识别配料表…", error = null) }
         viewModelScope.launch {
+            val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
+            if (cfg == null || !cfg.canRecognize) {
+                _ui.update { it.copy(processing = false, error = AI_REQUIRED_HINT) }
+                return@launch
+            }
             var imagePathHolder: String? = null
-            var hintHolder: String? = null
             var sourceHolder: RecognitionSource? = null
             var productHolder: String? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
                     val vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_INGREDIENTS)
                     val aiText = vision?.takeIf { it.hasIngredients }?.ingredientText()
-                    val aiAnalysis = aiText?.let { IngredientParser.parse(it) }?.takeIf { it.ok }
-                    val (text, analysis, debug) = if (aiAnalysis != null) {
-                        sourceHolder = RecognitionSource(true, vision!!.remark())
-                        productHolder = vision.productName.takeIf { it.isNotBlank() }
-                        Triple(aiText, aiAnalysis, "source=ai ${aiLastMs}ms")
-                    } else {
-                        val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.INGREDIENTS))
-                        hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
-                        sourceHolder = RecognitionSource(false, aiFallbackNote)
-                        Triple(res.fullText, IngredientParser.parse(res.fullText), res.debug)
-                    }
-                    imagePathHolder = if (analysis.ok) withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) } else null
-                    Triple(text, analysis, debug)
+                    val analysis = aiText?.let { IngredientParser.parse(it) }?.takeIf { it.ok }
+                        ?: throw IllegalStateException(
+                            "没能读出配料表。" + (aiLastError.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "") +
+                                "请重拍或换一张更清晰的照片。"
+                        )
+                    sourceHolder = RecognitionSource(vision!!.remark())
+                    productHolder = vision.productName.takeIf { it.isNotBlank() }
+                    imagePathHolder = withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) }
+                    Triple(aiText, analysis, "source=ai ${aiLastMs}ms")
                 }
             }
-            outcome.onSuccess { (text, analysis, ocrDebug) ->
-                if (analysis.ok) {
-                    _ingredientResult.value = analysis
-                    _ingredientSource.value = sourceHolder
-                    _ingredientImage.value = imagePathHolder
-                    ingredientRawText = text
-                    ingredientProductName = productHolder
-                    _ingredientAi.value = AiChatState()
-                    persistIngredients(analysis, text, imagePathHolder, productHolder)
-                    computeMemoryAlerts(ingredientText = text)
-                }
-                android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$ocrDebug")
-                _ui.update {
-                    it.copy(
-                        processing = false,
-                        screen = if (analysis.ok) Screen.INGREDIENT_RESULT else it.screen,
-                        error = if (analysis.ok) null else "未能识别出配料表。" + (hintHolder ?: "请重拍或换一张更清晰的照片"),
-                        debugText = if (analysis.ok) null else if (text.isBlank()) "未识别到任何文字。\n诊断：$ocrDebug" else text
-                    )
-                }
+            outcome.onSuccess { (text, analysis, debug) ->
+                _ingredientResult.value = analysis
+                _ingredientSource.value = sourceHolder
+                _ingredientImage.value = imagePathHolder
+                ingredientRawText = text
+                ingredientProductName = productHolder
+                _ingredientAi.value = AiChatState()
+                persistIngredients(analysis, text, imagePathHolder, productHolder)
+                computeMemoryAlerts(ingredientText = text)
+                android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$debug")
+                _ui.update { it.copy(processing = false, screen = Screen.INGREDIENT_RESULT, error = null, debugText = null) }
             }.onFailure { t ->
-                _ui.update {
-                    it.copy(processing = false, error = t.message ?: "识别失败，请重试")
-                }
+                _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
             }
         }
     }
@@ -957,17 +880,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() {
-        super.onCleared()
-        runCatching { engine.close() }
-    }
 }
 
-/** 高分辨率检测输入中的字高下限（px），低于它漏检明显增多。 */
-private const val SMALL_TEXT_PX = 16f
+private const val AI_REQUIRED_HINT = "识别需要 AI 看图：请到「设置」选择支持看图的模型（推荐 DeepSeek deepseek-flash）后重试。"
 private const val TIDY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L
-/** 识别平均置信度下限，低于它多半是失焦/反光。 */
-private const val LOW_CONF = 0.80f
 
 /** 新记忆的确认倒计时（秒），无操作自动记住。 */
 private const val CONFIRM_SECONDS = 5

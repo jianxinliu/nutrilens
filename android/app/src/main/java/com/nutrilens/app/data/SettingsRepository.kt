@@ -17,16 +17,9 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "nutrilens_settings")
 
 /**
- * 设置仓库：保存 OCR 引擎偏好等。默认使用 PP-OCRv4（ONNX Runtime，端侧离线）。
+ * 设置仓库：保存 AI 配置、记忆开关等本地偏好。
  */
 class SettingsRepository(private val context: Context) {
-
-    val ocrEngineFlow: Flow<String> =
-        context.dataStore.data.map { it[KEY_OCR_ENGINE] ?: OCR_ONNX }
-
-    suspend fun setOcrEngine(value: String) {
-        context.dataStore.edit { it[KEY_OCR_ENGINE] = value }
-    }
 
     /** AI 解读 Provider 配置。默认关闭，用户需在设置页自行填写。 */
     val aiSettingsFlow: Flow<AiSettings> =
@@ -94,10 +87,6 @@ class SettingsRepository(private val context: Context) {
     }
 
     companion object {
-        const val OCR_MLKIT = "mlkit"
-        const val OCR_ONNX = "onnx"
-        private val KEY_OCR_ENGINE = stringPreferencesKey("ocr_engine")
-
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
         private val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")
         private val KEY_AI_API_KEY = stringPreferencesKey("ai_api_key")

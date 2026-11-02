@@ -4,7 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** 一条历史扫描记录。rawText 保留原始 OCR 文本，打开详情时可重新解析得到完整分析。 */
+/** 一条历史扫描记录。rawText 保留原始识别文本，打开详情时可重新解析得到完整分析。 */
 @Entity(tableName = "history")
 data class HistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

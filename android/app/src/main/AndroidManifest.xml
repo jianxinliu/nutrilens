@@ -4,7 +4,7 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- OCR 与营养分析完全离线；INTERNET 仅用于用户主动开启的 AI 解读 / 健康顾问，
+    <!-- INTERNET 用于 AI 看图识别、AI 解读与健康咨询，
          只会把营养数据与标签文字发送到用户自己配置的 Provider，绝不上传照片。 -->
     <uses-permission android:name="android.permission.INTERNET" />
 

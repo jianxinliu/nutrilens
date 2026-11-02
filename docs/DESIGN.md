@@ -4,7 +4,7 @@
 > 本次更新：③改为「实时预览 + 点击截帧」；OCR 采用 **PaddleOCR 端侧模型（ONNX 离线）**；确认**仅做安卓原生**。
 > 实现进展（v1.3）：OCR 为 **PP-OCRv4 移动版（det+rec，FP16 ONNX）**，端侧离线，release APK 约 28MB；
 > 已支持**营养成分表 / 配料表双模式识别**、**73 种食品添加剂百科**、**可选 AI 健康解读**；
-> 图标采用**建筑设计制图法（圆规+直尺）几何构造**。详见 `IMPLEMENTATION_STATUS.md` / `OCR_INTEGRATION.md` / `INGREDIENT_ADDITIVES.md` / `ICON_GEOMETRY_ARCH.md`。
+> 图标采用**建筑设计制图法（圆规+直尺）几何构造**。详见 `IMPLEMENTATION_STATUS.md` / `INGREDIENT_ADDITIVES.md` / `ICON_GEOMETRY_ARCH.md`。
 
 ---
 

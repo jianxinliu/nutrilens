@@ -9,7 +9,7 @@
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
-  - `android/app`：Android + Jetpack Compose 壳（`com.nutrilens.app`），相机、OCR、Room、DataStore、UI、AI 客户端。
+  - `android/app`：Android + Jetpack Compose 壳（`com.nutrilens.app`），相机、Room、DataStore、UI、AI 客户端。
 - 仓库根目录还有 `web/`、`tests/`、`package.json`（早期 tesseract.js 原型的残留），不是当前主流程，不要照着改。
 
 ## 2. 构建与测试
@@ -36,14 +36,14 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - USB 连接不稳定，会中途掉线；长脚本要能续跑。装新 debug 包若签名不一致，需先卸载旧包。
 - 常用坐标（1080x2280）：底部 tab 扫描 (70,2013)、咨询、添加剂、记录、设置 (759,2013)；从相册 (912,239)；扫描页快门 (540,1590)；模式按钮在快门下方「营养成分表」~(400,1805)、「配料表」~(680,1805)；结果页返回箭头 (75,187)。
 - 相册选择器里的图片位置随"最新在前"变化，用前先截图确认。
-- 调试日志 tag：`NutriLensOCR`、`NutriLensIngredient`、`NutriLensAI`。
+- 调试日志 tag：`NutriLensLabel`、`NutriLensIngredient`、`NutriLensAI`。
 
 ## 4. 识别流水线
 
-- **AI 优先，本地兜底**（用户 2026-11-02 定的混合路线）：配置了可看图的模型时，先让模型直接读整张标签（`LabelVision`，输出 JSON：产品名、营养行、配料原文、疑似错字），失败或未配置才走本地 ONNX OCR。
-- 本地 OCR：PaddleOCR PP-OCRv4 的 det/rec（ONNX，`app/src/main/assets/models/`）。**det.onnx 曾经是坏的 FP16 版本**（背景概率异常高，出 0 个框，导致所有兜底全跑一遍、又慢又空）。现在用的是 SWHL/RapidOCR 导出的官方 det（4.7MB，opset 12）。换模型时务必先用 `tools`/脚本在桌面验证 det 输出的框数量。
-- `OnnxOcrEngine`：先 1600px 跑一遍；文字太小（det 输入里字高 < ~14px）或得分低就 2400px 重跑，再裁文字区域放大识别；整个兜底有时间预算（`FALLBACK_BUDGET_MS`）。rec 输入宽度是自适应的（长行不能硬压到固定宽度，否则糊成一团）。
-- 结论：小字标签必须靠拍好（取景框内、变焦、对焦），而不是靠事后放大。
+- **只有 AI 看图识别，不再内置本地 OCR**（2026-11-02 按用户要求移除，APK 从约 30MB 降到约 10MB）。拍照后把整张标签交给支持看图的模型（`LabelVision`，输出 JSON：产品名、营养行、配料原文、疑似错字），解析与校验仍在本地 `:engine` 里做。
+- 未配置模型、或所选模型不支持看图时，识别入口直接提示去设置配置，不做任何降级识别。
+- 数值自洽校验（`LabelCheck`）：能量 vs 宏量、子项 ≤ 母项、NRV%。出现严重矛盾时用低思考强度让 AI 复核一次，取严重问题更少的结果。
+- 识别结果与重拍建议：文字太小/模糊导致读不出时，提示用户靠近、对焦、变焦或换角度重拍；拍照端提供取景框、1x/2x/3x 变焦、点按对焦、补光灯。
 
 ## 5. AI / Agent 层
 
@@ -77,7 +77,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - Compose + Material3，`AppRoot` 管 `Screen` 枚举导航（SCAN/RESULT/HISTORY/MANUAL/ABOUT/SETTINGS/AI/INGREDIENT_RESULT/ADDITIVES/USAGE/CONSULT），`MainViewModel.back()` 统一处理系统返回键（`BackHandler`）。
 - 底部 tab：扫描 / 咨询 / 添加剂 / 记录 / 设置；关于页从设置顶部进入。
 - 中文界面；文案简洁，不啰嗦。
-- 结果页必须显示原始图片（用户要求），并标注来源「由 AI 看图识别 / 由本地 OCR 识别」。
+- 结果页必须显示原始图片（用户要求），并标注来源「由 AI 看图识别」。
 
 ## 8. 工程约定
 
@@ -93,7 +93,6 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 设置页只改 Base URL 不换 provider 时，模型下拉列表不会自动刷新，要手动点「刷新列表」。
 - `/models` 返回的 `input_modalities` 能更准判断是否支持看图，目前仍按模型名规则判断。
 - 思考深度默认「高」，首次解读约 30–45 秒；可考虑默认「低」减半耗时（待用户决定）。
-- 本地 OCR 在多栏营养表（如 godiva）上仍不如 AI 看图；长配料行偶有串行错误。
 - 记忆功能已实现（2026-11-02）：引擎侧 `engine/Memory.kt`（`MemoryCategory`/`MemoryEntry`/`MemoryRules`/`MemoryDigest`），数据侧 `data/MemoryEntity`+`MemoryDao`+`MemoryRepository`（房间表 `memory`），界面 `ui/screens/MemoryScreen.kt`，入口在「设置 → 我的记忆」。模型通过工具 `save_memory`/`list_memories` 写入与查询，界面弹 5 秒可撤销的确认卡片；扫描结果页用 `MemoryRules` 在本地生成提醒（`ui/MemoryAlertCard.kt`）。详见第 10 节。
 
 ## 10. 记忆功能（已实现，2026-11-02）

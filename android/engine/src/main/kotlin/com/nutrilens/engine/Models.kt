@@ -119,37 +119,3 @@ data class AnalysisResult(
     val hasSevereIssue: Boolean get() = labelIssues.any { it.severe }
 }
 
-/** OCR 识别目标：营养成分表 / 配料表（影响候选文本评分与版面重组策略）。 */
-enum class OcrMode { NUTRITION, INGREDIENTS }
-
-/** 端侧 OCR 抽象：输入图片（Bitmap/字节由平台层适配），输出原始文本行。 */
-interface OcrEngine {
-    val name: String
-    fun recognize(image: OcrInput): OcrResult
-    fun close() {}
-}
-
-/** OCR 输入（纯数据，避免引擎层依赖 Android Bitmap）。 */
-data class OcrInput(
-    val width: Int,
-    val height: Int,
-    /** 每个像素一个 int（0xAARRGGBB 打包），行优先，长度 = width*height。 */
-    val argb: IntArray,
-    /** 识别目标；默认营养成分表。 */
-    val mode: OcrMode = OcrMode.NUTRITION
-)
-
-data class OcrLine(val text: String, val confidence: Float, val box: List<Pair<Int, Int>> = emptyList())
-
-/**
- * OCR 结果。medianTextPx / meanConfidence 是拍摄质量信号：
- * 文字框高度中位数（原图像素）偏小说明字太小或离得太远；平均置信度偏低说明模糊、反光或失焦。
- */
-data class OcrResult(
-    val lines: List<OcrLine>,
-    val fullText: String,
-    val engine: String,
-    val debug: String = "",
-    val medianTextPx: Int = 0,
-    val meanConfidence: Float = 0f
-)

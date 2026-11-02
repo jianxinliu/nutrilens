@@ -208,7 +208,7 @@ fun ScanScreen(vm: MainViewModel) {
 }
 
 /**
- * 解码相册图片：按 EXIF 方向转正（BitmapFactory 会忽略 EXIF，竖拍照片会横着送进 OCR），
+ * 解码相册图片：按 EXIF 方向转正（BitmapFactory 会忽略 EXIF，竖拍照片会横着送进识别），
  * 并把长边限制在 MAX_SIDE（3200px）：既保留小字细节，又避免 12MP+ 原图占用过多内存。
  */
 private fun decodePicked(context: android.content.Context, uri: Uri): android.graphics.Bitmap? = runCatching {

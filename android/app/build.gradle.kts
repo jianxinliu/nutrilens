@@ -70,10 +70,6 @@ android {
             excludes += "/META-INF/DEPENDENCIES"
         }
     }
-    androidResources {
-        // 保证 assets 中的 .onnx 模型不被压缩，便于 ONNX Runtime 直接 mmap
-        noCompress += listOf("onnx")
-    }
 }
 
 dependencies {
@@ -104,9 +100,6 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
-
-    // 端上 OCR：PaddleOCR PP-OCRv4 模型（ONNX 格式）由 ONNX Runtime Mobile 本机推理
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
 
     // 持久化：Room（历史记录）+ DataStore（设置）
     implementation("androidx.room:room-runtime:2.6.1")

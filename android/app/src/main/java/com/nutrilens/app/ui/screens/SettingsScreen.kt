@@ -116,7 +116,7 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
     ) {
         Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Teal700)
-        Text("AI 解读 Provider、识别引擎与隐私说明", fontSize = 12.sp, color = Muted)
+        Text("AI Provider、模型选择与隐私说明", fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(10.dp))
         Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAbout),
@@ -126,7 +126,7 @@ fun SettingsScreen(
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("关于食鉴", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("版本、识别引擎、依据与免责声明", fontSize = 12.sp, color = Muted)
+                    Text("版本、依据与免责声明", fontSize = 12.sp, color = Muted)
                 }
                 Text("查看 ›", color = Teal700, fontSize = 13.sp)
             }
@@ -178,7 +178,7 @@ fun SettingsScreen(
         ) {
             Column(Modifier.padding(14.dp)) {
                 Text(
-                    "AI 是可选功能，关闭时识别与分析全部在本机离线完成。配置后：开启「AI 看图识别」时，拍照后会先把标签照片发给 Provider 识别，失败或超时自动改用本地识别；点击「AI 解读」时，会发送营养数据、标签文字和标签照片（模型支持看图时）。推荐 DeepSeek deepseek-flash：看图、深度思考、联网检索都支持。",
+                    "识别依赖 AI 看图：拍照后会把标签照片发给 Provider 识别，请选择支持看图的模型（推荐 DeepSeek deepseek-flash：看图、深度思考、联网检索都支持）。点击「AI 解读」时，会发送营养数据、标签文字和标签照片。",
                     fontSize = 13.sp,
                     color = Muted
                 )
@@ -245,7 +245,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(12.dp))
                     ToggleRow(
                         title = "AI 看图识别",
-                        desc = if (d.supportsVision) "拍照后先用 AI 读标签（约 2–4 秒），更准；失败或超时自动用本地 OCR。" else "当前模型不支持看图，将只用本地 OCR。",
+                        desc = if (d.supportsVision) "拍照后由 AI 直接读标签（约 2–4 秒）。" else "当前模型不支持看图，无法用来识别标签。",
                         checked = aiRecognition && d.supportsVision,
                         enabled = d.supportsVision,
                         onChange = { aiRecognition = it }
@@ -325,26 +325,9 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(20.dp))
-        SectionTitle("识别引擎")
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, CardBorder)
-        ) {
-            Column {
-                ProviderOption(
-                    title = "PaddleOCR PP-OCRv4（端侧离线，内置）",
-                    desc = "百度开源模型经 ONNX 转换后随 App 打包，本机推理，完全离线，不上传图片。",
-                    selected = true,
-                    onSelect = {}
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
         SectionTitle("隐私与数据")
         Text(
-            "• 未配置 AI 时：识别与营养分析全部在手机本地完成，不联网。\n• AI 看图识别（可选）：拍照后把标签照片发送给你配置的 Provider，用于读取营养表和配料表。\n• AI 解读（可选）：仅在你点击时，发送标签文字、本地计算出的营养数据和标签照片；开启联网检索时，AI 生成的搜索词会发送到 DeepSeek 搜索服务。\n• API Key 仅保存在本机应用私有存储中，不会上传到除你配置的 Provider 之外的任何地方。\n• 用户记忆（健康状况、饮食目标、忌口等）：只保存在本机数据库；识别或咨询时，相关记忆会作为参考随请求发送给你配置的 AI 服务商。可在「我的记忆」中随时修改或删除。",
+            "• 识别：拍照后把标签照片发送给你配置的 Provider，用于读取营养表和配料表；照片不落云端，历史图片只存本机。\n• AI 解读：仅在你点击时，发送标签文字、本地计算出的营养数据和标签照片；开启联网检索时，AI 生成的搜索词会发送到 DeepSeek 搜索服务。\n• API Key 仅保存在本机应用私有存储中，不会上传到除你配置的 Provider 之外的任何地方。\n• 用户记忆（健康状况、饮食目标、忌口等）：只保存在本机数据库；识别或咨询时，相关记忆会作为参考随请求发送给你配置的 AI 服务商。可在「我的记忆」中随时修改或删除。",
             fontSize = 13.sp
         )
 

@@ -118,8 +118,10 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 单选：整行选项（圆形勾选）；多选：可换行标签；滑块：带单位与刻度吸附。
 - 用户点「提交」后，答案以工具结果（`{"answers":[{"question":..,"answer":..}]}`）回传，模型继续本轮回答；点「跳过」回传「用户跳过了这次提问」，模型按已有信息继续。
 - 实现：`ai/AskQuestion.kt`（`AskQuestion`/`AskRequest`/`AskQuestions.parse|answerJson|SPEC`，内置 `MiniJson` 极简解析，单测不依赖 org.json）、`AiClient.converse` 返回 `ConverseResult(messages, ask)` 并在遇到该工具时中断等待、`vm/MainViewModel.submitAskAnswers/skipAsk`（用 `launchAi(t, replayOverride)` 续跑）、`ui/AskQuestionCard.kt`、`ui/screens/AiAdvisorScreen.kt` 渲染 `ai.pendingAsk`。
+- 输入框始终保留：用户可以不点选项、直接打字回答，此时把这句话作为工具结果（「用户没有点选项，直接说明：…」）回传。
+- 作答后会话里留一行工具记录（`toolQuery`，如「已回答：减脂节奏=温和减脂 · 活动量=久坐为主」或「已跳过提问」），和读取记忆等工具一致。
 - 注意：模型同一轮可能同时调用其他工具，必须先执行其余工具，再为提问工具保留未回传状态，否则 DeepSeek 返回 HTTP 400（assistant tool_calls 必须被每条 tool_call_id 的 tool 消息应答）。
 
 ## 12. 下阶段待办
 
-- **拍照识别餐食并记录**（记录为主、识别为辅）：目标做用户的健康教练，给日常饮食洞察。调研结论见 `docs/MEAL_LOG_RESEARCH.md`（推荐混合路线：模型只输出食物项+标准名+份量档位+置信度，营养数值查本地/权威食物成分库；MVP 为 拍照→识别→可编辑确认→入库→当天汇总）。
+- **拍照识别餐食并记录（已搁置，2026-11-02 用户决定「先搁置，后续再说」）**（记录为主、识别为辅）：目标做用户的健康教练，给日常饮食洞察。调研结论见 `docs/MEAL_LOG_RESEARCH.md`（推荐混合路线：模型只输出食物项+标准名+份量档位+置信度，营养数值查本地/权威食物成分库；MVP 为 拍照→识别→可编辑确认→入库→当天汇总）。

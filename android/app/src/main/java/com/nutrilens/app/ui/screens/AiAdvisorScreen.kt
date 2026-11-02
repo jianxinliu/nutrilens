@@ -242,7 +242,6 @@ fun AiAdvisorScreen(
             }
         }
 
-        if (ai.pendingAsk != null) return@Column
         Row(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalAlignment = Alignment.Bottom
@@ -250,7 +249,7 @@ fun AiAdvisorScreen(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text(placeholder) },
+                placeholder = { Text(if (ai.pendingAsk != null) "也可以直接打字回答…" else placeholder) },
                 modifier = Modifier.weight(1f),
                 maxLines = 4
             )

@@ -59,6 +59,19 @@ class AskQuestionsTest {
     }
 
     @Test
+    fun summary_listsQuestionAnswerPairs() {
+        val qs = listOf(
+            AskQuestion("goal", "减脂节奏", "single", listOf("温和减脂", "较快")),
+            AskQuestion("act", "活动量", "single", listOf("久坐", "运动"))
+        )
+        val text = AskQuestions.summary(qs, mapOf("goal" to "温和减脂"))
+        assertTrue(text.startsWith("已回答："))
+        assertTrue(text.contains("减脂节奏=温和减脂"))
+        assertTrue(!text.contains("活动量"))
+        assertEquals("已跳过提问", AskQuestions.summary(qs, emptyMap()))
+    }
+
+    @Test
     fun spec_describesTool() {
         val spec = AskQuestions.SPEC
         assertTrue(spec.contains("ask_user_question"))

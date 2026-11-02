@@ -113,6 +113,15 @@ object AskQuestions {
         return """{"answers":[${parts.joinToString(",")}]}"""
     }
 
+    /** 界面上展示的一行摘要，例如「已回答：减脂节奏=温和减脂 · 活动量=久坐为主」。 */
+    fun summary(questions: List<AskQuestion>, answers: Map<String, String>): String {
+        val parts = questions.mapNotNull { q ->
+            val v = answers[q.id]?.trim().orEmpty()
+            if (v.isBlank()) null else "${q.title}=$v"
+        }
+        return if (parts.isEmpty()) "已跳过提问" else "已回答：" + parts.joinToString(" · ")
+    }
+
     private fun quote(s: String): String = buildString {
         append('"')
         for (c in s) {

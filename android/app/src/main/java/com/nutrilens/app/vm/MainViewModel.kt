@@ -535,6 +535,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = _aiTopic.value
         val chat = chatFlow(t)
         if (chat.value.loading) return
+        // 有待回答的提问时，用户直接打字也视为回答：先补上工具结果，再以这句作为追问继续
+        val ask = chat.value.pendingAsk
+        if (ask != null) {
+            val toolMsg = com.nutrilens.app.ai.AiMessage(
+                role = "tool",
+                content = "用户没有点选项，直接说明：$q",
+                toolCallId = ask.toolCallId,
+                toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME,
+                toolQuery = "已回答：直接输入「" + q.take(20) + "」"
+            )
+            val userMsg = AiMessage("user", q)
+            chat.update {
+                it.copy(messages = it.messages + toolMsg + userMsg, pendingAsk = null, loading = true, error = null)
+            }
+            launchAi(t, replayOverride = ask.replay + toolMsg + userMsg)
+            return
+        }
         chat.update { it.copy(messages = it.messages + AiMessage("user", q), loading = true, error = null) }
         launchAi(t)
     }
@@ -579,7 +596,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             role = "tool",
             content = com.nutrilens.app.ai.AskQuestions.answerJson(ask.questions, answers),
             toolCallId = ask.toolCallId,
-            toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME
+            toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME,
+            toolQuery = com.nutrilens.app.ai.AskQuestions.summary(ask.questions, answers)
         )
         chat.update { it.copy(messages = it.messages + toolMsg, pendingAsk = null, loading = true, error = null) }
         launchAi(t, replayOverride = ask.replay + toolMsg)

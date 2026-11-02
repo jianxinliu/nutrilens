@@ -116,10 +116,12 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 模型需要了解用户情况（年龄阶段、活动量、饮食目标、忌口程度、一顿吃多少）才能给出准确建议时，调用工具 `ask_user_question` 一次提出 1–3 个问题，界面在对话流里内联渲染成卡片，不弹窗：
 
 - 单选：整行选项（圆形勾选）；多选：可换行标签；滑块：带单位与刻度吸附。
-- 用户点「提交」后，答案以工具结果（`{"answers":[{"question":..,"answer":..}]}`）回传，模型继续本轮回答；点「跳过」回传「用户跳过了这次提问」，模型按已有信息继续。
+- 问题多时一步一题（进度 1/3、上一个/下一个、末步提交），不要一次平铺；单问题直接平铺。
+- 用户点「提交」后，答案以文字工具结果回传（`ask_user_question` 的 content 为「问：…\n答：…」），模型继续本轮回答；点「跳过」回传「用户没有回答这个提问，请按已有信息继续」。
 - 实现：`ai/AskQuestion.kt`（`AskQuestion`/`AskRequest`/`AskQuestions.parse|answerJson|SPEC`，内置 `MiniJson` 极简解析，单测不依赖 org.json）、`AiClient.converse` 返回 `ConverseResult(messages, ask)` 并在遇到该工具时中断等待、`vm/MainViewModel.submitAskAnswers/skipAsk`（用 `launchAi(t, replayOverride)` 续跑）、`ui/AskQuestionCard.kt`、`ui/screens/AiAdvisorScreen.kt` 渲染 `ai.pendingAsk`。
-- 输入框始终保留：用户可以不点选项、直接打字回答，此时把这句话作为工具结果（「用户没有点选项，直接说明：…」）回传。
-- 作答后会话里留一行工具记录（`toolQuery`，如「已回答：减脂节奏=温和减脂 · 活动量=久坐为主」或「已跳过提问」），和读取记忆等工具一致。
+- 输入框始终保留：用户可以直接打字作答。组件只是输入方式，最终都转成文字给模型：选项答案走 `answerText`（「问：…\n答：…」），打字答案走 `freeAnswerText`，两者对模型没有区别，不做额外说明。
+- 作答后会话里留一行工具记录，**问题与答案都要有**（`AskQuestions.summary`/`typedSummary`，如「问答：减脂节奏=温和减脂 · 活动量=久坐为主」「问答：目标、活动量 → 已跳过」），与读取记忆等工具一致。
+- 回答语言：设置里可选「跟随系统（默认）/中文/English」(`AiSettings.language`、`KEY_AI_LANGUAGE`)，由 `AgentPrompt.languageRule()` 注入；回答正文与追问卡片用同一种语言。
 - 注意：模型同一轮可能同时调用其他工具，必须先执行其余工具，再为提问工具保留未回传状态，否则 DeepSeek 返回 HTTP 400（assistant tool_calls 必须被每条 tool_call_id 的 tool 消息应答）。
 
 ## 12. 下阶段待办

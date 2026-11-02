@@ -108,9 +108,12 @@ object IngredientParser {
         if (text.isBlank()) return 0
         val block = extractBlock(text)
         val tokens = splitTopLevel(block).map { cleanToken(it) }.filter { it.isNotBlank() && !isStopToken(it) }
-        var score = tokens.count { it.length >= 2 }.coerceAtMost(12)
+        if (tokens.isEmpty()) return 0
+        // 找到「配料」标题是最强的信号：有标题的候选总是优先于没有标题的
+        val header = hasHeader(text)
+        var score = tokens.count { it.length >= 2 }.coerceAtMost(if (header) 12 else 3)
         score += AdditiveLibrary.findAllIn(block).size * 2
-        if (HEADER_COLON.containsMatchIn(text) || HEADER_LINE_START.containsMatchIn(text)) score += 3
+        if (header) score += 20
         return score
     }
 
@@ -122,6 +125,24 @@ object IngredientParser {
     private val STOP_ANY = Regex("(营养成分表|营养成分|净含量|规格[:：]|保质期|生产日期|贮存|储存|食用方法|产品标准|执行标准|生产商|制造商|生产许可|地址[:：]|电话[:：]|服务热线|产品名称|产品类型|产地[:：]|温馨提示|注意事项)")
     /** 营养成分表数据行（多栏 OCR 会把它们拼到配料后面）。 */
     private val NUTRITION_ROW = Regex("^(项目|能量|蛋白质|脂肪|碳水化合物|钠|NRV)")
+
+    private val SPLIT_TAIL = Regex("^料\\s*表?\\s*[:：]\\s*")
+    private const val MAX_HEADERLESS_LINES = 6
+
+    /** 是否找到了「配料」类标题（OCR 候选排序用）。 */
+    fun hasHeader(text: String): Boolean {
+        val lines = text.lines().map { it.trim() }
+        return lines.any { HEADER_COLON.containsMatchIn(it) || HEADER_LINE_START.containsMatchIn(it) } ||
+            splitHeaderLine(lines) >= 0
+    }
+
+    private val LONE_HEAD = Regex("^[配原]$")
+
+    /** 返回「料：…」所在行号（其上一行或下一行是单独的「配」/「原」），没有则 -1。 */
+    private fun splitHeaderLine(lines: List<String>): Int = lines.indices.firstOrNull { i ->
+        SPLIT_TAIL.containsMatchIn(lines[i]) &&
+            (LONE_HEAD.matches(lines.getOrNull(i - 1) ?: "") || LONE_HEAD.matches(lines.getOrNull(i + 1) ?: ""))
+    } ?: -1
 
     private fun cutAtStop(s: String): Pair<String, Boolean> {
         val m = STOP_ANY.find(s) ?: return Pair(s, false)
@@ -140,8 +161,22 @@ object IngredientParser {
             first = line.substring(HEADER_COLON.find(line)!!.range.last + 1)
         } else {
             start = lines.indexOfFirst { HEADER_LINE_START.containsMatchIn(it) }
-            if (start < 0) return normalized.trim()
-            first = lines[start].replaceFirst(HEADER_LINE_START, "")
+            if (start < 0) {
+                // 拆字：「配」被 OCR 单独识别成一行，和「料：可可豆」相邻（顺序可能颠倒）。
+                // 这种情况下相邻行的阅读顺序不可靠，只取这一行。
+                val split = splitHeaderLine(lines)
+                if (split >= 0) {
+                    val l = lines[split]
+                    return cutAtStop(l.substring(SPLIT_TAIL.find(l)!!.range.last + 1)).first.trim()
+                } else {
+                    // 没有「配料」标题：只有短文本（手动粘贴的配料表）才整段当配料，
+                    // 整张包装的 OCR 文本不能这么做，否则产品名、地址都会变成「配料」
+                    val nonBlank = lines.count { it.isNotBlank() }
+                    return if (nonBlank <= MAX_HEADERLESS_LINES && !STOP_ANY.containsMatchIn(normalized)) normalized.trim() else ""
+                }
+            } else {
+                first = lines[start].replaceFirst(HEADER_LINE_START, "")
+            }
         }
         val sb = StringBuilder()
         val (head, stopped) = cutAtStop(first)

@@ -140,7 +140,8 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                 Text(item.verdictTitle, color = c, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "能量 ${item.energyKJ}kJ · 钠 ${item.sodiumMg}mg · 糖 ${fmt(item.sugarG)}g",
+                    if (item.isIngredients) item.subtitle
+                    else "能量 ${item.energyKJ}kJ · 钠 ${item.sodiumMg}mg · 糖 ${fmt(item.sugarG)}g",
                     fontSize = 12.sp, color = Muted
                 )
                 Text(formatTime(item.createdAt), fontSize = 11.sp, color = Muted)

@@ -140,4 +140,42 @@ class AdditiveTest {
         assertTrue(i.flags.any { it.level == "warn" && it.title.contains("2 种添加糖") })
         assertFalse(i.allergens.containsKey("大豆"))
     }
+
+    private fun fixture(name: String): String =
+        javaClass.getResource("/ocr/$name")!!.readText()
+
+    /** 真机 OCR 原文（盒马姜黄粉），配料标题漏了冒号。 */
+    @Test
+    fun realOcr_turmeric() {
+        val a = IngredientParser.parse(fixture("ing_turmeric.txt"))
+        assertEquals(listOf("姜黄（添加量46%）", "肉桂", "姜", "黑胡椒", "肉豆蔻", "丁香"), a.items.map { it.text })
+    }
+
+    /** 真机 OCR 原文（羽衣甘蓝粉）。 */
+    @Test
+    fun realOcr_kale() {
+        val a = IngredientParser.parse(fixture("ing_kale.txt"))
+        assertEquals(listOf("羽衣甘蓝"), a.items.map { it.text })
+    }
+
+    /** 真机 OCR 原文（可可粉），「配」和「料：可可豆」被拆成两行；以前把整张包装 82 行都当成配料。 */
+    @Test
+    fun realOcr_cocoa_splitHeader() {
+        val a = IngredientParser.parse(fixture("ing_cocoa.txt"))
+        assertEquals(listOf("可可豆"), a.items.map { it.text })
+    }
+
+    /** 整张包装文字里没有「配料」标题时，不能把产品名、地址等当成配料。 */
+    @Test
+    fun noHeader_wholePackage_isNotOk() {
+        val t = "天然生可可粉\n营养成分表\n能量 1484千焦\n生产商：某某公司\n地址：江苏\n净含量：100克\n保质期：18个月"
+        assertEquals(false, IngredientParser.parse(t).ok)
+    }
+
+    /** 手动粘贴、没有标题的短配料表仍然能用。 */
+    @Test
+    fun noHeader_shortPasted_isOk() {
+        val a = IngredientParser.parse("水、白砂糖、柠檬酸")
+        assertEquals(listOf("水", "白砂糖", "柠檬酸"), a.items.map { it.text })
+    }
 }

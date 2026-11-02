@@ -354,7 +354,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
                     val text = res.fullText
                     val analysis = IngredientParser.parse(text)
-                    imagePathHolder = if (analysis.ok) withContext(Dispatchers.IO) { scanImages.saveLatestIngredient(bitmap) } else null
+                    imagePathHolder = if (analysis.ok) withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) } else null
                     Triple(text, analysis, res.debug)
                 }
             }
@@ -364,6 +364,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _ingredientImage.value = imagePathHolder
                     ingredientRawText = text
                     _ingredientAi.value = AiChatState()
+                    persistIngredients(analysis, text, imagePathHolder)
                 }
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$ocrDebug")
                 _ui.update {
@@ -396,6 +397,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (analysis.ok) {
                 ingredientRawText = text
                 _ingredientAi.value = AiChatState()
+                persistIngredients(analysis, text, null)
             }
             _ui.update {
                 it.copy(
@@ -434,6 +436,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openHistory(item: HistoryEntity) {
+        if (item.isIngredients) {
+            viewModelScope.launch {
+                val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(item.rawText) }
+                _ingredientResult.value = analysis
+                _ingredientImage.value = item.imagePath
+                ingredientRawText = item.rawText
+                _ingredientAi.value = AiChatState()
+                _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
+            }
+            return
+        }
         viewModelScope.launch {
             val analysis = withContext(Dispatchers.Default) { analyzeText(item.rawText) }
             _result.value = analysis
@@ -478,6 +491,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     sodiumMg = (per100["sodium"] ?: 0.0).toInt(),
                     sugarG = per100["sugar"] ?: 0.0,
                     imagePath = imagePath
+                )
+            )
+        }
+    }
+
+    private fun persistIngredients(a: IngredientAnalysis, rawText: String, imagePath: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ins = a.insights
+            val title = ins.mainIngredients.take(3).map { it.replace(Regex("[（(].*?[）)]"), "") }.joinToString("、").ifBlank { a.items.firstOrNull()?.text ?: "配料表" }.take(24)
+            historyDao.insert(
+                HistoryEntity(
+                    createdAt = System.currentTimeMillis(),
+                    title = "配料表 · $title",
+                    rawText = rawText,
+                    verdictLevel = ins.level,
+                    verdictTitle = ins.title,
+                    verdictSummary = ins.summary,
+                    energyKJ = 0, sodiumMg = 0, sugarG = 0.0,
+                    imagePath = imagePath,
+                    kind = HistoryEntity.KIND_INGREDIENTS,
+                    subtitle = "配料 ${a.items.size} 项 · 添加剂 ${a.additives.size} 种"
                 )
             )
         }

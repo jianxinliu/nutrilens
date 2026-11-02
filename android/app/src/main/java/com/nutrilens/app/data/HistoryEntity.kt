@@ -1,5 +1,6 @@
 package com.nutrilens.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -17,5 +18,16 @@ data class HistoryEntity(
     val sodiumMg: Int,
     val sugarG: Double,
     /** 识别所用原图的本地路径；手动输入或旧版本记录为 null。 */
-    val imagePath: String? = null
-)
+    val imagePath: String? = null,
+    /** 记录类型：nutrition（营养成分表）或 ingredients（配料表）。 */
+    @ColumnInfo(defaultValue = KIND_NUTRITION) val kind: String = KIND_NUTRITION,
+    /** 列表里的摘要行（配料表记录用，如「配料 6 项 · 添加剂 0 种」）。 */
+    @ColumnInfo(defaultValue = "") val subtitle: String = ""
+) {
+    val isIngredients: Boolean get() = kind == KIND_INGREDIENTS
+
+    companion object {
+        const val KIND_NUTRITION = "nutrition"
+        const val KIND_INGREDIENTS = "ingredients"
+    }
+}

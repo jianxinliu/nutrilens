@@ -1,10 +1,17 @@
 package com.nutrilens.app
 
 import android.app.Application
+import com.nutrilens.app.ai.AiClient
+import com.nutrilens.app.data.AiUsageDao
+import com.nutrilens.app.data.AiUsageEntity
 import com.nutrilens.app.data.AppDatabase
 import com.nutrilens.app.data.HistoryDao
 import com.nutrilens.app.data.ScanImageStore
 import com.nutrilens.app.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * 应用入口。集中持有数据库 / 设置仓库等单例，供 ViewModel 使用。
@@ -13,6 +20,30 @@ class NutriLensApp : Application() {
 
     val database: AppDatabase by lazy { AppDatabase.get(this) }
     val historyDao: HistoryDao by lazy { database.historyDao() }
+    val aiUsageDao: AiUsageDao by lazy { database.aiUsageDao() }
     val settings: SettingsRepository by lazy { SettingsRepository(this) }
     val scanImages: ScanImageStore by lazy { ScanImageStore(this) }
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        // 每次 AI 调用结束都记一条 token / 费用
+        AiClient.usageListener = { r ->
+            appScope.launch {
+                runCatching {
+                    aiUsageDao.insert(
+                        AiUsageEntity(
+                            createdAt = r.createdAt, purpose = r.purpose, provider = r.provider, model = r.model,
+                            requests = r.usage.requests, promptTokens = r.usage.promptTokens,
+                            cacheHitTokens = r.usage.cacheHitTokens, cacheMissTokens = r.usage.cacheMissTokens,
+                            completionTokens = r.usage.completionTokens, reasoningTokens = r.usage.reasoningTokens,
+                            searchCalls = r.usage.searchCalls, fetchCalls = r.usage.fetchCalls,
+                            costYuan = r.costYuan, elapsedMs = r.elapsedMs, ok = r.ok, note = r.note
+                        )
+                    )
+                }
+            }
+        }
+    }
 }

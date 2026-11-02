@@ -49,6 +49,8 @@ import com.nutrilens.app.ui.screens.ManualEntryScreen
 import com.nutrilens.app.ui.screens.ResultScreen
 import com.nutrilens.app.ui.screens.ScanScreen
 import com.nutrilens.app.ui.screens.SettingsScreen
+import com.nutrilens.app.ui.screens.UsageScreen
+import com.nutrilens.app.ui.screens.formatYuan
 import com.nutrilens.app.ui.theme.Surf
 import com.nutrilens.app.vm.MainViewModel
 import androidx.activity.compose.BackHandler
@@ -71,6 +73,7 @@ fun AppRoot(vm: MainViewModel) {
     val ai by vm.ai.collectAsStateWithLifecycle()
     val aiTopic by vm.aiTopic.collectAsStateWithLifecycle()
     val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
+    val aiUsage by vm.aiUsage.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.error) {
@@ -154,7 +157,14 @@ fun AppRoot(vm: MainViewModel) {
                     testMessage = ui.aiTestMessage,
                     onSave = vm::saveAiSettings,
                     onTest = vm::testAiSettings,
-                    onDismissTest = vm::dismissAiTest
+                    onDismissTest = vm::dismissAiTest,
+                    onOpenUsage = { vm.navigate(Screen.USAGE) },
+                    usageSummary = usageSummary(aiUsage)
+                )
+                Screen.USAGE -> UsageScreen(
+                    records = aiUsage,
+                    onBack = { vm.navigate(Screen.SETTINGS) },
+                    onClear = vm::clearAiUsage
                 )
                 Screen.AI -> AiAdvisorScreen(
                     ai = ai,
@@ -194,6 +204,17 @@ fun AppRoot(vm: MainViewModel) {
             confirmButton = { TextButton(onClick = vm::dismissDebug) { Text("关闭") } }
         )
     }
+}
+
+/** 设置页入口的一行摘要：本月费用与调用次数。 */
+private fun usageSummary(records: List<com.nutrilens.app.data.AiUsageEntity>): String {
+    if (records.isEmpty()) return ""
+    val c = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.DAY_OF_MONTH, 1); set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val month = records.filter { it.createdAt >= c.timeInMillis }
+    return "本月 ${month.size} 次 · 约 ${formatYuan(month.sumOf { it.costYuan ?: 0.0 })} · 累计 ${formatYuan(records.sumOf { it.costYuan ?: 0.0 })}"
 }
 
 @Composable

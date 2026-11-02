@@ -71,7 +71,9 @@ private sealed interface ChatItem {
         val content: String,
         val sources: List<AiSource>,
         val elapsedMs: Long,
-        val live: Boolean
+        val live: Boolean,
+        val usage: com.nutrilens.engine.AiUsage? = null,
+        val costYuan: Double? = null
     ) : ChatItem
 }
 
@@ -81,8 +83,8 @@ private fun buildItems(messages: List<AiMessage>, live: Boolean, hasStream: Bool
     var steps = mutableListOf<AiMessage>()
     var sources = mutableListOf<AiSource>()
     var pending = false
-    fun flush(content: String, elapsed: Long, isLive: Boolean) {
-        out += ChatItem.Answer(reasoning.toString().trim(), steps.toList(), content, sources.distinctBy { it.url }, elapsed, isLive)
+    fun flush(content: String, elapsed: Long, isLive: Boolean, final: AiMessage? = null) {
+        out += ChatItem.Answer(reasoning.toString().trim(), steps.toList(), content, sources.distinctBy { it.url }, elapsed, isLive, final?.usage, final?.costYuan)
         reasoning = StringBuilder(); steps = mutableListOf(); sources = mutableListOf(); pending = false
     }
     for (m in messages) {
@@ -94,7 +96,7 @@ private fun buildItems(messages: List<AiMessage>, live: Boolean, hasStream: Bool
             "assistant" -> {
                 if (m.reasoning.isNotBlank()) { if (reasoning.isNotEmpty()) reasoning.append("\n\n"); reasoning.append(m.reasoning.trim()) }
                 pending = true
-                if (m.toolCalls.isEmpty()) flush(m.content, m.elapsedMs, false)
+                if (m.toolCalls.isEmpty()) flush(m.content, m.elapsedMs, false, m)
             }
             "tool" -> { steps += m; sources += m.sources; pending = true }
         }
@@ -270,7 +272,14 @@ private fun AnswerCard(a: ChatItem.Answer) {
                     Spacer(Modifier.width(6.dp))
                     Text(liveStatus(a), fontSize = 11.sp, color = Muted)
                 } else if (a.elapsedMs > 0) {
-                    Text("用时 ${"%.1f".format(a.elapsedMs / 1000.0)} 秒", fontSize = 11.sp, color = Muted)
+                    Text(
+                        buildString {
+                            append("用时 ${"%.1f".format(a.elapsedMs / 1000.0)} 秒")
+                            a.usage?.takeIf { it.totalTokens > 0 }?.let { append(" · ${formatTokens(it.totalTokens)} tokens") }
+                            a.costYuan?.let { append(" · ≈${formatYuan(it)}") }
+                        },
+                        fontSize = 11.sp, color = Muted
+                    )
                 }
             }
             if (a.reasoning.isNotBlank()) {

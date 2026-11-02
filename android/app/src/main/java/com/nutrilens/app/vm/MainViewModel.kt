@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES }
+enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES, USAGE }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
 
@@ -62,6 +62,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val application = app as NutriLensApp
     private val historyDao = application.historyDao
+    private val aiUsageDao = application.aiUsageDao
+
+    /** AI 用量记录（新的在前）。 */
+    val aiUsage: StateFlow<List<com.nutrilens.app.data.AiUsageEntity>> =
+        aiUsageDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun clearAiUsage() {
+        viewModelScope.launch(Dispatchers.IO) { aiUsageDao.clearAll() }
+    }
     private val settings = application.settings
     private val scanImages = application.scanImages
 
@@ -98,13 +107,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * AI 看图识别。未配置视觉模型、超时或解析失败时返回 null，由本地 OCR 兜底。
      */
-    private suspend fun aiRecognize(bitmap: Bitmap): VisionLabel? {
+    private suspend fun aiRecognize(bitmap: Bitmap, purpose: String): VisionLabel? {
         aiFallbackNote = ""
         val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull() ?: return null
         if (!cfg.canRecognize) return null
         _ui.update { it.copy(statusText = "AI 正在读取标签…") }
         val t0 = System.currentTimeMillis()
-        val res = AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.USER_TEXT, LabelVision.TIMEOUT_MS)
+        val res = AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.USER_TEXT, LabelVision.TIMEOUT_MS, purpose)
         aiLastMs = System.currentTimeMillis() - t0
         val label = res.getOrNull()?.let { LabelVision.parse(it) }
         android.util.Log.i("NutriLensAI", "recognize ${aiLastMs}ms ok=${label != null} err=${res.exceptionOrNull()?.message}\n${res.getOrNull()?.take(3000)}")
@@ -170,6 +179,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val target = when (_ui.value.screen) {
             Screen.SCAN -> return false
             Screen.AI -> if (_aiTopic.value == AiTopic.INGREDIENTS) Screen.INGREDIENT_RESULT else Screen.RESULT
+            Screen.USAGE -> Screen.SETTINGS
             else -> Screen.SCAN
         }
         navigate(target)
@@ -325,7 +335,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             payload += history
-            val res = AiClient.converse(cfg, payload) { partial ->
+            val purpose = if (t == AiTopic.INGREDIENTS) com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS else com.nutrilens.app.ai.AiPurpose.CONSULT_NUTRITION
+            val res = AiClient.converse(cfg, payload, purpose) { partial ->
                 chat.update { it.copy(streaming = partial) }
             }
             res.onSuccess { produced ->
@@ -365,7 +376,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
                     // 1) 配置了视觉模型：先让 AI 看图转录，结果仍走本地解析与校验
-                    val vision = aiRecognize(bitmap)
+                    val vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_NUTRITION)
                     val aiText = vision?.takeIf { it.hasNutrition }?.nutritionText()
                     val aiAnalysis = aiText?.let { analyzeText(it) }?.takeIf { it.ok }
                     val (text, analysis, debug) = if (aiAnalysis != null) {
@@ -421,7 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var sourceHolder: RecognitionSource? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
-                    val vision = aiRecognize(bitmap)
+                    val vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_INGREDIENTS)
                     val aiText = vision?.takeIf { it.hasIngredients }?.ingredientText()
                     val aiAnalysis = aiText?.let { IngredientParser.parse(it) }?.takeIf { it.ok }
                     val (text, analysis, debug) = if (aiAnalysis != null) {

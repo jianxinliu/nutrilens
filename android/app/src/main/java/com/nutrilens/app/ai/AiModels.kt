@@ -34,5 +34,40 @@ data class AiMessage(
     /** 只用于发给模型、不在界面显示的消息（例如首轮的解读指令）。 */
     val hidden: Boolean = false,
     /** 本轮回答耗时（毫秒），只用于界面。 */
-    val elapsedMs: Long = 0
+    val elapsedMs: Long = 0,
+    /** 本次回答累计用量（只在最终回答上设置）。 */
+    val usage: com.nutrilens.engine.AiUsage? = null,
+    /** 本次回答估算费用（元）；未知价格为 null。 */
+    val costYuan: Double? = null
 )
+
+/** 一次 AI 操作结束时上报的用量记录，由 [AiClient.usageListener] 接收并入库。 */
+data class AiCallRecord(
+    val purpose: String,
+    val provider: String,
+    val model: String,
+    val usage: com.nutrilens.engine.AiUsage,
+    val costYuan: Double?,
+    val elapsedMs: Long,
+    val ok: Boolean,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/** 用量记录的用途标识。 */
+object AiPurpose {
+    const val RECOGNIZE_NUTRITION = "recognize_nutrition"
+    const val RECOGNIZE_INGREDIENTS = "recognize_ingredients"
+    const val CONSULT_NUTRITION = "consult_nutrition"
+    const val CONSULT_INGREDIENTS = "consult_ingredients"
+    const val TEST = "test"
+
+    fun label(p: String): String = when (p) {
+        RECOGNIZE_NUTRITION -> "识别营养成分表"
+        RECOGNIZE_INGREDIENTS -> "识别配料表"
+        CONSULT_NUTRITION -> "营养解读 / 追问"
+        CONSULT_INGREDIENTS -> "配料表解读 / 追问"
+        TEST -> "测试连接"
+        else -> p
+    }
+}

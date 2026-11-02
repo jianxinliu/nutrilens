@@ -1,6 +1,7 @@
 package com.nutrilens.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +58,9 @@ fun SettingsScreen(
     testMessage: String?,
     onSave: (AiSettings) -> Unit,
     onTest: (AiSettings) -> Unit,
-    onDismissTest: () -> Unit
+    onDismissTest: () -> Unit,
+    onOpenUsage: () -> Unit = {},
+    usageSummary: String = ""
 ) {
     var provider by remember(ai) { mutableStateOf(ai.provider) }
     var baseUrl by remember(ai) { mutableStateOf(ai.baseUrl) }
@@ -102,6 +105,20 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         SectionTitle("AI 解读 / 健康顾问")
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenUsage),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, CardBorder)
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("AI 费用与用量", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(usageSummary.ifBlank { "查看每次 AI 调用的 token 与估算费用" }, fontSize = 12.sp, color = Muted)
+                }
+                Text("查看 ›", color = Teal700, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color.White),

@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.util.Base64
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.ScanImageStore
+import com.nutrilens.engine.AiPricing
+import com.nutrilens.engine.AiUsage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -31,7 +33,41 @@ object AiClient {
     /** 思考模式下 max_tokens 同时包含思考和回答，太小会截断。 */
     private const val MIN_TOKENS_THINKING = 8_000
     private const val CHAT_IMAGE_SIDE = 1600
+    private const val TOOL_FAILED = "工具调用失败"
     const val RECOGNIZE_IMAGE_SIDE = 1600
+
+    /** 每次 AI 操作结束（成功、失败或取消）都会回调一次，用于记录 token 与费用。 */
+    @Volatile var usageListener: ((AiCallRecord) -> Unit)? = null
+
+    private fun report(settings: AiSettings, purpose: String, usage: AiUsage, startedAt: Long, ok: Boolean, note: String): Double? {
+        val cost = AiPricing.costYuan(settings.model, settings.isDeepSeek, usage, startedAt)
+        val rec = AiCallRecord(
+            purpose = purpose, provider = settings.providerLabel, model = settings.model, usage = usage,
+            costYuan = cost, elapsedMs = System.currentTimeMillis() - startedAt, ok = ok, note = note.take(200),
+            createdAt = startedAt
+        )
+        runCatching { usageListener?.invoke(rec) }
+        return cost
+    }
+
+    /** 解析 usage 对象（OpenAI / DeepSeek 兼容）。 */
+    private fun parseUsage(u: JSONObject?): AiUsage {
+        if (u == null) return AiUsage(requests = 1)
+        val prompt = u.optLong("prompt_tokens")
+        val hit = u.optLong("prompt_cache_hit_tokens", u.optJSONObject("prompt_tokens_details")?.optLong("cached_tokens") ?: 0L)
+        val miss = if (u.has("prompt_cache_miss_tokens")) u.optLong("prompt_cache_miss_tokens") else (prompt - hit).coerceAtLeast(0)
+        return AiUsage(
+            requests = 1,
+            promptTokens = prompt,
+            cacheHitTokens = hit,
+            cacheMissTokens = miss,
+            completionTokens = u.optLong("completion_tokens"),
+            reasoningTokens = u.optJSONObject("completion_tokens_details")?.optLong("reasoning_tokens") ?: 0L
+        )
+    }
+
+    /** streamChat 的用量出参。 */
+    private class UsageBox { var usage: AiUsage = AiUsage(requests = 1) }
 
     // ---------------------------------------------------------------- 咨询（流式 + 工具）
 
@@ -45,25 +81,37 @@ object AiClient {
     suspend fun converse(
         settings: AiSettings,
         history: List<AiMessage>,
+        purpose: String,
         onProgress: (List<AiMessage>) -> Unit
     ): Result<List<AiMessage>> = withContext(Dispatchers.IO) {
-        runCatching {
+        val started = System.currentTimeMillis()
+        var total = AiUsage.EMPTY
+        var ok = false
+        var note = ""
+        try {
+          runCatching {
             val produced = mutableListOf<AiMessage>()
             val useTools = settings.canUseWebSearch
             var round = 0
-            val started = System.currentTimeMillis()
             var answer: List<AiMessage>? = null
             while (answer == null) {
                 currentCoroutineContext().ensureActive()
                 val allowTools = useTools && round < MAX_TOOL_ROUNDS
-                val msg = streamChat(
-                    settings = settings,
-                    messages = history + produced,
-                    tools = useTools,
-                    toolChoiceNone = useTools && !allowTools
-                ) { partial -> onProgress(produced + partial) }
+                val box = UsageBox()
+                val msg = try {
+                    streamChat(
+                        settings = settings,
+                        messages = history + produced,
+                        tools = useTools,
+                        toolChoiceNone = useTools && !allowTools,
+                        usageOut = box
+                    ) { partial -> onProgress(produced + partial) }
+                } finally {
+                    total += box.usage
+                }
                 if (msg.toolCalls.isEmpty()) {
-                    val final = msg.copy(elapsedMs = System.currentTimeMillis() - started)
+                    val cost = AiPricing.costYuan(settings.model, settings.isDeepSeek, total, started)
+                    val final = msg.copy(elapsedMs = System.currentTimeMillis() - started, usage = total, costYuan = cost)
                     if (final.content.isBlank()) {
                         throw IllegalStateException(
                             if (final.reasoning.isNotBlank()) "回答在思考阶段被截断，请在设置里调大 Max tokens 后重试" else "AI 返回内容为空"
@@ -80,24 +128,39 @@ object AiClient {
                             toolQuery = describeCall(call)
                         )
                         onProgress(produced + pending)
-                        produced += runTool(settings, call, pending)
+                        val result = runTool(settings, call, pending)
+                        if (!result.content.startsWith(TOOL_FAILED)) {
+                            total += when (call.name) {
+                                "web_search" -> AiUsage(searchCalls = 1)
+                                "fetch_url" -> AiUsage(fetchCalls = 1)
+                                else -> AiUsage.EMPTY
+                            }
+                        }
+                        produced += result
                         onProgress(produced.toList())
                     }
                     round++
                 }
             }
+            ok = true
             answer!!
+          }.onFailure { note = if (it is kotlinx.coroutines.CancellationException) "已停止" else (it.message ?: it.javaClass.simpleName) }
+        } finally {
+            report(settings, purpose, total, started, ok, note)
         }
     }
 
     /** 设置页「测试连接」：只发一条极短消息，确认地址 / Key / 模型可用。 */
     suspend fun test(settings: AiSettings): Result<String> = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
+        var usage = AiUsage(requests = 1)
         runCatching {
             val payload = basePayload(settings.copy(thinking = AiSettings.THINKING_OFF, temperature = 0.0), 16).apply {
                 put("stream", false)
                 put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "这是一次连通性测试，请只回复：OK")))
             }
             val body = post(settings, "/chat/completions", payload, readTimeoutMs = 30_000)
+            usage = parseUsage(JSONObject(body).optJSONObject("usage"))
             val message = JSONObject(body).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
             val out = message?.optStringOrNull("content").orEmpty().ifBlank { message?.optStringOrNull("reasoning_content").orEmpty() }
             buildString {
@@ -105,7 +168,7 @@ object AiClient {
                 if (settings.supportsVision) append(" · 支持看图识别")
                 if (settings.canUseWebSearch) append(" · 支持联网检索")
             }
-        }
+        }.also { r -> report(settings, AiPurpose.TEST, usage, started, r.isSuccess, r.exceptionOrNull()?.message.orEmpty()) }
     }
 
     // ---------------------------------------------------------------- 看图识别（非流式、JSON）
@@ -119,8 +182,11 @@ object AiClient {
         bitmap: Bitmap,
         systemPrompt: String,
         userText: String,
-        timeoutMs: Int
+        timeoutMs: Int,
+        purpose: String
     ): Result<String> = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
+        var usage = AiUsage(requests = 1)
         runCatching {
             val image = encodeBitmap(bitmap, RECOGNIZE_IMAGE_SIDE)
             val payload = basePayload(settings.copy(thinking = AiSettings.THINKING_OFF, temperature = 0.0), 4000).apply {
@@ -133,11 +199,12 @@ object AiClient {
                         .put(JSONObject().put("type", "text").put("text", userText)))))
             }
             val body = post(settings, "/chat/completions", payload, readTimeoutMs = timeoutMs, connectTimeoutMs = minOf(timeoutMs, 8_000))
+            usage = parseUsage(JSONObject(body).optJSONObject("usage"))
             val content = JSONObject(body).optJSONArray("choices")?.optJSONObject(0)
                 ?.optJSONObject("message")?.optStringOrNull("content").orEmpty()
             if (content.isBlank()) throw IllegalStateException("AI 识别返回为空")
             content
-        }
+        }.also { r -> report(settings, purpose, usage, started, r.isSuccess, r.exceptionOrNull()?.message.orEmpty()) }
     }
 
     // ---------------------------------------------------------------- 请求构造
@@ -160,6 +227,7 @@ object AiClient {
         messages: List<AiMessage>,
         tools: Boolean,
         toolChoiceNone: Boolean,
+        usageOut: UsageBox,
         onPartial: (AiMessage) -> Unit
     ): AiMessage {
         val imageCache = HashMap<String, String?>()
@@ -199,6 +267,7 @@ object AiClient {
             if (!isSse) {
                 // 个别兼容服务忽略 stream=true，直接返回整段 JSON
                 val obj = JSONObject(reader.use { it.readText() })
+                usageOut.usage = parseUsage(obj.optJSONObject("usage"))
                 val m = obj.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
                     ?: throw IllegalStateException(obj.optJSONObject("error")?.optString("message") ?: "AI 返回中没有 choices")
                 content.append(m.optStringOrNull("content").orEmpty())
@@ -221,6 +290,8 @@ object AiClient {
                     if (data.isEmpty()) continue
                     val obj = runCatching { JSONObject(data) }.getOrNull() ?: continue
                     obj.optJSONObject("error")?.let { throw IllegalStateException(it.optString("message", "AI 返回错误")) }
+                    // include_usage：最后一个分片带 usage，choices 为空
+                    obj.optJSONObject("usage")?.let { usageOut.usage = parseUsage(it) }
                     val choice = obj.optJSONArray("choices")?.optJSONObject(0) ?: continue
                     val delta = choice.optJSONObject("delta") ?: continue
                     delta.optStringOrNull("reasoning_content")?.let { reasoning.append(it) }
@@ -370,7 +441,7 @@ object AiClient {
                 else -> pending.copy(content = "未知工具：${call.name}")
             }
         } catch (e: Exception) {
-            pending.copy(content = "工具调用失败：${e.message ?: e.javaClass.simpleName}。请不要依赖这次结果。")
+            pending.copy(content = TOOL_FAILED + "：${e.message ?: e.javaClass.simpleName}。请不要依赖这次结果。")
         }
     }
 

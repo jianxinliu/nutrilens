@@ -138,6 +138,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前营养成分结果对应的原图路径（手动输入时为 null）。 */
     private val _resultImage = MutableStateFlow<String?>(null)
     val resultImage: StateFlow<String?> = _resultImage.asStateFlow()
+    /** 结果页标题：识别出的产品名，没有就用默认标题。 */
+    private val _resultTitle = MutableStateFlow<String?>(null)
+    val resultTitle: StateFlow<String?> = _resultTitle.asStateFlow()
+    private val _ingredientTitle = MutableStateFlow<String?>(null)
+    val ingredientTitle: StateFlow<String?> = _ingredientTitle.asStateFlow()
 
     /** 当前配料表结果对应的原图路径。 */
     private val _ingredientImage = MutableStateFlow<String?>(null)
@@ -663,6 +668,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _resultImage.value = imagePathHolder
                 currentRawText = text
                 currentProductName = productHolder
+                _resultTitle.value = productHolder
                 android.util.Log.i("NutriLensLabel", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$debug")
                 _ui.update { it.copy(processing = false, screen = Screen.RESULT, error = null, debugText = null) }
                 _ai.value = AiChatState()
@@ -707,6 +713,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ingredientImage.value = imagePathHolder
                 ingredientRawText = text
                 ingredientProductName = productHolder
+                _ingredientTitle.value = productHolder
                 _ingredientAi.value = AiChatState()
                 persistIngredients(analysis, text, imagePathHolder, productHolder)
                 computeMemoryAlerts(ingredientText = text)
@@ -733,6 +740,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (analysis.ok) {
                 ingredientRawText = text
                 ingredientProductName = null
+                _ingredientTitle.value = null
                 _ingredientAi.value = AiChatState()
                 persistIngredients(analysis, text, null)
                 computeMemoryAlerts(ingredientText = text)
@@ -761,6 +769,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _resultSource.value = null
             currentRawText = text
             currentProductName = null
+            _resultTitle.value = null
             _ui.update {
                 it.copy(
                     processing = false,
@@ -785,6 +794,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ingredientSource.value = null
                 ingredientRawText = item.rawText
                 ingredientProductName = item.title.takeIf { !it.startsWith("配料表") }
+                _ingredientTitle.value = ingredientProductName
                 _ingredientAi.value = AiChatState()
                 computeMemoryAlerts(ingredientText = item.rawText)
                 _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
@@ -798,6 +808,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _resultSource.value = null
             currentRawText = item.rawText
             currentProductName = null
+            _resultTitle.value = item.title.takeIf { it.isNotBlank() }
             _ai.value = AiChatState()
             computeMemoryAlerts(analysis = analysis)
             _ui.update { it.copy(screen = Screen.RESULT, error = null) }

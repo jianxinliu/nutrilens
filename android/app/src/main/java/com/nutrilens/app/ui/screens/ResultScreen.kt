@@ -50,6 +50,7 @@ import com.nutrilens.engine.RatioCheck
 fun ResultScreen(
     result: AnalysisResult?,
     imagePath: String? = null,
+    productTitle: String? = null,
     source: com.nutrilens.app.vm.RecognitionSource? = null,
     memoryAlerts: List<com.nutrilens.app.vm.MemoryAlert> = emptyList(),
     onBack: () -> Unit,
@@ -65,7 +66,14 @@ fun ResultScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
             }
-            Text("分析结果", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                productTitle?.takeIf { it.isNotBlank() }?.take(24) ?: "分析结果",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
 
         if (result == null || !result.ok) {

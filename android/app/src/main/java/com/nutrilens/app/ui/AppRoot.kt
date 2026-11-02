@@ -84,6 +84,8 @@ fun AppRoot(vm: MainViewModel) {
     val history by vm.history.collectAsStateWithLifecycle()
     val resultImage by vm.resultImage.collectAsStateWithLifecycle()
     val ingredientImage by vm.ingredientImage.collectAsStateWithLifecycle()
+    val resultTitle by vm.resultTitle.collectAsStateWithLifecycle()
+    val ingredientTitle by vm.ingredientTitle.collectAsStateWithLifecycle()
     val resultSource by vm.resultSource.collectAsStateWithLifecycle()
     val ingredientSource by vm.ingredientSource.collectAsStateWithLifecycle()
     val ai by vm.ai.collectAsStateWithLifecycle()
@@ -153,6 +155,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.RESULT -> ResultScreen(
                     result = result,
                     imagePath = resultImage,
+                    productTitle = resultTitle,
                     source = resultSource,
                     memoryAlerts = memoryAlerts,
                     onBack = { vm.navigate(Screen.SCAN) },
@@ -175,6 +178,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
                     analysis = ingredientResult,
                     imagePath = ingredientImage,
+                    productTitle = ingredientTitle,
                     source = ingredientSource,
                     memoryAlerts = memoryAlerts,
                     onBack = { vm.navigate(Screen.SCAN) },

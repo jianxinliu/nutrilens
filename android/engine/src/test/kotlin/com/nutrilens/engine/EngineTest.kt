@@ -2,6 +2,7 @@ package com.nutrilens.engine
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -86,9 +87,11 @@ class EngineTest {
     }
 
     @Test
-    fun case1_verdictBad() {
+    fun case1_verdictNotGood() {
         val a = Analyzer.analyze(LabelParser.parseNutritionLabel(L1))
-        assertEquals("bad", a.verdict.level)
+        assertNotEquals("good", a.verdict.level, "钠偏高时不应判为「均衡」")
+        assertTrue(a.verdict.summary.isNotBlank())
+        assertFalse(a.verdict.summary.contains("避免"), "不应使用「避免」这类绝对措辞")
     }
 
     // ---------- 用例 2：kcal 能量换算 + 每份 ----------

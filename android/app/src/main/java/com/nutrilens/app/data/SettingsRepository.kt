@@ -31,7 +31,7 @@ class SettingsRepository(private val context: Context) {
                 model = p[KEY_AI_MODEL] ?: "",
                 temperature = p[KEY_AI_TEMPERATURE] ?: 0.2,
                 maxTokens = p[KEY_AI_MAX_TOKENS] ?: 8000,
-                thinking = p[KEY_AI_THINKING] ?: AiSettings.THINKING_HIGH,
+                thinking = p[KEY_AI_THINKING] ?: AiSettings.THINKING_LOW,
                 webSearch = p[KEY_AI_WEB_SEARCH] ?: true,
                 aiRecognition = p[KEY_AI_RECOGNITION] ?: true,
                 customPrompt = p[KEY_AI_PROMPT] ?: ""

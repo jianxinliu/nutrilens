@@ -67,9 +67,8 @@ object Analyzer {
             val ok = v >= range.min && v <= range.max
             var sev = Severity.GOOD
             if (!ok) {
-                val dist = if (v < range.min) range.min - v else v - range.max
-                sev = if (dist > 8) Severity.BAD else Severity.WARN
-                if (key == "sugar") sev = if (v > 15) Severity.BAD else Severity.WARN
+                // 供能比只是结构参考，偏离不代表不能吃（例如坚果、巧克力脂肪供能天然偏高）
+                sev = Severity.WARN
             }
             val msg = if (ok) {
                 "${range.label} ${fmt(r1(v))}%，在建议范围 ${fmt(range.min)}–${fmt(range.max)}% 内。"
@@ -114,13 +113,13 @@ object Analyzer {
         per100["sodium"]?.let { na ->
             if (na >= 600) push(
                 "sodium", "钠",
-                "每100g含钠 ${fmt(r0(na))}mg，属高钠食品（≥600mg/100g），多吃易超标。",
+                "每100g含钠 ${fmt(r0(na))}mg，属高钠食品（≥600mg/100g）；口重的人尤其注意，做菜和零食都要算进去。",
                 if (na >= 900) Severity.BAD else Severity.WARN, na
             )
         }
         per100["sugar"]?.let { sug ->
-            if (sug >= 22.5) push("sugar", "糖", "每100g含糖 ${fmt(r1(sug))}g，糖含量很高。", Severity.BAD, sug)
-            else if (sug >= 10) push("sugar", "糖", "每100g含糖 ${fmt(r1(sug))}g，糖含量偏高。", Severity.WARN, sug)
+            if (sug >= 22.5) push("sugar", "糖", "每100g含糖 ${fmt(r1(sug))}g，糖含量很高；偶尔吃没问题，平时注意少喝含糖饮料、少吃甜点。", Severity.WARN, sug)
+            else if (sug >= 10) push("sugar", "糖", "每100g含糖 ${fmt(r1(sug))}g，糖含量偏高，适量吃。", Severity.WARN, sug)
         }
         per100["saturatedFat"]?.let { sf ->
             if (sf >= 5) push("saturatedFat", "饱和脂肪", "每100g含饱和脂肪 ${fmt(r1(sf))}g，偏高，建议控制。", Severity.WARN, sf)
@@ -130,7 +129,7 @@ object Analyzer {
             else if (tf > 0) push("transFat", "反式脂肪", "含微量反式脂肪 ${fmt(r1(tf))}g/100g，尽量少吃。", Severity.WARN, tf)
         }
         per100["fat"]?.let { fat ->
-            if (fat >= 20) push("fat", "脂肪", "每100g含脂肪 ${fmt(r1(fat))}g，属高脂食品。", Severity.WARN, fat)
+            if (fat >= 20) push("fat", "脂肪", "每100g含脂肪 ${fmt(r1(fat))}g，属高脂食品；如果是坚果、巧克力这类天然高脂食物，适量吃是正常的。", Severity.WARN, fat)
         }
         energy.labelKJ?.let { lk ->
             if (lk >= 2000) push(
@@ -185,9 +184,9 @@ object Analyzer {
         val bad = warnings.count { it.severity == Severity.BAD } + ratioChecks.count { it.severity == Severity.BAD }
         val warn = warnings.count { it.severity == Severity.WARN } + ratioChecks.count { it.severity == Severity.WARN }
         if (rowsCount == 0) return Verdict("unknown", "无法评估", "未识别到有效营养数据。")
-        if (bad > 0) return Verdict("bad", "不太理想 ⚠️", "发现 $bad 项明显超标/比例失衡，建议少吃或避免。")
-        if (warn > 0) return Verdict("warn", "需要注意", "有 $warn 项偏高或比例偏离建议，适量食用。")
-        return Verdict("good", "比较合理 ✅", "各项指标基本在建议范围内，可正常食用。")
+        if (bad > 0) return Verdict("bad", "有需要特别注意的地方", "有 $bad 项指标明显偏高，建议控制频率和份量；偶尔吃一次不用有负担，整体饮食结构更重要。")
+        if (warn > 0) return Verdict("warn", "适量就好", "有 $warn 项指标偏高或比例偏离建议，适量吃、注意搭配即可。")
+        return Verdict("good", "比较均衡 ✅", "各项指标基本在建议范围内，可以正常吃。")
     }
 
     private fun buildSuggestions(
@@ -200,7 +199,7 @@ object Analyzer {
         for (w in warnings) if (w.severity != Severity.GOOD) out.add(w.msg)
         for (c in ratioChecks) if (!c.ok) {
             val extra = when (c.key) {
-                "fat" -> "建议选择脂肪更低的产品。"
+                "fat" -> "如果经常吃，可以选脂肪更低的同类产品。"
                 "sugar" -> "注意控制添加糖摄入。"
                 "carb" -> "注意总碳水摄入。"
                 else -> ""

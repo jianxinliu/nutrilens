@@ -60,6 +60,7 @@ private fun riskLabel(risk: AdditiveRisk): String = when (risk) {
 fun IngredientResultScreen(
     analysis: IngredientAnalysis?,
     imagePath: String? = null,
+    productTitle: String? = null,
     source: com.nutrilens.app.vm.RecognitionSource? = null,
     memoryAlerts: List<com.nutrilens.app.vm.MemoryAlert> = emptyList(),
     onBack: () -> Unit,
@@ -76,7 +77,14 @@ fun IngredientResultScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
             }
-            Text("配料表分析", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                productTitle?.takeIf { it.isNotBlank() }?.take(24) ?: "配料表分析",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
 
         if (analysis == null || !analysis.ok) {

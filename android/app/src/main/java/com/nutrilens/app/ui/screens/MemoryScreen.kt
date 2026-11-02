@@ -1,6 +1,5 @@
 package com.nutrilens.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,12 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,16 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nutrilens.app.data.MemoryEntity
-import com.nutrilens.app.ui.theme.Bad
-import com.nutrilens.app.ui.theme.CardBorder
-import com.nutrilens.app.ui.theme.Muted
-import com.nutrilens.app.ui.theme.Teal100
-import com.nutrilens.app.ui.theme.Teal700
+import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.SectionHeader
+import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.MemoryCategory
 import java.util.Calendar
 
@@ -64,51 +60,56 @@ fun MemoryScreen(
     val groups = groupMemories(memories)
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") }
-            Text("我的记忆", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        }
+        AppTopBar(
+            title = "我的记忆",
+            subtitle = if (memories.isEmpty()) null else "${memories.size} 条",
+            onBack = onBack,
+            actions = {
+                if (memories.isNotEmpty()) {
+                    TextButton(onClick = onTidy) { Text("整理") }
+                }
+            }
+        )
 
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Spacing.screenH, end = Spacing.screenH,
+                top = Spacing.sm, bottom = Spacing.xxxl
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Teal100.copy(alpha = 0.5f))
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("记忆只保存在这台手机上。App 不会上传记忆；你可以在任何时候修改或删除。", fontSize = 13.sp)
-                        Text("识别或咨询时，相关记忆会作为参考随请求发送给你配置的 AI 服务商。", fontSize = 11.sp, color = Muted)
-                        Text(
-                            if (tidySummary.isBlank()) "开启后会每天在后台整理：合并重复、归档长期没再提的，健康与过敏记录永久保留。"
-                            else "$tidySummary（合并重复、归档过期，健康与过敏永久保留）",
-                            fontSize = 11.sp, color = Muted
-                        )
-                    }
+                AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                    Text(
+                        "记忆只保存在本机，可随时修改或删除。识别或咨询时会作为参考发送给你配置的 AI 服务商。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(
+                        if (tidySummary.isBlank()) "开启后每天闲时自动整理：合并重复、归档长期未再提及的内容。"
+                        else "$tidySummary（合并重复、归档过期）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
             if (memories.isEmpty()) {
                 item {
-                    Text(
-                        "还没有记忆。聊天时告诉我你的健康状况、饮食目标或忌口，我会记住。",
-                        fontSize = 13.sp, color = Muted,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)
+                    EmptyState(
+                        icon = Icons.Filled.Psychology,
+                        title = "还没有记忆",
+                        subtitle = "聊天时告诉我你的健康状况、饮食目标或忌口，我会记住",
+                        modifier = Modifier.padding(top = Spacing.xl)
                     )
                 }
             }
 
             groups.forEach { (category, list) ->
                 item(key = "h_$category") {
-                    Text(
-                        MemoryCategory.label(category), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Teal700,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
+                    SectionHeader(title = MemoryCategory.label(category))
                 }
                 items(list, key = { it.id }) { m ->
                     MemoryRow(m, now, onEdit = { editing = m }, onDelete = { deleting = m })
@@ -117,9 +118,13 @@ fun MemoryScreen(
 
             if (memories.isNotEmpty()) {
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = onTidy) { Text("立即整理", color = Teal700) }
-                        TextButton(onClick = { confirmClear = true }) { Text("清空全部记忆", color = Bad) }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = Spacing.md),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { confirmClear = true }) {
+                            Text("清空全部", color = MaterialTheme.extraColors.danger)
+                        }
                     }
                 }
             }
@@ -131,14 +136,9 @@ fun MemoryScreen(
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text("修改记忆") },
-            text = {
-                OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth())
-            },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
-                TextButton(
-                    enabled = text.isNotBlank(),
-                    onClick = { onUpdate(m.id, text); editing = null }
-                ) { Text("保存") }
+                TextButton(enabled = text.isNotBlank(), onClick = { onUpdate(m.id, text); editing = null }) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } }
         )
@@ -150,7 +150,9 @@ fun MemoryScreen(
             title = { Text("删除这条记忆？") },
             text = { Text(m.content) },
             confirmButton = {
-                TextButton(onClick = { onDelete(m.id); deleting = null }) { Text("删除", color = Bad) }
+                TextButton(onClick = { onDelete(m.id); deleting = null }) {
+                    Text("删除", color = MaterialTheme.extraColors.danger)
+                }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }
         )
@@ -162,7 +164,9 @@ fun MemoryScreen(
             title = { Text("清空全部记忆？") },
             text = { Text("删除后无法恢复。") },
             confirmButton = {
-                TextButton(onClick = { onClearAll(); confirmClear = false }) { Text("清空", color = Bad) }
+                TextButton(onClick = { onClearAll(); confirmClear = false }) {
+                    Text("清空", color = MaterialTheme.extraColors.danger)
+                }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } }
         )
@@ -171,20 +175,28 @@ fun MemoryScreen(
 
 @Composable
 private fun MemoryRow(m: MemoryEntity, now: Long, onEdit: () -> Unit, onDelete: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, CardBorder)
-    ) {
-        Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    AppCard(contentPadding = Spacing.md) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(m.content, fontSize = 14.sp)
-                Spacer(Modifier.height(2.dp))
-                Text("${m.mentions} 次 · ${relativeTime(now, m.lastSeenAt)}", fontSize = 11.sp, color = Muted)
+                Text(
+                    m.content,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(Spacing.xxs))
+                Text(
+                    "${m.mentions} 次 · ${relativeTime(now, m.lastSeenAt)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Spacer(Modifier.width(4.dp))
-            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "修改", tint = Muted, modifier = Modifier.size(20.dp)) }
-            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Muted, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(Spacing.xs))
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Filled.Edit, contentDescription = "修改", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
         }
     }
 }

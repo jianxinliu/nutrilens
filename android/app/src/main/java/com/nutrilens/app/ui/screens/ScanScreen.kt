@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.Icons
@@ -73,7 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ScanScreen(vm: MainViewModel) {
+fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
     var hasPermission by remember {
@@ -129,20 +130,40 @@ fun ScanScreen(vm: MainViewModel) {
 
         if (cameraOn && hasPermission) {
             ScanFrameOverlay(controller, ui.scanMode)
-            // 关闭相机：回到省电的静止状态
+        }
+
+        // 左上角：返回首页；相机开启时额外提供「关闭相机」（回到省电的静止状态）
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 28.dp, start = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = 28.dp, start = 16.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color(0x77000000))
-                    .clickable { cameraOn = false }
+                    .clickable { onBack() }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("关闭相机", color = Color.White, fontSize = 13.sp)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("返回", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+            if (cameraOn && hasPermission) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x77000000))
+                        .clickable { cameraOn = false }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("关闭相机", color = Color.White, fontSize = 13.sp)
+                }
             }
         }
 

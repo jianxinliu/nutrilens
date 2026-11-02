@@ -11,25 +11,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.nutrilens.app.ui.theme.Muted
+import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.SecondaryButton
+import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.ScanMode
 
 private const val SAMPLE = "营养成分表\n项目 每100g NRV%\n能量 1950kJ 23%\n蛋白质 8.5g 14%\n脂肪 22.0g 37%\n  饱和脂肪 9.0g 45%\n碳水化合物 60.0g 20%\n  糖 25.0g\n钠 800mg 40%"
@@ -42,54 +42,61 @@ fun ManualEntryScreen(
     scanMode: ScanMode = ScanMode.NUTRITION
 ) {
     var text by remember { mutableStateOf("") }
+    val isIngredient = scanMode == ScanMode.INGREDIENTS
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
-            }
-            Text(
-                if (scanMode == ScanMode.INGREDIENTS) "手动输入配料表" else "手动输入营养成分",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        AppTopBar(
+            title = if (isIngredient) "手动输入配料表" else "手动输入营养成分",
+            onBack = onBack
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = Spacing.screenH)
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                if (scanMode == ScanMode.INGREDIENTS)
-                    "把包装上的配料表按原样输入（例如“配料：水、白砂糖、柠檬酸、苯甲酸钠”），系统会拆出成分并标出常见添加剂。"
+                if (isIngredient)
+                    "按包装原样输入配料表，例如「水、白砂糖、柠檬酸」。"
                 else
-                    "把包装上的营养成分表按行输入（例如“能量 1950kJ 23%”“钠 800mg 40%”），系统会自动识别每100g或每份的数值。",
-                fontSize = 13.sp,
-                color = Muted
+                    "按行输入营养成分，例如「能量 1950kJ 23%」「钠 800mg 40%」。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Spacing.md))
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth().height(260.dp),
-                placeholder = { Text(if (scanMode == ScanMode.INGREDIENTS) "在此粘贴或输入配料表文本…" else "在此粘贴或输入营养成分表文本…") },
-                label = { Text(if (scanMode == ScanMode.INGREDIENTS) "配料表文本" else "营养成分文本") }
+                placeholder = { Text(if (isIngredient) "在此粘贴或输入配料表文本…" else "在此粘贴或输入营养成分表文本…") },
+                shape = Radius.mdShape,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                )
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Spacing.lg))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
-                TextButton(onClick = { text = if (scanMode == ScanMode.INGREDIENTS) SAMPLE_INGREDIENT else SAMPLE }) { Text("填充示例") }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = { onSubmit(text) }) { Text("开始分析") }
+                SecondaryButton(
+                    text = "填充示例",
+                    onClick = { text = if (isIngredient) SAMPLE_INGREDIENT else SAMPLE },
+                    icon = Icons.Filled.AutoFixHigh,
+                    modifier = Modifier.weight(1f)
+                )
+                PrimaryButton(
+                    text = "开始分析",
+                    onClick = { onSubmit(text) },
+                    enabled = text.isNotBlank(),
+                    icon = Icons.Filled.PlayArrow,
+                    modifier = Modifier.weight(1f)
+                )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(Spacing.xxl))
         }
     }
 }

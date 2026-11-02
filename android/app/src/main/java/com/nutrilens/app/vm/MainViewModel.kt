@@ -35,7 +35,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, CONSULT, MEMORY }
+enum class Screen {
+    // 底部导航主页面
+    HOME, HISTORY, CONSULT, SETTINGS,
+    // 二级 / 全屏页面
+    SCAN, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
+    AI_SETTINGS, APPEARANCE
+}
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
 
@@ -51,7 +57,7 @@ data class MemoryAlert(val level: String, val title: String, val detail: String)
 data class PendingMemory(val id: String, val category: String, val content: String, val remainingSec: Int)
 
 data class UiState(
-    val screen: Screen = Screen.SCAN,
+    val screen: Screen = Screen.HOME,
     val processing: Boolean = false,
     val statusText: String = "",
     val error: String? = null,
@@ -234,6 +240,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val history: StateFlow<List<HistoryEntity>> =
         historyDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // ---------------- 外观（主题 / 字体） ----------------
+
+    /** 主题模式：system / light / dark */
+    val themeMode: StateFlow<String> =
+        settings.themeModeFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "system")
+
+    /** 字体大小档位：small / default / large / xlarge */
+    val fontSize: StateFlow<String> =
+        settings.fontSizeFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "default")
+
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch { settings.setThemeMode(mode) }
+    }
+
+    fun setFontSize(size: String) {
+        viewModelScope.launch { settings.setFontSize(size) }
+    }
+
     // ---------------- 用户记忆 ----------------
 
     private val memoryRepo = application.memoryRepository
@@ -383,17 +407,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(screen = screen, error = null) }
     }
 
-    /** 系统返回键：子页面回到上一级；返回 false 表示已在扫描首页，交给系统退出。 */
+    /** 系统返回键：子页面回到上一级；返回 false 表示已在首页，交给系统退出。 */
     fun back(): Boolean {
         val target = when (_ui.value.screen) {
-            Screen.SCAN -> return false
+            Screen.HOME -> return false
             Screen.AI -> when (_aiTopic.value) {
                 AiTopic.INGREDIENTS -> Screen.INGREDIENT_RESULT
                 AiTopic.NUTRITION -> Screen.RESULT
-                AiTopic.GENERAL -> Screen.SCAN
+                AiTopic.GENERAL -> Screen.HOME
             }
-            Screen.USAGE, Screen.ABOUT, Screen.MEMORY -> Screen.SETTINGS
-            else -> Screen.SCAN
+            Screen.SETTINGS -> Screen.HOME
+            Screen.AI_SETTINGS, Screen.APPEARANCE, Screen.MEMORY, Screen.USAGE, Screen.ABOUT -> Screen.SETTINGS
+            else -> Screen.HOME
         }
         navigate(target)
         return true

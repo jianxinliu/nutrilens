@@ -88,6 +88,22 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    /** 外观：主题模式（system/light/dark）。 */
+    val themeModeFlow: Flow<String> =
+        context.dataStore.data.map { it[KEY_THEME_MODE] ?: "system" }
+
+    suspend fun setThemeMode(v: String) {
+        context.dataStore.edit { it[KEY_THEME_MODE] = v }
+    }
+
+    /** 外观：字体大小档位（small/default/large/xlarge）。 */
+    val fontSizeFlow: Flow<String> =
+        context.dataStore.data.map { it[KEY_FONT_SIZE] ?: "default" }
+
+    suspend fun setFontSize(v: String) {
+        context.dataStore.edit { it[KEY_FONT_SIZE] = v }
+    }
+
     companion object {
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
         private val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")
@@ -105,5 +121,8 @@ class SettingsRepository(private val context: Context) {
         private val KEY_MEMORY_CONSENT_ASKED = booleanPreferencesKey("memory_consent_asked")
         private val KEY_MEMORY_LAST_TIDY = longPreferencesKey("memory_last_tidy")
         private val KEY_MEMORY_TIDY_SUMMARY = stringPreferencesKey("memory_tidy_summary")
+
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_FONT_SIZE = stringPreferencesKey("font_size")
     }
 }

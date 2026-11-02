@@ -9,21 +9,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,16 +46,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.ui.screens.AboutScreen
 import com.nutrilens.app.ui.screens.AdditiveLibraryScreen
 import com.nutrilens.app.ui.screens.AiAdvisorScreen
-import com.nutrilens.app.ui.screens.IngredientResultScreen
+import com.nutrilens.app.ui.screens.AiSettingsScreen
+import com.nutrilens.app.ui.screens.AppearanceScreen
 import com.nutrilens.app.ui.screens.HistoryScreen
+import com.nutrilens.app.ui.screens.HomeScreen
+import com.nutrilens.app.ui.screens.IngredientResultScreen
 import com.nutrilens.app.ui.screens.ManualEntryScreen
 import com.nutrilens.app.ui.screens.MemoryScreen
+import com.nutrilens.app.ui.screens.ProfileScreen
 import com.nutrilens.app.ui.screens.ResultScreen
 import com.nutrilens.app.ui.screens.ScanScreen
-import com.nutrilens.app.ui.screens.SettingsScreen
 import com.nutrilens.app.ui.screens.UsageScreen
 import com.nutrilens.app.ui.screens.formatYuan
-import com.nutrilens.app.ui.theme.Surf
+import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.MainViewModel
 import androidx.activity.compose.BackHandler
 import com.nutrilens.app.vm.ScanMode
@@ -95,6 +97,8 @@ fun AppRoot(vm: MainViewModel) {
     val modelList by vm.modelList.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
     val memoryTidySummary by vm.memoryTidySummary.collectAsStateWithLifecycle()
+    val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val fontSize by vm.fontSize.collectAsStateWithLifecycle()
 
     // 回到前台时整理一次记忆（内部按 6 小时节流），等同于「每天闲时整理」。
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -118,23 +122,21 @@ fun AppRoot(vm: MainViewModel) {
         }
     }
 
-    // 系统返回键 / 返回手势：不在扫描首页时回到上一级，而不是直接退出应用
-    BackHandler(enabled = ui.screen != Screen.SCAN) { vm.back() }
+    // 系统返回键 / 返回手势：不在首页时回到上一级，而不是直接退出应用
+    BackHandler(enabled = ui.screen != Screen.HOME) { vm.back() }
 
-    val showBar = ui.screen == Screen.SCAN || ui.screen == Screen.HISTORY ||
-        ui.screen == Screen.ABOUT || ui.screen == Screen.SETTINGS ||
-        ui.screen == Screen.ADDITIVES || ui.screen == Screen.CONSULT
+    val showBar = ui.screen == Screen.HOME || ui.screen == Screen.HISTORY ||
+        ui.screen == Screen.CONSULT || ui.screen == Screen.SETTINGS
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (showBar) {
                 val tabs = listOf(
-                    TabItem(Screen.SCAN, "扫描", Icons.Filled.Search),
+                    TabItem(Screen.HOME, "首页", Icons.Filled.Home),
+                    TabItem(Screen.HISTORY, "记录", Icons.AutoMirrored.Filled.List),
                     TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
-                    TabItem(Screen.ADDITIVES, "添加剂", Icons.Filled.MenuBook),
-                    TabItem(Screen.HISTORY, "记录", Icons.Filled.List),
-                    TabItem(Screen.SETTINGS, "设置", Icons.Filled.Settings)
+                    TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
                 )
                 NavigationBar {
                     tabs.forEach { tab ->
@@ -142,7 +144,11 @@ fun AppRoot(vm: MainViewModel) {
                             selected = ui.screen == tab.screen,
                             onClick = { vm.navigate(tab.screen) },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                            )
                         )
                     }
                 }
@@ -151,17 +157,64 @@ fun AppRoot(vm: MainViewModel) {
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner)) {
             when (ui.screen) {
-                Screen.SCAN -> ScanScreen(vm = vm)
+                Screen.HOME -> HomeScreen(
+                    history = history,
+                    onScan = { vm.navigate(Screen.SCAN) },
+                    onConsult = { vm.navigate(Screen.CONSULT) },
+                    onOpenHistory = { vm.navigate(Screen.HISTORY) },
+                    onOpenAdditives = vm::openAdditiveLibrary,
+                    onOpenRecord = vm::openHistory
+                )
+                Screen.SETTINGS -> ProfileScreen(
+                    memoryCount = memories.size,
+                    memoryEnabled = memoryEnabled,
+                    memoryConsentAsked = memoryConsentAsked,
+                    aiProviderLabel = aiCfg.providerLabel,
+                    aiConfigured = aiCfg.isConfigured,
+                    usageSummary = usageSummary(aiUsage),
+                    themeMode = themeMode,
+                    fontSize = fontSize,
+                    onOpenMemory = { vm.navigate(Screen.MEMORY) },
+                    onSetMemoryEnabled = vm::setMemoryEnabled,
+                    onMarkConsentAsked = vm::markMemoryConsentAsked,
+                    onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) },
+                    onOpenAppearance = { vm.navigate(Screen.APPEARANCE) },
+                    onOpenUsage = { vm.navigate(Screen.USAGE) },
+                    onOpenAbout = { vm.navigate(Screen.ABOUT) }
+                )
+                Screen.AI_SETTINGS -> AiSettingsScreen(
+                    ai = aiCfg,
+                    testingAi = ui.aiTesting,
+                    testMessage = ui.aiTestMessage,
+                    onSave = vm::saveAiSettings,
+                    onTest = vm::testAiSettings,
+                    onDismissTest = vm::dismissAiTest,
+                    onSavePrompt = vm::saveCustomPrompt,
+                    models = modelList.models,
+                    modelsLoading = modelList.loading,
+                    modelsError = modelList.error,
+                    onLoadModels = vm::loadModels,
+                    onResetModels = vm::resetModels,
+                    onBack = { vm.navigate(Screen.SETTINGS) }
+                )
+                Screen.APPEARANCE -> AppearanceScreen(
+                    themeMode = themeMode,
+                    fontSize = fontSize,
+                    onThemeMode = vm::setThemeMode,
+                    onFontSize = vm::setFontSize,
+                    onBack = { vm.navigate(Screen.SETTINGS) }
+                )
+                Screen.SCAN -> ScanScreen(vm = vm, onBack = { vm.navigate(Screen.HOME) })
                 Screen.RESULT -> ResultScreen(
                     result = result,
                     imagePath = resultImage,
                     productTitle = resultTitle,
                     source = resultSource,
                     memoryAlerts = memoryAlerts,
-                    onBack = { vm.navigate(Screen.SCAN) },
+                    onBack = { vm.navigate(Screen.HOME) },
                     aiConfigured = aiCfg.isConfigured,
                     onOpenAi = vm::openAiAdvisor,
-                    onOpenSettings = { vm.navigate(Screen.SETTINGS) }
+                    onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
                 )
                 Screen.HISTORY -> HistoryScreen(
                     items = history,
@@ -172,7 +225,7 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.MANUAL -> ManualEntryScreen(
                     onSubmit = if (ui.scanMode == ScanMode.INGREDIENTS) vm::processIngredientText else vm::processText,
-                    onBack = { vm.navigate(Screen.SCAN) },
+                    onBack = { vm.navigate(Screen.HOME) },
                     scanMode = ui.scanMode
                 )
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
@@ -181,39 +234,16 @@ fun AppRoot(vm: MainViewModel) {
                     productTitle = ingredientTitle,
                     source = ingredientSource,
                     memoryAlerts = memoryAlerts,
-                    onBack = { vm.navigate(Screen.SCAN) },
+                    onBack = { vm.navigate(Screen.HOME) },
                     onOpenLibrary = vm::openAdditiveLibrary,
                     aiConfigured = aiCfg.isConfigured,
                     onOpenAi = vm::openIngredientAi,
-                    onOpenSettings = { vm.navigate(Screen.SETTINGS) }
+                    onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
                 )
                 Screen.ADDITIVES -> AdditiveLibraryScreen(
-                    onBack = { vm.navigate(Screen.SCAN) }
+                    onBack = { vm.back() }
                 )
-                Screen.ABOUT -> AboutScreen()
-                Screen.SETTINGS -> SettingsScreen(
-                    ai = aiCfg,
-                    testingAi = ui.aiTesting,
-                    testMessage = ui.aiTestMessage,
-                    onSave = vm::saveAiSettings,
-                    onTest = vm::testAiSettings,
-                    onDismissTest = vm::dismissAiTest,
-                    onOpenUsage = { vm.navigate(Screen.USAGE) },
-                    usageSummary = usageSummary(aiUsage),
-                    onOpenAbout = { vm.navigate(Screen.ABOUT) },
-                    onSavePrompt = vm::saveCustomPrompt,
-                    models = modelList.models,
-                    modelsLoading = modelList.loading,
-                    modelsError = modelList.error,
-                    onLoadModels = vm::loadModels,
-                    onResetModels = vm::resetModels,
-                    memoryCount = memories.size,
-                    memoryEnabled = memoryEnabled,
-                    memoryConsentAsked = memoryConsentAsked,
-                    onOpenMemory = { vm.navigate(Screen.MEMORY) },
-                    onSetMemoryEnabled = vm::setMemoryEnabled,
-                    onMarkConsentAsked = vm::markMemoryConsentAsked
-                )
+                Screen.ABOUT -> AboutScreen(onBack = { vm.navigate(Screen.SETTINGS) })
                 Screen.MEMORY -> MemoryScreen(
                     memories = memories,
                     tidySummary = memoryTidySummary,
@@ -238,7 +268,7 @@ fun AppRoot(vm: MainViewModel) {
                     onSend = vm::askAi,
                     onRetry = vm::retryAi,
                     onStop = vm::stopAi,
-                    onOpenSettings = { vm.navigate(Screen.SETTINGS) },
+                    onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) },
                     onClear = vm::clearAiChat,
                     onSendMany = vm::askMany,
                     pendingMemories = pendingMemories,
@@ -257,7 +287,7 @@ fun AppRoot(vm: MainViewModel) {
                     onSend = vm::askAi,
                     onRetry = vm::retryAi,
                     onStop = vm::stopAi,
-                    onOpenSettings = { vm.navigate(Screen.SETTINGS) },
+                    onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) },
                     onClear = vm::clearAiChat,
                     onSendMany = vm::askMany,
                     showBack = false,
@@ -298,7 +328,7 @@ fun AppRoot(vm: MainViewModel) {
 
 /** 设置页入口的一行摘要：本月费用与调用次数。 */
 private fun usageSummary(records: List<com.nutrilens.app.data.AiUsageEntity>): String {
-    if (records.isEmpty()) return ""
+    if (records.isEmpty()) return "暂无调用"
     val c = java.util.Calendar.getInstance().apply {
         set(java.util.Calendar.DAY_OF_MONTH, 1); set(java.util.Calendar.HOUR_OF_DAY, 0)
         set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
@@ -310,18 +340,18 @@ private fun usageSummary(records: List<com.nutrilens.app.data.AiUsageEntity>): S
 @Composable
 private fun ProcessingOverlay(status: String) {
     Box(
-        modifier = Modifier.fillMaxSize().background(Color(0x66000000)),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
         contentAlignment = Alignment.Center
     ) {
-        Surface(shape = RoundedCornerShape(18.dp), color = Surf) {
+        Surface(shape = Radius.xlShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
             Column(
-                modifier = Modifier.padding(28.dp),
+                modifier = Modifier.padding(Spacing.xxl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 CircularProgressIndicator()
-                Spacer(Modifier.height(14.dp))
-                Text(status.ifBlank { "处理中…" })
+                Spacer(Modifier.height(Spacing.md))
+                Text(status.ifBlank { "处理中…" }, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

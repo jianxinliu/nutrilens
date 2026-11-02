@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nutrilens.app.NutriLensApp
 import com.nutrilens.app.ai.AdvisorCapabilities
+import com.nutrilens.app.ai.AgentPrompt
 import com.nutrilens.app.ai.AiChatState
 import com.nutrilens.app.ai.AiClient
 import com.nutrilens.app.ai.AiMessage
@@ -38,11 +39,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES, USAGE }
+enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, CONSULT }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
 
-enum class AiTopic { NUTRITION, INGREDIENTS }
+enum class AiTopic { NUTRITION, INGREDIENTS, GENERAL }
 
 /** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
 data class RecognitionSource(val byAi: Boolean, val note: String = "")
@@ -144,17 +145,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 营养解读与配料表解读各自一份对话，互不覆盖。 */
     private val _ai = MutableStateFlow(AiChatState())
     private val _ingredientAi = MutableStateFlow(AiChatState())
+    /** 独立入口的健康咨询会话。 */
+    private val _generalAi = MutableStateFlow(AiChatState())
     private val _aiTopic = MutableStateFlow(AiTopic.NUTRITION)
     val aiTopic: StateFlow<AiTopic> = _aiTopic.asStateFlow()
-    val ai: StateFlow<AiChatState> = combine(_aiTopic, _ai, _ingredientAi) { t, n, i ->
-        if (t == AiTopic.INGREDIENTS) i else n
+    val ai: StateFlow<AiChatState> = combine(_aiTopic, _ai, _ingredientAi, _generalAi) { t, n, i, g ->
+        when (t) {
+            AiTopic.INGREDIENTS -> i
+            AiTopic.GENERAL -> g
+            AiTopic.NUTRITION -> n
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AiChatState())
+
+    /** App 提供给模型的本地工具（扫描记录、添加剂库、营养素参考值）。 */
+    private val agentTools by lazy { com.nutrilens.app.ai.AgentTools(historyDao) }
 
     /** 配料表原文（与营养标签原文分开，避免两种 AI 上下文串台）。 */
     private var ingredientRawText: String = ""
 
-    private fun chatFlow(t: AiTopic): MutableStateFlow<AiChatState> =
-        if (t == AiTopic.INGREDIENTS) _ingredientAi else _ai
+    private fun chatFlow(t: AiTopic): MutableStateFlow<AiChatState> = when (t) {
+        AiTopic.INGREDIENTS -> _ingredientAi
+        AiTopic.GENERAL -> _generalAi
+        AiTopic.NUTRITION -> _ai
+    }
 
     val aiSettings: StateFlow<AiSettings> =
         settings.aiSettingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, AiSettings())
@@ -183,6 +196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun navigate(screen: Screen) {
+        if (screen == Screen.CONSULT) _aiTopic.value = AiTopic.GENERAL
         _ui.update { it.copy(screen = screen, error = null) }
     }
 
@@ -190,8 +204,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun back(): Boolean {
         val target = when (_ui.value.screen) {
             Screen.SCAN -> return false
-            Screen.AI -> if (_aiTopic.value == AiTopic.INGREDIENTS) Screen.INGREDIENT_RESULT else Screen.RESULT
-            Screen.USAGE -> Screen.SETTINGS
+            Screen.AI -> when (_aiTopic.value) {
+                AiTopic.INGREDIENTS -> Screen.INGREDIENT_RESULT
+                AiTopic.NUTRITION -> Screen.RESULT
+                AiTopic.GENERAL -> Screen.SCAN
+            }
+            Screen.USAGE, Screen.ABOUT -> Screen.SETTINGS
             else -> Screen.SCAN
         }
         navigate(target)
@@ -257,9 +275,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (st.messages.isEmpty() && !st.loading) generateAiInterpretation()
     }
 
+    /** 独立入口：健康咨询（不绑定某次扫描，模型可用工具查记录）。 */
+    fun openConsult() {
+        _aiTopic.value = AiTopic.GENERAL
+        _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
+    }
+
     /** AI 页返回到对应的结果页。 */
     fun closeAi() {
-        navigate(if (_aiTopic.value == AiTopic.INGREDIENTS) Screen.INGREDIENT_RESULT else Screen.RESULT)
+        back()
+    }
+
+    /** 一次问多个角度（多选追问卡片）。 */
+    fun askMany(questions: List<String>) {
+        val qs = questions.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (qs.isEmpty()) return
+        askAi(com.nutrilens.app.ai.AgentPrompt.multiQuestion(qs))
     }
 
     /** 每个话题一个进行中的请求，清空或重新生成时取消旧请求。 */
@@ -268,21 +299,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun generateAiInterpretation() {
         val t = _aiTopic.value
         val chat = chatFlow(t)
-        val first = if (t == AiTopic.INGREDIENTS) {
-            val a = _ingredientResult.value
-            if (a == null || !a.ok) {
-                chat.update { it.copy(error = "没有可解读的配料表，请先扫描配料表。") }
+        val first = when (t) {
+            AiTopic.GENERAL -> {
+                // 独立咨询没有首次解读，等用户提问
+                chat.update { it.copy(error = null) }
                 return
             }
-            // 第一条消息附带标签原图（视觉模型可直接核对），界面上不显示这条指令
-            AiMessage("user", IngredientAdvisorPrompt.interpretationRequest(), imagePath = _ingredientImage.value, hidden = true)
-        } else {
-            val result = _result.value
-            if (result == null || !result.ok) {
-                chat.update { it.copy(error = "没有可解读的分析结果，请先扫描营养成分表。") }
-                return
+            AiTopic.INGREDIENTS -> {
+                val a = _ingredientResult.value
+                if (a == null || !a.ok) {
+                    chat.update { it.copy(error = "没有可解读的配料表，请先扫描配料表。") }
+                    return
+                }
+                // 第一条消息附带标签原图（视觉模型可直接核对），界面上不显示这条指令
+                AiMessage("user", AgentPrompt.INGREDIENT_REQUEST, imagePath = _ingredientImage.value, hidden = true)
             }
-            AiMessage("user", HealthAdvisorPrompt.interpretationRequest(), imagePath = _resultImage.value, hidden = true)
+            AiTopic.NUTRITION -> {
+                val result = _result.value
+                if (result == null || !result.ok) {
+                    chat.update { it.copy(error = "没有可解读的分析结果，请先扫描营养成分表。") }
+                    return
+                }
+                AiMessage("user", AgentPrompt.NUTRITION_REQUEST, imagePath = _resultImage.value, hidden = true)
+            }
         }
         chat.value = AiChatState(messages = listOf(first), loading = true)
         launchAi(t)
@@ -334,20 +373,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val history = chat.value.messages
             val hasImage = cfg.supportsVision && history.any { it.imagePath != null }
             val today = "今天是 ${java.time.LocalDate.now()}。"
-            // 顺序固定：静态系统提示词 → 本次标签上下文（含日期）→ 压缩后的历史，利于前缀缓存
-            val payload = mutableListOf<AiMessage>()
-            if (t == AiTopic.INGREDIENTS) {
-                payload += AiMessage("system", IngredientAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage))
-                val ctx = _ingredientResult.value?.takeIf { it.ok }?.let { IngredientAdvisorPrompt.contextMessage(it, ingredientRawText) }
-                payload += AiMessage("system", listOfNotNull(ctx, today).joinToString("\n\n"))
-            } else {
-                payload += AiMessage("system", HealthAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage))
-                val ctx = _result.value?.takeIf { it.ok }?.let { HealthAdvisorPrompt.contextMessage(it, currentRawText) }
-                payload += AiMessage("system", listOfNotNull(ctx, today).joinToString("\n\n"))
+            // 顺序固定：所有对话共用的静态提示词 → 本次能力/标签上下文/日期 → 压缩后的历史，利于前缀缓存
+            val ctx: String? = when (t) {
+                AiTopic.INGREDIENTS -> _ingredientResult.value?.takeIf { it.ok }
+                    ?.let { "【当前话题：用户刚扫描的配料表】\n" + IngredientAdvisorPrompt.contextMessage(it, ingredientRawText) }
+                AiTopic.NUTRITION -> _result.value?.takeIf { it.ok }
+                    ?.let { "【当前话题：用户刚扫描的营养成分表】\n" + HealthAdvisorPrompt.contextMessage(it, currentRawText) }
+                AiTopic.GENERAL -> "【当前话题：独立健康咨询】用户没有指定某次扫描。问题涉及用户吃过或扫过的食品时，用 list_scans / get_scan 查记录。"
             }
+            val payload = mutableListOf<AiMessage>()
+            payload += AiMessage("system", AgentPrompt.SYSTEM_PROMPT)
+            payload += AiMessage("system", listOfNotNull(AdvisorCapabilities.note(cfg, hasImage).trim(), ctx, today).joinToString("\n\n"))
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
-            val purpose = if (t == AiTopic.INGREDIENTS) com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS else com.nutrilens.app.ai.AiPurpose.CONSULT_NUTRITION
-            val res = AiClient.converse(cfg, payload, purpose) { partial ->
+            val purpose = when (t) {
+                AiTopic.INGREDIENTS -> com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS
+                AiTopic.NUTRITION -> com.nutrilens.app.ai.AiPurpose.CONSULT_NUTRITION
+                AiTopic.GENERAL -> com.nutrilens.app.ai.AiPurpose.CONSULT_GENERAL
+            }
+            val res = AiClient.converse(cfg, payload, purpose, agentTools) { partial ->
                 chat.update { it.copy(streaming = partial) }
             }
             res.onSuccess { produced ->

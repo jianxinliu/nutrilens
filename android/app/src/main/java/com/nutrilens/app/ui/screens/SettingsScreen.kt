@@ -60,7 +60,8 @@ fun SettingsScreen(
     onTest: (AiSettings) -> Unit,
     onDismissTest: () -> Unit,
     onOpenUsage: () -> Unit = {},
-    usageSummary: String = ""
+    usageSummary: String = "",
+    onOpenAbout: () -> Unit = {}
 ) {
     var provider by remember(ai) { mutableStateOf(ai.provider) }
     var baseUrl by remember(ai) { mutableStateOf(ai.baseUrl) }
@@ -102,6 +103,20 @@ fun SettingsScreen(
     ) {
         Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Teal700)
         Text("AI 解读 Provider、识别引擎与隐私说明", fontSize = 12.sp, color = Muted)
+        Spacer(Modifier.height(10.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAbout),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, CardBorder)
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("关于食鉴", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("版本、识别引擎、依据与免责声明", fontSize = 12.sp, color = Muted)
+                }
+                Text("查看 ›", color = Teal700, fontSize = 13.sp)
+            }
+        }
         Spacer(Modifier.height(16.dp))
 
         SectionTitle("AI 解读 / 健康顾问")
@@ -322,7 +337,7 @@ fun SettingsScreen(
             text = {
                 SelectionContainer {
                     Text(
-                        text = HealthAdvisorPrompt.SYSTEM_PROMPT,
+                        text = com.nutrilens.app.ai.AgentPrompt.SYSTEM_PROMPT,
                         fontSize = 11.sp,
                         modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
                     )

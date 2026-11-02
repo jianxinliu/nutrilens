@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
@@ -123,9 +124,16 @@ fun AiAdvisorScreen(
     onRetry: () -> Unit,
     onStop: () -> Unit = {},
     onOpenSettings: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onSendMany: (List<String>) -> Unit = { qs -> qs.forEach(onSend) },
+    showBack: Boolean = true,
+    starters: List<String> = emptyList(),
+    placeholder: String = "继续追问…"
 ) {
     var input by remember { mutableStateOf("") }
+    // 最新一次回答的追问卡片；没有对话时用开场卡片
+    val lastCards = ai.messages.lastOrNull { it.role == "assistant" && it.toolCalls.isEmpty() }?.cards.orEmpty()
+    val cards = if (ai.messages.none { !it.hidden }) starters else lastCards
     val listState = rememberLazyListState()
     val items = remember(ai.messages, ai.streaming, ai.loading) { buildItems(ai.messages + ai.streaming, ai.loading, ai.streaming.isNotEmpty()) }
     val streamLen = ai.streaming.sumOf { it.content.length + it.reasoning.length }
@@ -140,7 +148,8 @@ fun AiAdvisorScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") }
+            if (showBack) IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") }
+            else Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (configured) {
@@ -183,6 +192,18 @@ fun AiAdvisorScreen(
                     fontSize = 11.sp, color = Color(0xFF92400E)
                 )
             }
+            if (ai.messages.none { !it.hidden } && !ai.loading && starters.isNotEmpty()) {
+                item {
+                    Column(Modifier.padding(vertical = 12.dp)) {
+                        Text("想问点什么？", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "饮食、营养、食品添加剂都可以问。我能查看你的扫描记录，也会在需要时联网核对权威资料。",
+                            fontSize = 13.sp, color = Muted, lineHeight = 19.sp
+                        )
+                    }
+                }
+            }
             items(items) { item ->
                 when (item) {
                     is ChatItem.User -> UserBubble(item.text)
@@ -203,8 +224,8 @@ fun AiAdvisorScreen(
                     }
                 }
             }
-            if (!ai.loading && ai.hasAnswer && ai.error == null) {
-                item { SuggestionRow(title, onSend) }
+            if (!ai.loading && ai.error == null && cards.isNotEmpty()) {
+                item(key = cards.joinToString("|")) { FollowUpCards(cards, onSendMany) }
             }
         }
 
@@ -215,7 +236,7 @@ fun AiAdvisorScreen(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("继续追问…") },
+                placeholder = { Text(placeholder) },
                 modifier = Modifier.weight(1f),
                 maxLines = 4
             )
@@ -235,12 +256,40 @@ fun AiAdvisorScreen(
     }
 }
 
+/**
+ * 追问卡片（模型顺带生成）：点一下选中/取消，可多选；选一张直接问，选多张一起问。
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun SuggestionRow(title: String, onSend: (String) -> Unit) {
-    val qs = if (title.contains("配料")) listOf("孩子能吃吗？", "孕妇能吃吗？", "有更好的替代品吗？")
-    else listOf("减脂期能吃吗？", "糖尿病人能吃吗？", "一天吃多少合适？")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        qs.forEach { q -> AssistChip(onClick = { onSend(q) }, label = { Text(q, fontSize = 12.sp) }) }
+private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Unit) {
+    var selected by remember(cards) { mutableStateOf(listOf<String>()) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            if (selected.isEmpty()) "想了解更多？可多选" else "已选 ${selected.size} 个角度",
+            fontSize = 12.sp, color = Muted
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            cards.forEach { q ->
+                val on = q in selected
+                androidx.compose.material3.FilterChip(
+                    selected = on,
+                    onClick = { selected = if (on) selected - q else selected + q },
+                    label = { Text(q, fontSize = 13.sp) },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Teal700.copy(alpha = 0.16f),
+                        selectedLabelColor = Teal700
+                    )
+                )
+            }
+        }
+        if (selected.isNotEmpty()) {
+            Button(onClick = { val qs = selected; selected = emptyList(); onSendMany(qs) }) {
+                Text(if (selected.size == 1) "问这个" else "一起问（${selected.size}）")
+            }
+        }
     }
 }
 
@@ -335,12 +384,20 @@ private fun ThinkingBlock(text: String, expandedWhileLive: Boolean) {
 @Composable
 private fun SearchStep(step: AiMessage) {
     val done = step.content.isNotEmpty()
-    val verb = if (step.toolName == "fetch_url") "读取网页" else "联网检索"
+    val label = when (step.toolName) {
+        "fetch_url" -> "读取网页：${step.toolQuery.orEmpty()}"
+        "web_search" -> "联网检索：${step.toolQuery.orEmpty()}"
+        else -> step.toolQuery.orEmpty() // 本地工具：描述已包含动词（查看扫描记录 / 查添加剂库…）
+    }
+    val local = step.toolName != "fetch_url" && step.toolName != "web_search"
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(14.dp))
+        Icon(
+            if (local) Icons.Filled.List else Icons.Filled.Search,
+            contentDescription = null, tint = Muted, modifier = Modifier.size(14.dp)
+        )
         Spacer(Modifier.width(4.dp))
         Text(
-            "$verb：${step.toolQuery.orEmpty()}" + if (done) (if (step.sources.isNotEmpty()) " · ${step.sources.size} 条结果" else "") else " …",
+            label + if (done) (if (step.sources.isNotEmpty()) " · ${step.sources.size} 条结果" else "") else " …",
             fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
         )
     }

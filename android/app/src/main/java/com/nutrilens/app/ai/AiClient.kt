@@ -84,6 +84,7 @@ object AiClient {
         settings: AiSettings,
         history: List<AiMessage>,
         purpose: String,
+        localTools: AgentTools? = null,
         onProgress: (List<AiMessage>) -> Unit
     ): Result<List<AiMessage>> = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
@@ -93,7 +94,12 @@ object AiClient {
         try {
           runCatching {
             val produced = mutableListOf<AiMessage>()
-            val useTools = settings.canUseWebSearch
+            // 工具列表在一次对话里保持不变（工具定义也在缓存前缀里）
+            val toolSpecs: JSONArray? = JSONArray().apply {
+                if (settings.canUseWebSearch) for (i in 0 until TOOLS.length()) put(TOOLS.get(i))
+                localTools?.specs?.let { s -> for (i in 0 until s.length()) put(s.get(i)) }
+            }.takeIf { it.length() > 0 }
+            val useTools = toolSpecs != null
             var round = 0
             var answer: List<AiMessage>? = null
             while (answer == null) {
@@ -104,16 +110,23 @@ object AiClient {
                     streamChat(
                         settings = settings,
                         messages = history + produced,
-                        tools = useTools,
+                        tools = toolSpecs,
                         toolChoiceNone = useTools && !allowTools,
                         usageOut = box
-                    ) { partial -> onProgress(produced + partial) }
+                    ) { partial ->
+                        val (body, _) = AgentPrompt.splitCards(partial.content)
+                        onProgress(produced + partial.copy(content = body))
+                    }
                 } finally {
                     total += box.usage
                 }
                 if (msg.toolCalls.isEmpty()) {
                     val cost = AiPricing.costYuan(settings.model, settings.isDeepSeek, total, started)
-                    val final = msg.copy(elapsedMs = System.currentTimeMillis() - started, usage = total, costYuan = cost)
+                    val (body, cards) = AgentPrompt.splitCards(msg.content)
+                    val final = msg.copy(
+                        content = body, cards = cards,
+                        elapsedMs = System.currentTimeMillis() - started, usage = total, costYuan = cost
+                    )
                     if (final.content.isBlank()) {
                         throw IllegalStateException(
                             if (final.reasoning.isNotBlank()) "回答在思考阶段被截断，请在设置里调大 Max tokens 后重试" else "AI 返回内容为空"
@@ -130,7 +143,11 @@ object AiClient {
                             toolQuery = describeCall(call)
                         )
                         onProgress(produced + pending)
-                        val result = runTool(settings, call, pending)
+                        val result = if (localTools != null && call.name in localTools.names) {
+                            val out = runCatching { localTools.run(call.name, call.arguments) }
+                                .getOrElse { "$TOOL_FAILED${it.message ?: it.javaClass.simpleName}" }
+                            pending.copy(content = out)
+                        } else runTool(settings, call, pending)
                         if (!result.content.startsWith(TOOL_FAILED)) {
                             total += when (call.name) {
                                 "web_search" -> AiUsage(searchCalls = 1)
@@ -229,7 +246,7 @@ object AiClient {
     private fun streamChat(
         settings: AiSettings,
         messages: List<AiMessage>,
-        tools: Boolean,
+        tools: JSONArray?,
         toolChoiceNone: Boolean,
         usageOut: UsageBox,
         onPartial: (AiMessage) -> Unit
@@ -241,8 +258,8 @@ object AiClient {
             put("messages", JSONArray().apply {
                 messages.forEach { put(toJson(settings, it, imageCache)) }
             })
-            if (tools) {
-                put("tools", TOOLS)
+            if (tools != null) {
+                put("tools", tools)
                 if (toolChoiceNone) put("tool_choice", "none")
             }
         }
@@ -397,6 +414,10 @@ object AiClient {
         return when (call.name) {
             "web_search" -> args?.optString("query").orEmpty()
             "fetch_url" -> args?.optString("url").orEmpty()
+            "list_scans" -> "查看扫描记录"
+            "get_scan" -> "读取记录 #" + (args?.optString("id").orEmpty())
+            "lookup_additive" -> "查添加剂库：" + args?.optString("name").orEmpty()
+            "nutrient_reference" -> "查营养素参考值：" + args?.optString("name").orEmpty()
             else -> call.arguments.take(120)
         }
     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MenuBook
@@ -60,6 +61,16 @@ import com.nutrilens.app.vm.Screen
 
 private data class TabItem(val screen: Screen, val label: String, val icon: ImageVector)
 
+/** 健康咨询的开场卡片（可多选）。 */
+private val CONSULT_STARTERS = listOf(
+    "我最近扫的食品哪个最健康？",
+    "一天吃多少糖算超标？",
+    "减脂期零食怎么选？",
+    "代糖饮料真的无害吗？",
+    "怎么看营养成分表？",
+    "高血压要注意哪些食品？"
+)
+
 @Composable
 fun AppRoot(vm: MainViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -88,7 +99,7 @@ fun AppRoot(vm: MainViewModel) {
 
     val showBar = ui.screen == Screen.SCAN || ui.screen == Screen.HISTORY ||
         ui.screen == Screen.ABOUT || ui.screen == Screen.SETTINGS ||
-        ui.screen == Screen.ADDITIVES
+        ui.screen == Screen.ADDITIVES || ui.screen == Screen.CONSULT
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -96,10 +107,10 @@ fun AppRoot(vm: MainViewModel) {
             if (showBar) {
                 val tabs = listOf(
                     TabItem(Screen.SCAN, "扫描", Icons.Filled.Search),
+                    TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
                     TabItem(Screen.ADDITIVES, "添加剂", Icons.Filled.MenuBook),
                     TabItem(Screen.HISTORY, "记录", Icons.Filled.List),
-                    TabItem(Screen.SETTINGS, "设置", Icons.Filled.Settings),
-                    TabItem(Screen.ABOUT, "关于", Icons.Filled.Info)
+                    TabItem(Screen.SETTINGS, "设置", Icons.Filled.Settings)
                 )
                 NavigationBar {
                     tabs.forEach { tab ->
@@ -159,7 +170,8 @@ fun AppRoot(vm: MainViewModel) {
                     onTest = vm::testAiSettings,
                     onDismissTest = vm::dismissAiTest,
                     onOpenUsage = { vm.navigate(Screen.USAGE) },
-                    usageSummary = usageSummary(aiUsage)
+                    usageSummary = usageSummary(aiUsage),
+                    onOpenAbout = { vm.navigate(Screen.ABOUT) }
                 )
                 Screen.USAGE -> UsageScreen(
                     records = aiUsage,
@@ -170,14 +182,32 @@ fun AppRoot(vm: MainViewModel) {
                     ai = ai,
                     configured = aiCfg.isConfigured,
                     providerLabel = aiCfg.providerLabel,
-                    title = if (aiTopic == AiTopic.INGREDIENTS) "AI 配料表解读" else "AI 健康顾问",
+                    title = if (aiTopic == AiTopic.INGREDIENTS) "AI 配料表解读" else "AI 营养解读",
                     capabilities = aiCfg.capabilityLabel,
                     onBack = vm::closeAi,
                     onSend = vm::askAi,
                     onRetry = vm::retryAi,
                     onStop = vm::stopAi,
                     onOpenSettings = { vm.navigate(Screen.SETTINGS) },
-                    onClear = vm::clearAiChat
+                    onClear = vm::clearAiChat,
+                    onSendMany = vm::askMany
+                )
+                Screen.CONSULT -> AiAdvisorScreen(
+                    ai = ai,
+                    configured = aiCfg.isConfigured,
+                    providerLabel = aiCfg.providerLabel,
+                    title = "健康咨询",
+                    capabilities = aiCfg.capabilityLabel,
+                    onBack = vm::closeAi,
+                    onSend = vm::askAi,
+                    onRetry = vm::retryAi,
+                    onStop = vm::stopAi,
+                    onOpenSettings = { vm.navigate(Screen.SETTINGS) },
+                    onClear = vm::clearAiChat,
+                    onSendMany = vm::askMany,
+                    showBack = false,
+                    starters = CONSULT_STARTERS,
+                    placeholder = "问问饮食与营养的问题…"
                 )
             }
         }

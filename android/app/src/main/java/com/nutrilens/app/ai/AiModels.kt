@@ -38,7 +38,9 @@ data class AiMessage(
     /** 本次回答累计用量（只在最终回答上设置）。 */
     val usage: com.nutrilens.engine.AiUsage? = null,
     /** 本次回答估算费用（元）；未知价格为 null。 */
-    val costYuan: Double? = null
+    val costYuan: Double? = null,
+    /** 模型顺带生成的追问卡片（只在最终回答上）。 */
+    val cards: List<String> = emptyList()
 )
 
 /** 一次 AI 操作结束时上报的用量记录，由 [AiClient.usageListener] 接收并入库。 */
@@ -60,6 +62,7 @@ object AiPurpose {
     const val RECOGNIZE_INGREDIENTS = "recognize_ingredients"
     const val CONSULT_NUTRITION = "consult_nutrition"
     const val CONSULT_INGREDIENTS = "consult_ingredients"
+    const val CONSULT_GENERAL = "consult_general"
     const val TEST = "test"
 
     fun label(p: String): String = when (p) {
@@ -67,6 +70,7 @@ object AiPurpose {
         RECOGNIZE_INGREDIENTS -> "识别配料表"
         CONSULT_NUTRITION -> "营养解读 / 追问"
         CONSULT_INGREDIENTS -> "配料表解读 / 追问"
+        CONSULT_GENERAL -> "健康咨询"
         TEST -> "测试连接"
         else -> p
     }

@@ -62,6 +62,21 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { p -> if (text.isBlank()) p.remove(KEY_AI_PROMPT) else p[KEY_AI_PROMPT] = text }
     }
 
+    /** 记忆功能开关，默认关闭；首次开启前需展示说明。 */
+    val memoryEnabledFlow: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_MEMORY_ENABLED] ?: false }
+
+    suspend fun setMemoryEnabled(v: Boolean) {
+        context.dataStore.edit { it[KEY_MEMORY_ENABLED] = v }
+    }
+
+    val memoryConsentAskedFlow: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_MEMORY_CONSENT_ASKED] ?: false }
+
+    suspend fun setMemoryConsentAsked(v: Boolean) {
+        context.dataStore.edit { it[KEY_MEMORY_CONSENT_ASKED] = v }
+    }
+
     companion object {
         const val OCR_MLKIT = "mlkit"
         const val OCR_ONNX = "onnx"
@@ -77,5 +92,8 @@ class SettingsRepository(private val context: Context) {
         private val KEY_AI_WEB_SEARCH = booleanPreferencesKey("ai_web_search")
         private val KEY_AI_RECOGNITION = booleanPreferencesKey("ai_recognition")
         private val KEY_AI_PROMPT = stringPreferencesKey("ai_custom_prompt")
+
+        private val KEY_MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
+        private val KEY_MEMORY_CONSENT_ASKED = booleanPreferencesKey("memory_consent_asked")
     }
 }

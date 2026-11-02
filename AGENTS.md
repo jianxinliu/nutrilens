@@ -66,7 +66,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 6. 数据与存储
 
-- Room `AppDatabase` 当前 **version 4**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- Room `AppDatabase` 当前 **version 5**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
 - 表：`history`（每次识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）。
 - 图片：`filesDir/scans/scan_<ts>.jpg`（历史记录用，JPEG 92）；配料最新图放 `cacheDir`。删除记录时同步删文件。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
@@ -94,9 +94,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - `/models` 返回的 `input_modalities` 能更准判断是否支持看图，目前仍按模型名规则判断。
 - 思考深度默认「高」，首次解读约 30–45 秒；可考虑默认「低」减半耗时（待用户决定）。
 - 本地 OCR 在多栏营养表（如 godiva）上仍不如 AI 看图；长配料行偶有串行错误。
-- 记忆功能（用户 2026-11-02 提出）尚未实现，设计见第 10 节。
+- 记忆功能已实现（2026-11-02）：引擎侧 `engine/Memory.kt`（`MemoryCategory`/`MemoryEntry`/`MemoryRules`/`MemoryDigest`），数据侧 `data/MemoryEntity`+`MemoryDao`+`MemoryRepository`（房间表 `memory`），界面 `ui/screens/MemoryScreen.kt`，入口在「设置 → 我的记忆」。模型通过工具 `save_memory`/`list_memories` 写入与查询，界面弹 5 秒可撤销的确认卡片；扫描结果页用 `MemoryRules` 在本地生成提醒（`ui/MemoryAlertCard.kt`）。详见第 10 节。
 
-## 10. 记忆功能（设计决策，待实现）
+## 10. 记忆功能（已实现，2026-11-02）
 
 用户诉求：作为健康 agent 要了解用户、有记忆，能定时整理更新，用户可查看修改，每条记忆带时间。
 

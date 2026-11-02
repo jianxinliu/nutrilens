@@ -47,6 +47,7 @@ import com.nutrilens.app.ui.screens.AiAdvisorScreen
 import com.nutrilens.app.ui.screens.IngredientResultScreen
 import com.nutrilens.app.ui.screens.HistoryScreen
 import com.nutrilens.app.ui.screens.ManualEntryScreen
+import com.nutrilens.app.ui.screens.MemoryScreen
 import com.nutrilens.app.ui.screens.ResultScreen
 import com.nutrilens.app.ui.screens.ScanScreen
 import com.nutrilens.app.ui.screens.SettingsScreen
@@ -86,6 +87,11 @@ fun AppRoot(vm: MainViewModel) {
     val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
     val aiUsage by vm.aiUsage.collectAsStateWithLifecycle()
     val modelList by vm.modelList.collectAsStateWithLifecycle()
+    val memories by vm.memories.collectAsStateWithLifecycle()
+    val memoryEnabled by vm.memoryEnabled.collectAsStateWithLifecycle()
+    val memoryConsentAsked by vm.memoryConsentAsked.collectAsStateWithLifecycle()
+    val memoryAlerts by vm.memoryAlerts.collectAsStateWithLifecycle()
+    val pendingMemories by vm.pendingMemories.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.error) {
@@ -133,6 +139,7 @@ fun AppRoot(vm: MainViewModel) {
                     result = result,
                     imagePath = resultImage,
                     source = resultSource,
+                    memoryAlerts = memoryAlerts,
                     onBack = { vm.navigate(Screen.SCAN) },
                     aiConfigured = aiCfg.isConfigured,
                     onOpenAi = vm::openAiAdvisor,
@@ -154,6 +161,7 @@ fun AppRoot(vm: MainViewModel) {
                     analysis = ingredientResult,
                     imagePath = ingredientImage,
                     source = ingredientSource,
+                    memoryAlerts = memoryAlerts,
                     onBack = { vm.navigate(Screen.SCAN) },
                     onOpenLibrary = vm::openAdditiveLibrary,
                     aiConfigured = aiCfg.isConfigured,
@@ -179,7 +187,20 @@ fun AppRoot(vm: MainViewModel) {
                     modelsLoading = modelList.loading,
                     modelsError = modelList.error,
                     onLoadModels = vm::loadModels,
-                    onResetModels = vm::resetModels
+                    onResetModels = vm::resetModels,
+                    memoryCount = memories.size,
+                    memoryEnabled = memoryEnabled,
+                    memoryConsentAsked = memoryConsentAsked,
+                    onOpenMemory = { vm.navigate(Screen.MEMORY) },
+                    onSetMemoryEnabled = vm::setMemoryEnabled,
+                    onMarkConsentAsked = vm::markMemoryConsentAsked
+                )
+                Screen.MEMORY -> MemoryScreen(
+                    memories = memories,
+                    onBack = { vm.navigate(Screen.SETTINGS) },
+                    onUpdate = vm::updateMemory,
+                    onDelete = vm::deleteMemory,
+                    onClearAll = vm::clearMemories
                 )
                 Screen.USAGE -> UsageScreen(
                     records = aiUsage,
@@ -198,7 +219,10 @@ fun AppRoot(vm: MainViewModel) {
                     onStop = vm::stopAi,
                     onOpenSettings = { vm.navigate(Screen.SETTINGS) },
                     onClear = vm::clearAiChat,
-                    onSendMany = vm::askMany
+                    onSendMany = vm::askMany,
+                    pendingMemories = pendingMemories,
+                    onConfirmMemory = vm::confirmPendingMemory,
+                    onUndoMemory = vm::undoPendingMemory
                 )
                 Screen.CONSULT -> AiAdvisorScreen(
                     ai = ai,
@@ -215,7 +239,10 @@ fun AppRoot(vm: MainViewModel) {
                     onSendMany = vm::askMany,
                     showBack = false,
                     starters = CONSULT_STARTERS,
-                    placeholder = "问问饮食与营养的问题…"
+                    placeholder = "问问饮食与营养的问题…",
+                    pendingMemories = pendingMemories,
+                    onConfirmMemory = vm::confirmPendingMemory,
+                    onUndoMemory = vm::undoPendingMemory
                 )
             }
         }

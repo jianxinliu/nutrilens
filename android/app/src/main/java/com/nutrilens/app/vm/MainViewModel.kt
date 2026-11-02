@@ -16,6 +16,7 @@ import com.nutrilens.app.ai.LabelVision
 import com.nutrilens.app.ai.VisionLabel
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.HistoryEntity
+import com.nutrilens.app.data.MemoryEntity
 import com.nutrilens.app.ocr.BitmapMapper
 import com.nutrilens.app.ocr.OnnxOcrEngine
 import com.nutrilens.app.ocr.OcrEngineProvider
@@ -39,7 +40,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, CONSULT }
+enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, CONSULT, MEMORY }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
 
@@ -47,6 +48,12 @@ enum class AiTopic { NUTRITION, INGREDIENTS, GENERAL }
 
 /** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
 data class RecognitionSource(val byAi: Boolean, val note: String = "")
+
+/** 结果页上按记忆给出的提醒（由本地规则产生，不经过模型）。 */
+data class MemoryAlert(val level: String, val title: String, val detail: String)
+
+/** 模型想记住的一条信息，等用户确认；5 秒无操作自动保存。 */
+data class PendingMemory(val id: String, val category: String, val content: String, val remainingSec: Int)
 
 data class UiState(
     val screen: Screen = Screen.SCAN,
@@ -208,8 +215,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AiChatState())
 
-    /** App 提供给模型的本地工具（扫描记录、添加剂库、营养素参考值）。 */
-    private val agentTools by lazy { com.nutrilens.app.ai.AgentTools(historyDao) }
+    /** App 提供给模型的本地工具（扫描记录、添加剂库、营养素参考值、记忆）。 */
+    private val agentTools by lazy {
+        com.nutrilens.app.ai.AgentTools(historyDao, memoryRepo) { category, content -> offerMemory(category, content) }
+    }
 
     /** 配料表原文（与营养标签原文分开，避免两种 AI 上下文串台）。 */
     private var ingredientRawText: String = ""
@@ -228,6 +237,114 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val history: StateFlow<List<HistoryEntity>> =
         historyDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // ---------------- 用户记忆 ----------------
+
+    private val memoryRepo = application.memoryRepository
+
+    /** 当前有效记忆（我的记忆页用）。 */
+    val memories: StateFlow<List<MemoryEntity>> =
+        memoryRepo.memories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val memoryEnabled: StateFlow<Boolean> =
+        settings.memoryEnabledFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val memoryConsentAsked: StateFlow<Boolean> =
+        settings.memoryConsentAskedFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** 当前结果页关联的记忆提醒。 */
+    private val _memoryAlerts = MutableStateFlow<List<MemoryAlert>>(emptyList())
+    val memoryAlerts: StateFlow<List<MemoryAlert>> = _memoryAlerts.asStateFlow()
+
+    /** 等待用户确认的新记忆。 */
+    private val _pendingMemories = MutableStateFlow<List<PendingMemory>>(emptyList())
+    val pendingMemories: StateFlow<List<PendingMemory>> = _pendingMemories.asStateFlow()
+    private val pendingMemoryJobs = HashMap<String, Job>()
+
+    fun setMemoryEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setMemoryEnabled(enabled) }
+    }
+
+    fun markMemoryConsentAsked() {
+        viewModelScope.launch { settings.setMemoryConsentAsked(true) }
+    }
+
+    fun updateMemory(id: Long, content: String) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.updateContent(id, content) } }
+    }
+
+    fun deleteMemory(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.delete(id) } }
+    }
+
+    fun clearMemories() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.clear() } }
+    }
+
+    /** 模型请求记住一条信息：界面提示，5 秒无操作自动写入。 */
+    private fun offerMemory(category: String, content: String) {
+        if (!memoryEnabled.value) return
+        val id = "${System.currentTimeMillis()}-${_pendingMemories.value.size}"
+        _pendingMemories.update { it + PendingMemory(id, category, content, CONFIRM_SECONDS) }
+        pendingMemoryJobs[id]?.cancel()
+        pendingMemoryJobs[id] = viewModelScope.launch {
+            for (s in (CONFIRM_SECONDS - 1) downTo 0) {
+                kotlinx.coroutines.delay(1_000)
+                _pendingMemories.update { list -> list.map { if (it.id == id) it.copy(remainingSec = s) else it } }
+            }
+            runCatching { memoryRepo.remember(category, content) }
+            pendingMemoryJobs.remove(id)
+            _pendingMemories.update { list -> list.filterNot { it.id == id } }
+        }
+    }
+
+    /** 用户撤销：不写入。 */
+    fun undoPendingMemory(id: String) {
+        pendingMemoryJobs.remove(id)?.cancel()
+        _pendingMemories.update { list -> list.filterNot { it.id == id } }
+    }
+
+    /** 立即确认（用户点「记住」）。 */
+    fun confirmPendingMemory(id: String) {
+        val item = _pendingMemories.value.firstOrNull { it.id == id } ?: return
+        pendingMemoryJobs.remove(id)?.cancel()
+        _pendingMemories.update { list -> list.filterNot { it.id == id } }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.remember(item.category, item.content) } }
+    }
+
+    /** 用本地规则把记忆和当前结果对照，生成提醒。 */
+    private suspend fun computeMemoryAlerts(analysis: AnalysisResult? = null, ingredientText: String? = null) {
+        val enabled = memoryEnabled.value
+        if (!enabled) {
+            _memoryAlerts.value = emptyList()
+            return
+        }
+        val entries = runCatching { memoryRepo.allActive() }.getOrDefault(emptyList())
+            .map { com.nutrilens.engine.MemoryEntry(it.id, it.category, it.content, it.firstSeenAt, it.lastSeenAt, it.mentions) }
+        if (entries.isEmpty()) {
+            _memoryAlerts.value = emptyList()
+            return
+        }
+        val list = withContext(Dispatchers.Default) {
+            when {
+                analysis != null && analysis.ok -> {
+                    val p = analysis.per100
+                    com.nutrilens.engine.MemoryRules.nutritionAlerts(
+                        entries = entries,
+                        sodiumMg = p["sodium"],
+                        sugarG = p["sugar"],
+                        satFatG = p["saturatedFat"],
+                        energyKJ = p["energy"]
+                    ).map { MemoryAlert(it.level, it.title, it.detail) }
+                }
+                !ingredientText.isNullOrBlank() -> com.nutrilens.engine.MemoryRules
+                    .ingredientAlerts(entries, ingredientText)
+                    .map { MemoryAlert(it.level, it.title, it.detail) }
+                else -> emptyList()
+            }
+        }
+        _memoryAlerts.value = list
+    }
 
     init {
         viewModelScope.launch {
@@ -263,7 +380,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 AiTopic.NUTRITION -> Screen.RESULT
                 AiTopic.GENERAL -> Screen.SCAN
             }
-            Screen.USAGE, Screen.ABOUT -> Screen.SETTINGS
+            Screen.USAGE, Screen.ABOUT, Screen.MEMORY -> Screen.SETTINGS
             else -> Screen.SCAN
         }
         navigate(target)
@@ -462,7 +579,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val payload = mutableListOf<AiMessage>()
             payload += AiMessage("system", AgentPrompt.effective(cfg.customPrompt))
-            payload += AiMessage("system", listOfNotNull(AdvisorCapabilities.note(cfg, hasImage).trim(), ctx, today).joinToString("\n\n"))
+            val memoryDigest = if (memoryEnabled.value) {
+                runCatching { memoryRepo.digest() }.getOrDefault("")
+            } else ""
+            payload += AiMessage(
+                "system",
+                listOfNotNull(
+                    AdvisorCapabilities.note(cfg, hasImage).trim(),
+                    memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
+                    ctx,
+                    today
+                ).joinToString("\n\n")
+            )
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
             val purpose = when (t) {
                 AiTopic.INGREDIENTS -> com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS
@@ -564,6 +692,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (analysis.ok) {
                     _ai.value = AiChatState()
                     persist(analysis, text, imagePathHolder, productHolder)
+                    computeMemoryAlerts(analysis = analysis)
+                } else {
+                    _memoryAlerts.value = emptyList()
                 }
             }.onFailure { t ->
                 _ui.update {
@@ -609,6 +740,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ingredientProductName = productHolder
                     _ingredientAi.value = AiChatState()
                     persistIngredients(analysis, text, imagePathHolder, productHolder)
+                    computeMemoryAlerts(ingredientText = text)
                 }
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$ocrDebug")
                 _ui.update {
@@ -644,6 +776,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ingredientProductName = null
                 _ingredientAi.value = AiChatState()
                 persistIngredients(analysis, text, null)
+                computeMemoryAlerts(ingredientText = text)
             }
             _ui.update {
                 it.copy(
@@ -679,6 +812,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (analysis.ok) {
                 _ai.value = AiChatState()
                 persist(analysis, text)
+                computeMemoryAlerts(analysis = analysis)
             }
         }
     }
@@ -693,6 +827,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ingredientRawText = item.rawText
                 ingredientProductName = item.title.takeIf { !it.startsWith("配料表") }
                 _ingredientAi.value = AiChatState()
+                computeMemoryAlerts(ingredientText = item.rawText)
                 _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
             }
             return
@@ -705,6 +840,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             currentRawText = item.rawText
             currentProductName = null
             _ai.value = AiChatState()
+            computeMemoryAlerts(analysis = analysis)
             _ui.update { it.copy(screen = Screen.RESULT, error = null) }
         }
     }
@@ -795,3 +931,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 private const val SMALL_TEXT_PX = 16f
 /** 识别平均置信度下限，低于它多半是失焦/反光。 */
 private const val LOW_CONF = 0.80f
+
+/** 新记忆的确认倒计时（秒），无操作自动记住。 */
+private const val CONFIRM_SECONDS = 5

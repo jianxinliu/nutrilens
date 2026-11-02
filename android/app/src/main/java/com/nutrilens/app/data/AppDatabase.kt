@@ -7,11 +7,12 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [HistoryEntity::class, AiUsageEntity::class], version = 4, exportSchema = false)
+@Database(entities = [HistoryEntity::class, AiUsageEntity::class, MemoryEntity::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun historyDao(): HistoryDao
     abstract fun aiUsageDao(): AiUsageDao
+    abstract fun memoryDao(): MemoryDao
 
     companion object {
         /** v2：history 增加 imagePath（原图路径），保留已有记录。 */
@@ -44,6 +45,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v5：新增 memory（用户记忆，只存本机）。列定义必须与 MemoryEntity 一致。 */
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `memory` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `category` TEXT NOT NULL, " +
+                        "`content` TEXT NOT NULL, `source` TEXT NOT NULL, `firstSeenAt` INTEGER NOT NULL, " +
+                        "`lastSeenAt` INTEGER NOT NULL, `mentions` INTEGER NOT NULL, `status` TEXT NOT NULL)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -53,7 +66,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "nutrilens.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
     }
 }

@@ -61,6 +61,7 @@ fun IngredientResultScreen(
     analysis: IngredientAnalysis?,
     imagePath: String? = null,
     source: com.nutrilens.app.vm.RecognitionSource? = null,
+    memoryAlerts: List<com.nutrilens.app.vm.MemoryAlert> = emptyList(),
     onBack: () -> Unit,
     onOpenLibrary: () -> Unit,
     aiConfigured: Boolean = false,
@@ -98,6 +99,7 @@ fun IngredientResultScreen(
             if (imagePath != null) item { ScanImagePreview(imagePath) }
             source?.let { src -> item { com.nutrilens.app.ui.SourceNote(src) } }
             item { VerdictCard(analysis) }
+            if (memoryAlerts.isNotEmpty()) item { com.nutrilens.app.ui.MemoryAlertCard(memoryAlerts) }
             if (analysis.insights.flags.isNotEmpty()) item { JudgeCard(analysis.insights) }
             item { IngredientAiCard(aiConfigured, onOpenAi, onOpenSettings) }
             item { SectionCard("成分清单（${analysis.items.size} 项）") {

@@ -67,7 +67,13 @@ fun SettingsScreen(
     modelsLoading: Boolean = false,
     modelsError: String? = null,
     onLoadModels: (AiSettings, Boolean) -> Unit = { _, _ -> },
-    onResetModels: (AiSettings) -> Unit = {}
+    onResetModels: (AiSettings) -> Unit = {},
+    memoryCount: Int = 0,
+    memoryEnabled: Boolean = false,
+    memoryConsentAsked: Boolean = false,
+    onOpenMemory: () -> Unit = {},
+    onSetMemoryEnabled: (Boolean) -> Unit = {},
+    onMarkConsentAsked: () -> Unit = {}
 ) {
     var provider by remember(ai) { mutableStateOf(ai.provider) }
     var baseUrl by remember(ai) { mutableStateOf(ai.baseUrl) }
@@ -79,6 +85,7 @@ fun SettingsScreen(
     var webSearch by remember(ai) { mutableStateOf(ai.webSearch) }
     var aiRecognition by remember(ai) { mutableStateOf(ai.aiRecognition) }
     var showPrompt by remember { mutableStateOf(false) }
+    var showMemoryConsent by remember { mutableStateOf(false) }
 
     fun draft() = AiSettings(
         provider = provider,
@@ -122,6 +129,29 @@ fun SettingsScreen(
                     Text("版本、识别引擎、依据与免责声明", fontSize = 12.sp, color = Muted)
                 }
                 Text("查看 ›", color = Teal700, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenMemory),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, CardBorder)
+        ) {
+            Row(Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("我的记忆", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        if (memoryCount > 0) "已记住 $memoryCount 条 · 点此查看与修改" else "记住你的健康状况、饮食目标和忌口",
+                        fontSize = 12.sp, color = Muted
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = memoryEnabled,
+                    onCheckedChange = { on ->
+                        if (on && !memoryConsentAsked) showMemoryConsent = true else onSetMemoryEnabled(on)
+                    }
+                )
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -314,7 +344,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(20.dp))
         SectionTitle("隐私与数据")
         Text(
-            "• 未配置 AI 时：识别与营养分析全部在手机本地完成，不联网。\n• AI 看图识别（可选）：拍照后把标签照片发送给你配置的 Provider，用于读取营养表和配料表。\n• AI 解读（可选）：仅在你点击时，发送标签文字、本地计算出的营养数据和标签照片；开启联网检索时，AI 生成的搜索词会发送到 DeepSeek 搜索服务。\n• API Key 仅保存在本机应用私有存储中，不会上传到除你配置的 Provider 之外的任何地方。",
+            "• 未配置 AI 时：识别与营养分析全部在手机本地完成，不联网。\n• AI 看图识别（可选）：拍照后把标签照片发送给你配置的 Provider，用于读取营养表和配料表。\n• AI 解读（可选）：仅在你点击时，发送标签文字、本地计算出的营养数据和标签照片；开启联网检索时，AI 生成的搜索词会发送到 DeepSeek 搜索服务。\n• API Key 仅保存在本机应用私有存储中，不会上传到除你配置的 Provider 之外的任何地方。\n• 用户记忆（健康状况、饮食目标、忌口等）：只保存在本机数据库；识别或咨询时，相关记忆会作为参考随请求发送给你配置的 AI 服务商。可在「我的记忆」中随时修改或删除。",
             fontSize = 13.sp
         )
 
@@ -326,6 +356,27 @@ fun SettingsScreen(
             color = Muted
         )
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showMemoryConsent) {
+        AlertDialog(
+            onDismissRequest = { showMemoryConsent = false },
+            title = { Text("开启记忆") },
+            text = {
+                Text(
+                    "开启后，我会记住你的健康状况、饮食目标和忌口，回答和扫描提醒会更贴合你。\n\n" +
+                        "记忆只存在这台手机上，可随时修改或删除。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onMarkConsentAsked()
+                    onSetMemoryEnabled(true)
+                    showMemoryConsent = false
+                }) { Text("开启") }
+            },
+            dismissButton = { TextButton(onClick = { showMemoryConsent = false }) { Text("暂不") } }
+        )
     }
 
     if (showPrompt) {

@@ -128,7 +128,10 @@ fun AiAdvisorScreen(
     onSendMany: (List<String>) -> Unit = { qs -> qs.forEach(onSend) },
     showBack: Boolean = true,
     starters: List<String> = emptyList(),
-    placeholder: String = "继续追问…"
+    placeholder: String = "继续追问…",
+    pendingMemories: List<com.nutrilens.app.vm.PendingMemory> = emptyList(),
+    onConfirmMemory: (String) -> Unit = {},
+    onUndoMemory: (String) -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     // 最新一次回答的追问卡片；没有对话时用开场卡片
@@ -223,6 +226,9 @@ fun AiAdvisorScreen(
                         }
                     }
                 }
+            }
+            items(pendingMemories, key = { it.id }) { p ->
+                MemoryCandidateCard(p, onConfirm = { onConfirmMemory(p.id) }, onUndo = { onUndoMemory(p.id) })
             }
             if (!ai.loading && ai.error == null && cards.isNotEmpty()) {
                 item(key = cards.joinToString("|")) { FollowUpCards(cards, onSendMany) }
@@ -516,4 +522,37 @@ private fun inline(s: String): AnnotatedString = buildAnnotatedString {
         i = m.range.last + 1
     }
     append(s.substring(i))
+}
+
+/**
+ * 模型想记住的一条信息：先给用户看，5 秒没有操作就自动记住，也可以立即确认或撤销。
+ */
+@Composable
+private fun MemoryCandidateCard(
+    p: com.nutrilens.app.vm.PendingMemory,
+    onConfirm: () -> Unit,
+    onUndo: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
+        border = BorderStroke(1.dp, Color(0xFF99F6E4))
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text("记住这件事？", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "「${p.content}」（${com.nutrilens.engine.MemoryCategory.label(p.category)}）",
+                fontSize = 13.sp, lineHeight = 19.sp
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (p.remainingSec > 0) "${p.remainingSec} 秒后自动记住，只保存在本机" else "正在保存…",
+                fontSize = 11.sp, color = Muted
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onConfirm) { Text("记住", fontSize = 12.sp) }
+                TextButton(onClick = onUndo) { Text("不要", fontSize = 12.sp, color = Muted) }
+            }
+        }
+    }
 }

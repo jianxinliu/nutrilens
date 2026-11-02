@@ -15,7 +15,12 @@ import java.util.Locale
  * App 提供给模型的本地工具：模型需要用户数据或本地知识库时自己去取，
  * 不必把所有记录一次性塞进上下文（省 token）。结果都是精简文本。
  */
-class AgentTools(private val historyDao: HistoryDao) {
+class AgentTools(
+    private val historyDao: HistoryDao,
+    private val memoryRepo: com.nutrilens.app.data.MemoryRepository? = null,
+    /** 模型想记住一条用户信息时回调给界面，由界面请用户确认（5 秒内可撤销）。 */
+    private val onMemoryCandidate: ((category: String, content: String) -> Unit)? = null
+) {
 
     val specs: JSONArray = JSONArray()
         .put(fn("list_scans", "列出用户最近的食品扫描记录（营养成分表/配料表），含编号、日期、名称、本地评级和关键数值。用户问到自己吃过/扫过的东西、要比较几款食品、或想整体看饮食时使用。",
@@ -27,8 +32,14 @@ class AgentTools(private val historyDao: HistoryDao) {
             JSONObject().put("name", prop("string", "添加剂名称或 INS 编号")), required = "name"))
         .put(fn("nutrient_reference", "查营养素参考值（GB 28050-2011 附录 A 的 NRV），用于换算 NRV% 或比较含量。",
             JSONObject().put("name", prop("string", "营养素名称，如 钠、膳食纤维、维生素C")), required = "name"))
+        .put(fn("save_memory", "把用户长期有效的信息记下来，以后回答和扫描提醒都会用到。只在用户明确说出自己的疾病/忌口、饮食目标、过敏、饮食限制、家人情况，或反复关心同一个问题时调用；一次只记一条，内容用一句简短的中文陈述，不要把临时话题或一次性的食物记下来。",
+            JSONObject()
+                .put("category", prop("string", "health（疾病/忌口）、goal（饮食目标）、knowledge（反复问的知识）、allergy（过敏与不耐受）、stage（孕期/哺乳/年龄阶段）、diet（素食/清真/口味）、family（家人）"))
+                .put("content", prop("string", "一句话，例如「高血压，需要少盐」")), required = "category"))
+        .put(fn("list_memories", "列出用户当前所有有效的记忆条目。需要确认自己知道什么、或要更新旧记忆前先查。",
+            JSONObject()))
 
-    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "nutrient_reference")
+    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories")
 
     suspend fun run(name: String, argsJson: String): String {
         val a = runCatching { JSONObject(argsJson) }.getOrElse { JSONObject() }
@@ -37,8 +48,29 @@ class AgentTools(private val historyDao: HistoryDao) {
             "get_scan" -> getScan(a.optLong("id", -1))
             "lookup_additive" -> lookupAdditive(a.optString("name"))
             "nutrient_reference" -> nutrientRef(a.optString("name"))
+            "save_memory" -> saveMemory(a.optString("category"), a.optString("content"))
+            "list_memories" -> listMemories()
             else -> "未知工具：$name"
         }
+    }
+
+    private fun saveMemory(category: String, content: String): String {
+        val cat = category.trim()
+        val text = content.trim()
+        if (!com.nutrilens.engine.MemoryCategory.isValid(cat)) {
+            return "分类无效，请使用 health / goal / knowledge / allergy / stage / diet / family 之一。"
+        }
+        if (text.isBlank()) return "内容为空，未保存。"
+        val hook = onMemoryCandidate ?: return "当前没有可用的记忆存储。"
+        hook(cat, text.take(80))
+        return "已提请用户确认（5 秒内可撤销），确认后这条记忆才会生效。"
+    }
+
+    private suspend fun listMemories(): String {
+        val repo = memoryRepo ?: return "当前没有可用的记忆存储。"
+        val all = repo.allActive()
+        if (all.isEmpty()) return "用户还没有任何记忆。"
+        return all.joinToString("\n") { "#${it.id} [${com.nutrilens.engine.MemoryCategory.label(it.category)}] ${it.content}（共 ${it.mentions} 次）" }
     }
 
     private suspend fun listScans(limit: Int, kind: String): String {

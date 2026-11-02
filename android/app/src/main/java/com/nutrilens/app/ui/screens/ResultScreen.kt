@@ -51,6 +51,7 @@ fun ResultScreen(
     result: AnalysisResult?,
     imagePath: String? = null,
     source: com.nutrilens.app.vm.RecognitionSource? = null,
+    memoryAlerts: List<com.nutrilens.app.vm.MemoryAlert> = emptyList(),
     onBack: () -> Unit,
     aiConfigured: Boolean,
     onOpenAi: () -> Unit,
@@ -83,6 +84,8 @@ fun ResultScreen(
             source?.let { src -> item { com.nutrilens.app.ui.SourceNote(src) } }
 
             item { VerdictCard(result) }
+
+            if (memoryAlerts.isNotEmpty()) item { com.nutrilens.app.ui.MemoryAlertCard(memoryAlerts) }
 
             item { AiEntryCard(configured = aiConfigured, onOpen = onOpenAi, onOpenSettings = onOpenSettings) }
 

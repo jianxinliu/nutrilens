@@ -678,6 +678,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         launchAi(t)
     }
 
+    /** 咨询里待发送的图片（相册选择/粘贴进来的），发送后清空。 */
+    private val _consultImage = MutableStateFlow<String?>(null)
+    val consultImage: StateFlow<String?> = _consultImage
+
+    /** 把用户选的图片复制到缓存目录，作为本轮提问的附图。 */
+    fun attachConsultImage(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val path = runCatching {
+                val dir = java.io.File(application.cacheDir, "consult").apply { mkdirs() }
+                val f = java.io.File(dir, "consult_${System.currentTimeMillis()}.jpg")
+                application.contentResolver.openInputStream(uri)?.use { input ->
+                    f.outputStream().use { out -> input.copyTo(out) }
+                } ?: throw IllegalStateException("无法读取图片")
+                f.absolutePath
+            }.getOrElse {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(application, "图片读取失败：${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                null
+            }
+            _consultImage.value = path
+        }
+    }
+
+    fun clearConsultImage() { _consultImage.value = null }
+
     fun askAi(question: String) {
         val q = question.trim()
         if (q.isBlank()) return
@@ -695,15 +721,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 toolQuery = com.nutrilens.app.ai.AskQuestions.typedSummary(ask.questions, q)
             )
             skippedAsks[t]?.clear()
-            val userMsg = AiMessage("user", q)
+            val userMsg = AiMessage("user", q, imagePath = _consultImage.value)
             chat.update {
                 it.copy(messages = it.messages + toolMsg + userMsg, pendingAsk = null, loading = true, error = null)
             }
             launchAi(t, replayOverride = ask.replay + toolMsg + userMsg)
+            _consultImage.value = null
             return
         }
-        chat.update { it.copy(messages = it.messages + AiMessage("user", q), loading = true, error = null) }
+        chat.update {
+            it.copy(messages = it.messages + AiMessage("user", q, imagePath = _consultImage.value), loading = true, error = null)
+        }
         launchAi(t)
+        _consultImage.value = null
     }
 
     fun retryAi() {

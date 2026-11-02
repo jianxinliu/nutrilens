@@ -66,12 +66,19 @@ object Analyzer {
             val v = ratios[key] ?: 0.0
             val ok = v >= range.min && v <= range.max
             var sev = Severity.GOOD
-            if (!ok) {
+            // 主食类（米饭/馒头/面条）：蛋白、脂肪都很低而碳水很高，碳水供能比高是正常的
+            val stapleLike = key == "carb" && v > range.max &&
+                (ratios["protein"] ?: 0.0) < 15.0 &&
+                (ratios["fat"] ?: 0.0) < 15.0 &&
+                (ratios["sugar"] ?: 0.0) < 10.0
+            if (!ok && !stapleLike) {
                 // 供能比只是结构参考，偏离不代表不能吃（例如坚果、巧克力脂肪供能天然偏高）
                 sev = Severity.WARN
             }
-            val msg = if (ok) {
-                "${range.label} ${fmt(r1(v))}%，在建议范围 ${fmt(range.min)}–${fmt(range.max)}% 内。"
+            val msg = if (ok || stapleLike) {
+                if (stapleLike)
+                    "${range.label} ${fmt(r1(v))}%，这是主食/碳水类食物的正常结构（米饭、馒头、面条都这样），不用当成问题。"
+                else "${range.label} ${fmt(r1(v))}%，在建议范围 ${fmt(range.min)}–${fmt(range.max)}% 内。"
             } else {
                 "${range.label} ${fmt(r1(v))}%，${if (v > range.max) "高于" else "低于"}建议范围 ${fmt(range.min)}–${fmt(range.max)}%。"
             }

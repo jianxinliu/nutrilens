@@ -266,4 +266,21 @@ class EngineTest {
         val b1 = a.nutrientRows.first { it.key == "vitaminB1" }
         assertEquals(50.0, b1.nrvPercent, "NRV 应按 GB 28050 的 1.4mg 计算")
     }
+
+    @Test
+    fun stapleFood_highCarbRatioIsNormal() {
+        val text = """
+            营养成分表
+            项目 每100g NRV%
+            能量 970kJ 12%
+            蛋白质 7.0g 12%
+            脂肪 1.1g 2%
+            碳水化合物 47.0g 16%
+            钠 160mg 8%
+        """.trimIndent()
+        val r = Analyzer.analyze(LabelParser.parse(text))
+        val carb = r.energy.checks.first { it.key == "carb" }
+        assertEquals("good", carb.severity)
+        assertTrue(carb.msg.contains("主食"))
+    }
 }

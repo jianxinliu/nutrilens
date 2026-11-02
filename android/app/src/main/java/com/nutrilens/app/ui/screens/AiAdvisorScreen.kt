@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -129,6 +131,9 @@ fun AiAdvisorScreen(
     capabilities: String = "",
     onBack: () -> Unit,
     onSend: (String) -> Unit,
+    consultImage: String? = null,
+    onAttachImage: (android.net.Uri) -> Unit = {},
+    onClearImage: () -> Unit = {},
     onRetry: () -> Unit,
     onStop: () -> Unit = {},
     onOpenSettings: () -> Unit,
@@ -272,10 +277,32 @@ fun AiAdvisorScreen(
         }
 
         AppDivider()
+        if (consultImage != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                com.nutrilens.app.ui.ScanThumbnail(consultImage, 44.dp)
+                Spacer(Modifier.width(Spacing.sm))
+                Text("已添加图片，会一起发给模型", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClearImage, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = "移除图片",
+                        modifier = Modifier.size(18.dp))
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.sm),
             verticalAlignment = Alignment.Bottom
         ) {
+            val imageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.GetContent()
+            ) { uri -> uri?.let(onAttachImage) }
+            IconButton(onClick = { imageLauncher.launch("image/*") }, modifier = Modifier.size(Sizes.touch)) {
+                Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "添加图片",
+                    tint = MaterialTheme.colorScheme.primary)
+            }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -540,8 +567,9 @@ private fun MarkdownText(md: String) {
     val uri = LocalUriHandler.current
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val clean = remember(md) { stripHtml(md) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-        md.replace("\r", "").split('\n').forEach { raw ->
+        clean.split('\n').forEach { raw ->
             val line = raw.trimEnd()
             when {
                 line.isBlank() -> Spacer(Modifier.height(Spacing.xxs))
@@ -657,4 +685,19 @@ private fun MemoryCandidateCard(
             TextButton(onClick = onUndo) { Text("不要", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
+}
+
+/** 去掉模型偶尔夹带的 HTML（<table>/<div>/<br> 等），并把表格行折成文本，避免界面上出现代码。 */
+private fun stripHtml(src: String): String {
+    var t = src
+    // 表格：单元格之间用「 · 」，行尾换行
+    t = t.replace(Regex("(?is)<\\s*/\\s*(td|th)\\s*>"), " · ")
+    t = t.replace(Regex("(?is)<\\s*(br|/tr|/p|/div|/li)\\s*/?>"), "\n")
+    // 其余标签直接删掉
+    t = t.replace(Regex("(?is)<[^>]{1,200}>"), "")
+    // 常见实体
+    t = t.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<")
+        .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+    t = t.replace(Regex("\n{3,}"), "\n\n")
+    return t.trim()
 }

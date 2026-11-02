@@ -83,6 +83,7 @@ fun AppRoot(vm: MainViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val showProfileIntro by vm.showProfileIntro.collectAsStateWithLifecycle()
     val lastBackupAt by vm.lastBackupAt.collectAsStateWithLifecycle()
+    val consultImage by vm.consultImage.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
@@ -275,6 +276,9 @@ fun AppRoot(vm: MainViewModel) {
                     capabilities = aiCfg.capabilityLabel,
                     onBack = vm::closeAi,
                     onSend = vm::askAi,
+                    consultImage = consultImage,
+                    onAttachImage = vm::attachConsultImage,
+                    onClearImage = vm::clearConsultImage,
                     onRetry = vm::retryAi,
                     onStop = vm::stopAi,
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) },
@@ -294,6 +298,9 @@ fun AppRoot(vm: MainViewModel) {
                     capabilities = aiCfg.capabilityLabel,
                     onBack = vm::closeAi,
                     onSend = vm::askAi,
+                    consultImage = consultImage,
+                    onAttachImage = vm::attachConsultImage,
+                    onClearImage = vm::clearConsultImage,
                     onRetry = vm::retryAi,
                     onStop = vm::stopAi,
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) },

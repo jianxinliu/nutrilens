@@ -15,7 +15,7 @@ data class AiSettings(
     val temperature: Double = 0.2,
     val maxTokens: Int = 8000,
     /** 思考深度：off / low / high / max。只对支持思考模式的模型（DeepSeek）生效；默认「低」，速度与质量更均衡。 */
-    val thinking: String = THINKING_LOW,
+    val thinking: String = THINKING_OFF,
     /** 咨询时允许模型联网搜索权威资料（DeepSeek Search API）。 */
     val webSearch: Boolean = true,
     /** 拍照后用 AI 识别标签（App 不再内置本地 OCR）。 */

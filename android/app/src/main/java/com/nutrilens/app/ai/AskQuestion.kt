@@ -113,14 +113,33 @@ object AskQuestions {
         return """{"answers":[${parts.joinToString(",")}]}"""
     }
 
+    /** 工具结果的文字形态：一问一答，模型读到和不读 UI 组件完全一样。 */
+    fun answerText(questions: List<AskQuestion>, answers: Map<String, String>): String {
+        val lines = questions.mapNotNull { q ->
+            val v = answers[q.id]?.trim().orEmpty()
+            if (v.isBlank()) null else "问：${q.title}\n答：" + if (q.type == "scale" && q.unit.isNotBlank()) "$v ${q.unit}" else v
+        }
+        if (lines.isEmpty()) return "用户没有回答这个提问，请按已有信息继续，不要重复追问。"
+        return lines.joinToString("\n")
+    }
+
+    /** 用户直接打字作答时，把这句话作为整组问题的回答。 */
+    fun freeAnswerText(questions: List<AskQuestion>, text: String): String =
+        "问：" + questions.joinToString("；") { it.title } + "\n答：" + text.trim()
+
     /** 界面上展示的一行摘要，例如「已回答：减脂节奏=温和减脂 · 活动量=久坐为主」。 */
     fun summary(questions: List<AskQuestion>, answers: Map<String, String>): String {
+        val asked = questions.joinToString("、") { it.title }
         val parts = questions.mapNotNull { q ->
             val v = answers[q.id]?.trim().orEmpty()
             if (v.isBlank()) null else "${q.title}=$v"
         }
-        return if (parts.isEmpty()) "已跳过提问" else "已回答：" + parts.joinToString(" · ")
+        return if (parts.isEmpty()) "问答：$asked → 已跳过" else "问答：" + parts.joinToString(" · ")
     }
+
+    /** 用户直接打字作答时的记录摘要，同样把问题带上。 */
+    fun typedSummary(questions: List<AskQuestion>, text: String): String =
+        "问答：" + questions.joinToString("、") { it.title } + " → " + text.trim().take(24)
 
     private fun quote(s: String): String = buildString {
         append('"')

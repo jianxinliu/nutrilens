@@ -65,10 +65,19 @@ class AskQuestionsTest {
             AskQuestion("act", "活动量", "single", listOf("久坐", "运动"))
         )
         val text = AskQuestions.summary(qs, mapOf("goal" to "温和减脂"))
-        assertTrue(text.startsWith("已回答："))
+        assertTrue(text.startsWith("问答："))
         assertTrue(text.contains("减脂节奏=温和减脂"))
-        assertTrue(!text.contains("活动量"))
-        assertEquals("已跳过提问", AskQuestions.summary(qs, emptyMap()))
+        assertTrue(!text.contains("活动量="))
+        assertTrue(AskQuestions.summary(qs, emptyMap()).contains("已跳过"))
+        assertTrue(AskQuestions.summary(qs, emptyMap()).contains("减脂节奏"))
+    }
+
+    @Test
+    fun answerText_isPlainQaForModel() {
+        val qs = listOf(AskQuestion("q", "一天吃几碗", "scale", min = 1, max = 5, unit = "碗"))
+        assertEquals("问：一天吃几碗\n答：2 碗", AskQuestions.answerText(qs, mapOf("q" to "2")))
+        assertTrue(AskQuestions.answerText(qs, emptyMap()).contains("没有回答"))
+        assertTrue(AskQuestions.freeAnswerText(qs, "  一碗半  ").endsWith("一碗半"))
     }
 
     @Test

@@ -540,10 +540,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (ask != null) {
             val toolMsg = com.nutrilens.app.ai.AiMessage(
                 role = "tool",
-                content = "用户没有点选项，直接说明：$q",
+                content = com.nutrilens.app.ai.AskQuestions.freeAnswerText(ask.questions, q),
                 toolCallId = ask.toolCallId,
                 toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME,
-                toolQuery = "已回答：直接输入「" + q.take(20) + "」"
+                toolQuery = com.nutrilens.app.ai.AskQuestions.typedSummary(ask.questions, q)
             )
             val userMsg = AiMessage("user", q)
             chat.update {
@@ -594,7 +594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (chat.value.loading) return
         val toolMsg = com.nutrilens.app.ai.AiMessage(
             role = "tool",
-            content = com.nutrilens.app.ai.AskQuestions.answerJson(ask.questions, answers),
+            content = com.nutrilens.app.ai.AskQuestions.answerText(ask.questions, answers),
             toolCallId = ask.toolCallId,
             toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME,
             toolQuery = com.nutrilens.app.ai.AskQuestions.summary(ask.questions, answers)
@@ -647,7 +647,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 AiTopic.GENERAL -> "【当前话题：独立健康咨询】用户没有指定某次扫描。问题涉及用户吃过或扫过的食品时，用 list_scans / get_scan 查记录。"
             }
             val payload = mutableListOf<AiMessage>()
-            payload += AiMessage("system", AgentPrompt.effective(cfg.customPrompt))
+            payload += AiMessage(
+                "system",
+                AgentPrompt.effective(cfg.customPrompt, cfg.language, java.util.Locale.getDefault().language)
+            )
             val memoryDigest = if (memoryEnabled.value) {
                 runCatching { memoryRepo.digest() }.getOrDefault("")
             } else ""

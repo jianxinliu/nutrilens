@@ -49,8 +49,9 @@ import com.nutrilens.app.ui.theme.Teal700
 import kotlin.math.roundToInt
 
 /**
- * 模型发起的结构化提问卡片。
+ * 模型发起的结构化提问。
  *
+ * 单个问题时直接平铺；多个问题时改成一步一题的分步卡片（带上一个/下一个），避免一次铺满整屏。
  * 单选做成整行列表（好点、不用下拉框），多选做成可换行的标签，滑块用于「几次/几碗」这类程度问题；
  * 全部内联在对话流里，不弹窗。
  */
@@ -62,30 +63,60 @@ fun AskQuestionCard(
     onSkip: () -> Unit
 ) {
     val answers = remember(ask.toolCallId) { mutableStateMapOf<String, String>() }
+    val total = ask.questions.size
+    var index by remember(ask.toolCallId) { mutableStateOf(0) }
+    val current = index.coerceIn(0, (total - 1).coerceAtLeast(0))
+    val last = current == total - 1
+
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
         border = BorderStroke(1.dp, Color(0xFF99F6E4)),
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("想先确认几件事", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Teal700)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (total > 1) "想先确认几件事" else "想先确认一件事",
+                    fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Teal700,
+                    modifier = Modifier.weight(1f)
+                )
+                if (total > 1) {
+                    Text("${current + 1} / $total", fontSize = 12.sp, color = Muted)
+                }
+            }
             Spacer(Modifier.height(2.dp))
             Text("点选即可，我按这个给建议", fontSize = 11.sp, color = Muted)
-            Spacer(Modifier.height(10.dp))
-
-            ask.questions.forEachIndexed { index, q ->
-                if (index > 0) Spacer(Modifier.height(14.dp))
-                QuestionBlock(q, answers[q.id]) { v -> answers[q.id] = v }
+            if (total > 1) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(total) { i ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (i <= current) Teal700 else CardBorder)
+                        )
+                    }
+                }
             }
+            Spacer(Modifier.height(12.dp))
+
+            val q = ask.questions[current]
+            QuestionBlock(q, answers[q.id]) { v -> answers[q.id] = v }
 
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (total > 1 && current > 0) {
+                    TextButton(onClick = { index = current - 1 }) { Text("上一个", color = Muted, fontSize = 13.sp) }
+                    Spacer(Modifier.width(4.dp))
+                }
                 Button(
-                    onClick = { onSubmit(answers.toMap()) },
+                    onClick = { if (last) onSubmit(answers.toMap()) else index = current + 1 },
                     colors = ButtonDefaults.buttonColors(containerColor = Teal700),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f)
-                ) { Text("提交") }
+                ) { Text(if (last) "提交" else "下一个") }
                 Spacer(Modifier.width(8.dp))
                 TextButton(onClick = onSkip) { Text("跳过", color = Muted, fontSize = 13.sp) }
             }

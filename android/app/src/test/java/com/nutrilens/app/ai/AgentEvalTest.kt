@@ -1,5 +1,6 @@
 package com.nutrilens.app.ai
 
+import com.nutrilens.app.data.AiSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -143,8 +144,8 @@ class AgentEvalTest {
 
     @Test
     fun effective_defaultIsSystemPrompt() {
-        assertEquals(AgentPrompt.SYSTEM_PROMPT, AgentPrompt.effective(""))
-        assertEquals(AgentPrompt.SYSTEM_PROMPT, AgentPrompt.effective("   "))
+        assertTrue(AgentPrompt.effective("").startsWith(AgentPrompt.SYSTEM_PROMPT))
+        assertTrue(AgentPrompt.effective("   ").startsWith(AgentPrompt.SYSTEM_PROMPT))
     }
 
     @Test
@@ -157,7 +158,15 @@ class AgentEvalTest {
     @Test
     fun effective_customWithCardsLeftAlone() {
         val custom = "你是营养师。\n<cards>[\"a\",\"b\"]</cards>"
-        assertEquals(custom, AgentPrompt.effective(custom))
+        assertTrue(AgentPrompt.effective(custom).startsWith(custom))
+    }
+
+    @Test
+    fun languageRule_followsSetting() {
+        assertTrue(AgentPrompt.effective("", AiSettings.LANG_ZH, "en").contains("一律用简体中文"))
+        assertTrue(AgentPrompt.effective("", "en", "zh").contains("一律用英文"))
+        val auto = AgentPrompt.effective("", AiSettings.LANG_AUTO, "en")
+        assertTrue(auto.contains("英文"))
     }
 
     @Test

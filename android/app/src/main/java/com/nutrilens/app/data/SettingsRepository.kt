@@ -34,7 +34,8 @@ class SettingsRepository(private val context: Context) {
                 thinking = p[KEY_AI_THINKING] ?: AiSettings.THINKING_LOW,
                 webSearch = p[KEY_AI_WEB_SEARCH] ?: true,
                 aiRecognition = p[KEY_AI_RECOGNITION] ?: true,
-                customPrompt = p[KEY_AI_PROMPT] ?: ""
+                customPrompt = p[KEY_AI_PROMPT] ?: "",
+                language = p[KEY_AI_LANGUAGE] ?: AiSettings.LANG_AUTO
             )
         }
 
@@ -49,6 +50,7 @@ class SettingsRepository(private val context: Context) {
             p[KEY_AI_THINKING] = settings.thinking
             p[KEY_AI_WEB_SEARCH] = settings.webSearch
             p[KEY_AI_RECOGNITION] = settings.aiRecognition
+            p[KEY_AI_LANGUAGE] = settings.language
         }
     }
 
@@ -97,6 +99,7 @@ class SettingsRepository(private val context: Context) {
         private val KEY_AI_WEB_SEARCH = booleanPreferencesKey("ai_web_search")
         private val KEY_AI_RECOGNITION = booleanPreferencesKey("ai_recognition")
         private val KEY_AI_PROMPT = stringPreferencesKey("ai_custom_prompt")
+        private val KEY_AI_LANGUAGE = stringPreferencesKey("ai_language")
 
         private val KEY_MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
         private val KEY_MEMORY_CONSENT_ASKED = booleanPreferencesKey("memory_consent_asked")

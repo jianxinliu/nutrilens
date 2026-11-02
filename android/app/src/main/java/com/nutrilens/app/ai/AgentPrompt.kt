@@ -32,7 +32,7 @@ object AgentPrompt {
 - 这一行之后不要再写任何内容。
 
 ## 语言
-始终使用用户最近一条消息所用的语言回答：用户用中文问就用中文，用英文问就用英文，不要在回答中途自行切换语言；专业名词可保留原文。首次解读由 App 自动发起（请求是中文），之后用户改用其他语言提问时，就跟着换成那种语言。
+回答正文、追问卡片、工具说明使用同一种语言，不要混用。默认跟随用户最近一条消息：用户用中文问就用中文，用英文问就用英文，不要在回答中途自行切换；专业名词可保留原文。首次解读由 App 自动发起（请求是中文），之后用户改用其他语言提问时，就跟着换成那种语言。若下面另有「回答语言」的规定，以那条为准。
 
 ## 语气与判断尺度（重要）
 1. 目标是帮用户长期健康地生活，不是制造焦虑。评价食品要科学、平衡：既不放过真正有害的东西（如部分氢化油、过量添加糖/盐、真正的致病风险），也不冤枉正常食物（如坚果的天然脂肪、牛奶里的乳糖、合规使用的添加剂）。
@@ -69,10 +69,20 @@ object AgentPrompt {
     private const val CARDS_RULE = "\n\n每次回答正文结束后，单独起一行输出 3–5 个用户可能想继续问的问题（至少 1 个是对正文要点的展开），格式严格为：<cards>[\"问题1\",\"问题2\",\"问题3\"]</cards>，这一行之后不要再写内容。"
 
     /** 实际使用的系统提示词：用户自定义优先，否则内置。 */
-    fun effective(custom: String): String {
+    fun effective(custom: String, language: String = "auto", systemLang: String = "zh"): String {
         val c = custom.trim()
-        if (c.isEmpty()) return SYSTEM_PROMPT
-        return if (c.contains(CARDS_OPEN)) c else c + CARDS_RULE
+        val base = if (c.isEmpty()) SYSTEM_PROMPT else if (c.contains(CARDS_OPEN)) c else c + CARDS_RULE
+        return base + "\n\n" + languageRule(language, systemLang)
+    }
+
+    /** 回答语言规定（App 里的设置项，默认跟随系统语言）。 */
+    fun languageRule(language: String, systemLang: String): String = when (language) {
+        "zh" -> "## 回答语言\n本次对话一律用简体中文回答，追问卡片也用中文。"
+        "en" -> "## 回答语言\n本次对话一律用英文回答，追问卡片也用英文。"
+        else -> {
+            val name = if (systemLang.startsWith("zh")) "简体中文" else "英文"
+            "## 回答语言\n用户设备的系统语言是$name：除非用户本条消息明显使用另一种语言，否则一律用$name 回答，追问卡片与正文保持一致。"
+        }
     }
 
     /** 首次解读营养成分表时发送的（隐藏）用户请求。 */

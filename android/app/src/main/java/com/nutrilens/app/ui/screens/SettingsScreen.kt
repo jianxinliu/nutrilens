@@ -84,6 +84,7 @@ fun SettingsScreen(
     var thinking by remember(ai) { mutableStateOf(ai.thinking) }
     var webSearch by remember(ai) { mutableStateOf(ai.webSearch) }
     var aiRecognition by remember(ai) { mutableStateOf(ai.aiRecognition) }
+    var language by remember(ai) { mutableStateOf(ai.language) }
     var showPrompt by remember { mutableStateOf(false) }
     var showMemoryConsent by remember { mutableStateOf(false) }
 
@@ -96,7 +97,8 @@ fun SettingsScreen(
         maxTokens = maxTokensText.toIntOrNull()?.coerceIn(256, 64_000) ?: 8000,
         thinking = thinking,
         webSearch = webSearch,
-        aiRecognition = aiRecognition
+        aiRecognition = aiRecognition,
+        language = language
     )
 
     fun selectProvider(id: String) {
@@ -270,6 +272,18 @@ fun SettingsScreen(
                             ).forEach { (id, label) ->
                                 FilterChip(selected = thinking == id, onClick = { thinking = id }, label = { Text(label, fontSize = 12.sp) })
                             }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("回答语言", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("问答和追问卡片默认跟随系统语言。", fontSize = 11.sp, color = Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            AiSettings.LANG_AUTO to "跟随系统",
+                            AiSettings.LANG_ZH to "中文",
+                            AiSettings.LANG_EN to "English"
+                        ).forEach { (id, label) ->
+                            FilterChip(selected = language == id, onClick = { language = id }, label = { Text(label, fontSize = 12.sp) })
                         }
                     }
                     Spacer(Modifier.height(12.dp))

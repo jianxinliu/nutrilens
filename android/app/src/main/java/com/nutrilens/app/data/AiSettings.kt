@@ -21,7 +21,9 @@ data class AiSettings(
     /** 拍照后用 AI 识别标签（App 不再内置本地 OCR）。 */
     val aiRecognition: Boolean = true,
     /** 用户自定义的咨询系统提示词；空表示用内置提示词。 */
-    val customPrompt: String = ""
+    val customPrompt: String = "",
+    /** 回答语言：auto = 跟随系统，zh = 中文，en = English。 */
+    val language: String = LANG_AUTO
 ) {
     /** 是否已具备发起请求的基本条件（本地服务允许不填 API Key）。 */
     val isConfigured: Boolean
@@ -51,6 +53,10 @@ data class AiSettings(
     }.joinToString(" · ")
 
     companion object {
+        const val LANG_AUTO = "auto"
+        const val LANG_ZH = "zh"
+        const val LANG_EN = "en"
+
         const val THINKING_OFF = "off"
         const val THINKING_LOW = "low"
         const val THINKING_HIGH = "high"

@@ -243,6 +243,8 @@ object Analyzer {
         val parseWarnings = ArrayList<String>()
         if (!norm.normalizable && norm.reason != null) parseWarnings.add(norm.reason)
         parseWarnings.addAll(parsed.warnings)
+        val issues = LabelCheck.check(parsed)
+        issues.forEach { parseWarnings.add(it.message) }
         if (nutrientRows.isNotEmpty() && per100["energy"] == null) {
             parseWarnings.add("未读到能量值，供能比按宏量营养素折算，可能有误差。")
         }
@@ -261,7 +263,8 @@ object Analyzer {
             dailyLimit = dailyLimit,
             verdict = verdict,
             suggestions = suggestions,
-            parseWarnings = parseWarnings
+            parseWarnings = parseWarnings,
+            labelIssues = issues
         )
     }
 }

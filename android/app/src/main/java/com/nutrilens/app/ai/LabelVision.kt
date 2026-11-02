@@ -31,6 +31,20 @@ object LabelVision {
     /** 识别超时：超时就回退到本地 OCR，用户不必久等。 */
     const val TIMEOUT_MS = 12_000
 
+    /** 复核（带少量思考）超时。 */
+    const val RECHECK_TIMEOUT_MS = 25_000
+
+    /**
+     * 本地校验发现明显矛盾时的复核请求。系统提示词和图片与第一次完全相同，
+     * 只有这段文字不同，所以前缀（系统提示词 + 图片）可以命中缓存。
+     */
+    fun recheckText(issues: List<String>): String = buildString {
+        appendLine(USER_TEXT)
+        appendLine("上一次转录经过数值校验发现以下矛盾，说明有数值或行读错了：")
+        issues.take(5).forEach { appendLine("- $it") }
+        append("请重新逐行对照图片核对每个项目名和它同一行的数值、单位、小数点，确有看不清的放进 suspect。仍按约定 JSON 输出完整结果。")
+    }
+
     val SYSTEM_PROMPT = """
 你是食品包装标签的转录器。只转录图片里真实印刷的文字，不解读、不评价。
 

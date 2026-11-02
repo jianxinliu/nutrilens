@@ -112,8 +112,12 @@ data class AnalysisResult(
     val dailyLimit: DailyLimit,
     val verdict: Verdict,
     val suggestions: List<String>,
-    val parseWarnings: List<String>
-)
+    val parseWarnings: List<String>,
+    /** 标签内部一致性校验结果（severe 表示几乎可以肯定读错了）。 */
+    val labelIssues: List<LabelCheck.Issue> = emptyList()
+) {
+    val hasSevereIssue: Boolean get() = labelIssues.any { it.severe }
+}
 
 /** OCR 识别目标：营养成分表 / 配料表（影响候选文本评分与版面重组策略）。 */
 enum class OcrMode { NUTRITION, INGREDIENTS }

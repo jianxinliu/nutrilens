@@ -107,13 +107,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * AI 看图识别。未配置视觉模型、超时或解析失败时返回 null，由本地 OCR 兜底。
      */
-    private suspend fun aiRecognize(bitmap: Bitmap, purpose: String): VisionLabel? {
+    private suspend fun aiRecognize(
+        bitmap: Bitmap,
+        purpose: String,
+        recheckIssues: List<String> = emptyList()
+    ): VisionLabel? {
         aiFallbackNote = ""
         val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull() ?: return null
         if (!cfg.canRecognize) return null
-        _ui.update { it.copy(statusText = "AI 正在读取标签…") }
+        val recheck = recheckIssues.isNotEmpty()
+        _ui.update { it.copy(statusText = if (recheck) "数值对不上，AI 正在复核…" else "AI 正在读取标签…") }
         val t0 = System.currentTimeMillis()
-        val res = AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.USER_TEXT, LabelVision.TIMEOUT_MS, purpose)
+        val res = if (recheck) {
+            // 复核时开低强度思考，让模型逐行比对；失败不影响第一次的结果
+            AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.recheckText(recheckIssues),
+                LabelVision.RECHECK_TIMEOUT_MS, purpose,
+                thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF)
+        } else {
+            AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.USER_TEXT, LabelVision.TIMEOUT_MS, purpose)
+        }
         aiLastMs = System.currentTimeMillis() - t0
         val label = res.getOrNull()?.let { LabelVision.parse(it) }
         android.util.Log.i("NutriLensAI", "recognize ${aiLastMs}ms ok=${label != null} err=${res.exceptionOrNull()?.message}\n${res.getOrNull()?.take(3000)}")
@@ -321,20 +333,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val history = chat.value.messages
             val hasImage = cfg.supportsVision && history.any { it.imagePath != null }
-            val today = java.time.LocalDate.now().toString()
+            val today = "今天是 ${java.time.LocalDate.now()}。"
+            // 顺序固定：静态系统提示词 → 本次标签上下文（含日期）→ 压缩后的历史，利于前缀缓存
             val payload = mutableListOf<AiMessage>()
             if (t == AiTopic.INGREDIENTS) {
-                payload += AiMessage("system", IngredientAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage, today))
-                _ingredientResult.value?.takeIf { it.ok }?.let {
-                    payload += AiMessage("system", IngredientAdvisorPrompt.contextMessage(it, ingredientRawText))
-                }
+                payload += AiMessage("system", IngredientAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage))
+                val ctx = _ingredientResult.value?.takeIf { it.ok }?.let { IngredientAdvisorPrompt.contextMessage(it, ingredientRawText) }
+                payload += AiMessage("system", listOfNotNull(ctx, today).joinToString("\n\n"))
             } else {
-                payload += AiMessage("system", HealthAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage, today))
-                _result.value?.takeIf { it.ok }?.let {
-                    payload += AiMessage("system", HealthAdvisorPrompt.contextMessage(it, currentRawText))
-                }
+                payload += AiMessage("system", HealthAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage))
+                val ctx = _result.value?.takeIf { it.ok }?.let { HealthAdvisorPrompt.contextMessage(it, currentRawText) }
+                payload += AiMessage("system", listOfNotNull(ctx, today).joinToString("\n\n"))
             }
-            payload += history
+            payload += com.nutrilens.app.ai.ChatContext.compact(history)
             val purpose = if (t == AiTopic.INGREDIENTS) com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS else com.nutrilens.app.ai.AiPurpose.CONSULT_NUTRITION
             val res = AiClient.converse(cfg, payload, purpose) { partial ->
                 chat.update { it.copy(streaming = partial) }
@@ -376,12 +387,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
                     // 1) 配置了视觉模型：先让 AI 看图转录，结果仍走本地解析与校验
-                    val vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_NUTRITION)
-                    val aiText = vision?.takeIf { it.hasNutrition }?.nutritionText()
-                    val aiAnalysis = aiText?.let { analyzeText(it) }?.takeIf { it.ok }
-                    val (text, analysis, debug) = if (aiAnalysis != null) {
+                    var vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_NUTRITION)
+                    var aiText = vision?.takeIf { it.hasNutrition }?.nutritionText()
+                    var aiAnalysis = aiText?.let { analyzeText(it) }?.takeIf { it.ok }
+                    // 2) 数值自洽校验（能量 vs 宏量、子项 ≤ 母项、NRV%）。明显矛盾 → 让 AI 复核一次
+                    if (aiAnalysis != null && aiAnalysis.hasSevereIssue) {
+                        val firstMs = aiLastMs
+                        val issues = aiAnalysis.labelIssues.filter { it.severe }.map { it.message }
+                        val v2 = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_NUTRITION, issues)
+                        val t2 = v2?.takeIf { it.hasNutrition }?.nutritionText()
+                        val a2 = t2?.let { analyzeText(it) }?.takeIf { it.ok }
+                        if (a2 != null && a2.labelIssues.count { it.severe } < aiAnalysis.labelIssues.count { it.severe }) {
+                            vision = v2; aiText = t2; aiAnalysis = a2
+                        }
+                        aiLastMs += firstMs
+                        aiFallbackNote = ""
+                    }
+                    val okAnalysis = aiAnalysis
+                    val (text, analysis, debug) = if (okAnalysis != null) {
                         sourceHolder = RecognitionSource(true, vision!!.remark())
-                        Triple(aiText, aiAnalysis, "source=ai ${aiLastMs}ms")
+                        Triple(aiText.orEmpty(), okAnalysis, "source=ai ${aiLastMs}ms")
                     } else {
                         // 2) 本地 OCR 兜底
                         val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.NUTRITION))

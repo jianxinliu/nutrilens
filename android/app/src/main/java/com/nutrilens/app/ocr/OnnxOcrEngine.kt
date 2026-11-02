@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
  *
  * 管线（与工具链 .tools/ocr/ref_ocr.py 的参考实现逐行对应）：
  *   1) DB 文本检测（det.onnx）→ 概率图 → 阈值 0.3 → 连通域 → 边框外扩(unclip)
- *   2) 按框裁剪 → 高度归一化 48、宽 ≤320、归一化 (x/255-0.5)/0.5
+ *   2) 按框裁剪 → 高度归一化 48、宽按比例（≥320，≤2400）、归一化 (x/255-0.5)/0.5
  *   3) CTC 识别（rec.onnx）→ greedy 解码 + 字典(ppocr_keys_v1)映射
  *   4) 按坐标排序，组装 OcrResult
  *
@@ -81,7 +81,7 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
             true
         }.getOrDefault(false)
 
-    private companion object { const val FALLBACK_BUDGET_MS = 10_000L; const val MIN_GOOD_SCORE = 5 }
+    private companion object { const val FALLBACK_BUDGET_MS = 10_000L; const val MIN_GOOD_SCORE = 5; const val MAX_REC_WIDTH = 2400 }
 
     private data class Box(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val score: Float)
 
@@ -301,11 +301,15 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
         val out = ArrayList<Box>(boxes.size)
         for (b in boxes) {
             val bw = b.x1 - b.x0; val bh = b.y1 - b.y0
-            if (bh < 2.5f * bw) { out.add(b); continue }
-            val rows = boxes.filter { o ->
+            // 1.8：两三个单字粘在一起（如月饼的「糖/钠」）也是竖长框，2.5 会漏掉
+            if (bh < 1.8f * bw) { out.add(b); continue }
+            val cand = boxes.filter { o ->
                 o !== b && o.x0 > b.x1 - 5 && o.x0 - b.x1 < 6 * bw &&
                     o.y0 >= b.y0 - 10 && o.y1 <= b.y1 + 10 && (o.x1 - o.x0) > (o.y1 - o.y0)
-            }.sortedBy { (it.y0 + it.y1) / 2 }
+            }
+            // 只用紧挨着的那一列（数值列）定行；更右边的 NRV% 列行位常错开半行
+            val nearX = cand.minOfOrNull { it.x0 } ?: 0
+            val rows = cand.filter { it.x0 <= nearX + bw }.sortedBy { (it.y0 + it.y1) / 2 }
             val pieces = ArrayList<Box>()
             for (o in rows) {
                 val cy = (o.y0 + o.y1) / 2; val hh = o.y1 - o.y0
@@ -326,8 +330,9 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
         for (cand in listOf(row, col)) {
             val t = cand.joinToString("\n")
             val s = when (mode) {
+                // 不只数个数：按列重组常把数值错配给别的营养素（能量=8、碳水=2411），按合理性打分
                 OcrMode.NUTRITION ->
-                    runCatching { LabelParser.parseNutritionLabel(t).nutrients.size }.getOrDefault(0)
+                    runCatching { LabelParser.plausibilityScore(LabelParser.parseNutritionLabel(t)) }.getOrDefault(0)
                 OcrMode.INGREDIENTS -> IngredientParser.quickScore(t)
             }
             if (s > best.score) best = Candidate(t, s)
@@ -526,9 +531,12 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
 
     // ---------------- 2/3) 裁剪预处理 + CTC 识别 ----------------
     private fun recognizeBox(crop: Bitmap): Pair<String, Float> {
-        val imgH = 48; val imgW = 320
+        // 宽度按原比例动态取值（模型输入宽度是动态维度）。
+        // 以前固定 320，长行配料会被压扁成乱码；最小 320 与 Paddle 训练设置一致，上限防止极端长框占内存。
+        val imgH = 48
         val w = crop.width; val h = crop.height
-        val rw = (imgH * w.toFloat() / h).roundToInt().coerceIn(1, imgW)
+        val rw = (imgH * w.toFloat() / h).roundToInt().coerceIn(1, MAX_REC_WIDTH)
+        val imgW = maxOf(320, (rw + 7) / 8 * 8)
         val resized = Bitmap.createScaledBitmap(crop, rw, imgH, true)
         val px = IntArray(rw * imgH)
         resized.getPixels(px, 0, rw, 0, 0, rw, imgH)

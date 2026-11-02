@@ -8,10 +8,10 @@ import com.nutrilens.app.data.AiSettings
  */
 object AdvisorCapabilities {
 
-    fun addendum(settings: AiSettings, hasImage: Boolean, today: String): String = buildString {
+    /** 只依赖配置，不含日期等易变内容：它在系统提示词里，必须保持稳定才能命中缓存。 */
+    fun addendum(settings: AiSettings, hasImage: Boolean): String = buildString {
         appendLine()
         appendLine("## 附加：你在本次对话中的能力")
-        appendLine("今天是 $today。")
         if (hasImage && settings.supportsVision) {
             appendLine(
                 """

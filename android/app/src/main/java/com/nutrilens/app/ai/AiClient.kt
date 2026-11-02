@@ -28,6 +28,8 @@ object AiClient {
     /** 一次回答最多几轮工具调用，避免无限搜索。 */
     private const val MAX_TOOL_ROUNDS = 4
     private const val SEARCH_COUNT = 6
+    /** 每条检索结果只给模型看摘要前半部分，省 token；需要细节时模型会用 fetch_url。 */
+    private const val SUMMARY_CHARS = 450
     private const val TOOL_RESULT_CHARS = 6_000
     private const val FETCH_RESULT_CHARS = 8_000
     /** 思考模式下 max_tokens 同时包含思考和回答，太小会截断。 */
@@ -183,13 +185,15 @@ object AiClient {
         systemPrompt: String,
         userText: String,
         timeoutMs: Int,
-        purpose: String
+        purpose: String,
+        thinking: String = AiSettings.THINKING_OFF
     ): Result<String> = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         var usage = AiUsage(requests = 1)
         runCatching {
             val image = encodeBitmap(bitmap, RECOGNIZE_IMAGE_SIDE)
-            val payload = basePayload(settings.copy(thinking = AiSettings.THINKING_OFF, temperature = 0.0), 4000).apply {
+            // 系统提示词放最前且不变，多次识别可以命中前缀缓存；图片和变化的文字放在 user 消息里
+            val payload = basePayload(settings.copy(thinking = thinking, temperature = 0.0), 4000).apply {
                 put("stream", false)
                 put("response_format", JSONObject().put("type", "json_object"))
                 put("messages", JSONArray()
@@ -421,7 +425,7 @@ object AiClient {
                         forModel.put(JSONObject()
                             .put("title", src.title).put("url", src.url).put("site", src.site)
                             .put("date", src.date).put("authority", src.authority)
-                            .put("summary", r.optString("summary").ifBlank { r.optString("snippet") }))
+                            .put("summary", r.optString("summary").ifBlank { r.optString("snippet") }.take(SUMMARY_CHARS)))
                     }
                     pending.copy(
                         content = if (results.length() == 0) "没有搜索结果。" else forModel.toString().take(TOOL_RESULT_CHARS),

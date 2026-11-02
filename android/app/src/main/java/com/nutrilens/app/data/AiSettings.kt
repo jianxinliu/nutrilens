@@ -19,7 +19,9 @@ data class AiSettings(
     /** 咨询时允许模型联网搜索权威资料（DeepSeek Search API）。 */
     val webSearch: Boolean = true,
     /** 拍照后优先用 AI 识别标签，失败或超时再用本地 OCR。 */
-    val aiRecognition: Boolean = true
+    val aiRecognition: Boolean = true,
+    /** 用户自定义的咨询系统提示词；空表示用内置提示词。 */
+    val customPrompt: String = ""
 ) {
     /** 是否已具备发起请求的基本条件（本地服务允许不填 API Key）。 */
     val isConfigured: Boolean

@@ -48,6 +48,16 @@ object AgentPrompt {
 - 工具结果只用于你自己判断，回答里不要大段转述。
 """.trim()
 
+    /** 自定义提示词里没写卡片格式时补上，保证界面仍能显示追问卡片。 */
+    private const val CARDS_RULE = "\n\n每次回答正文结束后，单独起一行输出 3–5 个用户可能想继续问的问题，格式严格为：<cards>[\"问题1\",\"问题2\",\"问题3\"]</cards>，这一行之后不要再写内容。"
+
+    /** 实际使用的系统提示词：用户自定义优先，否则内置。 */
+    fun effective(custom: String): String {
+        val c = custom.trim()
+        if (c.isEmpty()) return SYSTEM_PROMPT
+        return if (c.contains(CARDS_OPEN)) c else c + CARDS_RULE
+    }
+
     /** 首次解读营养成分表时发送的（隐藏）用户请求。 */
     const val NUTRITION_REQUEST = "请解读这款食品的营养成分表：一句话结论，再说最需要注意的 1–3 点和建议的食用量。"
 

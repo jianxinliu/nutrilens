@@ -141,7 +141,8 @@ fun AppRoot(vm: MainViewModel) {
                     items = history,
                     onOpen = vm::openHistory,
                     onDelete = vm::deleteHistory,
-                    onClear = vm::clearHistory
+                    onClear = vm::clearHistory,
+                    onAskSession = if (aiCfg.isConfigured) vm::askAboutSession else null
                 )
                 Screen.MANUAL -> ManualEntryScreen(
                     onSubmit = if (ui.scanMode == ScanMode.INGREDIENTS) vm::processIngredientText else vm::processText,
@@ -171,7 +172,8 @@ fun AppRoot(vm: MainViewModel) {
                     onDismissTest = vm::dismissAiTest,
                     onOpenUsage = { vm.navigate(Screen.USAGE) },
                     usageSummary = usageSummary(aiUsage),
-                    onOpenAbout = { vm.navigate(Screen.ABOUT) }
+                    onOpenAbout = { vm.navigate(Screen.ABOUT) },
+                    onSavePrompt = vm::saveCustomPrompt
                 )
                 Screen.USAGE -> UsageScreen(
                     records = aiUsage,

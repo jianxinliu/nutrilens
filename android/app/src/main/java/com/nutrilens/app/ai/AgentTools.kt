@@ -52,9 +52,14 @@ class AgentTools(private val historyDao: HistoryDao) {
         }.take(limit)
         if (rows.isEmpty()) return "没有扫描记录。"
         val fmt = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
+        // 按购物批次（时间簇）分组列出，方便模型理解「那次逛超市买的」
+        val sessions = com.nutrilens.app.data.ScanSessions.group(rows)
         return buildString {
-            appendLine("共 ${all.size} 条记录，最近 ${rows.size} 条：")
-            rows.forEach { h -> appendLine(line(h, fmt)) }
+            appendLine("共 ${all.size} 条记录，最近 ${rows.size} 条，按扫描批次分组：")
+            sessions.forEach { s ->
+                appendLine("【${com.nutrilens.app.data.ScanSessions.title(s)}，${s.items.size} 件】")
+                s.items.forEach { h -> appendLine(line(h, fmt)) }
+            }
         }.trim()
     }
 

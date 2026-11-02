@@ -61,7 +61,8 @@ fun SettingsScreen(
     onDismissTest: () -> Unit,
     onOpenUsage: () -> Unit = {},
     usageSummary: String = "",
-    onOpenAbout: () -> Unit = {}
+    onOpenAbout: () -> Unit = {},
+    onSavePrompt: (String) -> Unit = {}
 ) {
     var provider by remember(ai) { mutableStateOf(ai.provider) }
     var baseUrl by remember(ai) { mutableStateOf(ai.baseUrl) }
@@ -149,20 +150,7 @@ fun SettingsScreen(
                 HorizontalDivider(color = CardBorder)
                 Spacer(Modifier.height(6.dp))
 
-                ProviderOption(
-                    title = "关闭（仅本地规则分析）",
-                    desc = "完全不联网，只显示本地计算与建议。",
-                    selected = provider == AiProviders.OFF,
-                    onSelect = { selectProvider(AiProviders.OFF) }
-                )
-                AiProviders.presets.forEach { preset ->
-                    ProviderOption(
-                        title = preset.label,
-                        desc = preset.hint,
-                        selected = provider == preset.id,
-                        onSelect = { selectProvider(preset.id) }
-                    )
-                }
+                ProviderPicker(provider = provider, onSelect = ::selectProvider)
 
                 if (provider != AiProviders.OFF) {
                     Spacer(Modifier.height(10.dp))
@@ -274,7 +262,9 @@ fun SettingsScreen(
                 }
 
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = { showPrompt = true }) { Text("查看系统提示词（功能 / 责任 / 原则）") }
+                OutlinedButton(onClick = { showPrompt = true }) {
+                    Text(if (ai.customPrompt.isBlank()) "查看 / 修改系统提示词" else "修改系统提示词（已自定义）")
+                }
             }
         }
 
@@ -331,21 +321,72 @@ fun SettingsScreen(
     }
 
     if (showPrompt) {
+        val default = com.nutrilens.app.ai.AgentPrompt.SYSTEM_PROMPT
+        var text by remember(ai.customPrompt) { mutableStateOf(ai.customPrompt.ifBlank { default }) }
         AlertDialog(
             onDismissRequest = { showPrompt = false },
-            title = { Text("健康顾问系统提示词") },
+            title = { Text("健康咨询系统提示词") },
             text = {
-                SelectionContainer {
+                Column {
                     Text(
-                        text = com.nutrilens.app.ai.AgentPrompt.SYSTEM_PROMPT,
-                        fontSize = 11.sp,
-                        modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                        "用于营养解读、配料解读和健康咨询。保存后新对话生效；未写追问卡片格式时会自动补上。",
+                        fontSize = 11.sp, color = Muted
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 420.dp)
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showPrompt = false }) { Text("关闭") } }
+            confirmButton = {
+                TextButton(onClick = { onSavePrompt(text); showPrompt = false }, enabled = text.isNotBlank()) { Text("保存") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { text = default; onSavePrompt(""); showPrompt = false }) { Text("恢复默认") }
+                    TextButton(onClick = { showPrompt = false }) { Text("取消") }
+                }
+            }
         )
     }
+}
+
+/** Provider 下拉选择：收起时只显示当前项和说明。 */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ProviderPicker(provider: String, onSelect: (String) -> Unit) {
+    val options = listOf(Triple(AiProviders.OFF, "关闭（仅本地规则分析）", "完全不联网，只显示本地计算与建议。")) +
+        AiProviders.presets.map { Triple(it.id, it.label, it.hint) }
+    val current = options.firstOrNull { it.first == provider } ?: options.first()
+    var expanded by remember { mutableStateOf(false) }
+    androidx.compose.material3.ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = current.second,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("AI Provider") },
+            trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (id, label, hint) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(label, fontSize = 14.sp, fontWeight = if (id == provider) FontWeight.Bold else FontWeight.Normal)
+                            Text(hint, fontSize = 11.sp, color = Muted, maxLines = 2)
+                        }
+                    },
+                    onClick = { expanded = false; onSelect(id) }
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(current.third, fontSize = 12.sp, color = Muted)
 }
 
 @Composable

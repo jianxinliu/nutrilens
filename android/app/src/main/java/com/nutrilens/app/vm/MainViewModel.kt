@@ -244,6 +244,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 保存自定义咨询提示词；传空串或与内置相同则恢复默认。 */
+    fun saveCustomPrompt(text: String) {
+        viewModelScope.launch {
+            val t = text.trim().takeUnless { it == AgentPrompt.SYSTEM_PROMPT }.orEmpty()
+            runCatching { settings.setCustomPrompt(t) }
+                .onSuccess { _ui.update { it.copy(error = if (t.isEmpty()) "已恢复默认提示词" else "提示词已保存，新对话生效") } }
+                .onFailure { e -> _ui.update { it.copy(error = "保存失败：${e.message}") } }
+        }
+    }
+
     fun testAiSettings(cfg: AiSettings) {
         viewModelScope.launch {
             if (!cfg.isConfigured) {
@@ -284,6 +294,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** AI 页返回到对应的结果页。 */
     fun closeAi() {
         back()
+    }
+
+    /** 记录页：让 AI 点评一次购物（一组时间相近的扫描）。 */
+    fun askAboutSession(items: List<HistoryEntity>) {
+        if (items.isEmpty()) return
+        openConsult()
+        val ids = items.sortedBy { it.createdAt }.joinToString("、") { "#${it.id}" }
+        val title = com.nutrilens.app.data.ScanSessions.title(com.nutrilens.app.data.ScanSessions.Session(items))
+        askAi("帮我点评一下我 $title 这次扫的 ${items.size} 件食品（记录 $ids）：哪些可以常吃、哪些要少吃，整体搭配怎么样？")
     }
 
     /** 一次问多个角度（多选追问卡片）。 */
@@ -382,7 +401,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 AiTopic.GENERAL -> "【当前话题：独立健康咨询】用户没有指定某次扫描。问题涉及用户吃过或扫过的食品时，用 list_scans / get_scan 查记录。"
             }
             val payload = mutableListOf<AiMessage>()
-            payload += AiMessage("system", AgentPrompt.SYSTEM_PROMPT)
+            payload += AiMessage("system", AgentPrompt.effective(cfg.customPrompt))
             payload += AiMessage("system", listOfNotNull(AdvisorCapabilities.note(cfg, hasImage).trim(), ctx, today).joinToString("\n\n"))
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
             val purpose = when (t) {

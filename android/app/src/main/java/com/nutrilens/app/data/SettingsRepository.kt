@@ -38,7 +38,8 @@ class SettingsRepository(private val context: Context) {
                 maxTokens = p[KEY_AI_MAX_TOKENS] ?: 8000,
                 thinking = p[KEY_AI_THINKING] ?: AiSettings.THINKING_HIGH,
                 webSearch = p[KEY_AI_WEB_SEARCH] ?: true,
-                aiRecognition = p[KEY_AI_RECOGNITION] ?: true
+                aiRecognition = p[KEY_AI_RECOGNITION] ?: true,
+                customPrompt = p[KEY_AI_PROMPT] ?: ""
             )
         }
 
@@ -56,6 +57,11 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    /** 单独保存自定义提示词（空字符串 = 恢复默认），不影响其他未保存的设置项。 */
+    suspend fun setCustomPrompt(text: String) {
+        context.dataStore.edit { p -> if (text.isBlank()) p.remove(KEY_AI_PROMPT) else p[KEY_AI_PROMPT] = text }
+    }
+
     companion object {
         const val OCR_MLKIT = "mlkit"
         const val OCR_ONNX = "onnx"
@@ -70,5 +76,6 @@ class SettingsRepository(private val context: Context) {
         private val KEY_AI_THINKING = stringPreferencesKey("ai_thinking")
         private val KEY_AI_WEB_SEARCH = booleanPreferencesKey("ai_web_search")
         private val KEY_AI_RECOGNITION = booleanPreferencesKey("ai_recognition")
+        private val KEY_AI_PROMPT = stringPreferencesKey("ai_custom_prompt")
     }
 }

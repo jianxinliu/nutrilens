@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nutrilens.app.data.HistoryEntity
+import com.nutrilens.app.data.ScanSessions
 import com.nutrilens.app.ui.ScanThumbnail
 import com.nutrilens.app.ui.severityColor
 import com.nutrilens.app.ui.theme.CardBorder
@@ -53,9 +54,17 @@ fun HistoryScreen(
     items: List<HistoryEntity>,
     onOpen: (HistoryEntity) -> Unit,
     onDelete: (HistoryEntity) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onAskSession: ((List<HistoryEntity>) -> Unit)? = null
 ) {
     var showConfirm by remember { mutableStateOf(false) }
+    val sessions = remember(items) { ScanSessions.group(items) }
+    // 默认展开最近两组，其余折叠
+    var collapsed by remember { mutableStateOf(setOf<Long>()) }
+    var initialized by remember { mutableStateOf(false) }
+    if (!initialized && sessions.isNotEmpty()) {
+        collapsed = sessions.drop(2).map { it.key }.toSet(); initialized = true
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -85,8 +94,20 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(items, key = { it.id }) { item ->
-                    HistoryCard(item = item, onOpen = { onOpen(item) }, onDelete = { onDelete(item) })
+                sessions.forEach { s ->
+                    val open = s.key !in collapsed
+                    item(key = "s${s.key}") {
+                        SessionHeader(
+                            s = s, open = open,
+                            onToggle = { collapsed = if (open) collapsed + s.key else collapsed - s.key },
+                            onAsk = if (onAskSession != null && s.items.size >= 2) ({ onAskSession(s.items) }) else null
+                        )
+                    }
+                    if (open) {
+                        items(s.items, key = { it.id }) { item ->
+                            HistoryCard(item = item, onOpen = { onOpen(item) }, onDelete = { onDelete(item) })
+                        }
+                    }
                 }
             }
         }
@@ -104,6 +125,31 @@ fun HistoryScreen(
                 TextButton(onClick = { showConfirm = false }) { Text("取消") }
             }
         )
+    }
+}
+
+@Composable
+private fun SessionHeader(s: ScanSessions.Session, open: Boolean, onToggle: () -> Unit, onAsk: (() -> Unit)?) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                (if (open) "▾ " else "▸ ") + ScanSessions.title(s),
+                fontWeight = FontWeight.Bold, fontSize = 14.sp
+            )
+            val parts = buildList {
+                add("${s.items.size} 件")
+                if (s.bad > 0) add("${s.bad} 件需少吃")
+                if (s.warn > 0) add("${s.warn} 件适量")
+                if (s.good > 0) add("${s.good} 件推荐")
+            }
+            Text(parts.joinToString(" · "), fontSize = 12.sp, color = Muted)
+        }
+        if (onAsk != null) {
+            TextButton(onClick = onAsk) { Text("AI 点评这组", fontSize = 12.sp) }
+        }
     }
 }
 
@@ -145,6 +191,7 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                     fontSize = 12.sp, color = Muted
                 )
                 Text(formatTime(item.createdAt), fontSize = 11.sp, color = Muted)
+
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Muted)
@@ -154,7 +201,7 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
 }
 
 private fun formatTime(ts: Long): String =
-    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
 
 private fun fmt(v: Double): String =
     if (v == v.toLong().toDouble()) v.toLong().toString() else "%.1f".format(v)

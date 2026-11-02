@@ -65,11 +65,12 @@ class AskQuestionsTest {
             AskQuestion("act", "活动量", "single", listOf("久坐", "运动"))
         )
         val text = AskQuestions.summary(qs, mapOf("goal" to "温和减脂"))
-        assertTrue(text.startsWith("问答："))
-        assertTrue(text.contains("减脂节奏=温和减脂"))
-        assertTrue(!text.contains("活动量="))
-        assertTrue(AskQuestions.summary(qs, emptyMap()).contains("已跳过"))
-        assertTrue(AskQuestions.summary(qs, emptyMap()).contains("减脂节奏"))
+        assertTrue(text.startsWith("问答：\n"))
+        assertEquals(3, text.split("\n").size) // 标题行 + 一行一个问题
+        assertTrue(text.contains("减脂节奏 = 温和减脂"))
+        assertTrue(text.contains("活动量 = 未答"))
+        assertTrue(AskQuestions.summary(qs, emptyMap()).contains("未答"))
+        assertTrue(text.indexOf("\n", text.indexOf("减脂节奏")) > 0)
     }
 
     @Test

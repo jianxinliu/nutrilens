@@ -48,6 +48,8 @@ class CameraCaptureController {
             maxZoom = value?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
             zoomRatio = value?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
         }
+    /** 保存 provider，离开页面时才能 unbind；只置空 camera 不会停止预览取流。 */
+    var provider: ProcessCameraProvider? = null
     private val executor = Executors.newSingleThreadExecutor()
 
     var zoomRatio by mutableFloatStateOf(1f)
@@ -94,10 +96,12 @@ class CameraCaptureController {
         focusTick++
     }
 
-    /** 关灯（离开扫描页时调用，避免灯一直亮着）。 */
+    /** 离开扫描页时调用：关补光灯并解绑相机，避免预览在后台继续取流（会持续发热耗电）。 */
     fun release() {
         if (torchOn) camera?.cameraControl?.enableTorch(false)
         torchOn = false
+        runCatching { provider?.unbindAll() }
+        provider = null
         camera = null
         imageCapture = null
     }
@@ -227,6 +231,7 @@ fun CameraScanner(
                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                             .build()
                         controller.imageCapture = imageCapture
+                        controller.provider = provider
                         provider.unbindAll()
                         // ViewPort 让拍照结果的 cropRect 与预览所见一致，取景框裁剪才对得上
                         val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(imageCapture)

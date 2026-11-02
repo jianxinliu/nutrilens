@@ -28,9 +28,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
@@ -79,15 +82,18 @@ fun ScanScreen(vm: MainViewModel) {
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    // 相机默认不打开：先要权限、再要用户按一次按钮，避免一进页面就持续取流发热耗电
+    var cameraOn by remember { mutableStateOf(false) }
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> hasPermission = granted }
-
-    LaunchedEffect(Unit) {
-        if (!hasPermission) permLauncher.launch(Manifest.permission.CAMERA)
+    ) { granted ->
+        hasPermission = granted
+        if (granted) cameraOn = true
     }
 
     val controller = remember { CameraCaptureController() }
+    // 关闭相机或离开页面时解绑，确保预览不再后台取流
+    LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }
     DisposableEffect(Unit) { onDispose { controller.release() } }
     val scope = rememberCoroutineScope()
 
@@ -106,18 +112,38 @@ fun ScanScreen(vm: MainViewModel) {
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        if (hasPermission) {
+        if (cameraOn && hasPermission) {
             CameraScanner(
                 controller = controller,
                 modifier = Modifier.fillMaxSize(),
                 onCameraError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
             )
         } else {
-            PermissionPrompt(onGrant = { permLauncher.launch(Manifest.permission.CAMERA) })
+            CameraOffPanel(
+                onStart = {
+                    if (hasPermission) cameraOn = true
+                    else permLauncher.launch(Manifest.permission.CAMERA)
+                }
+            )
         }
 
-        if (hasPermission) {
+        if (cameraOn && hasPermission) {
             ScanFrameOverlay(controller, ui.scanMode)
+            // 关闭相机：回到省电的静止状态
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 28.dp, start = 16.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0x77000000))
+                    .clickable { cameraOn = false }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("关闭相机", color = Color.White, fontSize = 13.sp)
+            }
         }
 
         // 从相册：右上角（必须在相机预览之后绘制，否则会被 PreviewView 盖住）
@@ -145,7 +171,9 @@ fun ScanScreen(vm: MainViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = if (ui.scanMode == ScanMode.INGREDIENTS)
+                text = if (!cameraOn)
+                    "点上方按钮开启相机，或从相册选一张标签照片"
+                else if (ui.scanMode == ScanMode.INGREDIENTS)
                     "配料表尽量填满框，字小就靠近或放大，点屏幕对焦"
                 else "表格尽量填满框，字小就靠近或放大，点屏幕对焦",
                 color = Color.White,
@@ -154,18 +182,18 @@ fun ScanScreen(vm: MainViewModel) {
                 fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.height(12.dp))
-            if (hasPermission) {
+            if (cameraOn && hasPermission) {
                 CameraToolbar(controller)
                 Spacer(Modifier.height(14.dp))
             }
 
-            // 截帧按钮
-            Box(
+            // 截帧按钮（仅相机开启时显示）
+            if (cameraOn && hasPermission) Box(
                 modifier = Modifier
                     .size(78.dp)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .clickable(enabled = hasPermission && !ui.processing) {
+                    .clickable(enabled = !ui.processing) {
                         controller.capture(
                             onCaptured = { bmp ->
                                 if (ui.scanMode == ScanMode.INGREDIENTS) vm.processIngredientBitmap(bmp)
@@ -180,7 +208,7 @@ fun ScanScreen(vm: MainViewModel) {
                     modifier = Modifier
                         .size(60.dp)
                         .clip(CircleShape)
-                        .background(if (hasPermission && !ui.processing) Teal700 else Color.Gray)
+                        .background(if (!ui.processing) Teal700 else Color.Gray)
                 )
             }
 
@@ -337,6 +365,41 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     )
+}
+
+/** 相机默认关闭时的静止状态：把「开启相机」做成主按钮，避免一进页面就取流。 */
+@Composable
+private fun CameraOffPanel(onStart: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.size(96.dp).clip(CircleShape).background(Color(0xFF134E4A)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("相机未开启", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "开启后对准标签拍照识别；也可以点右上角「从相册」选一张已拍好的照片。",
+            color = Color(0xFFCBD5E1), fontSize = 13.sp, textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onStart,
+            colors = ButtonDefaults.buttonColors(containerColor = Teal700),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.height(48.dp)
+        ) {
+            Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("开启相机拍照", fontSize = 15.sp)
+        }
+    }
 }
 
 @Composable

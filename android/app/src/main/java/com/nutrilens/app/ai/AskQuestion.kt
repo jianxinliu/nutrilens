@@ -127,19 +127,22 @@ object AskQuestions {
     fun freeAnswerText(questions: List<AskQuestion>, text: String): String =
         "问：" + questions.joinToString("；") { it.title } + "\n答：" + text.trim()
 
-    /** 界面上展示的一行摘要，例如「已回答：减脂节奏=温和减脂 · 活动量=久坐为主」。 */
+    /** 会话里展示的记录：一行一个问题，便于快速扫读。 */
     fun summary(questions: List<AskQuestion>, answers: Map<String, String>): String {
-        val asked = questions.joinToString("、") { it.title }
-        val parts = questions.mapNotNull { q ->
+        if (questions.isEmpty()) return "问答：已跳过"
+        val lines = questions.map { q ->
             val v = answers[q.id]?.trim().orEmpty()
-            if (v.isBlank()) null else "${q.title}=$v"
+            q.title + " = " + if (v.isBlank()) "未答" else v
         }
-        return if (parts.isEmpty()) "问答：$asked → 已跳过" else "问答：" + parts.joinToString(" · ")
+        return "问答：\n" + lines.joinToString("\n")
     }
 
-    /** 用户直接打字作答时的记录摘要，同样把问题带上。 */
-    fun typedSummary(questions: List<AskQuestion>, text: String): String =
-        "问答：" + questions.joinToString("、") { it.title } + " → " + text.trim().take(24)
+    /** 用户直接打字作答时的记录摘要，同样一行一个问题。 */
+    fun typedSummary(questions: List<AskQuestion>, text: String): String {
+        val t = text.trim().take(24)
+        if (questions.size <= 1) return "问答：\n" + (questions.firstOrNull()?.title ?: "提问") + " = " + t
+        return "问答：\n" + questions.joinToString("\n") { it.title + " = " + t }
+    }
 
     private fun quote(s: String): String = buildString {
         append('"')

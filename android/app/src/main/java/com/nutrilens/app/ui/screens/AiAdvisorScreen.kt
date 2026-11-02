@@ -403,16 +403,32 @@ private fun SearchStep(step: AiMessage) {
         else -> step.toolQuery.orEmpty() // 本地工具：描述已包含动词（查看扫描记录 / 查添加剂库…）
     }
     val local = step.toolName != "fetch_url" && step.toolName != "web_search"
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         Icon(
             if (local) Icons.Filled.List else Icons.Filled.Search,
-            contentDescription = null, tint = Muted, modifier = Modifier.size(14.dp)
+            contentDescription = null, tint = Muted,
+            modifier = Modifier.padding(top = 1.dp).size(14.dp)
         )
         Spacer(Modifier.width(4.dp))
-        Text(
-            label + if (done) (if (step.sources.isNotEmpty()) " · ${step.sources.size} 条结果" else "") else " …",
-            fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
-        )
+        val lines = label.split("\n")
+        if (lines.size > 1) {
+            // 多个问答一行一条，字号比正文小一档
+            Column {
+                lines.forEachIndexed { i, line ->
+                    Text(
+                        line,
+                        fontSize = if (i == 0) 12.sp else 11.sp,
+                        lineHeight = 15.sp,
+                        color = if (i == 0) Muted else Muted.copy(alpha = 0.9f)
+                    )
+                }
+            }
+        } else {
+            Text(
+                label + if (done) (if (step.sources.isNotEmpty()) " · ${step.sources.size} 条结果" else "") else " …",
+                fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

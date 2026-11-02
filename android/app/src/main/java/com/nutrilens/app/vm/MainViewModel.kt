@@ -545,6 +545,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME,
                 toolQuery = com.nutrilens.app.ai.AskQuestions.typedSummary(ask.questions, q)
             )
+            skippedAsks[t]?.clear()
             val userMsg = AiMessage("user", q)
             chat.update {
                 it.copy(messages = it.messages + toolMsg + userMsg, pendingAsk = null, loading = true, error = null)
@@ -587,6 +588,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 用户回答模型的结构化提问：把答案作为工具结果回传，继续同一轮对话。 */
+    /** 用户跳过的提问：每条最多提醒 MAX_ASK_NUDGES 次，之后不再提。 */
+    private data class SkippedAsk(val title: String, var nudges: Int = 0)
+    private val skippedAsks = mutableMapOf<AiTopic, MutableList<SkippedAsk>>()
+
+    private fun rememberSkipped(t: AiTopic, questions: List<com.nutrilens.app.ai.AskQuestion>, answers: Map<String, String>) {
+        val list = skippedAsks.getOrPut(t) { mutableListOf() }
+        questions.filter { answers[it.id].isNullOrBlank() }.forEach { q ->
+            if (list.none { it.title == q.title }) list += SkippedAsk(q.title)
+        }
+        // 已经答过的，从待补充里移除
+        questions.filter { !answers[it.id].isNullOrBlank() }.forEach { q ->
+            list.removeAll { it.title == q.title }
+        }
+    }
+
+    /** 生成「待补充信息」提示，并把提醒次数 +1；达到上限后不再提示。 */
+    private fun skippedNote(t: AiTopic): String {
+        val list = skippedAsks[t]?.filter { it.nudges < MAX_ASK_NUDGES } ?: return ""
+        if (list.isEmpty()) return ""
+        list.forEach { it.nudges++ }
+        val titles = list.joinToString("、") { it.title }
+        val round = list.maxOf { it.nudges }
+        skippedAsks[t]?.removeAll { it.nudges >= MAX_ASK_NUDGES }
+        return "【待补充信息】用户跳过了这些提问：$titles。请在本次回答最后单独一行用一句话提醒用户方便时补充（例如「方便的话告诉我你的活动量，我可以算得更准」），不要重复弹同样的选择题。这是第 $round 次提醒，最多提醒 $MAX_ASK_NUDGES 次，之后不再提。"
+    }
+
     fun submitAskAnswers(answers: Map<String, String>) {
         val t = _aiTopic.value
         val chat = chatFlow(t)
@@ -599,6 +626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME,
             toolQuery = com.nutrilens.app.ai.AskQuestions.summary(ask.questions, answers)
         )
+        rememberSkipped(t, ask.questions, answers)
         chat.update { it.copy(messages = it.messages + toolMsg, pendingAsk = null, loading = true, error = null) }
         launchAi(t, replayOverride = ask.replay + toolMsg)
     }
@@ -659,6 +687,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 listOfNotNull(
                     AdvisorCapabilities.note(cfg, hasImage).trim(),
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
+                    skippedNote(t).takeIf { it.isNotBlank() },
                     ctx,
                     today
                 ).joinToString("\n\n")
@@ -950,6 +979,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 }
+
+/** 跳过的提问最多再提醒几次，之后忽略。 */
+private const val MAX_ASK_NUDGES = 3
 
 private const val AI_REQUIRED_HINT = "识别需要 AI 看图：请到「设置」选择支持看图的模型（推荐 DeepSeek deepseek-flash）后重试。"
 private const val TIDY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L

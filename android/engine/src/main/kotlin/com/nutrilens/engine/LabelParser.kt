@@ -243,6 +243,42 @@ object LabelParser {
         )
     }
 
+    /**
+     * OCR 候选排序用的「可信营养素个数」：识别到的个数减去明显不合理的值。
+     * 多栏包装按列重组时，数值常错配到别的营养素上（能量=8、碳水=2411、钠=8500），
+     * 只数个数会让这种候选胜出。分值尺度与个数一致（引擎里的阈值 5/6/8 仍然适用）。
+     */
+    fun plausibilityScore(p: ParsedLabel): Int {
+        val n = p.nutrients
+        if (n.isEmpty()) return 0
+        val perServing = p.basis == "perServing"
+        var bad = 0
+        for ((key, v) in n) {
+            val unit = NUTRIENTS[key]?.unit ?: continue
+            val implausible = when {
+                v < 0 -> true
+                key == "energy" -> v > 4000 && !perServing
+                key == "sodium" -> v > 40_000
+                unit == "g" -> v > 100 && !perServing
+                unit == "mg" -> v > 100_000
+                else -> false
+            }
+            if (implausible) bad++
+        }
+        if (!perServing) {
+            val macro = listOf("protein", "fat", "carb").sumOf { n[it] ?: 0.0 }
+            if (macro > 105) bad++
+            val e = n["energy"]
+            val pr = n["protein"]; val f = n["fat"]; val c = n["carb"]
+            // GB 28050 能量系数：蛋白质/碳水 17 kJ/g、脂肪 37 kJ/g；三大营养素齐全时才校验能量
+            if (e != null && pr != null && f != null && c != null) {
+                val calc = 17 * pr + 37 * f + 17 * c
+                if (calc > 50 && (e < 0.5 * calc || e > 1.6 * calc)) bad += 2
+            }
+        }
+        return (n.size - 2 * bad).coerceAtLeast(0)
+    }
+
     /** 便捷：直接解析文本。 */
     fun parseNutritionLabel(rawText: String?): ParsedLabel = parse(rawText)
 }

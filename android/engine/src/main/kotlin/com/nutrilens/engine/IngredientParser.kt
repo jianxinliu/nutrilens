@@ -122,7 +122,7 @@ object IngredientParser {
     /** OCR 漏掉冒号时（如「配料姜黄…」），只认行首。 */
     private val HEADER_LINE_START = Regex("^(配\\s*料\\s*表|配\\s*料|原\\s*料\\s*表|原\\s*料)\\s*")
     /** 配料段之后常见的其它栏目，出现在行内任意位置都截断。 */
-    private val STOP_ANY = Regex("(营养成分表|营养成分|净含量|规格[:：]|保质期|生产日期|贮存|储存|食用方法|产品标准|执行标准|生产商|制造商|生产许可|地址[:：]|电话[:：]|服务热线|产品名称|产品类型|产地[:：]|温馨提示|注意事项)")
+    private val STOP_ANY = Regex("(营养成分表|营养成分|净含量|规格[:：]|保质期|生产日期|贮存|储存|食用方法|产品标准|执行标准|生产商|制造商|生产许可|地址[:：]|电话[:：]|服务热线|产品名称|产品类型|产地[:：]|温馨提示|注意事项|致敏物质|过敏原|原产国|原产地)")
     /** 营养成分表数据行（多栏 OCR 会把它们拼到配料后面）。 */
     private val NUTRITION_ROW = Regex("^(项目|能量|蛋白质|脂肪|碳水化合物|钠|NRV)")
 
@@ -178,30 +178,57 @@ object IngredientParser {
                 first = lines[start].replaceFirst(HEADER_LINE_START, "")
             }
         }
-        val sb = StringBuilder()
+        val parts = ArrayList<String>()
         val (head, stopped) = cutAtStop(first)
-        if (head.isNotBlank()) sb.append(head.trim()).append('\n')
-        if (!stopped) {
+        if (head.isNotBlank()) parts.add(head.trim())
+        if (!stopped && !endsSentence(head)) {
             for (i in start + 1 until lines.size) {
                 val line = lines[i]
                 if (line.isBlank()) continue
-                if (NUTRITION_ROW.containsMatchIn(line)) break
+                if (NUTRITION_ROW.containsMatchIn(line) || VALUE_ONLY.matches(line)) break
                 val (part, hit) = cutAtStop(line)
-                if (part.isNotBlank()) sb.append(part.trim()).append('\n')
-                if (hit) break
+                if (part.isNotBlank()) parts.add(part.trim())
+                // 配料表以「。」结尾，后面是「水果馅：…」「产品中…添加量…」这类说明，不再并入
+                if (hit || endsSentence(part)) break
             }
         }
-        return sb.toString().trim()
+        return joinWrapped(parts)
+    }
+
+    /** 只有数值/单位/百分比的行（按列重组时营养表单元格会混进来，如「18%」「1484干焦」）。 */
+    private val VALUE_ONLY = Regex("^[<>≤≥]?\\s*\\d+(?:[.,]\\d+)?\\s*(千焦|干焦|kJ|kcal|千卡|克|g|毫克|mg|微克|μg|%)?\\s*(\\d+(?:\\.\\d+)?\\s*%)?$", RegexOption.IGNORE_CASE)
+
+    private fun endsSentence(s: String): Boolean = s.trimEnd().endsWith("。")
+
+    /**
+     * 包装上配料表是按栏宽换行的，换行常落在词中间（「特级初 / 榨橄榄油」「碳 / 酸氢钠」）。
+     * 只要配料段用了分隔符，换行就不是分隔，把各行直接接上；
+     * 一个分隔符都没有的（手工输入、每行一个配料）仍按行拆。
+     */
+    private fun joinWrapped(parts: List<String>): String {
+        if (parts.isEmpty()) return ""
+        val hasSep = parts.any { p -> p.any { it in "、,，;；" } }
+        return (if (hasSep) parts.joinToString("") else parts.joinToString("\n")).trim()
     }
 
     /** 只按顶层分隔符拆分，保留括号内的“食品添加剂（A、B）”结构。 */
     private fun splitTopLevel(text: String): List<String> {
+        // OCR 常丢右括号（「菠萝丁(蜜饯、水、…」），不配对的左括号不计深度，否则后面整段会变成一个条目
+        val unmatched = HashSet<Int>()
+        run {
+            val stack = ArrayList<Int>()
+            for (i in text.indices) when (text[i]) {
+                '（', '(' -> stack.add(i)
+                '）', ')' -> if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
+            }
+            unmatched.addAll(stack)
+        }
         val out = ArrayList<String>()
         var depth = 0
         var start = 0
         for (i in text.indices) {
             when (val c = text[i]) {
-                '（', '(' -> depth++
+                '（', '(' -> if (i !in unmatched) depth++
                 '）', ')' -> if (depth > 0) depth--
                 '、', ',', '，', ';', '；', '\n' -> {
                     if (depth == 0) {

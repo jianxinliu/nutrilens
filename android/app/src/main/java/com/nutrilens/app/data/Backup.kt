@@ -30,10 +30,12 @@ object Backup {
         historyDao: HistoryDao,
         memoryDao: MemoryDao,
         settings: SettingsRepository,
-        includeApiKey: Boolean
+        includeApiKey: Boolean,
+        since: Long = 0L
     ): ByteArray {
-        val history = historyDao.observeAll().first()
-        val memories = memoryDao.allActive()
+        // since > 0 时只导出该时间点之后新增的记录与记忆（增量备份）
+        val history = historyDao.observeAll().first().filter { it.createdAt > since }
+        val memories = memoryDao.allActive().filter { it.firstSeenAt > since }
         val cfg = settings.aiSettingsFlow.first()
 
         val historyArr = JSONArray()
@@ -90,6 +92,8 @@ object Backup {
             put("format", FORMAT)
             put("version", VERSION)
             put("exportedAt", System.currentTimeMillis())
+            put("incremental", since > 0)
+            put("since", since)
             put("history", historyArr)
             put("memories", memoryArr)
             put("settings", settingsObj)
@@ -107,6 +111,26 @@ object Backup {
             }
         }
         return out.toByteArray()
+    }
+
+    /** 预读 zip 里的记录+记忆条数，用于「没有新增内容」的判断。 */
+    fun peekCounts(bytes: ByteArray): Int {
+        var n = 0
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var e = zip.nextEntry
+            while (e != null) {
+                if (e.name == "backup.json") {
+                    val o = JSONObject(String(zip.readBytes(), Charsets.UTF_8))
+                    n = (o.optJSONArray("history")?.length() ?: 0) +
+                        (o.optJSONArray("memories")?.length() ?: 0)
+                } else if (!e.isDirectory) {
+                    zip.skip(Long.MAX_VALUE)
+                }
+                zip.closeEntry()
+                e = zip.nextEntry
+            }
+        }
+        return n
     }
 
     suspend fun import(

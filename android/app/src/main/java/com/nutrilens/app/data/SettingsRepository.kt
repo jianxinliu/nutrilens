@@ -112,7 +112,24 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_FONT_SIZE] = v }
     }
 
+    /** 上次成功备份的时间（0 = 从未备份）。 */
+    val lastBackupAtFlow: Flow<Long> = context.dataStore.data.map { it[KEY_LAST_BACKUP] ?: 0L }
+
+    suspend fun setLastBackupAt(v: Long) {
+        context.dataStore.edit { it[KEY_LAST_BACKUP] = v }
+    }
+
+    /** 上次提醒用户备份的时间，用来做到「每周最多提醒一次」。 */
+    suspend fun backupPromptedAt(): Long =
+        context.dataStore.data.map { it[KEY_BACKUP_PROMPTED_AT] ?: 0L }.first()
+
+    suspend fun setBackupPromptedAt(v: Long) {
+        context.dataStore.edit { it[KEY_BACKUP_PROMPTED_AT] = v }
+    }
+
     companion object {
+        private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_at")
+        private val KEY_BACKUP_PROMPTED_AT = longPreferencesKey("backup_prompted_at")
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
         private val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")
         private val KEY_AI_API_KEY = stringPreferencesKey("ai_api_key")

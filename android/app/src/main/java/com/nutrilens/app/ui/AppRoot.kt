@@ -82,6 +82,7 @@ private val CONSULT_STARTERS = listOf(
 fun AppRoot(vm: MainViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val showProfileIntro by vm.showProfileIntro.collectAsStateWithLifecycle()
+    val lastBackupAt by vm.lastBackupAt.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
@@ -105,7 +106,10 @@ fun AppRoot(vm: MainViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) vm.maybeTidyMemories()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.maybeTidyMemories()
+                vm.maybePromptBackup()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -183,7 +187,9 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenUsage = { vm.navigate(Screen.USAGE) },
                     onOpenAbout = { vm.navigate(Screen.ABOUT) },
                     onExportBackup = vm::exportBackup,
-                    onImportBackup = vm::importBackup
+                    onPrepareExport = vm::prepareExport,
+                    onImportBackup = vm::importBackup,
+                    lastBackupAt = lastBackupAt
                 )
                 Screen.AI_SETTINGS -> AiSettingsScreen(
                     ai = aiCfg,

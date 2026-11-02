@@ -298,19 +298,76 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 导出备份到用户选定的文件（zip）。 */
-    fun exportBackup(uri: android.net.Uri, includeApiKey: Boolean) {
+    /** 上次成功备份的时间；用于「每周提醒」和增量导出。 */
+    val lastBackupAt: StateFlow<Long> =
+        settings.lastBackupAtFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    /**
+     * 打开保存位置之前先判断增量备份是否有新增内容，避免系统文件选择器先建出空文件。
+     * 没有新增时直接提示并跳过，不弹选择器。
+     */
+    fun prepareExport(incremental: Boolean, onProceed: () -> Unit) {
+        if (!incremental) { onProceed(); return }
+        viewModelScope.launch {
+            val since = settings.lastBackupAtFlow.first()
+            val hasNew = runCatching {
+                historyDao.observeAll().first().any { it.createdAt > since } ||
+                    memoryDao.allActive().any { it.firstSeenAt > since }
+            }.getOrDefault(true)
+            withContext(Dispatchers.Main) {
+                if (hasNew) onProceed()
+                else android.widget.Toast.makeText(
+                    application, "没有新增的记录或记忆，无需备份", android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    /** 导出备份到用户选定的文件（zip）。incremental=true 时只打包上次备份之后新增的内容。 */
+    fun exportBackup(uri: android.net.Uri, includeApiKey: Boolean, incremental: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
+                val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, settings, includeApiKey
+                    application, historyDao, memoryDao, settings, includeApiKey, since
                 )
+                val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
+                if (incremental && root == 0) {
+                    // 系统文件选择器已经建了一个空文件，这里删掉，避免留下空备份
+                    runCatching { application.contentResolver.delete(uri, null, null) }
+                    return@runCatching "没有新增的记录或记忆，无需备份"
+                }
                 application.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                     ?: throw IllegalStateException("无法写入所选文件")
-                "已导出备份"
+                settings.setLastBackupAt(System.currentTimeMillis())
+                if (incremental) "已导出增量备份（$root 条新增）" else "已导出完整备份"
             }.getOrElse { "导出失败：${it.message}" }
             withContext(Dispatchers.Main) {
                 android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** 回到前台时检查：距上次备份超过 7 天则提醒一次（每周最多一次）。 */
+    fun maybePromptBackup() {
+        viewModelScope.launch {
+            runCatching {
+                val last = settings.lastBackupAtFlow.first()
+                val prompted = settings.backupPromptedAt()
+                val now = System.currentTimeMillis()
+                val week = 7L * 24 * 60 * 60 * 1000
+                if (historyDao.observeAll().first().isEmpty()) return@runCatching
+                val lastTouch = if (last > 0) last else historyDao.observeAll().first().maxOf { it.createdAt }
+                if (now - lastTouch < week) return@runCatching
+                if (now - prompted < week) return@runCatching
+                settings.setBackupPromptedAt(now)
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        application,
+                        "距上次备份已超过 7 天，建议到「我的 → 备份与恢复」导出增量备份",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }

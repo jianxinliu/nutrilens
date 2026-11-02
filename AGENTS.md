@@ -77,6 +77,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 - 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把历史记录、记忆、标签照片、AI/外观设置打包成 zip（`backup.json` + `images/`），通过系统文件选择器保存到用户指定位置；导入为「追加」语义，不删除现有数据，重复导入会产生重复记录。
 - **API Key 默认不写入备份**（备份文件可能被转发或存云盘）；导入时若备份里没有 Key，保留本机已配置的 Key。
+- 增量备份：`Backup.export(..., since)` 只打包 `since` 之后新增的记录与记忆，界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统选择器建出空文件。上次备份时间存 `last_backup_at`。
+- 每周提醒：`maybePromptBackup()` 在应用回到前台时检查，距上次备份（或最近一条记录）超过 7 天且 7 天内没提醒过（`backup_prompted_at`）就 Toast 提示去导出增量备份。
 - 卸载提醒：Android 无法拦截或监听自身被卸载（卸载前应用收不到任何回调），因此做不到「卸载前弹窗」。替代做法是在「我的」页固定提示「卸载或换机前请先导出备份」，并提供一键导出入口。
 
 ## 7. UI

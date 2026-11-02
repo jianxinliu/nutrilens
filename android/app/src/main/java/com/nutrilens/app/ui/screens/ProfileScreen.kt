@@ -1,6 +1,7 @@
 package com.nutrilens.app.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,15 +57,18 @@ fun ProfileScreen(
     onOpenAppearance: () -> Unit,
     onOpenUsage: () -> Unit,
     onOpenAbout: () -> Unit,
-    onExportBackup: (android.net.Uri, Boolean) -> Unit,
-    onImportBackup: (android.net.Uri) -> Unit
+    onExportBackup: (android.net.Uri, Boolean, Boolean) -> Unit,
+    onPrepareExport: (Boolean, () -> Unit) -> Unit,
+    onImportBackup: (android.net.Uri) -> Unit,
+    lastBackupAt: Long = 0L
 ) {
     var showMemoryConsent by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var pendingIncremental by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri -> uri?.let { onExportBackup(it, false) } }
+    ) { uri -> uri?.let { onExportBackup(it, false, pendingIncremental) } }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { onImportBackup(it) } }
@@ -128,7 +132,9 @@ fun ProfileScreen(
         AppCard(contentPadding = 0.dp) {
             SettingRow(
                 title = "导出备份",
-                subtitle = "记录、记忆、照片与设置打包成 zip，存到你选的位置",
+                subtitle = if (lastBackupAt > 0)
+                    "上次备份：${java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(lastBackupAt))} · 支持增量"
+                else "记录、记忆、照片与设置打包成 zip，存到你选的位置",
                 icon = Icons.Filled.CloudUpload,
                 onClick = { showExportDialog = true },
                 showChevron = false
@@ -179,14 +185,38 @@ fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { showExportDialog = false },
             title = { Text("导出备份") },
-            text = { Text("会打包历史记录、记忆、标签照片和 AI/外观设置（不含 API Key），保存成 zip 文件。\n\n卸载会清空本地数据，建议定期导出。") },
+            text = {
+                Text(
+                    if (lastBackupAt > 0)
+                        "增量备份只包含上次备份之后新增的记录和记忆，文件更小、更快。\n\n不含 API Key；卸载会清空本地数据。"
+                    else "会打包全部记录、记忆、标签照片和 AI/外观设置（不含 API Key）。\n\n之后可以按增量方式备份，只导出新增内容。"
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showExportDialog = false
-                    exportLauncher.launch(com.nutrilens.app.data.Backup.DEFAULT_FILE_NAME)
-                }) { Text("选择保存位置") }
+                    val inc = lastBackupAt > 0
+                    onPrepareExport(inc) {
+                        pendingIncremental = inc
+                        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.CHINA).format(java.util.Date())
+                        exportLauncher.launch(
+                            if (inc) "nutrilens-增量-$stamp.zip" else com.nutrilens.app.data.Backup.DEFAULT_FILE_NAME
+                        )
+                    }
+                }) { Text(if (lastBackupAt > 0) "仅导出新增" else "全量导出") }
             },
-            dismissButton = { TextButton(onClick = { showExportDialog = false }) { Text("取消") } }
+            dismissButton = {
+                Row {
+                    if (lastBackupAt > 0) {
+                        TextButton(onClick = {
+                            showExportDialog = false
+                            pendingIncremental = false
+                            exportLauncher.launch(com.nutrilens.app.data.Backup.DEFAULT_FILE_NAME)
+                        }) { Text("全量导出") }
+                    }
+                    TextButton(onClick = { showExportDialog = false }) { Text("取消") }
+                }
+            }
         )
     }
     if (showMemoryConsent) {

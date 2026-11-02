@@ -41,6 +41,18 @@ object AiClient {
     /** 每次 AI 操作结束（成功、失败或取消）都会回调一次，用于记录 token 与费用。 */
     @Volatile var usageListener: ((AiCallRecord) -> Unit)? = null
 
+    /**
+     * 有些模型会把自己的工具入参在正文里再复述一遍（例如 {"category":"health","content":"…"}），
+     * 这类整行 JSON 对用户没有意义，展示前去掉。
+     */
+    private val TOOL_ARGS_LINE = Regex(
+        """^\s*\{\s*"(category|content|query|name|id|limit|kind|url)"\s*:.*\}\s*$""",
+        RegexOption.MULTILINE
+    )
+
+    private fun cleanContent(text: String): String =
+        text.replace(TOOL_ARGS_LINE, "").replace(Regex("\n{3,}"), "\n\n").trim()
+
     private fun report(settings: AiSettings, purpose: String, usage: AiUsage, startedAt: Long, ok: Boolean, note: String): Double? {
         val cost = AiPricing.costYuan(settings.model, settings.isDeepSeek, usage, startedAt)
         val rec = AiCallRecord(
@@ -115,7 +127,7 @@ object AiClient {
                         usageOut = box
                     ) { partial ->
                         val (body, _) = AgentPrompt.splitCards(partial.content)
-                        onProgress(produced + partial.copy(content = body))
+                        onProgress(produced + partial.copy(content = cleanContent(body)))
                     }
                 } finally {
                     total += box.usage
@@ -124,7 +136,7 @@ object AiClient {
                     val cost = AiPricing.costYuan(settings.model, settings.isDeepSeek, total, started)
                     val (body, cards) = AgentPrompt.splitCards(msg.content)
                     val final = msg.copy(
-                        content = body, cards = cards,
+                        content = cleanContent(body), cards = cards,
                         elapsedMs = System.currentTimeMillis() - started, usage = total, costYuan = cost
                     )
                     if (final.content.isBlank()) {
@@ -463,7 +475,9 @@ object AiClient {
             "get_scan" -> "读取记录 #" + (args?.optString("id").orEmpty())
             "lookup_additive" -> "查添加剂库：" + args?.optString("name").orEmpty()
             "nutrient_reference" -> "查营养素参考值：" + args?.optString("name").orEmpty()
-            else -> call.arguments.take(120)
+            "save_memory" -> "记住：" + args?.optString("content").orEmpty()
+            "list_memories" -> "查看我的记忆"
+            else -> call.name
         }
     }
 

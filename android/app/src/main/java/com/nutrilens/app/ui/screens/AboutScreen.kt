@@ -71,7 +71,7 @@ fun AboutScreen(onSetEngine: (String) -> Unit) {
         Spacer(Modifier.height(18.dp))
         SectionTitle("隐私说明")
         Text(
-            "拍照识别与营养分析全部在手机本地完成，照片不会上传。\n\nAI 解读为可选项：只有你在「设置」中配置了 Provider 并主动点击「生成 AI 解读 / 健康顾问」时，才会把当前食品的营养数据和标签文字发送给你配置的 Provider；不会发送照片。未配置或选择「关闭」时，应用完全不联网。",
+            "未配置 AI 时，拍照识别与营养分析全部在手机本地完成，照片不会上传，应用完全不联网。\n\nAI 为可选项：在「设置」中配置 Provider 后，开启「AI 看图识别」时拍照会把标签照片发给该 Provider 识别（失败自动改用本地识别）；点击「AI 解读」时会发送营养数据、标签文字和标签照片。开启联网检索时，AI 生成的搜索词会发送到 DeepSeek 搜索服务。",
             fontSize = 14.sp
         )
 

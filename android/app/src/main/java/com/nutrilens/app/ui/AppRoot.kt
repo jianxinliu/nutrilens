@@ -66,6 +66,8 @@ fun AppRoot(vm: MainViewModel) {
     val history by vm.history.collectAsStateWithLifecycle()
     val resultImage by vm.resultImage.collectAsStateWithLifecycle()
     val ingredientImage by vm.ingredientImage.collectAsStateWithLifecycle()
+    val resultSource by vm.resultSource.collectAsStateWithLifecycle()
+    val ingredientSource by vm.ingredientSource.collectAsStateWithLifecycle()
     val ai by vm.ai.collectAsStateWithLifecycle()
     val aiTopic by vm.aiTopic.collectAsStateWithLifecycle()
     val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
@@ -115,6 +117,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.RESULT -> ResultScreen(
                     result = result,
                     imagePath = resultImage,
+                    source = resultSource,
                     onBack = { vm.navigate(Screen.SCAN) },
                     aiConfigured = aiCfg.isConfigured,
                     onOpenAi = vm::openAiAdvisor,
@@ -134,6 +137,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
                     analysis = ingredientResult,
                     imagePath = ingredientImage,
+                    source = ingredientSource,
                     onBack = { vm.navigate(Screen.SCAN) },
                     onOpenLibrary = vm::openAdditiveLibrary,
                     aiConfigured = aiCfg.isConfigured,
@@ -157,9 +161,11 @@ fun AppRoot(vm: MainViewModel) {
                     configured = aiCfg.isConfigured,
                     providerLabel = aiCfg.providerLabel,
                     title = if (aiTopic == AiTopic.INGREDIENTS) "AI 配料表解读" else "AI 健康顾问",
+                    capabilities = aiCfg.capabilityLabel,
                     onBack = vm::closeAi,
                     onSend = vm::askAi,
                     onRetry = vm::retryAi,
+                    onStop = vm::stopAi,
                     onOpenSettings = { vm.navigate(Screen.SETTINGS) },
                     onClear = vm::clearAiChat
                 )

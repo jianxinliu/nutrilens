@@ -2,9 +2,6 @@ package com.nutrilens.app.ai
 
 import com.nutrilens.engine.AnalysisResult
 
-/** AI 对话消息（与 OpenAI Chat Completions 的 role/content 对齐）。 */
-data class AiMessage(val role: String, val content: String)
-
 /**
  * 「食鉴」AI 健康顾问的系统提示词与上下文构造器。
  *

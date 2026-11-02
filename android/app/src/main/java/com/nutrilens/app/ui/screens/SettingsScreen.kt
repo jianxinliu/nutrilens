@@ -21,6 +21,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -63,6 +65,9 @@ fun SettingsScreen(
     var model by remember(ai) { mutableStateOf(ai.model) }
     var temperatureText by remember(ai) { mutableStateOf(ai.temperature.toString()) }
     var maxTokensText by remember(ai) { mutableStateOf(ai.maxTokens.toString()) }
+    var thinking by remember(ai) { mutableStateOf(ai.thinking) }
+    var webSearch by remember(ai) { mutableStateOf(ai.webSearch) }
+    var aiRecognition by remember(ai) { mutableStateOf(ai.aiRecognition) }
     var showPrompt by remember { mutableStateOf(false) }
 
     fun draft() = AiSettings(
@@ -71,7 +76,10 @@ fun SettingsScreen(
         apiKey = apiKey.trim(),
         model = model.trim(),
         temperature = temperatureText.toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: 0.2,
-        maxTokens = maxTokensText.toIntOrNull()?.coerceIn(64, 4096) ?: 1000
+        maxTokens = maxTokensText.toIntOrNull()?.coerceIn(256, 64_000) ?: 8000,
+        thinking = thinking,
+        webSearch = webSearch,
+        aiRecognition = aiRecognition
     )
 
     fun selectProvider(id: String) {
@@ -101,7 +109,7 @@ fun SettingsScreen(
         ) {
             Column(Modifier.padding(14.dp)) {
                 Text(
-                    "AI 解读是可选功能。拍照识别与营养分析始终在本机离线完成；只有当你主动点击「AI 解读 / 健康顾问」时，才会把当前食品的营养数据和标签文字发送到你下面配置的 Provider。不会上传照片。",
+                    "AI 是可选功能，关闭时识别与分析全部在本机离线完成。配置后：开启「AI 看图识别」时，拍照后会先把标签照片发给 Provider 识别，失败或超时自动改用本地识别；点击「AI 解读」时，会发送营养数据、标签文字和标签照片（模型支持看图时）。推荐 DeepSeek deepseek-flash：看图、深度思考、联网检索都支持。",
                     fontSize = 13.sp,
                     color = Muted
                 )
@@ -152,7 +160,7 @@ fun SettingsScreen(
                         value = model,
                         onValueChange = { model = it },
                         label = { Text("模型名称") },
-                        placeholder = { Text("deepseek-chat") },
+                        placeholder = { Text("deepseek-flash") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -175,6 +183,37 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    val d = draft()
+                    Spacer(Modifier.height(12.dp))
+                    ToggleRow(
+                        title = "AI 看图识别",
+                        desc = if (d.supportsVision) "拍照后先用 AI 读标签（约 2–4 秒），更准；失败或超时自动用本地 OCR。" else "当前模型不支持看图，将只用本地 OCR。",
+                        checked = aiRecognition && d.supportsVision,
+                        enabled = d.supportsVision,
+                        onChange = { aiRecognition = it }
+                    )
+                    if (d.isDeepSeek) {
+                        ToggleRow(
+                            title = "联网检索权威资料",
+                            desc = "解读和追问时，AI 可搜索国标、WHO、JECFA、EFSA 等资料并给出链接（DeepSeek Search API，约 ¥0.005/次）。",
+                            checked = webSearch,
+                            enabled = true,
+                            onChange = { webSearch = it }
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("思考深度", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("思考越深越准，但更慢。识别标签时始终不思考。", fontSize = 11.sp, color = Muted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                AiSettings.THINKING_OFF to "关闭",
+                                AiSettings.THINKING_LOW to "低",
+                                AiSettings.THINKING_HIGH to "高",
+                                AiSettings.THINKING_MAX to "最强"
+                            ).forEach { (id, label) ->
+                                FilterChip(selected = thinking == id, onClick = { thinking = id }, label = { Text(label, fontSize = 12.sp) })
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button(
@@ -193,7 +232,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "提示：Base URL 填到 /v1 即可，应用会自动拼接 /chat/completions。API Key 仅保存在本机。",
+                        "提示：Base URL 填到 /v1 即可，应用会自动拼接 /chat/completions。API Key 仅保存在本机。开启深度思考时 Max tokens 同时包含思考和回答，建议 ≥8000。",
                         fontSize = 11.sp,
                         color = Muted
                     )
@@ -245,7 +284,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(20.dp))
         SectionTitle("隐私与数据")
         Text(
-            "• OCR 识别与营养分析：全部在手机本地完成。\n• AI 解读（可选）：仅在你点击时，将当前食品标签文字与本地计算出的营养数据发送给你配置的 Provider；不会发送照片。\n• API Key 仅保存在本机应用私有存储中，不会上传到除你配置的 Provider 之外的任何地方。",
+            "• 未配置 AI 时：识别与营养分析全部在手机本地完成，不联网。\n• AI 看图识别（可选）：拍照后把标签照片发送给你配置的 Provider，用于读取营养表和配料表。\n• AI 解读（可选）：仅在你点击时，发送标签文字、本地计算出的营养数据和标签照片；开启联网检索时，AI 生成的搜索词会发送到 DeepSeek 搜索服务。\n• API Key 仅保存在本机应用私有存储中，不会上传到除你配置的 Provider 之外的任何地方。",
             fontSize = 13.sp
         )
 
@@ -298,5 +337,17 @@ private fun ProviderOption(title: String, desc: String, selected: Boolean, onSel
             Text(title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             Text(desc, fontSize = 11.sp, color = Muted)
         }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, desc: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(desc, fontSize = 11.sp, color = Muted)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }

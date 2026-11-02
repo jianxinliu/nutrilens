@@ -60,6 +60,7 @@ private fun riskLabel(risk: AdditiveRisk): String = when (risk) {
 fun IngredientResultScreen(
     analysis: IngredientAnalysis?,
     imagePath: String? = null,
+    source: com.nutrilens.app.vm.RecognitionSource? = null,
     onBack: () -> Unit,
     onOpenLibrary: () -> Unit,
     aiConfigured: Boolean = false,
@@ -95,6 +96,7 @@ fun IngredientResultScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (imagePath != null) item { ScanImagePreview(imagePath) }
+            source?.let { src -> item { com.nutrilens.app.ui.SourceNote(src) } }
             item { VerdictCard(analysis) }
             if (analysis.insights.flags.isNotEmpty()) item { JudgeCard(analysis.insights) }
             item { IngredientAiCard(aiConfigured, onOpenAi, onOpenSettings) }
@@ -220,7 +222,7 @@ private fun IngredientAiCard(configured: Boolean, onOpen: () -> Unit, onOpenSett
             Spacer(Modifier.height(6.dp))
             Text(
                 if (configured)
-                    "让 AI 结合本地判断、GB 2760 / GB 7718 和膳食指南，逐项解释主要配料和添加剂、这款食品适合谁、怎么吃。只发送配料文字，不上传照片。"
+                    "让 AI 结合本地判断、GB 2760 / GB 7718 和膳食指南，逐项解释主要配料和添加剂、这款食品适合谁、怎么吃。会发送配料文字和标签照片；DeepSeek 可联网核对国标与 WHO、JECFA 等资料。"
                 else
                     "尚未配置 AI Provider。配置后可由 AI 进一步解读配料表；本地判断不受影响。",
                 fontSize = 13.sp

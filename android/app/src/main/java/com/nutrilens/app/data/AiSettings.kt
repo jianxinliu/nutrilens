@@ -3,8 +3,9 @@ package com.nutrilens.app.data
 /**
  * AI 解读 Provider 配置。
  *
- * 说明：OCR 与营养分析全部在端侧离线完成；只有用户主动点击「AI 解读 / 健康顾问」时，
- * 才会把当前食品的营养数据与标签文字发送到用户自己配置的 Provider（不会发送照片）。
+ * 说明：默认全部在端侧离线完成。用户配置 Provider 后：
+ * - 「AI 识别」开启且模型支持看图时，拍照后先把标签照片发给 Provider 识别，失败再用本地 OCR；
+ * - 「AI 解读 / 咨询」会发送营养数据、标签文字，以及（模型支持看图时）标签照片。
  */
 data class AiSettings(
     val provider: String = AiProviders.OFF,
@@ -12,11 +13,47 @@ data class AiSettings(
     val apiKey: String = "",
     val model: String = "",
     val temperature: Double = 0.2,
-    val maxTokens: Int = 1000
+    val maxTokens: Int = 8000,
+    /** 思考深度：off / low / high / max。只对支持思考模式的模型（DeepSeek）生效。 */
+    val thinking: String = THINKING_HIGH,
+    /** 咨询时允许模型联网搜索权威资料（DeepSeek Search API）。 */
+    val webSearch: Boolean = true,
+    /** 拍照后优先用 AI 识别标签，失败或超时再用本地 OCR。 */
+    val aiRecognition: Boolean = true
 ) {
     /** 是否已具备发起请求的基本条件（本地服务允许不填 API Key）。 */
     val isConfigured: Boolean
         get() = provider != AiProviders.OFF && baseUrl.isNotBlank() && model.isNotBlank()
+
+    /** 官方 DeepSeek 接口：支持思考模式参数和 Search / Fetch API。 */
+    val isDeepSeek: Boolean
+        get() = provider == AiProviders.DEEPSEEK || baseUrl.contains("api.deepseek.com")
+
+    /** 模型能否接收图片。DeepSeek 只有 deepseek-flash 支持看图；其他 Provider 按常见视觉模型名判断。 */
+    val supportsVision: Boolean
+        get() {
+            val m = model.lowercase()
+            if (isDeepSeek) return m.contains("flash") || m == "deepseek-chat"
+            return listOf("gpt-4o", "gpt-4.1", "gpt-5", "vl", "vision", "omni", "kimi-k2", "moonshot-v1-8k-vision", "gemini", "claude")
+                .any { m.contains(it) }
+        }
+
+    val canUseWebSearch: Boolean get() = isConfigured && isDeepSeek && webSearch && apiKey.isNotBlank()
+    val canRecognize: Boolean get() = isConfigured && aiRecognition && supportsVision
+
+    /** AI 页标题下的能力说明，例如「看图 · 深度思考 · 联网检索」。 */
+    val capabilityLabel: String get() = buildList {
+        if (supportsVision) add("看图")
+        if (isDeepSeek && thinking != THINKING_OFF) add(if (thinking == THINKING_MAX) "深度思考(最强)" else "深度思考")
+        if (canUseWebSearch) add("联网检索")
+    }.joinToString(" · ")
+
+    companion object {
+        const val THINKING_OFF = "off"
+        const val THINKING_LOW = "low"
+        const val THINKING_HIGH = "high"
+        const val THINKING_MAX = "max"
+    }
 
     val providerLabel: String
         get() = AiProviders.label(provider)
@@ -50,8 +87,8 @@ object AiProviders {
             id = DEEPSEEK,
             label = "DeepSeek",
             baseUrl = "https://api.deepseek.com/v1",
-            model = "deepseek-chat",
-            hint = "DeepSeek 官方 OpenAI 兼容接口"
+            model = "deepseek-flash",
+            hint = "DeepSeek V4.1 Flash：能看图识别标签、思考模式、联网检索权威资料（推荐）"
         ),
         Preset(
             id = QWEN,

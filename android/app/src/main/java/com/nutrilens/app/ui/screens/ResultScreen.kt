@@ -50,6 +50,7 @@ import com.nutrilens.engine.RatioCheck
 fun ResultScreen(
     result: AnalysisResult?,
     imagePath: String? = null,
+    source: com.nutrilens.app.vm.RecognitionSource? = null,
     onBack: () -> Unit,
     aiConfigured: Boolean,
     onOpenAi: () -> Unit,
@@ -79,6 +80,7 @@ fun ResultScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (imagePath != null) item { ScanImagePreview(imagePath) }
+            source?.let { src -> item { com.nutrilens.app.ui.SourceNote(src) } }
 
             item { VerdictCard(result) }
 
@@ -154,7 +156,7 @@ private fun AiEntryCard(configured: Boolean, onOpen: () -> Unit, onOpenSettings:
             Spacer(Modifier.height(6.dp))
             Text(
                 if (configured)
-                    "让 AI 结合本地分析结果与权威膳食指南，解释这款食品的营养特点、食用量建议和注意事项。仅发送营养数据与标签文字，不上传照片。"
+                    "让 AI 结合本地分析结果与权威膳食指南，解释这款食品的营养特点、食用量建议和注意事项。会发送营养数据、标签文字和标签照片；DeepSeek 可联网核对权威资料。"
                 else
                     "尚未配置 AI Provider。配置后可由 AI 结合权威膳食指南做进一步解读；也可继续只使用本地规则分析。",
                 fontSize = 13.sp

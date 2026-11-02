@@ -3,6 +3,7 @@ package com.nutrilens.app.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -34,7 +35,10 @@ class SettingsRepository(private val context: Context) {
                 apiKey = p[KEY_AI_API_KEY] ?: "",
                 model = p[KEY_AI_MODEL] ?: "",
                 temperature = p[KEY_AI_TEMPERATURE] ?: 0.2,
-                maxTokens = p[KEY_AI_MAX_TOKENS] ?: 1000
+                maxTokens = p[KEY_AI_MAX_TOKENS] ?: 8000,
+                thinking = p[KEY_AI_THINKING] ?: AiSettings.THINKING_HIGH,
+                webSearch = p[KEY_AI_WEB_SEARCH] ?: true,
+                aiRecognition = p[KEY_AI_RECOGNITION] ?: true
             )
         }
 
@@ -46,6 +50,9 @@ class SettingsRepository(private val context: Context) {
             p[KEY_AI_MODEL] = settings.model
             p[KEY_AI_TEMPERATURE] = settings.temperature
             p[KEY_AI_MAX_TOKENS] = settings.maxTokens
+            p[KEY_AI_THINKING] = settings.thinking
+            p[KEY_AI_WEB_SEARCH] = settings.webSearch
+            p[KEY_AI_RECOGNITION] = settings.aiRecognition
         }
     }
 
@@ -60,5 +67,8 @@ class SettingsRepository(private val context: Context) {
         private val KEY_AI_MODEL = stringPreferencesKey("ai_model")
         private val KEY_AI_TEMPERATURE = doublePreferencesKey("ai_temperature")
         private val KEY_AI_MAX_TOKENS = intPreferencesKey("ai_max_tokens")
+        private val KEY_AI_THINKING = stringPreferencesKey("ai_thinking")
+        private val KEY_AI_WEB_SEARCH = booleanPreferencesKey("ai_web_search")
+        private val KEY_AI_RECOGNITION = booleanPreferencesKey("ai_recognition")
     }
 }

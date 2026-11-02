@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nutrilens.app.NutriLensApp
+import com.nutrilens.app.ai.AdvisorCapabilities
 import com.nutrilens.app.ai.AiChatState
 import com.nutrilens.app.ai.AiClient
 import com.nutrilens.app.ai.AiMessage
 import com.nutrilens.app.ai.HealthAdvisorPrompt
 import com.nutrilens.app.ai.IngredientAdvisorPrompt
+import com.nutrilens.app.ai.LabelVision
+import com.nutrilens.app.ai.VisionLabel
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.HistoryEntity
 import com.nutrilens.app.ocr.BitmapMapper
@@ -23,6 +26,7 @@ import com.nutrilens.engine.LabelParser
 import com.nutrilens.engine.OcrEngine
 import com.nutrilens.engine.OcrMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +43,9 @@ enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIE
 enum class ScanMode { NUTRITION, INGREDIENTS }
 
 enum class AiTopic { NUTRITION, INGREDIENTS }
+
+/** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
+data class RecognitionSource(val byAi: Boolean, val note: String = "")
 
 data class UiState(
     val screen: Screen = Screen.SCAN,
@@ -77,6 +84,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前配料表结果对应的原图路径。 */
     private val _ingredientImage = MutableStateFlow<String?>(null)
     val ingredientImage: StateFlow<String?> = _ingredientImage.asStateFlow()
+
+    /** 当前结果的识别来源（AI 看图 / 本地 OCR），显示在结果页。 */
+    private val _resultSource = MutableStateFlow<RecognitionSource?>(null)
+    val resultSource: StateFlow<RecognitionSource?> = _resultSource.asStateFlow()
+    private val _ingredientSource = MutableStateFlow<RecognitionSource?>(null)
+    val ingredientSource: StateFlow<RecognitionSource?> = _ingredientSource.asStateFlow()
+
+    /** 最近一次 AI 识别耗时与回退原因（仅在识别协程内读写）。 */
+    @Volatile private var aiLastMs: Long = 0
+    @Volatile private var aiFallbackNote: String = ""
+
+    /**
+     * AI 看图识别。未配置视觉模型、超时或解析失败时返回 null，由本地 OCR 兜底。
+     */
+    private suspend fun aiRecognize(bitmap: Bitmap): VisionLabel? {
+        aiFallbackNote = ""
+        val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull() ?: return null
+        if (!cfg.canRecognize) return null
+        _ui.update { it.copy(statusText = "AI 正在读取标签…") }
+        val t0 = System.currentTimeMillis()
+        val res = AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.USER_TEXT, LabelVision.TIMEOUT_MS)
+        aiLastMs = System.currentTimeMillis() - t0
+        val label = res.getOrNull()?.let { LabelVision.parse(it) }
+        android.util.Log.i("NutriLensAI", "recognize ${aiLastMs}ms ok=${label != null} err=${res.exceptionOrNull()?.message}\n${res.getOrNull()?.take(3000)}")
+        if (label == null) {
+            aiFallbackNote = "AI 识别失败（${res.exceptionOrNull()?.message?.take(60) ?: "输出无法解析"}），已改用本地识别"
+            _ui.update { it.copy(statusText = "改用本地识别…") }
+        } else {
+            _ui.update { it.copy(statusText = "正在本地识别…") }
+        }
+        return label
+    }
 
     /** 当前分析对应的标签原文（供 AI 上下文使用）。 */
     private var currentRawText: String = ""
@@ -201,6 +240,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         navigate(if (_aiTopic.value == AiTopic.INGREDIENTS) Screen.INGREDIENT_RESULT else Screen.RESULT)
     }
 
+    /** 每个话题一个进行中的请求，清空或重新生成时取消旧请求。 */
+    private val aiJobs = HashMap<AiTopic, Job>()
+
     fun generateAiInterpretation() {
         val t = _aiTopic.value
         val chat = chatFlow(t)
@@ -210,17 +252,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 chat.update { it.copy(error = "没有可解读的配料表，请先扫描配料表。") }
                 return
             }
-            AiMessage("user", IngredientAdvisorPrompt.interpretationRequest())
+            // 第一条消息附带标签原图（视觉模型可直接核对），界面上不显示这条指令
+            AiMessage("user", IngredientAdvisorPrompt.interpretationRequest(), imagePath = _ingredientImage.value, hidden = true)
         } else {
             val result = _result.value
             if (result == null || !result.ok) {
                 chat.update { it.copy(error = "没有可解读的分析结果，请先扫描营养成分表。") }
                 return
             }
-            AiMessage("user", HealthAdvisorPrompt.interpretationRequest())
+            AiMessage("user", HealthAdvisorPrompt.interpretationRequest(), imagePath = _resultImage.value, hidden = true)
         }
-        chat.update { it.copy(messages = listOf(first), loading = true, error = null) }
-        launchAi(t, chat.value.messages)
+        chat.value = AiChatState(messages = listOf(first), loading = true)
+        launchAi(t)
     }
 
     fun askAi(question: String) {
@@ -228,54 +271,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (q.isBlank()) return
         val t = _aiTopic.value
         val chat = chatFlow(t)
-        val messages = chat.value.messages + AiMessage("user", q)
-        chat.update { it.copy(messages = messages, loading = true, error = null) }
-        launchAi(t, messages)
+        if (chat.value.loading) return
+        chat.update { it.copy(messages = it.messages + AiMessage("user", q), loading = true, error = null) }
+        launchAi(t)
     }
 
     fun retryAi() {
         val t = _aiTopic.value
         val chat = chatFlow(t)
-        val state = chat.value
-        if (state.messages.isEmpty()) {
+        if (chat.value.messages.isEmpty()) {
             generateAiInterpretation()
             return
         }
-        chat.update { it.copy(loading = true, error = null) }
-        launchAi(t, state.messages)
+        chat.update { it.copy(loading = true, error = null, streaming = emptyList()) }
+        launchAi(t)
+    }
+
+    /** 停止生成：保留已完成的对话。 */
+    fun stopAi() {
+        val t = _aiTopic.value
+        aiJobs.remove(t)?.cancel()
+        chatFlow(t).update { it.copy(loading = false, streaming = emptyList(), error = "已停止生成") }
     }
 
     fun clearAiChat() {
-        chatFlow(_aiTopic.value).value = AiChatState()
+        val t = _aiTopic.value
+        aiJobs.remove(t)?.cancel()
+        chatFlow(t).value = AiChatState()
     }
 
-    private fun launchAi(t: AiTopic, messages: List<AiMessage>) {
+    private fun launchAi(t: AiTopic) {
         val chat = chatFlow(t)
-        val payload = mutableListOf<AiMessage>()
-        if (t == AiTopic.INGREDIENTS) {
-            payload.add(AiMessage("system", IngredientAdvisorPrompt.SYSTEM_PROMPT))
-            _ingredientResult.value?.takeIf { it.ok }?.let {
-                payload.add(AiMessage("system", IngredientAdvisorPrompt.contextMessage(it, ingredientRawText)))
-            }
-        } else {
-            payload.add(AiMessage("system", HealthAdvisorPrompt.SYSTEM_PROMPT))
-            _result.value?.takeIf { it.ok }?.let {
-                payload.add(AiMessage("system", HealthAdvisorPrompt.contextMessage(it, currentRawText)))
-            }
-        }
-        payload.addAll(messages)
-        viewModelScope.launch {
+        aiJobs.remove(t)?.cancel()
+        aiJobs[t] = viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrDefault(AiSettings())
             if (!cfg.isConfigured) {
                 chat.update { it.copy(loading = false, error = "尚未配置 AI Provider，请到「设置」中配置后再试。") }
                 return@launch
             }
-            val res = withContext(Dispatchers.IO) { AiClient.chat(cfg, payload) }
-            res.onSuccess { reply ->
-                chat.update { s -> s.copy(loading = false, error = null, messages = s.messages + AiMessage("assistant", reply)) }
+            val history = chat.value.messages
+            val hasImage = cfg.supportsVision && history.any { it.imagePath != null }
+            val today = java.time.LocalDate.now().toString()
+            val payload = mutableListOf<AiMessage>()
+            if (t == AiTopic.INGREDIENTS) {
+                payload += AiMessage("system", IngredientAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage, today))
+                _ingredientResult.value?.takeIf { it.ok }?.let {
+                    payload += AiMessage("system", IngredientAdvisorPrompt.contextMessage(it, ingredientRawText))
+                }
+            } else {
+                payload += AiMessage("system", HealthAdvisorPrompt.SYSTEM_PROMPT + AdvisorCapabilities.addendum(cfg, hasImage, today))
+                _result.value?.takeIf { it.ok }?.let {
+                    payload += AiMessage("system", HealthAdvisorPrompt.contextMessage(it, currentRawText))
+                }
+            }
+            payload += history
+            val res = AiClient.converse(cfg, payload) { partial ->
+                chat.update { it.copy(streaming = partial) }
+            }
+            res.onSuccess { produced ->
+                chat.update { s -> s.copy(loading = false, error = null, streaming = emptyList(), messages = s.messages + produced) }
             }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) return@onFailure
                 chat.update { s ->
-                    s.copy(loading = false, error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置")
+                    s.copy(loading = false, streaming = emptyList(), error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置")
                 }
             }
         }
@@ -303,21 +361,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var imagePathHolder: String? = null
             var hintHolder: String? = null
+            var sourceHolder: RecognitionSource? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
-                    val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.NUTRITION))
-                    hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
-                    val text = res.fullText
-                    val analysis = analyzeText(text)
+                    // 1) 配置了视觉模型：先让 AI 看图转录，结果仍走本地解析与校验
+                    val vision = aiRecognize(bitmap)
+                    val aiText = vision?.takeIf { it.hasNutrition }?.nutritionText()
+                    val aiAnalysis = aiText?.let { analyzeText(it) }?.takeIf { it.ok }
+                    val (text, analysis, debug) = if (aiAnalysis != null) {
+                        sourceHolder = RecognitionSource(true, vision!!.remark())
+                        Triple(aiText, aiAnalysis, "source=ai ${aiLastMs}ms")
+                    } else {
+                        // 2) 本地 OCR 兜底
+                        val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.NUTRITION))
+                        hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
+                        sourceHolder = RecognitionSource(false, aiFallbackNote)
+                        Triple(res.fullText, analyzeText(res.fullText), res.debug)
+                    }
                     // 识别成功才保存原图，和历史记录一一对应
                     imagePathHolder = if (analysis.ok) withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) } else null
-                    Triple(text, analysis, res.debug)
+                    Triple(text, analysis, debug)
                 }
             }
             outcome.onSuccess { (text, analysis, ocrDebug) ->
                 // 失败时不覆盖上一次成功的结果（否则结果页会变成空白）
                 if (analysis.ok) {
                     _result.value = analysis
+                    _resultSource.value = sourceHolder
                     _resultImage.value = imagePathHolder
                     currentRawText = text
                 }
@@ -348,19 +418,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var imagePathHolder: String? = null
             var hintHolder: String? = null
+            var sourceHolder: RecognitionSource? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
-                    val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.INGREDIENTS))
-                    hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
-                    val text = res.fullText
-                    val analysis = IngredientParser.parse(text)
+                    val vision = aiRecognize(bitmap)
+                    val aiText = vision?.takeIf { it.hasIngredients }?.ingredientText()
+                    val aiAnalysis = aiText?.let { IngredientParser.parse(it) }?.takeIf { it.ok }
+                    val (text, analysis, debug) = if (aiAnalysis != null) {
+                        sourceHolder = RecognitionSource(true, vision!!.remark())
+                        Triple(aiText, aiAnalysis, "source=ai ${aiLastMs}ms")
+                    } else {
+                        val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.INGREDIENTS))
+                        hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
+                        sourceHolder = RecognitionSource(false, aiFallbackNote)
+                        Triple(res.fullText, IngredientParser.parse(res.fullText), res.debug)
+                    }
                     imagePathHolder = if (analysis.ok) withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) } else null
-                    Triple(text, analysis, res.debug)
+                    Triple(text, analysis, debug)
                 }
             }
             outcome.onSuccess { (text, analysis, ocrDebug) ->
                 if (analysis.ok) {
                     _ingredientResult.value = analysis
+                    _ingredientSource.value = sourceHolder
                     _ingredientImage.value = imagePathHolder
                     ingredientRawText = text
                     _ingredientAi.value = AiChatState()
@@ -394,6 +474,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(text) }
             _ingredientResult.value = analysis
             _ingredientImage.value = null
+            _ingredientSource.value = null
             if (analysis.ok) {
                 ingredientRawText = text
                 _ingredientAi.value = AiChatState()
@@ -420,6 +501,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { analyzeText(text) }
             _result.value = analysis
             _resultImage.value = null
+            _resultSource.value = null
             currentRawText = text
             _ui.update {
                 it.copy(
@@ -441,6 +523,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(item.rawText) }
                 _ingredientResult.value = analysis
                 _ingredientImage.value = item.imagePath
+                _ingredientSource.value = null
                 ingredientRawText = item.rawText
                 _ingredientAi.value = AiChatState()
                 _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
@@ -451,6 +534,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { analyzeText(item.rawText) }
             _result.value = analysis
             _resultImage.value = item.imagePath
+            _resultSource.value = null
             currentRawText = item.rawText
             _ai.value = AiChatState()
             _ui.update { it.copy(screen = Screen.RESULT, error = null) }

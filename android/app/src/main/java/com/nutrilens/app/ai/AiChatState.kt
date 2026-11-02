@@ -1,10 +1,16 @@
 package com.nutrilens.app.ai
 
-/** AI 健康顾问对话状态。 */
+/**
+ * AI 顾问对话状态。
+ *
+ * @param messages 已完成的对话（含工具调用与工具结果，按发给模型的顺序）。
+ * @param streaming 正在生成的这次回答新增的消息（思考、检索、部分回答），完成后并入 messages。
+ */
 data class AiChatState(
     val messages: List<AiMessage> = emptyList(),
+    val streaming: List<AiMessage> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null
 ) {
-    val hasAnswer: Boolean get() = messages.any { it.role == "assistant" && it.content.isNotBlank() }
+    val hasAnswer: Boolean get() = messages.any { it.role == "assistant" && it.toolCalls.isEmpty() && it.content.isNotBlank() }
 }

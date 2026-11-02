@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -78,6 +80,7 @@ private val CONSULT_STARTERS = listOf(
     "高血压要注意哪些食品？"
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AppRoot(vm: MainViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -131,8 +134,10 @@ fun AppRoot(vm: MainViewModel) {
     // 系统返回键 / 返回手势：不在首页时回到上一级，而不是直接退出应用
     BackHandler(enabled = ui.screen != Screen.HOME) { vm.back() }
 
-    val showBar = ui.screen == Screen.HOME || ui.screen == Screen.HISTORY ||
-        ui.screen == Screen.CONSULT || ui.screen == Screen.SETTINGS
+    // 键盘弹出时收起底部 tab：否则 adjustResize 后可视区被 tab + 键盘挤掉一大块，输入区几乎没地方
+    val imeVisible = WindowInsets.isImeVisible
+    val showBar = !imeVisible && (ui.screen == Screen.HOME || ui.screen == Screen.HISTORY ||
+        ui.screen == Screen.CONSULT || ui.screen == Screen.SETTINGS)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

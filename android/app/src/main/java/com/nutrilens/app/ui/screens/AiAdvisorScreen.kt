@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -165,7 +166,8 @@ fun AiAdvisorScreen(
         if (count > 0) listState.animateScrollToItem(count - 1)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // enableEdgeToEdge 下窗口不会因键盘改变大小，必须自己按 IME 高度留白，否则输入框会被键盘挡住
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         AppTopBar(
             title = title,
             subtitle = if (configured) {
@@ -520,6 +522,15 @@ private fun SearchStep(step: AiMessage) {
     }
 }
 
+/** 搜索结果偶尔带 HTML 标签/实体（如 <em> 高亮），展示前再兜一层，避免界面上出现标记。 */
+private fun plainSourceText(raw: String): String {
+    if (raw.isBlank()) return ""
+    var t = raw.replace(Regex("(?s)<[^>]+>"), "")
+    val named = mapOf("&amp;" to "&", "&lt;" to "<", "&gt;" to ">", "&quot;" to "\"", "&#39;" to "'", "&nbsp;" to " ")
+    for ((k, v) in named) t = t.replace(k, v, ignoreCase = true)
+    return t.replace(Regex("\\s+"), " ").trim()
+}
+
 @Composable
 private fun SourceList(sources: List<AiSource>) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -540,15 +551,28 @@ private fun SourceList(sources: List<AiSource>) {
                         .clickable { runCatching { uri.openUri(s.url) } }
                         .padding(start = Spacing.md, top = Spacing.xs, bottom = Spacing.xxs)
                 ) {
+                    // 站点名优先展示（搜索结果的标题常常只是段落片段），标题作为第二行补充
+                    val siteText = plainSourceText(s.site).ifBlank {
+                        s.url.substringAfter("//").substringBefore('/')
+                    }
+                    val titleText = plainSourceText(s.title)
                     Text(
-                        s.title.ifBlank { s.url },
+                        siteText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (titleText.isNotBlank() && !titleText.equals(siteText, ignoreCase = true)) {
+                        Text(
+                            titleText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     val meta = listOfNotNull(
-                        s.site.takeIf { it.isNotBlank() },
                         s.date.takeIf { it.isNotBlank() },
                         if (s.authority >= 3) "权威来源" else null
                     ).joinToString(" · ")

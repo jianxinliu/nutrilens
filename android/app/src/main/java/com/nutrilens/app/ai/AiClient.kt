@@ -138,6 +138,12 @@ object AiClient {
                     val (body, cards) = AgentPrompt.splitCards(msg.content)
                     val final = msg.copy(
                         content = cleanContent(body), cards = cards,
+                        // 多轮检索会把每次搜索的结果都带在消息上，展示前按链接/标题去重，最多留 5 条
+                        sources = msg.sources
+                            .distinctBy { it.url.substringBefore('#') }
+                            // 同一个 PDF 常被多个站点索引，标题相同就只留一条；短标题（如栏目名）不参与去重
+                            .distinctBy { if (it.title.length >= 12) it.title.lowercase().take(80) else it.url }
+                            .take(5),
                         elapsedMs = System.currentTimeMillis() - started, usage = total, costYuan = cost
                     )
                     if (final.content.isBlank()) {
@@ -503,25 +509,41 @@ object AiClient {
                     require(q.isNotEmpty()) { "query 为空" }
                     val body = postWithRetry(settings, "/v1/tools/search", JSONObject().put("query", q).put("count", SEARCH_COUNT))
                     val results = JSONObject(body).optJSONArray("results") ?: JSONArray()
-                    val sources = mutableListOf<AiSource>()
-                    val forModel = JSONArray()
+                    val parsed = mutableListOf<AiSource>()
+                    val summaries = mutableMapOf<String, String>()
                     for (i in 0 until results.length()) {
                         val r = results.getJSONObject(i)
+                        // 搜索接口的 title/snippet 常带 <em> 高亮与 HTML 实体，落在界面上很脏，统一清掉
+                        val title = ToolText.cleanText(r.optString("title")).take(120)
+                        val url = r.optString("url").trim()
+                        if (!ToolText.isUsableUrl(url) || title.isBlank()) continue
                         val src = AiSource(
-                            title = r.optString("title"),
-                            url = r.optString("url"),
-                            site = r.optStringOrNull("site_name").orEmpty(),
+                            title = title,
+                            url = url,
+                            site = ToolText.cleanSite(r.optStringOrNull("site_name").orEmpty()),
                             date = r.optStringOrNull("date")?.take(10).orEmpty(),
                             authority = r.optInt("authority", -1)
                         )
-                        sources += src
+                        parsed += src
+                        summaries[url] = ToolText.cleanText(r.optString("summary").ifBlank { r.optString("snippet") }).take(SUMMARY_CHARS)
+                    }
+                    // 只把可信度够、链接可用、站点不重复的结果展示给用户（低质结果点开常是 404 或跳转页）
+                    val sources = parsed
+                        .filter { it.authority >= 2 }
+                        .map { it.copy(title = ToolText.displayTitle(it.title, it.site.ifBlank { it.url.substringAfter("//").substringBefore('/') })) }
+                        .filter { it.title.isNotBlank() }
+                        .distinctBy { it.url.substringBefore('#') }
+                        .distinctBy { it.site.ifBlank { it.url.substringBefore('/').substringAfter("//") } }
+                        .take(4)
+                    val forModel = JSONArray()
+                    for (src in sources) {
                         forModel.put(JSONObject()
                             .put("title", src.title).put("url", src.url).put("site", src.site)
                             .put("date", src.date).put("authority", src.authority)
-                            .put("summary", r.optString("summary").ifBlank { r.optString("snippet") }.take(SUMMARY_CHARS)))
+                            .put("summary", summaries[src.url].orEmpty()))
                     }
                     pending.copy(
-                        content = if (results.length() == 0) "没有搜索结果。" else forModel.toString().take(TOOL_RESULT_CHARS),
+                        content = if (forModel.length() == 0) "没有可用的搜索结果。" else forModel.toString().take(TOOL_RESULT_CHARS),
                         sources = sources
                     )
                 }
@@ -529,7 +551,7 @@ object AiClient {
                     val url = args?.optString("url").orEmpty().trim()
                     require(url.startsWith("http")) { "url 无效" }
                     val obj = JSONObject(postWithRetry(settings, "/v1/tools/fetch", JSONObject().put("url", url)))
-                    val title = obj.optString("title")
+                    val title = ToolText.cleanText(obj.optString("title")).take(120)
                     pending.copy(
                         content = ("# $title\n" + obj.optString("content")).take(FETCH_RESULT_CHARS),
                         sources = listOf(AiSource(title = title.ifBlank { url }, url = url))
@@ -541,6 +563,7 @@ object AiClient {
             pending.copy(content = TOOL_FAILED + "：${e.message ?: e.javaClass.simpleName}。请不要依赖这次结果。")
         }
     }
+
 
     private fun postWithRetry(settings: AiSettings, path: String, body: JSONObject): String {
         var last: Exception? = null

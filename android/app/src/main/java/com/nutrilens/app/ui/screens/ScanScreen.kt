@@ -8,14 +8,20 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +41,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +85,7 @@ fun ScanScreen(vm: MainViewModel) {
     }
 
     val controller = remember { CameraCaptureController() }
+    DisposableEffect(Unit) { onDispose { controller.release() } }
     val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(
@@ -96,6 +111,10 @@ fun ScanScreen(vm: MainViewModel) {
             )
         } else {
             PermissionPrompt(onGrant = { permLauncher.launch(Manifest.permission.CAMERA) })
+        }
+
+        if (hasPermission) {
+            ScanFrameOverlay(controller, ui.scanMode)
         }
 
         // 模式切换必须放在相机预览之后绘制，否则会被 PreviewView 盖住
@@ -128,13 +147,18 @@ fun ScanScreen(vm: MainViewModel) {
         ) {
             Text(
                 text = if (ui.scanMode == ScanMode.INGREDIENTS)
-                    "对准包装上的配料表，点击下方按钮截取当前画面"
-                else "对准营养成分表，点击下方按钮截取当前画面",
+                    "配料表尽量填满框，字小就靠近或放大，点屏幕对焦"
+                else "表格尽量填满框，字小就靠近或放大，点屏幕对焦",
                 color = Color.White,
+                fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Medium
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
+            if (hasPermission) {
+                CameraToolbar(controller)
+                Spacer(Modifier.height(14.dp))
+            }
 
             // 截帧按钮
             Box(
@@ -142,7 +166,7 @@ fun ScanScreen(vm: MainViewModel) {
                     .size(78.dp)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .clickable(enabled = hasPermission) {
+                    .clickable(enabled = hasPermission && !ui.processing) {
                         controller.capture(
                             onCaptured = { bmp ->
                                 if (ui.scanMode == ScanMode.INGREDIENTS) vm.processIngredientBitmap(bmp)
@@ -157,7 +181,7 @@ fun ScanScreen(vm: MainViewModel) {
                     modifier = Modifier
                         .size(60.dp)
                         .clip(CircleShape)
-                        .background(if (hasPermission) Teal700 else Color.Gray)
+                        .background(if (hasPermission && !ui.processing) Teal700 else Color.Gray)
                 )
             }
 
@@ -180,10 +204,10 @@ fun ScanScreen(vm: MainViewModel) {
 
 /**
  * 解码相册图片：按 EXIF 方向转正（BitmapFactory 会忽略 EXIF，竖拍照片会横着送进 OCR），
- * 并把长边限制在 2400px，避免 12MP+ 原图拖慢识别。
+ * 并把长边限制在 MAX_SIDE（3200px）：既保留小字细节，又避免 12MP+ 原图占用过多内存。
  */
 private fun decodePicked(context: android.content.Context, uri: Uri): android.graphics.Bitmap? = runCatching {
-    val maxSide = 2400
+    val maxSide = CameraCaptureController.MAX_SIDE
     if (android.os.Build.VERSION.SDK_INT >= 28) {
         val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
         android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -204,6 +228,96 @@ private fun decodePicked(context: android.content.Context, uri: Uri): android.gr
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
     }
 }.getOrNull()
+
+/**
+ * 取景框：框外压暗，四角高亮；拍照后只裁框内（加余量）送去识别。
+ * 同时画点按对焦的指示圈。
+ */
+@Composable
+private fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMode) {
+    val f = controller.frame
+    val focusAlpha = remember { Animatable(0f) }
+    LaunchedEffect(controller.focusTick) {
+        if (controller.focusTick > 0) {
+            focusAlpha.snapTo(1f)
+            focusAlpha.animateTo(0f, tween(durationMillis = 1200, delayMillis = 600))
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val labelY = maxHeight * f.top - 26.dp
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            val l = f.left * size.width; val t = f.top * size.height
+            val r = f.right * size.width; val b = f.bottom * size.height
+            drawRect(Color(0x88000000))
+            drawRoundRect(
+                color = Color.Transparent, topLeft = Offset(l, t), size = Size(r - l, b - t),
+                cornerRadius = CornerRadius(16.dp.toPx()), blendMode = BlendMode.Clear
+            )
+            val c = 28.dp.toPx(); val w = 4.dp.toPx(); val col = Color.White
+            // 四角
+            drawLine(col, Offset(l, t), Offset(l + c, t), w); drawLine(col, Offset(l, t), Offset(l, t + c), w)
+            drawLine(col, Offset(r, t), Offset(r - c, t), w); drawLine(col, Offset(r, t), Offset(r, t + c), w)
+            drawLine(col, Offset(l, b), Offset(l + c, b), w); drawLine(col, Offset(l, b), Offset(l, b - c), w)
+            drawLine(col, Offset(r, b), Offset(r - c, b), w); drawLine(col, Offset(r, b), Offset(r, b - c), w)
+            controller.focusPoint?.let { p ->
+                if (focusAlpha.value > 0f) {
+                    drawCircle(Color(0xFFFFD54F).copy(alpha = focusAlpha.value), radius = 34.dp.toPx(), center = p, style = Stroke(2.dp.toPx()))
+                }
+            }
+        }
+        Text(
+            text = if (mode == ScanMode.INGREDIENTS) "配料表放在框内" else "营养成分表放在框内",
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 12.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = labelY),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** 变焦档位 + 补光灯。 */
+@Composable
+private fun CameraToolbar(controller: CameraCaptureController) {
+    val steps = listOf(1f, 2f, 3f).filter { it <= controller.maxZoom + 0.01f }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0x77000000))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        steps.forEach { z ->
+            val selected = kotlin.math.abs(controller.zoomRatio - z) < 0.25f
+            ToolChip(label = "${z.toInt()}x", selected = selected) { controller.setZoom(z) }
+        }
+        if (steps.none { kotlin.math.abs(controller.zoomRatio - it) < 0.25f }) {
+            ToolChip(label = "%.1fx".format(controller.zoomRatio), selected = true) {}
+        }
+        if (controller.hasTorch) {
+            ToolChip(label = if (controller.torchOn) "补光 开" else "补光", selected = controller.torchOn) {
+                controller.toggleTorch()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = if (selected) Color.Black else Color.White,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Color(0xFFFFD54F) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    )
+}
 
 @Composable
 private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {

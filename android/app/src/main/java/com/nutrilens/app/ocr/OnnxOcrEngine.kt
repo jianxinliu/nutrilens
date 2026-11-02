@@ -81,7 +81,7 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
             true
         }.getOrDefault(false)
 
-    private companion object { const val FALLBACK_BUDGET_MS = 8_000L; const val MIN_GOOD_SCORE = 5 }
+    private companion object { const val FALLBACK_BUDGET_MS = 10_000L; const val MIN_GOOD_SCORE = 5 }
 
     private data class Box(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val score: Float)
 
@@ -104,13 +104,33 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
         val p1 = process(src)
         var chosen = chooseText(p1.items, mode)
         var chosenLines = p1.lines
+        var chosenBoxes: List<Box> = p1.boxes
         dbg.append("; pass1 boxes=${p1.boxes.size} score=${chosen.score} len=${chosen.text.length}")
+
+        // 自适应分辨率：首轮检测输入（长边 1600）里文字高度中位数太小（<14px，桌面标定的漏检拐点）时，
+        // 直接按长边 2400 重跑整图，避免小字表格在缩放后糊成一片。
+        val longSide = max(src.width, src.height)
+        val detScale1 = min(1.0, 1600.0 / longSide)
+        val p1TextPx = p1.boxes.map { it.y1 - it.y0 }.sorted().let { if (it.isEmpty()) 0 else it[it.size / 2] }
+        var hiResDone = false
+        var zoomSource: List<Box> = p1.boxes
+        val smallText = p1TextPx > 0 && p1TextPx * detScale1 < 14.0
+        if (longSide > 1800 && (smallText || chosen.score < MIN_GOOD_SCORE) && chosen.score < 8 && timeLeft()) {
+            val hp = process(src, 0.3f, 0.25f, 2400)
+            val hc = chooseText(hp.items, mode)
+            if (hp.boxes.size > p1.boxes.size) zoomSource = hp.boxes
+            dbg.append("; adaptive(${"%.1f".format(p1TextPx * detScale1)}px) hiRes boxes=${hp.boxes.size} score=${hc.score} len=${hc.text.length}")
+            if (hc.score > chosen.score || (chosen.text.isBlank() && hc.text.isNotBlank())) {
+                chosen = hc; chosenLines = hp.lines; chosenBoxes = hp.boxes
+            }
+            hiResDone = true
+        }
 
         // 若首轮解析出的营养素不足（典型营养表有 8 项左右），说明营养表在整张照片里可能太小：
         // 用首轮检测框的并集把表区域裁出来、放大到 1600 再识别一遍（相当于自动对焦放大）。
         // 国标强制标示「4+1」（能量/蛋白质/脂肪/碳水/钠），已拿到 5 项以上就不必再放大重跑（省约 4s）。
         if (chosen.score < MIN_GOOD_SCORE && timeLeft()) {
-            val bb = unionBox(p1.boxes, src.width, src.height)
+            val bb = unionBox(zoomSource, src.width, src.height)
             if (bb != null) {
                 val cw = bb[2] - bb[0]; val ch = bb[3] - bb[1]
                 if (cw > 64 && ch > 64 && cw.toDouble() * ch < 0.8 * src.width * src.height) {
@@ -120,10 +140,11 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
                     val x1 = (bb[2] + m).coerceIn(x0 + 1, src.width)
                     val y1 = (bb[3] + m).coerceIn(y0 + 1, src.height)
                     val cropBmp = Bitmap.createBitmap(src, x0, y0, x1 - x0, y1 - y0)
-                    val p2 = process(cropBmp)
+                    // 按裁剪图原生分辨率检测（小图放大到 1600），真正“放大”表格区域
+                    val p2 = process(cropBmp, 0.3f, 0.25f, max(1600, min(2400, max(cropBmp.width, cropBmp.height))), upscale = true)
                     val c2 = chooseText(p2.items, mode)
                     dbg.append("; zoom boxes=${p2.boxes.size} score=${c2.score} len=${c2.text.length}")
-                    if (c2.score > chosen.score) { chosen = c2; chosenLines = p2.lines }
+                    if (c2.score > chosen.score) { chosen = c2; chosenLines = p2.lines; chosenBoxes = p2.boxes }
                     cropBmp.recycle()
                 }
             }
@@ -146,7 +167,7 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
                 val rc = chooseText(rp.items, mode)
                 dbg.append("; rot$d boxes=${rp.boxes.size} score=${rc.score} len=${rc.text.length}")
                 if (rc.score > chosen.score || (chosen.text.isBlank() && rc.text.isNotBlank())) {
-                    chosen = rc; chosenLines = rp.lines
+                    chosen = rc; chosenLines = rp.lines; chosenBoxes = rp.boxes
                 }
                 if (rb !== base) rb.recycle()
                 if (rc.text.isNotBlank() || !timeLeft()) break
@@ -160,18 +181,18 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
                 val lc = chooseText(lp.items, mode)
                 dbg.append("; lowthr=$th boxes=${lp.boxes.size} score=${lc.score} len=${lc.text.length}")
                 if (lc.text.isNotBlank() && (lc.score > chosen.score || chosen.text.isBlank())) {
-                    chosen = lc; chosenLines = lp.lines
+                    chosen = lc; chosenLines = lp.lines; chosenBoxes = lp.boxes
                 }
                 if (lc.text.isNotBlank() || !timeLeft()) break
             }
         }
         // 兜底 3：解析不足（营养表可能只占照片一小块）→ 按更高分辨率重跑整图。
-        if (chosen.score < 6 && timeLeft()) {
+        if (chosen.score < 6 && !hiResDone && timeLeft()) {
             val hp = process(src, 0.3f, 0.25f, 2400)
             val hc = chooseText(hp.items, mode)
             dbg.append("; hiRes boxes=${hp.boxes.size} score=${hc.score} len=${hc.text.length}")
             if (hc.score > chosen.score || (chosen.text.isBlank() && hc.text.isNotBlank())) {
-                chosen = hc; chosenLines = hp.lines
+                chosen = hc; chosenLines = hp.lines; chosenBoxes = hp.boxes
             }
         }
 
@@ -188,7 +209,7 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
                     tileBoxes.add(Box(b.x0 + r[0], b.y0 + r[1], b.x1 + r[0], b.y1 + r[1], b.score))
                 }
                 if (tc.score > chosen.score || (chosen.text.isBlank() && tc.text.isNotBlank())) {
-                    chosen = tc; chosenLines = tp.lines
+                    chosen = tc; chosenLines = tp.lines; chosenBoxes = tp.boxes
                 }
                 t.recycle(); ti++
                 if (chosen.score >= 8 || !timeLeft()) break
@@ -208,15 +229,21 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
                         val up = process(uc, 0.3f, 0.25f, 2400)
                         val ucnt = chooseText(up.items, mode)
                         dbg.append("; unionCrop(${x1 - x0}x${y1 - y0}) boxes=${up.boxes.size} score=${ucnt.score} len=${ucnt.text.length}")
-                        if (ucnt.score > chosen.score) { chosen = ucnt; chosenLines = up.lines }
+                        if (ucnt.score > chosen.score) { chosen = ucnt; chosenLines = up.lines; chosenBoxes = up.boxes }
                         uc.recycle()
                     }
                 }
             }
         }
 
+        // 拍摄质量信号：最终采用的那一轮文字框高度中位数 + 平均置信度
+        // 用检测框（单行文字）而非合并后的行，所有轮次均未缩放裁剪图，坐标与 src 同尺度
+        val hs: List<Int> = chosenBoxes.map { b -> b.y1 - b.y0 }.sorted()
+        val medianTextPx = if (hs.isEmpty()) 0 else hs[hs.size / 2]
+        val meanConf = if (chosenLines.isEmpty()) 0f else chosenLines.map { it.confidence }.average().toFloat()
+        dbg.append("; textPx=$medianTextPx conf=${"%.2f".format(meanConf)}")
         dbg.append("; total=${System.currentTimeMillis() - t0}ms")
-        return OcrResult(chosenLines, chosen.text, name, dbg.toString())
+        return OcrResult(chosenLines, chosen.text, name, dbg.toString(), medianTextPx, meanConf)
     }
 
     /** 把大图切成最多 3×3 块（带重叠），每块不超过约 1800px；小图不切。 */
@@ -239,8 +266,8 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
         return out
     }
 
-    private fun process(bmp: Bitmap, th: Float = 0.3f, minScore: Float = 0.5f, maxSidePx: Int = 1600): Pass {
-        val all = detect(bmp, th, minScore, maxSidePx)
+    private fun process(bmp: Bitmap, th: Float = 0.3f, minScore: Float = 0.5f, maxSidePx: Int = 1600, upscale: Boolean = false): Pass {
+        val all = detect(bmp, th, minScore, maxSidePx, upscale)
         // 低阈值兜底可能产生大量噪声框：按置信度取前 240 个，避免逐框识别过慢。
         val raw = if (all.size > 240) all.sortedByDescending { it.score }.take(240) else all
         val boxes = splitTallBoxes(raw)
@@ -408,9 +435,9 @@ class OnnxOcrEngine(private val context: Context) : OcrEngine {
     }
 
     // ---------------- 1) DB 检测 ----------------
-    private fun detect(bmp: Bitmap, th: Float = 0.3f, minScore: Float = 0.5f, maxSidePx: Int = 1600): List<Box> {
+    private fun detect(bmp: Bitmap, th: Float = 0.3f, minScore: Float = 0.5f, maxSidePx: Int = 1600, upscale: Boolean = false): List<Box> {
         val maxSide = maxSidePx.toDouble()
-        val scale = min(1.0, maxSide / max(bmp.width, bmp.height))
+        val scale = min(if (upscale) 2.0 else 1.0, maxSide / max(bmp.width, bmp.height))
         var rw = (bmp.width * scale).roundToInt().coerceAtLeast(32); rw = (rw / 32) * 32
         var rh = (bmp.height * scale).roundToInt().coerceAtLeast(32); rh = (rh / 32) * 32
         rw = max(32, rw); rh = max(32, rh)

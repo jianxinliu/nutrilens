@@ -224,14 +224,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 根据 OCR 质量信号给出重拍建议（识别失败时展示）。
+     * 阈值来自桌面标定：检测输入里字高低于约 12–14px 时 DB 检测开始漏字；
+     * 送检图长边 ≤3200、检测最高按 2400 跑，换算到原图约 20px。
+     */
+    private fun captureHint(res: com.nutrilens.engine.OcrResult, longSide: Int): String? {
+        // 换算成高分辨率检测（长边 2400）输入里的字高
+        val detPx = res.medianTextPx * minOf(1f, 2400f / longSide.coerceAtLeast(1))
+        return when {
+        res.fullText.isBlank() -> "没有读到文字：请让表格充满取景框，点按屏幕对焦后再拍"
+        res.medianTextPx > 0 && detPx < SMALL_TEXT_PX -> "文字太小：请靠近一些，或点「2x」放大后再拍"
+        res.meanConfidence in 0.01f..LOW_CONF -> "画面可能模糊或反光：点按文字处对焦、保持手稳，必要时打开补光灯或换个角度避开反光"
+        else -> null
+        }
+    }
+
     /** 识别单帧位图 → 解析 → 分析。 */
     fun processBitmap(bitmap: Bitmap) {
         _ui.update { it.copy(processing = true, statusText = "正在识别标签…", error = null) }
         viewModelScope.launch {
             var imagePathHolder: String? = null
+            var hintHolder: String? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
                     val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.NUTRITION))
+                    hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
                     val text = res.fullText
                     val analysis = analyzeText(text)
                     // 识别成功才保存原图，和历史记录一一对应
@@ -240,15 +258,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             outcome.onSuccess { (text, analysis, ocrDebug) ->
-                _result.value = analysis
-                _resultImage.value = imagePathHolder
-                currentRawText = text
+                // 失败时不覆盖上一次成功的结果（否则结果页会变成空白）
+                if (analysis.ok) {
+                    _result.value = analysis
+                    _resultImage.value = imagePathHolder
+                    currentRawText = text
+                }
                 android.util.Log.i("NutriLensOCR", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$ocrDebug")
                 _ui.update {
                     it.copy(
                         processing = false,
                         screen = if (analysis.ok) Screen.RESULT else it.screen,
-                        error = if (analysis.ok) null else "未能识别出营养信息，请重拍或手动输入",
+                        error = if (analysis.ok) null else "未能识别出营养信息。" + (hintHolder ?: "请重拍或手动输入"),
                         debugText = if (analysis.ok) null else if (text.isBlank()) "未识别到任何文字。\n诊断：$ocrDebug" else text
                     )
                 }
@@ -269,9 +290,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(processing = true, statusText = "正在识别配料表…", error = null) }
         viewModelScope.launch {
             var imagePathHolder: String? = null
+            var hintHolder: String? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
                     val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.INGREDIENTS))
+                    hintHolder = captureHint(res, maxOf(bitmap.width, bitmap.height))
                     val text = res.fullText
                     val analysis = IngredientParser.parse(text)
                     imagePathHolder = if (analysis.ok) withContext(Dispatchers.IO) { scanImages.saveLatestIngredient(bitmap) } else null
@@ -279,15 +302,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             outcome.onSuccess { (text, analysis, ocrDebug) ->
-                _ingredientResult.value = analysis
-                _ingredientImage.value = imagePathHolder
-                currentRawText = text
+                if (analysis.ok) {
+                    _ingredientResult.value = analysis
+                    _ingredientImage.value = imagePathHolder
+                    currentRawText = text
+                }
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$ocrDebug")
                 _ui.update {
                     it.copy(
                         processing = false,
                         screen = if (analysis.ok) Screen.INGREDIENT_RESULT else it.screen,
-                        error = if (analysis.ok) null else "未能识别出配料表，请重拍或手动输入",
+                        error = if (analysis.ok) null else "未能识别出配料表。" + (hintHolder ?: "请重拍或手动输入"),
                         debugText = if (analysis.ok) null else if (text.isBlank()) "未识别到任何文字。\n诊断：$ocrDebug" else text
                     )
                 }
@@ -402,3 +427,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { engine.close() }
     }
 }
+
+/** 高分辨率检测输入中的字高下限（px），低于它漏检明显增多。 */
+private const val SMALL_TEXT_PX = 16f
+/** 识别平均置信度下限，低于它多半是失焦/反光。 */
+private const val LOW_CONF = 0.80f

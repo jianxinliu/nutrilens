@@ -137,4 +137,15 @@ data class OcrInput(
 
 data class OcrLine(val text: String, val confidence: Float, val box: List<Pair<Int, Int>> = emptyList())
 
-data class OcrResult(val lines: List<OcrLine>, val fullText: String, val engine: String, val debug: String = "")
+/**
+ * OCR 结果。medianTextPx / meanConfidence 是拍摄质量信号：
+ * 文字框高度中位数（原图像素）偏小说明字太小或离得太远；平均置信度偏低说明模糊、反光或失焦。
+ */
+data class OcrResult(
+    val lines: List<OcrLine>,
+    val fullText: String,
+    val engine: String,
+    val debug: String = "",
+    val medianTextPx: Int = 0,
+    val meanConfidence: Float = 0f
+)

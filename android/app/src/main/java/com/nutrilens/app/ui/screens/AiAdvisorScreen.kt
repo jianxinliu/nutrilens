@@ -1,5 +1,7 @@
 package com.nutrilens.app.ui.screens
 
+import android.net.Uri
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -309,36 +313,17 @@ fun AiAdvisorScreen(
                 Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "添加图片",
                     tint = MaterialTheme.colorScheme.primary)
             }
-            // 直接粘贴剪贴板里的图片（截图、其他 App 复制过来的图）
-            val context = LocalContext.current
-            IconButton(
-                onClick = {
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                        as? android.content.ClipboardManager
-                    val uri = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-                    val isImage = uri != null &&
-                        context.contentResolver.getType(uri)?.startsWith("image/") == true
-                    if (isImage) {
-                        onAttachImage(uri!!)
-                    } else {
-                        android.widget.Toast.makeText(
-                            context, "剪贴板里没有图片", android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                modifier = Modifier.size(Sizes.touch)
-            ) {
-                Icon(Icons.Filled.ContentPaste, contentDescription = "粘贴图片",
-                    tint = MaterialTheme.colorScheme.primary)
+            // 长按输入框出现系统「粘贴」时，先把剪贴板里的图片接住；没有图片才走默认的文本粘贴
+            CompositionLocalProvider(LocalTextToolbar provides rememberClipboardImageToolbar(onAttachImage)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = { Text(if (ai.pendingAsk != null) "也可以直接打字回答…" else placeholder) },
+                    modifier = Modifier.weight(1f),
+                    shape = Radius.xlShape,
+                    maxLines = 4
+                )
             }
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text(if (ai.pendingAsk != null) "也可以直接打字回答…" else placeholder) },
-                modifier = Modifier.weight(1f),
-                shape = Radius.xlShape,
-                maxLines = 4
-            )
             Spacer(Modifier.width(Spacing.sm))
             if (ai.loading) {
                 IconButton(onClick = onStop, modifier = Modifier.size(Sizes.touch)) {
@@ -750,4 +735,51 @@ private fun stripHtml(src: String): String {
         .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
     t = t.replace(Regex("\n{3,}"), "\n\n")
     return t.trim()
+}
+
+
+/** 剪贴板里的图片 URI；没有图片返回 null。 */
+private fun clipboardImage(context: android.content.Context): Uri? {
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+        as? android.content.ClipboardManager ?: return null
+    val item = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return null
+    val uri = item.uri ?: return null
+    return uri.takeIf { context.contentResolver.getType(it)?.startsWith("image/") == true }
+}
+
+/**
+ * 复用系统自带的文本选择菜单，只在「粘贴」被点击时插一手中转：
+ * 剪贴板里是图片就作为附图，是文字则交回系统默认粘贴。
+ */
+@Composable
+private fun rememberClipboardImageToolbar(onImagePasted: (Uri) -> Unit): androidx.compose.ui.platform.TextToolbar {
+    val base = LocalTextToolbar.current
+    val context = LocalContext.current
+    return remember(base, context, onImagePasted) {
+        object : androidx.compose.ui.platform.TextToolbar {
+            override val status: androidx.compose.ui.platform.TextToolbarStatus
+                get() = base.status
+
+            override fun hide() = base.hide()
+
+            override fun showMenu(
+                rect: androidx.compose.ui.geometry.Rect,
+                onCopyRequested: (() -> Unit)?,
+                onPasteRequested: (() -> Unit)?,
+                onCutRequested: (() -> Unit)?,
+                onSelectAllRequested: (() -> Unit)?
+            ) {
+                base.showMenu(
+                    rect,
+                    onCopyRequested,
+                    {
+                        val image = clipboardImage(context)
+                        if (image != null) onImagePasted(image) else onPasteRequested?.invoke()
+                    },
+                    onCutRequested,
+                    onSelectAllRequested
+                )
+            }
+        }
+    }
 }

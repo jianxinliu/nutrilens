@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -49,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -302,8 +304,31 @@ fun AiAdvisorScreen(
             val imageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.GetContent()
             ) { uri -> uri?.let(onAttachImage) }
+            // 相册选图
             IconButton(onClick = { imageLauncher.launch("image/*") }, modifier = Modifier.size(Sizes.touch)) {
                 Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "添加图片",
+                    tint = MaterialTheme.colorScheme.primary)
+            }
+            // 直接粘贴剪贴板里的图片（截图、其他 App 复制过来的图）
+            val context = LocalContext.current
+            IconButton(
+                onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as? android.content.ClipboardManager
+                    val uri = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                    val isImage = uri != null &&
+                        context.contentResolver.getType(uri)?.startsWith("image/") == true
+                    if (isImage) {
+                        onAttachImage(uri!!)
+                    } else {
+                        android.widget.Toast.makeText(
+                            context, "剪贴板里没有图片", android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                },
+                modifier = Modifier.size(Sizes.touch)
+            ) {
+                Icon(Icons.Filled.ContentPaste, contentDescription = "粘贴图片",
                     tint = MaterialTheme.colorScheme.primary)
             }
             OutlinedTextField(

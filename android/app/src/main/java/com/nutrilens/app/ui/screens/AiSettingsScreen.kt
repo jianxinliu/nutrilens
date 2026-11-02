@@ -26,9 +26,11 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -324,7 +326,10 @@ fun AiSettingsScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 360.dp)
                     )
                     Spacer(Modifier.height(Spacing.lg))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         TextButton(onClick = { text = default; onSavePrompt(""); showPrompt = false }) {
                             Icon(
                                 Icons.Filled.Restore,
@@ -335,13 +340,17 @@ fun AiSettingsScreen(
                             Text("恢复默认")
                         }
                         Spacer(Modifier.weight(1f))
-                        SecondaryButton(text = "取消", onClick = { showPrompt = false })
+                        OutlinedButton(onClick = { showPrompt = false }, shape = Radius.mdShape) {
+                            Text("取消")
+                        }
                         Spacer(Modifier.width(Spacing.sm))
-                        PrimaryButton(
-                            text = "保存",
+                        Button(
                             onClick = { onSavePrompt(text); showPrompt = false },
-                            enabled = text.isNotBlank()
-                        )
+                            enabled = text.isNotBlank(),
+                            shape = Radius.mdShape
+                        ) {
+                            Text("保存")
+                        }
                     }
                 }
             }

@@ -60,6 +60,7 @@ import com.nutrilens.app.ai.AiMessage
 import com.nutrilens.app.ai.AiSource
 import com.nutrilens.app.ui.theme.Bad
 import com.nutrilens.app.ui.theme.CardBorder
+import com.nutrilens.app.ui.ProfileIntroCard
 import com.nutrilens.app.ui.theme.Muted
 import com.nutrilens.app.ui.theme.Teal700
 
@@ -133,7 +134,10 @@ fun AiAdvisorScreen(
     onConfirmMemory: (String) -> Unit = {},
     onUndoMemory: (String) -> Unit = {},
     onSubmitAsk: (Map<String, String>) -> Unit = {},
-    onSkipAsk: () -> Unit = {}
+    onSkipAsk: () -> Unit = {},
+    showProfileIntro: Boolean = false,
+    onSaveProfileIntro: (Map<String, String>) -> Unit = {},
+    onDismissProfileIntro: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     // 最新一次回答的追问卡片；没有对话时用开场卡片
@@ -197,6 +201,11 @@ fun AiAdvisorScreen(
                     fontSize = 11.sp, color = Color(0xFF92400E)
                 )
             }
+            if (showProfileIntro && ai.messages.none { !it.hidden } && !ai.loading) {
+                item(key = "profile-intro") {
+                    ProfileIntroCard(onSave = onSaveProfileIntro, onDismiss = onDismissProfileIntro)
+                }
+            }
             if (ai.messages.none { !it.hidden } && !ai.loading && starters.isNotEmpty()) {
                 item {
                     Column(Modifier.padding(vertical = 12.dp)) {
@@ -231,6 +240,25 @@ fun AiAdvisorScreen(
             }
             items(pendingMemories, key = { it.id }) { p ->
                 MemoryCandidateCard(p, onConfirm = { onConfirmMemory(p.id) }, onUndo = { onUndoMemory(p.id) })
+            }
+            if (ai.importantSkipped.isNotEmpty()) {
+                item(key = "important-" + ai.importantSkipped.joinToString("|")) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                        border = BorderStroke(1.dp, Color(0xFFFCD34D))
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                "还有关键信息没填：" + ai.importantSkipped.joinToString("、"),
+                                fontSize = 12.sp, color = Color(0xFF92400E), lineHeight = 17.sp
+                            )
+                            Text(
+                                "方便时告诉我，给的建议会更贴合你。也可以在「设置 → 我的记忆」里补充。",
+                                fontSize = 11.sp, color = Muted, lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
             }
             ai.pendingAsk?.let { ask ->
                 item(key = "ask-${ask.toolCallId}") {

@@ -94,6 +94,18 @@ class AskQuestionsTest {
     }
 
     @Test
+    fun parse_supportsTextQuestion() {
+        val qs = AskQuestions.parse(
+            """{"questions":[{"id":"taste","title":"口味偏好","type":"text","hint":"例如清淡、爱辣"}]}"""
+        )
+        assertEquals(1, qs.size)
+        assertEquals("text", qs[0].type)
+        assertTrue(qs[0].options.isEmpty())
+        assertTrue(AskQuestions.SPEC.contains("\"text\""))
+        assertEquals("问：口味偏好\n答：清淡少油", AskQuestions.answerText(qs, mapOf("taste" to "清淡少油")))
+    }
+
+    @Test
     fun spec_describesTool() {
         val spec = AskQuestions.SPEC
         assertTrue(spec.contains("ask_user_question"))

@@ -27,6 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -147,6 +150,17 @@ private fun QuestionBlock(q: AskQuestion, value: String?, onChange: (String) -> 
                     }
                 }
             }
+            "text" -> OutlinedTextField(
+                value = value.orEmpty(),
+                onValueChange = onChange,
+                placeholder = { Text(q.hint.ifBlank { "写在这里，例如常吃什么、口味偏好" }, fontSize = 12.sp, color = Muted) },
+                textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Teal700, unfocusedBorderColor = CardBorder
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
             "scale" -> {
                 val steps = ((q.max - q.min) / q.step).coerceAtLeast(1)
                 val current = value?.toFloatOrNull() ?: ((q.min + q.max) / 2f)
@@ -175,6 +189,18 @@ private fun QuestionBlock(q: AskQuestion, value: String?, onChange: (String) -> 
                 q.options.forEach { opt ->
                     OptionRow(opt, value == opt) { onChange(opt) }
                 }
+                // 选项不合适时自己写
+                OutlinedTextField(
+                    value = value?.takeIf { it !in q.options }.orEmpty(),
+                    onValueChange = onChange,
+                    placeholder = { Text("都不合适？自己写", fontSize = 12.sp, color = Muted) },
+                    textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Teal700, unfocusedBorderColor = CardBorder
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

@@ -8,7 +8,7 @@ package com.nutrilens.app.ai
 data class AskQuestion(
     val id: String,
     val title: String,
-    /** single = 单选；multi = 多选；scale = 滑块 */
+    /** single = 单选；multi = 多选；scale = 滑块；text = 自由填写 */
     val type: String,
     val options: List<String> = emptyList(),
     val min: Int = 1,
@@ -37,7 +37,7 @@ object AskQuestions {
       "type": "function",
       "function": {
         "name": "ask_user_question",
-        "description": "向用户提出 1-3 个结构化问题（单选/多选/滑块），让用户在界面上点选而不是打字。需要了解用户情况才能给出准确建议时使用，例如年龄阶段、活动量、饮食目标、忌口严格程度、一顿吃多少。",
+        "description": "向用户提出 1-3 个结构化问题。能枚举的用单选/多选/滑块（用户在界面上点选）；开放性的（口味偏好、忌口的具体食物、常吃的菜、作息等）用 text 让用户自己写，不要硬凑选项。需要了解用户情况才能给出准确建议时使用。",
         "parameters": {
           "type": "object",
           "properties": {
@@ -50,8 +50,8 @@ object AskQuestions {
                 "properties": {
                   "id": {"type": "string", "description": "英文短 id，如 age, goal"},
                   "title": {"type": "string", "description": "问题，12 字以内"},
-                  "type": {"type": "string", "enum": ["single", "multi", "scale"]},
-                  "options": {"type": "array", "items": {"type": "string"}, "description": "single/multi 的选项，2-6 个，每个 8 字以内"},
+                  "type": {"type": "string", "enum": ["single", "multi", "scale", "text"]},
+                  "options": {"type": "array", "items": {"type": "string"}, "description": "single/multi 的选项，2-6 个，每个 8 字以内；text 类型留空"},
                   "min": {"type": "integer", "description": "scale 最小值，默认 1"},
                   "max": {"type": "integer", "description": "scale 最大值，默认 10"},
                   "step": {"type": "integer", "description": "scale 步长，默认 1"},
@@ -79,11 +79,11 @@ object AskQuestions {
             val title = (o["title"] as? String)?.trim().orEmpty()
             if (title.isBlank()) continue
             val rawType = (o["type"] as? String) ?: "single"
-            val type = if (rawType in setOf("single", "multi", "scale")) rawType else "single"
+            val type = if (rawType in setOf("single", "multi", "scale", "text")) rawType else "single"
             val options = (o["options"] as? List<*>).orEmpty()
                 .mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
                 .take(6)
-            if (type != "scale" && options.isEmpty()) continue
+            if (type == "single" || type == "multi") { if (options.isEmpty()) continue }
             val min = (o["min"] as? Number)?.toInt() ?: 1
             val max = ((o["max"] as? Number)?.toInt() ?: 10).coerceAtLeast(min + 1)
             out.add(

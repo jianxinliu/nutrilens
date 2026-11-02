@@ -74,6 +74,14 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_MEMORY_CONSENT_ASKED] = v }
     }
 
+    /** 「认识你」卡片是否已处理过（填写或选择以后再说）。 */
+    val profileIntroDoneFlow: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_PROFILE_INTRO_DONE] ?: false }
+
+    suspend fun setProfileIntroDone(done: Boolean = true) {
+        context.dataStore.edit { it[KEY_PROFILE_INTRO_DONE] = done }
+    }
+
     /** 上次整理记忆的时间与结果摘要，用于节流与界面展示。 */
     val memoryTidySummaryFlow: Flow<String> =
         context.dataStore.data.map { it[KEY_MEMORY_TIDY_SUMMARY] ?: "" }
@@ -102,6 +110,7 @@ class SettingsRepository(private val context: Context) {
         private val KEY_AI_LANGUAGE = stringPreferencesKey("ai_language")
 
         private val KEY_MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
+        private val KEY_PROFILE_INTRO_DONE = booleanPreferencesKey("profile_intro_done")
         private val KEY_MEMORY_CONSENT_ASKED = booleanPreferencesKey("memory_consent_asked")
         private val KEY_MEMORY_LAST_TIDY = longPreferencesKey("memory_last_tidy")
         private val KEY_MEMORY_TIDY_SUMMARY = stringPreferencesKey("memory_tidy_summary")

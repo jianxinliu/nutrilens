@@ -245,6 +245,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val memoryEnabled: StateFlow<Boolean> =
         settings.memoryEnabledFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /**
+     * 「认识你」卡片是否展示：没有填写过、且记忆里还没有个人信息时才展示。
+     * 记忆开关打开后才有意义，否则写了也存不进去。
+     */
+    val showProfileIntro: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(
+        memories, memoryEnabled,
+        settings.profileIntroDoneFlow
+    ) { list, enabled, done ->
+        enabled && !done && list.none { it.category == com.nutrilens.engine.MemoryCategory.PROFILE }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** 保存「认识你」卡片里的答案：逐个分类写入本地记忆。 */
+    fun saveProfileIntro(answers: Map<String, String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pairs = listOf(
+                com.nutrilens.engine.MemoryCategory.PROFILE to answers["age"]?.takeIf { it.isNotBlank() }?.let { "年龄段 $it" },
+                com.nutrilens.engine.MemoryCategory.PROFILE to answers["sex"]?.takeIf { it.isNotBlank() && it != "不便透露" }?.let { "性别 $it" },
+                com.nutrilens.engine.MemoryCategory.GOAL to answers["goal"]?.takeIf { it.isNotBlank() }?.let { "目标：$it" },
+                com.nutrilens.engine.MemoryCategory.DIET to answers["diet"]?.takeIf { it.isNotBlank() && !it.contains("无忌口") }?.let { "饮食：$it" },
+                com.nutrilens.engine.MemoryCategory.ALLERGY to answers["allergy"]?.takeIf { it.isNotBlank() && it != "无" }?.let { "避开：$it" }
+            )
+            pairs.forEach { (cat, text) ->
+                if (text != null) runCatching { memoryRepo.remember(cat, text, source = "profile_intro") }
+            }
+            runCatching { settings.setProfileIntroDone(true) }
+        }
+    }
+
+    fun dismissProfileIntro() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { settings.setProfileIntroDone(true) } }
+    }
+
     val memoryConsentAsked: StateFlow<Boolean> =
         settings.memoryConsentAskedFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -603,6 +635,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 仍未补充的关键信息标题，界面固定显示一行。 */
+    private fun importantPending(t: AiTopic): List<String> =
+        skippedAsks[t]?.filter { it.important }?.map { it.title }?.distinct().orEmpty()
+
     /** 生成「待补充信息」提示，并把提醒次数 +1；达到上限后不再提示。 */
     private fun skippedNote(t: AiTopic): String {
         val list = skippedAsks[t]?.filter { it.nudges < if (it.important) MAX_IMPORTANT_NUDGES else MAX_ASK_NUDGES } ?: return ""
@@ -611,6 +647,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val important = list.filter { it.important }
         val normal = list.filter { !it.important }
         skippedAsks[t]?.removeAll { it.nudges >= if (it.important) MAX_IMPORTANT_NUDGES else MAX_ASK_NUDGES }
+        chatFlow(t).update { it.copy(importantSkipped = importantPending(t)) }
         val parts = ArrayList<String>()
         if (important.isNotEmpty()) {
             parts += "【重要信息待补充】用户跳过了这些关键问题：${important.joinToString("、") { it.title }}。" +

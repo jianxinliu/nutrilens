@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF"/>
+  <line x1="0" y1="0" x2="0" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="0" x2="1024" y2="0" stroke="#E2E8F0" stroke-width="1"/><line x1="64" y1="0" x2="64" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="64" x2="1024" y2="64" stroke="#E2E8F0" stroke-width="1"/><line x1="128" y1="0" x2="128" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="128" x2="1024" y2="128" stroke="#E2E8F0" stroke-width="1"/><line x1="192" y1="0" x2="192" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="192" x2="1024" y2="192" stroke="#E2E8F0" stroke-width="1"/><line x1="256" y1="0" x2="256" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="256" x2="1024" y2="256" stroke="#E2E8F0" stroke-width="1"/><line x1="320" y1="0" x2="320" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="320" x2="1024" y2="320" stroke="#E2E8F0" stroke-width="1"/><line x1="384" y1="0" x2="384" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="384" x2="1024" y2="384" stroke="#E2E8F0" stroke-width="1"/><line x1="448" y1="0" x2="448" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="448" x2="1024" y2="448" stroke="#E2E8F0" stroke-width="1"/><line x1="512" y1="0" x2="512" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="512" x2="1024" y2="512" stroke="#E2E8F0" stroke-width="1"/><line x1="576" y1="0" x2="576" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="576" x2="1024" y2="576" stroke="#E2E8F0" stroke-width="1"/><line x1="640" y1="0" x2="640" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="640" x2="1024" y2="640" stroke="#E2E8F0" stroke-width="1"/><line x1="704" y1="0" x2="704" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="704" x2="1024" y2="704" stroke="#E2E8F0" stroke-width="1"/><line x1="768" y1="0" x2="768" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="768" x2="1024" y2="768" stroke="#E2E8F0" stroke-width="1"/><line x1="832" y1="0" x2="832" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="832" x2="1024" y2="832" stroke="#E2E8F0" stroke-width="1"/><line x1="896" y1="0" x2="896" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="896" x2="1024" y2="896" stroke="#E2E8F0" stroke-width="1"/><line x1="960" y1="0" x2="960" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="960" x2="1024" y2="960" stroke="#E2E8F0" stroke-width="1"/><line x1="1024" y1="0" x2="1024" y2="1024" stroke="#E2E8F0" stroke-width="1"/><line x1="0" y1="1024" x2="1024" y2="1024" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="30.72" y="46.08" font-family="monospace" font-size="24.58" fill="#0F172A" font-weight="bold">食鉴 / NutriLens — 图标尺规作图纸（16×16 模数网格）</text>
+  <!-- ① 基准圆 -->
+  <circle cx="512" cy="512" r="249.75609756097563" fill="none" stroke="#2563EB" stroke-width="2"/>
+  <!-- ② 内接正三角形（三等分）-->
+  <path d="M 512 262.24 L 728.3 636.88 L 295.7 636.88 Z" fill="none" stroke="#7C3AED" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <!-- ③ vesica 双圆 -->
+  <circle cx="442.07" cy="512" r="139.86" fill="none" stroke="#DB2777" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <circle cx="581.93" cy="512" r="139.86" fill="none" stroke="#DB2777" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <path d="M 512 390.87 A 139.86 139.86 0 0 1 512 633.13 A 139.86 139.86 0 0 1 512 390.87 Z" fill="none" stroke="#DB2777" stroke-width="2"/>
+  <!-- ④ 45° 手柄轴 -->
+  <line x1="512" y1="512" x2="786.62" y2="786.62" stroke="#059669" stroke-width="1.6" stroke-dasharray="10 4 2 4"/>
+  <circle cx="512" cy="512" r="3" fill="#0F172A"/>
+  <!-- 三段弧位置（淡色示意）-->
+  <path d="M 527.25 262.71 A 249.76 249.76 0 0 1 735.52 623.44" fill="none" stroke="#22C55E" stroke-width="37.46" opacity="0.25" stroke-linecap="round"/>
+  <path d="M 720.27 649.85 A 249.76 249.76 0 0 1 303.73 649.85" fill="none" stroke="#F59E0B" stroke-width="37.46" opacity="0.25" stroke-linecap="round"/>
+  <path d="M 288.48 623.44 A 249.76 249.76 0 0 1 496.75 262.71" fill="none" stroke="#EF4444" stroke-width="37.46" opacity="0.25" stroke-linecap="round"/>
+  <!-- 标注 -->
+  <text x="518" y="252.24" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="17.41" fill="#1E3A8A" text-anchor="start">① 基准圆 R</text>
+  <text x="736.3" y="662.88" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="17.41" fill="#1E3A8A" text-anchor="start">② 内接正三角形→120°×3</text>
+  <text x="589.93" y="364.14" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="17.41" fill="#1E3A8A" text-anchor="start">③ vesica 双圆 (r)</text>
+  <text x="796.62" y="796.62" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="17.41" fill="#1E3A8A" text-anchor="start">④ 45° 手柄</text>
+  <text x="30.72" y="952.32" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="17.41" fill="#1E3A8A" text-anchor="start">R=249.76px  MODULE=64px  ring=0.15R  leaf r=0.56R  handle=0.46R</text>
+</svg>

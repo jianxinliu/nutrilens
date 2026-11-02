@@ -1,0 +1,64 @@
+package com.nutrilens.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "nutrilens_settings")
+
+/**
+ * 设置仓库：保存 OCR 引擎偏好等。默认使用 PP-OCRv4（ONNX Runtime，端侧离线）。
+ */
+class SettingsRepository(private val context: Context) {
+
+    val ocrEngineFlow: Flow<String> =
+        context.dataStore.data.map { it[KEY_OCR_ENGINE] ?: OCR_ONNX }
+
+    suspend fun setOcrEngine(value: String) {
+        context.dataStore.edit { it[KEY_OCR_ENGINE] = value }
+    }
+
+    /** AI 解读 Provider 配置。默认关闭，用户需在设置页自行填写。 */
+    val aiSettingsFlow: Flow<AiSettings> =
+        context.dataStore.data.map { p ->
+            AiSettings(
+                provider = p[KEY_AI_PROVIDER] ?: AiProviders.OFF,
+                baseUrl = p[KEY_AI_BASE_URL] ?: "",
+                apiKey = p[KEY_AI_API_KEY] ?: "",
+                model = p[KEY_AI_MODEL] ?: "",
+                temperature = p[KEY_AI_TEMPERATURE] ?: 0.2,
+                maxTokens = p[KEY_AI_MAX_TOKENS] ?: 1000
+            )
+        }
+
+    suspend fun setAiSettings(settings: AiSettings) {
+        context.dataStore.edit { p ->
+            p[KEY_AI_PROVIDER] = settings.provider
+            p[KEY_AI_BASE_URL] = settings.baseUrl
+            p[KEY_AI_API_KEY] = settings.apiKey
+            p[KEY_AI_MODEL] = settings.model
+            p[KEY_AI_TEMPERATURE] = settings.temperature
+            p[KEY_AI_MAX_TOKENS] = settings.maxTokens
+        }
+    }
+
+    companion object {
+        const val OCR_MLKIT = "mlkit"
+        const val OCR_ONNX = "onnx"
+        private val KEY_OCR_ENGINE = stringPreferencesKey("ocr_engine")
+
+        private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
+        private val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")
+        private val KEY_AI_API_KEY = stringPreferencesKey("ai_api_key")
+        private val KEY_AI_MODEL = stringPreferencesKey("ai_model")
+        private val KEY_AI_TEMPERATURE = doublePreferencesKey("ai_temperature")
+        private val KEY_AI_MAX_TOKENS = intPreferencesKey("ai_max_tokens")
+    }
+}

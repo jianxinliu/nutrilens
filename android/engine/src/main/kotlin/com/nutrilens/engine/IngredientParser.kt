@@ -1,0 +1,189 @@
+package com.nutrilens.engine
+
+/** 配料表中的一个条目（可能是单一配料，也可能是“食品添加剂（…）”这种组合）。 */
+data class IngredientItem(
+    val text: String,
+    val additives: List<Additive>
+)
+
+/** 配料表识别与添加剂匹配结果。 */
+data class IngredientAnalysis(
+    val ok: Boolean,
+    val rawText: String,
+    val block: String,
+    val items: List<IngredientItem>,
+    val additives: List<Additive>,
+    val notes: List<String>,
+    val verdictLevel: String,
+    val verdictTitle: String,
+    val verdictSummary: String
+)
+
+/**
+ * 配料表解析：
+ * - 从 OCR 文本中找到“配料/配料表/原料/成分”段落；
+ * - 按顶层顿号/逗号/分号拆分（保留括号内的组合，如“食品添加剂（苯甲酸钠、山梨酸钾）”）；
+ * - 用 AdditiveLibrary 做长名优先匹配；
+ * - 输出科学、克制的提示：只说明“识别到什么、常见于什么食品、需要留意什么”，
+ *   不根据配料表推断“有毒/致癌/不能吃”。
+ */
+object IngredientParser {
+
+    private val HEADER = Regex("^(配料表|配料|原料表|原料|成分|配料及成分)\\s*[:：]?\\s*")
+    private val STOP = Regex("^(营养成分表|营养成分|净含量|规格|保质期|生产日期|贮存条件|储存条件|贮存方法|食用方法|产品标准|执行标准|生产商|制造商|地址|电话|服务热线|过敏原|温馨提示|注意事项)")
+
+    fun parse(rawText: String): IngredientAnalysis {
+        val block = extractBlock(rawText)
+        val tokens = splitTopLevel(block)
+            .map { cleanToken(it) }
+            .filter { it.isNotBlank() && !isStopToken(it) }
+
+        val items = ArrayList<IngredientItem>()
+        val additives = LinkedHashSet<Additive>()
+        for (t in tokens) {
+            // 单独一行“食品添加剂”不是具体配料，但保留为条目也无害；这里跳过纯标题。
+            if (t == "食品添加剂" || t == "添加剂") continue
+            val matched = AdditiveLibrary.findAllIn(t)
+            items.add(IngredientItem(t, matched))
+            additives.addAll(matched)
+        }
+
+        val notes = ArrayList<String>()
+        for (ad in additives) {
+            if (ad.risk != AdditiveRisk.LOW) {
+                val who = if (ad.sensitiveGroups.isNotEmpty()) "（${ad.sensitiveGroups.joinToString("、")}）" else ""
+                notes.add("${ad.name}${who}：${ad.safetyNote}")
+            }
+        }
+
+        val caution = additives.filter { it.risk == AdditiveRisk.CAUTION }
+        val note = additives.filter { it.risk == AdditiveRisk.NOTE }
+        val level: String
+        val title: String
+        val summary: String
+        when {
+            caution.isNotEmpty() -> {
+                level = "caution"
+                title = "有需要特别留意的添加剂"
+                summary = "共识别到 ${additives.size} 种食品添加剂，其中 ${caution.joinToString("、") { it.name }} 需要结合个人情况留意。" +
+                    "这不等于产品有害：合规使用要同时看使用范围、实际添加量和个人敏感情况。"
+            }
+            note.isNotEmpty() -> {
+                level = "note"
+                title = "有需要了解的添加剂"
+                summary = "共识别到 ${additives.size} 种食品添加剂，其中 ${note.joinToString("、") { it.name }} 有一些需要了解的信息。" +
+                    "是否适合你，取决于实际摄入量和个人情况；按 GB 2760 合规使用的产品通常风险较低。"
+            }
+            additives.isNotEmpty() -> {
+                level = "low"
+                title = "识别到常见食品添加剂"
+                summary = "共识别到 ${additives.size} 种常见食品添加剂。它们都在 GB 2760 的使用范围内管理；" +
+                    "但“合规”不等于“无限量安全”，日常仍应注意整体饮食结构和摄入量。"
+            }
+            else -> {
+                level = "unknown"
+                title = "未识别到本库收录的食品添加剂"
+                summary = "可能是产品确实未添加，也可能是 OCR 未识别完整，或该添加剂尚未收录。请以包装上的配料表原文为准。"
+            }
+        }
+
+        return IngredientAnalysis(
+            ok = items.isNotEmpty(),
+            rawText = rawText,
+            block = block,
+            items = items,
+            additives = additives.toList(),
+            notes = notes,
+            verdictLevel = level,
+            verdictTitle = title,
+            verdictSummary = summary
+        )
+    }
+
+    /** 用于 OCR 候选排序：配料条目越多、命中添加剂越多，越可能是正确转写。 */
+    fun quickScore(text: String): Int {
+        if (text.isBlank()) return 0
+        val block = extractBlock(text)
+        val tokens = splitTopLevel(block).map { cleanToken(it) }.filter { it.isNotBlank() && !isStopToken(it) }
+        var score = tokens.count { it.length >= 2 }.coerceAtMost(12)
+        score += AdditiveLibrary.findAllIn(block).size * 2
+        if (HEADER_COLON.containsMatchIn(text) || HEADER_LINE_START.containsMatchIn(text)) score += 3
+        return score
+    }
+
+    /** 带冒号的「配料：」可以出现在行中间（多栏包装 OCR 后会和其它栏拼在同一行）。 */
+    private val HEADER_COLON = Regex("(配\\s*料\\s*表|配\\s*料|原\\s*料\\s*表|原\\s*料|配料及成分|(?<!营养)成\\s*分)\\s*[:：]\\s*")
+    /** OCR 漏掉冒号时（如「配料姜黄…」），只认行首。 */
+    private val HEADER_LINE_START = Regex("^(配\\s*料\\s*表|配\\s*料|原\\s*料\\s*表|原\\s*料)\\s*")
+    /** 配料段之后常见的其它栏目，出现在行内任意位置都截断。 */
+    private val STOP_ANY = Regex("(营养成分表|营养成分|净含量|规格[:：]|保质期|生产日期|贮存|储存|食用方法|产品标准|执行标准|生产商|制造商|生产许可|地址[:：]|电话[:：]|服务热线|产品名称|产品类型|产地[:：]|温馨提示|注意事项)")
+    /** 营养成分表数据行（多栏 OCR 会把它们拼到配料后面）。 */
+    private val NUTRITION_ROW = Regex("^(项目|能量|蛋白质|脂肪|碳水化合物|钠|NRV)")
+
+    private fun cutAtStop(s: String): Pair<String, Boolean> {
+        val m = STOP_ANY.find(s) ?: return Pair(s, false)
+        return Pair(s.substring(0, m.range.first), true)
+    }
+
+    private fun extractBlock(raw: String): String {
+        if (raw.isBlank()) return ""
+        val normalized = raw.replace('\u00A0', ' ').replace("\r", "")
+        val lines = normalized.lines().map { it.trim() }
+        // 优先找带冒号的「配料：」，避免把「营养成分表」「配料只有甜菜根」之类误当成配料段起点
+        var start = lines.indexOfFirst { HEADER_COLON.containsMatchIn(it) }
+        var first: String
+        if (start >= 0) {
+            val line = lines[start]
+            first = line.substring(HEADER_COLON.find(line)!!.range.last + 1)
+        } else {
+            start = lines.indexOfFirst { HEADER_LINE_START.containsMatchIn(it) }
+            if (start < 0) return normalized.trim()
+            first = lines[start].replaceFirst(HEADER_LINE_START, "")
+        }
+        val sb = StringBuilder()
+        val (head, stopped) = cutAtStop(first)
+        if (head.isNotBlank()) sb.append(head.trim()).append('\n')
+        if (!stopped) {
+            for (i in start + 1 until lines.size) {
+                val line = lines[i]
+                if (line.isBlank()) continue
+                if (NUTRITION_ROW.containsMatchIn(line)) break
+                val (part, hit) = cutAtStop(line)
+                if (part.isNotBlank()) sb.append(part.trim()).append('\n')
+                if (hit) break
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    /** 只按顶层分隔符拆分，保留括号内的“食品添加剂（A、B）”结构。 */
+    private fun splitTopLevel(text: String): List<String> {
+        val out = ArrayList<String>()
+        var depth = 0
+        var start = 0
+        for (i in text.indices) {
+            when (val c = text[i]) {
+                '（', '(' -> depth++
+                '）', ')' -> if (depth > 0) depth--
+                '、', ',', '，', ';', '；', '\n' -> {
+                    if (depth == 0) {
+                        out.add(text.substring(start, i))
+                        start = i + 1
+                    }
+                }
+            }
+        }
+        if (start < text.length) out.add(text.substring(start))
+        return out
+    }
+
+    private fun cleanToken(s: String): String {
+        var t = s.trim()
+        t = t.replace(Regex("^[\\s·•\\-—*\\d.．、]+"), "")
+        t = t.replace(Regex("[\\s。；;]+$"), "")
+        return t.trim()
+    }
+
+    private fun isStopToken(t: String): Boolean =
+        STOP.matches(t) || t.startsWith("营养成分表")
+}

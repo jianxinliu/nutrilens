@@ -1,0 +1,138 @@
+package com.nutrilens.app.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.nutrilens.app.data.ScanImageStore
+import com.nutrilens.app.ui.theme.Muted
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+private fun rememberScanBitmap(path: String?, maxSide: Int): Bitmap? {
+    val state by produceState<Bitmap?>(null, path, maxSide) {
+        value = if (path.isNullOrBlank() || !File(path).exists()) null
+        else withContext(Dispatchers.IO) { ScanImageStore.decode(path, maxSide) }
+    }
+    return state
+}
+
+/** 小缩略图（历史列表用）。图片不存在时不占位。 */
+@Composable
+fun ScanThumbnail(path: String?, size: Dp, modifier: Modifier = Modifier) {
+    val bmp = rememberScanBitmap(path, 240) ?: return
+    Image(
+        bitmap = bmp.asImageBitmap(),
+        contentDescription = "原始图片",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp))
+    )
+}
+
+/** 结果页顶部的原图预览，点开可全屏缩放查看。 */
+@Composable
+fun ScanImagePreview(path: String?, modifier: Modifier = Modifier) {
+    val bmp = rememberScanBitmap(path, 1080) ?: return
+    var full by remember { mutableStateOf(false) }
+    Box(modifier = modifier.fillMaxWidth()) {
+        Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = "原始图片",
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { full = true }
+        )
+        Text(
+            "原图 · 点击放大",
+            color = Color.White,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+    if (full) FullScreenImage(path = path!!, onDismiss = { full = false })
+}
+
+@Composable
+private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val bmp = rememberScanBitmap(path, 2400)
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 6f)
+                        offset = if (scale == 1f) Offset.Zero else offset + pan
+                    }
+                }
+        ) {
+            if (bmp == null) {
+                Text("图片加载中…", color = Muted, modifier = Modifier.align(Alignment.Center))
+            } else {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "原始图片",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale, scaleY = scale,
+                            translationX = offset.x, translationY = offset.y
+                        )
+                )
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
+            }
+        }
+    }
+}

@@ -1,0 +1,201 @@
+package com.nutrilens.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nutrilens.app.ui.screens.AboutScreen
+import com.nutrilens.app.ui.screens.AdditiveLibraryScreen
+import com.nutrilens.app.ui.screens.AiAdvisorScreen
+import com.nutrilens.app.ui.screens.IngredientResultScreen
+import com.nutrilens.app.ui.screens.HistoryScreen
+import com.nutrilens.app.ui.screens.ManualEntryScreen
+import com.nutrilens.app.ui.screens.ResultScreen
+import com.nutrilens.app.ui.screens.ScanScreen
+import com.nutrilens.app.ui.screens.SettingsScreen
+import com.nutrilens.app.ui.theme.Surf
+import com.nutrilens.app.vm.MainViewModel
+import com.nutrilens.app.vm.ScanMode
+import com.nutrilens.app.vm.Screen
+
+private data class TabItem(val screen: Screen, val label: String, val icon: ImageVector)
+
+@Composable
+fun AppRoot(vm: MainViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val result by vm.result.collectAsStateWithLifecycle()
+    val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
+    val resultImage by vm.resultImage.collectAsStateWithLifecycle()
+    val ingredientImage by vm.ingredientImage.collectAsStateWithLifecycle()
+    val ai by vm.ai.collectAsStateWithLifecycle()
+    val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(ui.error) {
+        ui.error?.let {
+            snackbar.showSnackbar(it)
+            vm.dismissError()
+        }
+    }
+
+    val showBar = ui.screen == Screen.SCAN || ui.screen == Screen.HISTORY ||
+        ui.screen == Screen.ABOUT || ui.screen == Screen.SETTINGS ||
+        ui.screen == Screen.ADDITIVES
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (showBar) {
+                val tabs = listOf(
+                    TabItem(Screen.SCAN, "扫描", Icons.Filled.Search),
+                    TabItem(Screen.ADDITIVES, "添加剂", Icons.Filled.MenuBook),
+                    TabItem(Screen.HISTORY, "记录", Icons.Filled.List),
+                    TabItem(Screen.SETTINGS, "设置", Icons.Filled.Settings),
+                    TabItem(Screen.ABOUT, "关于", Icons.Filled.Info)
+                )
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = ui.screen == tab.screen,
+                            onClick = { vm.navigate(tab.screen) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner)) {
+            when (ui.screen) {
+                Screen.SCAN -> ScanScreen(vm = vm)
+                Screen.RESULT -> ResultScreen(
+                    result = result,
+                    imagePath = resultImage,
+                    onBack = { vm.navigate(Screen.SCAN) },
+                    aiConfigured = aiCfg.isConfigured,
+                    onOpenAi = vm::openAiAdvisor,
+                    onOpenSettings = { vm.navigate(Screen.SETTINGS) }
+                )
+                Screen.HISTORY -> HistoryScreen(
+                    items = history,
+                    onOpen = vm::openHistory,
+                    onDelete = vm::deleteHistory,
+                    onClear = vm::clearHistory
+                )
+                Screen.MANUAL -> ManualEntryScreen(
+                    onSubmit = if (ui.scanMode == ScanMode.INGREDIENTS) vm::processIngredientText else vm::processText,
+                    onBack = { vm.navigate(Screen.SCAN) },
+                    scanMode = ui.scanMode
+                )
+                Screen.INGREDIENT_RESULT -> IngredientResultScreen(
+                    analysis = ingredientResult,
+                    imagePath = ingredientImage,
+                    onBack = { vm.navigate(Screen.SCAN) },
+                    onOpenLibrary = vm::openAdditiveLibrary
+                )
+                Screen.ADDITIVES -> AdditiveLibraryScreen(
+                    onBack = { vm.navigate(Screen.SCAN) }
+                )
+                Screen.ABOUT -> AboutScreen(onSetEngine = vm::setOcrEngine)
+                Screen.SETTINGS -> SettingsScreen(
+                    ai = aiCfg,
+                    testingAi = ui.aiTesting,
+                    testMessage = ui.aiTestMessage,
+                    onSave = vm::saveAiSettings,
+                    onTest = vm::testAiSettings,
+                    onDismissTest = vm::dismissAiTest
+                )
+                Screen.AI -> AiAdvisorScreen(
+                    ai = ai,
+                    configured = aiCfg.isConfigured,
+                    providerLabel = aiCfg.providerLabel,
+                    onBack = { vm.navigate(Screen.RESULT) },
+                    onSend = vm::askAi,
+                    onRetry = vm::retryAi,
+                    onOpenSettings = { vm.navigate(Screen.SETTINGS) },
+                    onClear = vm::clearAiChat
+                )
+            }
+        }
+    }
+
+    if (ui.processing) {
+        ProcessingOverlay(ui.statusText)
+    }
+
+    val debug = ui.debugText
+    if (debug != null) {
+        AlertDialog(
+            onDismissRequest = vm::dismissDebug,
+            title = { Text("未能解析，识别到的文字如下") },
+            text = {
+                SelectionContainer {
+                    Text(
+                        text = debug.ifBlank { "（没有识别到任何文字）" },
+                        fontSize = 12.sp,
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = vm::dismissDebug) { Text("关闭") } }
+        )
+    }
+}
+
+@Composable
+private fun ProcessingOverlay(status: String) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color(0x66000000)),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(shape = RoundedCornerShape(18.dp), color = Surf) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                CircularProgressIndicator()
+                Spacer(Modifier.height(14.dp))
+                Text(status.ifBlank { "处理中…" })
+            }
+        }
+    }
+}

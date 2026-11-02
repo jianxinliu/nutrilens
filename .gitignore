@@ -1,0 +1,22 @@
+# 构建产物 / 缓存
+**/build/
+.gradle/
+.kotlin/
+node_modules/
+.npm-cache/
+**/.tmp/
+*.iml
+.idea/
+.DS_Store
+local.properties
+
+# APK 体积大（30~50MB），放 GitHub Releases，不进仓库
+dist/*.apk
+
+# 图标生成时 ImageMagick 崩溃留下的 core dump
+**/core.[0-9]*
+
+# 签名密钥
+android/keystore.properties
+android/keystore/
+*.jks

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">食鉴</string>
+    <string name="app_name_en">NutriLens</string>
+
+    <string name="tab_scan">扫描</string>
+    <string name="tab_history">记录</string>
+    <string name="tab_settings">设置</string>
+    <string name="tab_about">关于</string>
+
+    <string name="capture">截图识别</string>
+    <string name="pick_image">从相册选择</string>
+    <string name="manual_input">手动输入文本</string>
+
+    <string name="permission_camera_needed">需要相机权限才能扫描食品标签</string>
+    <string name="grant_permission">去授权</string>
+
+    <string name="ocr_running">正在识别…</string>
+    <string name="ocr_failed">未能识别出营养信息，请重拍或手动输入</string>
+</resources>

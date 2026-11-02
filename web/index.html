@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>NutriScan · 营养扫描</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ============ 顶部栏 ============ -->
+    <header class="appbar">
+      <div class="appbar-left">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z"/></svg>
+        </span>
+        <div>
+          <div class="appbar-title">NutriScan</div>
+          <div class="appbar-sub">营养扫描 · 看懂每一个标签</div>
+        </div>
+      </div>
+      <button class="icon-btn" id="btnInfo" title="关于">ⓘ</button>
+    </header>
+
+    <!-- ============ 主视图 ============ -->
+    <main id="main">
+      <!-- -------- 视图：扫描 -------- -->
+      <section class="view" id="view-scan">
+        <div class="hero">
+          <div class="hero-cam" id="heroCam">
+            <video id="video" playsinline muted></video>
+            <div class="cam-placeholder" id="camPlaceholder">
+              <div class="cam-ph">📷</div>
+              <p>对准食品包装上的<b>营养成分表</b></p>
+            </div>
+            <div class="scan-frame" id="scanFrame" hidden>
+              <span class="corner tl"></span><span class="corner tr"></span>
+              <span class="corner bl"></span><span class="corner br"></span>
+              <div class="scan-line"></div>
+            </div>
+            <div class="live-badge" id="liveBadge" hidden><span class="dot"></span>实时扫描中</div>
+            <div class="cam-progress" id="camProgress" hidden><div class="bar" id="camBar"></div><span id="camPct">0%</span></div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="btnLive">
+            <span class="bi">🎥</span><span>实时扫描</span>
+          </button>
+          <button class="btn" id="btnCapture" disabled>
+            <span class="bi">📸</span><span>拍照识别</span>
+          </button>
+          <button class="btn" id="btnUpload">
+            <span class="bi">🖼️</span><span>相册 / 图片</span>
+          </button>
+          <button class="btn" id="btnVideo">
+            <span class="bi">🎞️</span><span>视频文件</span>
+          </button>
+          <button class="btn" id="btnManual">
+            <span class="bi">⌨️</span><span>手动录入</span>
+          </button>
+        </div>
+
+        <div class="hint" id="scanHint">
+          点击「实时扫描」开启摄像头，将营养成分表框入取景框，App 会自动识别并分析。
+        </div>
+
+        <!-- 识别中浮层 -->
+        <div class="ocr-overlay" id="ocrOverlay" hidden>
+          <div class="ocr-card">
+            <div class="spinner"></div>
+            <div class="ocr-title" id="ocrTitle">正在识别…</div>
+            <div class="ocr-progress"><div class="bar" id="ocrBar"></div></div>
+            <div class="ocr-sub" id="ocrSub">首次使用需下载识别模型，请稍候</div>
+            <button class="btn btn-ghost" id="btnOcrCancel">取消</button>
+          </div>
+        </div>
+
+        <input type="file" id="fileImage" accept="image/*" hidden />
+        <input type="file" id="fileVideo" accept="video/*" hidden />
+      </section>
+
+      <!-- -------- 视图：结果 -------- -->
+      <section class="view" id="view-result" hidden>
+        <div class="result-top">
+          <button class="icon-btn back" id="btnBackFromResult">‹ 返回</button>
+          <div class="result-actions">
+            <button class="icon-btn" id="btnRescan" title="重新扫描">🔄</button>
+            <button class="icon-btn" id="btnSave" title="保存">💾</button>
+          </div>
+        </div>
+        <div id="resultBody"></div>
+      </section>
+
+      <!-- -------- 视图：历史 -------- -->
+      <section class="view" id="view-history" hidden>
+        <h2 class="view-title">历史记录</h2>
+        <div id="historyList"></div>
+        <button class="btn btn-ghost danger" id="btnClearHistory" hidden>清空历史</button>
+      </section>
+
+      <!-- -------- 视图：手动录入 -------- -->
+      <section class="view" id="view-manual" hidden>
+        <div class="result-top">
+          <button class="icon-btn back" id="btnBackFromManual">‹ 返回</button>
+        </div>
+        <h2 class="view-title">手动录入营养成分</h2>
+        <p class="muted">按包装营养成分表填写（数值以每100g为准更准确）。留空的项会忽略。</p>
+        <form id="manualForm" class="manual-form">
+          <div class="mrow"><label>基准</label>
+            <select id="mBasis">
+              <option value="per100g">每 100g</option>
+              <option value="per100ml">每 100mL</option>
+              <option value="perServing">每份</option>
+            </select>
+            <input type="number" id="mServing" placeholder="每份重量(g)" step="0.1" min="0" class="serving-input" hidden />
+          </div>
+          <div class="mrow"><label>能量 (kJ)</label><input type="number" id="mEnergy" step="0.1" min="0"/></div>
+          <div class="mrow"><label>蛋白质 (g)</label><input type="number" id="mProtein" step="0.1" min="0"/></div>
+          <div class="mrow"><label>脂肪 (g)</label><input type="number" id="mFat" step="0.1" min="0"/></div>
+          <div class="mrow"><label>饱和脂肪 (g)</label><input type="number" id="mSatFat" step="0.1" min="0"/></div>
+          <div class="mrow"><label>反式脂肪 (g)</label><input type="number" id="mTransFat" step="0.1" min="0"/></div>
+          <div class="mrow"><label>碳水化合物 (g)</label><input type="number" id="mCarb" step="0.1" min="0"/></div>
+          <div class="mrow"><label>糖 (g)</label><input type="number" id="mSugar" step="0.1" min="0"/></div>
+          <div class="mrow"><label>膳食纤维 (g)</label><input type="number" id="mFiber" step="0.1" min="0"/></div>
+          <div class="mrow"><label>钠 (mg)</label><input type="number" id="mSodium" step="0.1" min="0"/></div>
+          <div class="mrow"><label>钙 (mg)</label><input type="number" id="mCalcium" step="0.1" min="0"/></div>
+          <button type="submit" class="btn btn-primary full">开始分析</button>
+        </form>
+      </section>
+
+      <!-- -------- 视图：编辑识别文本 -------- -->
+      <section class="view" id="view-edittext" hidden>
+        <div class="result-top">
+          <button class="icon-btn back" id="btnBackFromEdit">‹ 返回</button>
+        </div>
+        <h2 class="view-title">校正识别文本</h2>
+        <p class="muted">识别可能不完美，可直接修改下方文本后重新分析。</p>
+        <div class="raw-preview" id="rawPreview" hidden></div>
+        <textarea id="rawTextArea" class="raw-edit"></textarea>
+        <button class="btn btn-primary full" id="btnAnalyzeRaw">重新分析</button>
+      </section>
+
+      <!-- -------- 视图：关于 -------- -->
+      <section class="view" id="view-about" hidden>
+        <div class="result-top"><button class="icon-btn back" id="btnBackFromAbout">‹ 返回</button></div>
+        <div class="about">
+          <h2>关于 NutriScan</h2>
+          <p>NutriScan 通过摄像头或图片识别食品包装上的营养成分表，计算<b>三大营养素供能比</b>是否合理、判断钠/糖/脂肪等是否超标，并给出「一天最多吃多少」的建议。</p>
+          <h3>功能</h3>
+          <ul>
+            <li>识别商品营养成分组成</li>
+            <li>识别食品标签（实拍 / 相册 / 视频流）</li>
+            <li>实时扫描视频流，判断营养素比例是否合理、是否超标并给出摄入上限建议</li>
+          </ul>
+          <h3>判定依据</h3>
+          <ul>
+            <li>GB 28050 营养素参考值（NRV）与营养声称阈值</li>
+            <li>中国居民膳食指南：蛋白质 10–20%、脂肪 20–30%、碳水 50–65% 供能比</li>
+            <li>WHO：游离糖 &lt;10% 能量、钠每日 &lt;2000mg、反式脂肪越少越好</li>
+          </ul>
+          <p class="muted">本工具仅供健康参考，不构成医疗或营养建议。识别结果请以包装标注为准。</p>
+          <p class="muted small">v1.0.0 · 离线识别引擎 Tesseract.js · 本地分析，不上传图片</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============ 底部导航 ============ -->
+    <nav class="tabbar" id="tabbar">
+      <button class="tab active" data-view="scan"><span class="ti">▣</span><span>扫描</span></button>
+      <button class="tab" data-view="history"><span class="ti">🕘</span><span>历史</span></button>
+      <button class="tab" data-view="about"><span class="ti">ℹ️</span><span>关于</span></button>
+    </nav>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" hidden></div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

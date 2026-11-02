@@ -92,6 +92,12 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         if (granted) cameraOn = true
     }
 
+    // 入口已从「首页拍照按钮」进入，用户点进来即是要拍照：进入后直接开启相机，无需再点一次按钮。
+    LaunchedEffect(Unit) {
+        if (hasPermission) cameraOn = true
+        else permLauncher.launch(Manifest.permission.CAMERA)
+    }
+
     val controller = remember { CameraCaptureController() }
     // 关闭相机或离开页面时解绑，确保预览不再后台取流
     LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }

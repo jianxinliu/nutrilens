@@ -72,6 +72,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearAiUsage() {
         viewModelScope.launch(Dispatchers.IO) { aiUsageDao.clearAll() }
     }
+
+    /** 设置页模型下拉的列表状态；key = provider|baseUrl，换提供商或地址后旧列表不再有效。 */
+    data class ModelListState(
+        val key: String = "",
+        val models: List<String> = emptyList(),
+        val loading: Boolean = false,
+        val error: String? = null
+    )
+
+    private val _modelList = MutableStateFlow(ModelListState())
+    val modelList: StateFlow<ModelListState> = _modelList.asStateFlow()
+    private val modelCache = mutableMapOf<String, List<String>>()
+    private var modelJob: Job? = null
+
+    private fun modelKey(cfg: AiSettings) = "${cfg.provider}|${cfg.baseUrl.trim().trimEnd('/')}"
+
+    /** 拉取模型列表；同一 provider+baseUrl 成功过就直接用缓存，force=true 时重新拉。 */
+    fun loadModels(cfg: AiSettings, force: Boolean = false) {
+        val key = modelKey(cfg)
+        if (!force) {
+            modelCache[key]?.let { _modelList.value = ModelListState(key, it); return }
+            if (_modelList.value.key == key && _modelList.value.loading) return
+        }
+        if (cfg.baseUrl.isBlank()) {
+            _modelList.value = ModelListState(key, error = "请先填写 Base URL")
+            return
+        }
+        modelJob?.cancel()
+        _modelList.value = ModelListState(key, loading = true)
+        modelJob = viewModelScope.launch {
+            val result = AiClient.listModels(cfg)
+            if (_modelList.value.key != key) return@launch
+            result.onSuccess {
+                modelCache[key] = it
+                _modelList.value = ModelListState(key, it)
+            }.onFailure {
+                _modelList.value = ModelListState(key, error = it.message ?: it.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** 切换 provider / baseUrl 时清掉不匹配的列表（缓存保留，切回来时可直接复用）。 */
+    fun resetModels(cfg: AiSettings) {
+        val key = modelKey(cfg)
+        if (_modelList.value.key == key) return
+        modelJob?.cancel()
+        _modelList.value = modelCache[key]?.let { ModelListState(key, it) } ?: ModelListState(key)
+    }
     private val settings = application.settings
     private val scanImages = application.scanImages
 
@@ -142,6 +190,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前分析对应的标签原文（供 AI 上下文使用）。 */
     private var currentRawText: String = ""
 
+    /** AI 看图识别出的产品名（历史标题、AI 上下文用）；本地 OCR 时为空。 */
+    private var currentProductName: String? = null
+
     /** 营养解读与配料表解读各自一份对话，互不覆盖。 */
     private val _ai = MutableStateFlow(AiChatState())
     private val _ingredientAi = MutableStateFlow(AiChatState())
@@ -162,6 +213,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 配料表原文（与营养标签原文分开，避免两种 AI 上下文串台）。 */
     private var ingredientRawText: String = ""
+
+    /** 配料表识别出的产品名。 */
+    private var ingredientProductName: String? = null
 
     private fun chatFlow(t: AiTopic): MutableStateFlow<AiChatState> = when (t) {
         AiTopic.INGREDIENTS -> _ingredientAi
@@ -395,9 +449,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // 顺序固定：所有对话共用的静态提示词 → 本次能力/标签上下文/日期 → 压缩后的历史，利于前缀缓存
             val ctx: String? = when (t) {
                 AiTopic.INGREDIENTS -> _ingredientResult.value?.takeIf { it.ok }
-                    ?.let { "【当前话题：用户刚扫描的配料表】\n" + IngredientAdvisorPrompt.contextMessage(it, ingredientRawText) }
+                    ?.let {
+                        "【当前话题：用户刚扫描的配料表】\n" +
+                            IngredientAdvisorPrompt.contextMessage(it, ingredientRawText) + productNote(ingredientProductName)
+                    }
                 AiTopic.NUTRITION -> _result.value?.takeIf { it.ok }
-                    ?.let { "【当前话题：用户刚扫描的营养成分表】\n" + HealthAdvisorPrompt.contextMessage(it, currentRawText) }
+                    ?.let {
+                        "【当前话题：用户刚扫描的营养成分表】\n" +
+                            HealthAdvisorPrompt.contextMessage(it, currentRawText) + productNote(currentProductName)
+                    }
                 AiTopic.GENERAL -> "【当前话题：独立健康咨询】用户没有指定某次扫描。问题涉及用户吃过或扫过的食品时，用 list_scans / get_scan 查记录。"
             }
             val payload = mutableListOf<AiMessage>()
@@ -446,6 +506,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var imagePathHolder: String? = null
             var hintHolder: String? = null
             var sourceHolder: RecognitionSource? = null
+            var productHolder: String? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
                     // 1) 配置了视觉模型：先让 AI 看图转录，结果仍走本地解析与校验
@@ -468,6 +529,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val okAnalysis = aiAnalysis
                     val (text, analysis, debug) = if (okAnalysis != null) {
                         sourceHolder = RecognitionSource(true, vision!!.remark())
+                        productHolder = vision!!.productName.takeIf { it.isNotBlank() }
                         Triple(aiText.orEmpty(), okAnalysis, "source=ai ${aiLastMs}ms")
                     } else {
                         // 2) 本地 OCR 兜底
@@ -488,6 +550,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _resultSource.value = sourceHolder
                     _resultImage.value = imagePathHolder
                     currentRawText = text
+                    currentProductName = productHolder
                 }
                 android.util.Log.i("NutriLensOCR", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$ocrDebug")
                 _ui.update {
@@ -500,7 +563,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (analysis.ok) {
                     _ai.value = AiChatState()
-                    persist(analysis, text, imagePathHolder)
+                    persist(analysis, text, imagePathHolder, productHolder)
                 }
             }.onFailure { t ->
                 _ui.update {
@@ -517,6 +580,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var imagePathHolder: String? = null
             var hintHolder: String? = null
             var sourceHolder: RecognitionSource? = null
+            var productHolder: String? = null
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
                     val vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_INGREDIENTS)
@@ -524,6 +588,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val aiAnalysis = aiText?.let { IngredientParser.parse(it) }?.takeIf { it.ok }
                     val (text, analysis, debug) = if (aiAnalysis != null) {
                         sourceHolder = RecognitionSource(true, vision!!.remark())
+                        productHolder = vision.productName.takeIf { it.isNotBlank() }
                         Triple(aiText, aiAnalysis, "source=ai ${aiLastMs}ms")
                     } else {
                         val res = engine.recognize(BitmapMapper.toInput(bitmap, OcrMode.INGREDIENTS))
@@ -541,8 +606,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _ingredientSource.value = sourceHolder
                     _ingredientImage.value = imagePathHolder
                     ingredientRawText = text
+                    ingredientProductName = productHolder
                     _ingredientAi.value = AiChatState()
-                    persistIngredients(analysis, text, imagePathHolder)
+                    persistIngredients(analysis, text, imagePathHolder, productHolder)
                 }
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$ocrDebug")
                 _ui.update {
@@ -575,6 +641,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _ingredientSource.value = null
             if (analysis.ok) {
                 ingredientRawText = text
+                ingredientProductName = null
                 _ingredientAi.value = AiChatState()
                 persistIngredients(analysis, text, null)
             }
@@ -601,6 +668,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _resultImage.value = null
             _resultSource.value = null
             currentRawText = text
+            currentProductName = null
             _ui.update {
                 it.copy(
                     processing = false,
@@ -623,6 +691,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ingredientImage.value = item.imagePath
                 _ingredientSource.value = null
                 ingredientRawText = item.rawText
+                ingredientProductName = item.title.takeIf { !it.startsWith("配料表") }
                 _ingredientAi.value = AiChatState()
                 _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
             }
@@ -634,6 +703,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _resultImage.value = item.imagePath
             _resultSource.value = null
             currentRawText = item.rawText
+            currentProductName = null
             _ai.value = AiChatState()
             _ui.update { it.copy(screen = Screen.RESULT, error = null) }
         }
@@ -653,12 +723,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun productNote(name: String?): String =
+        name?.takeIf { it.isNotBlank() }?.let { "\n产品名称：$it" }.orEmpty()
+
     private fun analyzeText(text: String): AnalysisResult =
         Analyzer.analyze(LabelParser.parse(text))
 
-    private fun persist(analysis: AnalysisResult, rawText: String, imagePath: String? = null) {
+    private fun persist(
+        analysis: AnalysisResult,
+        rawText: String,
+        imagePath: String? = null,
+        productName: String? = null
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val firstLine = rawText.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(24)
+            val firstLine = productName?.takeIf { it.isNotBlank() }?.take(30)
+                ?: rawText.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(24)
                 ?: "食品标签"
             val per100 = analysis.per100
             historyDao.insert(
@@ -678,14 +757,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun persistIngredients(a: IngredientAnalysis, rawText: String, imagePath: String?) {
+    private fun persistIngredients(
+        a: IngredientAnalysis,
+        rawText: String,
+        imagePath: String?,
+        productName: String? = null
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val ins = a.insights
-            val title = ins.mainIngredients.take(3).map { it.replace(Regex("[（(].*?[）)]"), "") }.joinToString("、").ifBlank { a.items.firstOrNull()?.text ?: "配料表" }.take(24)
+            val fallback = ins.mainIngredients.take(3).map { it.replace(Regex("[（(].*?[）)]"), "") }
+                .joinToString("、").ifBlank { a.items.firstOrNull()?.text ?: "配料表" }.take(24)
+            val title = productName?.takeIf { it.isNotBlank() }?.take(30) ?: "配料表 · $fallback"
             historyDao.insert(
                 HistoryEntity(
                     createdAt = System.currentTimeMillis(),
-                    title = "配料表 · $title",
+                    title = title,
                     rawText = rawText,
                     verdictLevel = ins.level,
                     verdictTitle = ins.title,

@@ -169,6 +169,51 @@ object AiClient {
         }
     }
 
+    /**
+     * 设置页模型下拉：GET <baseUrl>/models（OpenAI 兼容），返回去重排序后的模型 id。
+     * 不计入用量记录（列模型不消耗 token）。baseUrl 不带 /v1 且 /models 拉不到时，再试一次 /v1/models。
+     */
+    suspend fun listModels(settings: AiSettings): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(settings.baseUrl.isNotBlank()) { "Base URL 不能为空" }
+            val base = endpoint(settings, "", root = false).trimEnd('/')
+            val candidates = buildList {
+                add("$base/models")
+                if (!Regex("/v\\d+$").containsMatchIn(base)) add("$base/v1/models")
+            }
+            var lastError: Throwable? = null
+            for (url in candidates) {
+                val result = runCatching { fetchModels(url, settings.apiKey) }
+                result.onSuccess { if (it.isNotEmpty()) return@runCatching it }
+                lastError = result.exceptionOrNull() ?: lastError
+            }
+            throw lastError ?: IllegalStateException("提供商没有返回模型列表")
+        }
+    }
+
+    private fun fetchModels(url: String, apiKey: String): List<String> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Accept", "application/json")
+            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+        }
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("HTTP $code：${extractError(body)}")
+            val data = JSONObject(body).optJSONArray("data") ?: throw IllegalStateException("返回里没有 data 字段")
+            return (0 until data.length())
+                .mapNotNull { data.optJSONObject(it)?.optStringOrNull("id")?.trim()?.takeIf(String::isNotEmpty) }
+                .distinct()
+                .sorted()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** 设置页「测试连接」：只发一条极短消息，确认地址 / Key / 模型可用。 */
     suspend fun test(settings: AiSettings): Result<String> = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()

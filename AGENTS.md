@@ -1,0 +1,112 @@
+# AGENTS.md — NutriLens 项目知识库
+
+给后续接手的人 / agent 看的工作手册。记录「为什么这样做」和踩过的坑，不是 API 文档。
+产品说明见 `README.md`，历史设计文档见 `docs/`。
+
+## 1. 项目概况
+
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.0`（versionCode 6）。
+- 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
+- 两个模块：
+  - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
+  - `android/app`：Android + Jetpack Compose 壳（`com.nutrilens.app`），相机、OCR、Room、DataStore、UI、AI 客户端。
+- 仓库根目录还有 `web/`、`tests/`、`package.json`（早期 tesseract.js 原型的残留），不是当前主流程，不要照着改。
+
+## 2. 构建与测试
+
+```bash
+cd android
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+./gradlew :engine:test                      # 引擎单测（JUnit5）
+./gradlew :app:testDebugUnitTest             # app 单测（JUnit4）
+./gradlew :app:assembleDebug                 # 编译
+./gradlew :app:assembleRelease                # 发布包
+```
+
+- **必须用 JDK 17**。系统里的 JBR 21 会失败：`engine` 模块写死 `jvmToolchain(17)`。
+- 腾讯云 maven 镜像已在 `settings.gradle.kts` 配好；`local.properties` 里的 `sdk.dir` 是本机路径，已被 gitignore。
+- 测试数量基线：engine 约 61+ 个（`EngineTest` / `AdditiveTest` / `RealOcrFixtureTest` / `AiLabelTextTest` / `AiPricingTest` / `LabelCheckTest`）。
+- **不要每次改完就打包**。用户明确要求：他说打包才打包（2026-11-02）。编译 + 单测够用就停。
+- release 包需要 `keystore.properties`（不进仓库）；没有时 release 不签名。
+
+## 3. 真机调试
+
+- 设备：Samsung SM-G975U，Android 12，分辨率 1080x2280，adb 序列号见会话里的占位符（`adb devices` 里还会出现一个离线的网络设备和一个 adb-tls 设备）。
+- **一律带 `-s <序列号>`**，否则命令会打到错误设备。
+- USB 连接不稳定，会中途掉线；长脚本要能续跑。装新 debug 包若签名不一致，需先卸载旧包。
+- 常用坐标（1080x2280）：底部 tab 扫描 (70,2013)、咨询、添加剂、记录、设置 (759,2013)；从相册 (912,239)；扫描页快门 (540,1590)；模式按钮在快门下方「营养成分表」~(400,1805)、「配料表」~(680,1805)；结果页返回箭头 (75,187)。
+- 相册选择器里的图片位置随"最新在前"变化，用前先截图确认。
+- 调试日志 tag：`NutriLensOCR`、`NutriLensIngredient`、`NutriLensAI`。
+
+## 4. 识别流水线
+
+- **AI 优先，本地兜底**（用户 2026-11-02 定的混合路线）：配置了可看图的模型时，先让模型直接读整张标签（`LabelVision`，输出 JSON：产品名、营养行、配料原文、疑似错字），失败或未配置才走本地 ONNX OCR。
+- 本地 OCR：PaddleOCR PP-OCRv4 的 det/rec（ONNX，`app/src/main/assets/models/`）。**det.onnx 曾经是坏的 FP16 版本**（背景概率异常高，出 0 个框，导致所有兜底全跑一遍、又慢又空）。现在用的是 SWHL/RapidOCR 导出的官方 det（4.7MB，opset 12）。换模型时务必先用 `tools`/脚本在桌面验证 det 输出的框数量。
+- `OnnxOcrEngine`：先 1600px 跑一遍；文字太小（det 输入里字高 < ~14px）或得分低就 2400px 重跑，再裁文字区域放大识别；整个兜底有时间预算（`FALLBACK_BUDGET_MS`）。rec 输入宽度是自适应的（长行不能硬压到固定宽度，否则糊成一团）。
+- 结论：小字标签必须靠拍好（取景框内、变焦、对焦），而不是靠事后放大。
+
+## 5. AI / Agent 层
+
+- 只用一家默认：DeepSeek `deepseek-flash`（= DeepSeek-V4.1-Flash，支持看图、思考、1M 上下文），`baseUrl` `https://api.deepseek.com/v1`，OpenAI 兼容协议。其它 provider 只是预设，没有专门适配。
+- `AiClient`：
+  - `converse()` SSE 流式对话 + 工具循环（`web_search`、`fetch_url` + 本地工具）。
+  - `recognize()` 非流式、关思考、JSON 输出，用于读标签。
+  - `listModels()` 拉 `<baseUrl>/models`。
+  - 用量与费用在每次调用后通过 `usageListener` 记录到 Room 表 `ai_usage`（`AiPricing` 按 DeepSeek 峰谷价估算，高峰=北京时间工作日 9–12、14–18，其余半价）。
+- **提示词分层（为了命中前缀缓存，顺序不能乱）**：
+  1. 静态系统提示词（`AgentPrompt.SYSTEM_PROMPT`，三类对话共用同一段，保证缓存前缀一致）。
+  2. 第二条系统消息：本次能力说明 + 当前话题上下文 + 今天日期。
+  3. 历史消息（`ChatContext.compact()` 已去掉思考过程、工具消息，超过 8 轮做滑动窗口）。
+  - 不要在静态提示词里放日期、用户信息等每次都变的内容。
+  - 思考深度（`reasoning_effort`）同一会话里保持稳定，切换会导致缓存失效。
+  - 看图的图片只在首轮用户消息里带，后续轮次不要重复传。
+- 回答风格（用户明确要求）：先结论，2–5 句、150 字以内；可展开的内容不要写进正文，做成追问卡片；每次回答末尾一行 `<cards>["…"]</cards>`，3–5 张，至少 1 张是对正文要点的展开；用户可多选卡片一起问。
+- 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`nutrient_reference`（NRV）。
+- 安全与合规：API Key 只存本机（DataStore），只发往所配置的服务商；绝不写进代码或日志。不做疾病诊断，不给药物/剂量。
+
+## 6. 数据与存储
+
+- Room `AppDatabase` 当前 **version 4**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- 表：`history`（每次识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）。
+- 图片：`filesDir/scans/scan_<ts>.jpg`（历史记录用，JPEG 92）；配料最新图放 `cacheDir`。删除记录时同步删文件。
+- 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
+- 扫描批次分组：`ScanSessions`，45 分钟间隔或跨天即分新组，用于历史页折叠和「AI 点评这组」。
+
+## 7. UI
+
+- Compose + Material3，`AppRoot` 管 `Screen` 枚举导航（SCAN/RESULT/HISTORY/MANUAL/ABOUT/SETTINGS/AI/INGREDIENT_RESULT/ADDITIVES/USAGE/CONSULT），`MainViewModel.back()` 统一处理系统返回键（`BackHandler`）。
+- 底部 tab：扫描 / 咨询 / 添加剂 / 记录 / 设置；关于页从设置顶部进入。
+- 中文界面；文案简洁，不啰嗦。
+- 结果页必须显示原始图片（用户要求），并标注来源「由 AI 看图识别 / 由本地 OCR 识别」。
+
+## 8. 工程约定
+
+- 注释、文档、提交信息用**中性技术表述**，不出现对抗性词汇。
+- 提交前必须跑 `:engine:test` 和 `:app:testDebugUnitTest`；提交信息写清「为什么改」。
+- `git push`、装包、打包等对外动作先征得用户同意。
+- 密钥（API Key、keystore 密码）不进仓库；查询密钥时不要把值打印出来。
+- 多 agent 并行时按文件划分职责，避免同时改同一文件；子 agent 完成后由 lead 检查 diff、跑测试再提交。
+
+## 9. 已知问题 / 待办
+
+- 结果页顶部标题仍显示固定「分析结果」，没有显示识别出的产品名（需要改 `AppRoot` 传参）。
+- 设置页只改 Base URL 不换 provider 时，模型下拉列表不会自动刷新，要手动点「刷新列表」。
+- `/models` 返回的 `input_modalities` 能更准判断是否支持看图，目前仍按模型名规则判断。
+- 思考深度默认「高」，首次解读约 30–45 秒；可考虑默认「低」减半耗时（待用户决定）。
+- 本地 OCR 在多栏营养表（如 godiva）上仍不如 AI 看图；长配料行偶有串行错误。
+- 记忆功能（用户 2026-11-02 提出）尚未实现，设计见第 10 节。
+
+## 10. 记忆功能（设计决策，待实现）
+
+用户诉求：作为健康 agent 要了解用户、有记忆，能定时整理更新，用户可查看修改，每条记忆带时间。
+
+记忆分类：健康状况（疾病/忌口）、饮食目标（减脂/备孕/增肌）、反复问过的知识、过敏与不耐受、身体阶段（孕期/哺乳期/年龄）、饮食限制与口味、饮食记录（按周汇总）、家人信息。
+
+已确认的规则：
+- 数据**全部存本地**（新增本地记忆表，字段：分类、内容、来源、首次时间、最近提及时间、次数、状态）。
+- 不做疾病诊断。
+- 首次使用弹窗询问并说明，文案简洁易懂。
+- 新增记忆要询问用户确认后写入；若 5 秒无操作则默认记住（小定时）。
+- 提供「我的记忆」页面，可按分类/时间查看、编辑、删除。
+- 隐私说明要写清楚：记忆只存本机；咨询内容会发给所配置的 AI 服务商，App 本地不另存对话内容。
+- 模型在对话中可调用工具写入记忆，界面显示「已记住：…」小卡片，可撤销；每天首次打开时用低成本模式整理一次。

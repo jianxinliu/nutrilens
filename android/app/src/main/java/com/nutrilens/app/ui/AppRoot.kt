@@ -85,6 +85,7 @@ fun AppRoot(vm: MainViewModel) {
     val aiTopic by vm.aiTopic.collectAsStateWithLifecycle()
     val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
     val aiUsage by vm.aiUsage.collectAsStateWithLifecycle()
+    val modelList by vm.modelList.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.error) {
@@ -173,7 +174,12 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenUsage = { vm.navigate(Screen.USAGE) },
                     usageSummary = usageSummary(aiUsage),
                     onOpenAbout = { vm.navigate(Screen.ABOUT) },
-                    onSavePrompt = vm::saveCustomPrompt
+                    onSavePrompt = vm::saveCustomPrompt,
+                    models = modelList.models,
+                    modelsLoading = modelList.loading,
+                    modelsError = modelList.error,
+                    onLoadModels = vm::loadModels,
+                    onResetModels = vm::resetModels
                 )
                 Screen.USAGE -> UsageScreen(
                     records = aiUsage,

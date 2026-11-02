@@ -11,7 +11,9 @@ data class VisionLabel(
     val hasIngredients: Boolean,
     val ingredientsRaw: String,
     val suspects: List<Pair<String, String>>,
-    val notes: String
+    val notes: String,
+    /** 包装上的产品名（含品牌），看不到时为空。 */
+    val productName: String = ""
 ) {
     fun nutritionText(): String = AiLabelText.nutritionText(basis, rows)
     fun ingredientText(): String = AiLabelText.ingredientText(ingredientsRaw)
@@ -51,6 +53,7 @@ object LabelVision {
 ## 输出
 只输出一个 JSON 对象，不要 Markdown，不要外层包装，结构固定如下：
 {
+  "product_name": "桃山皮凤梨味月饼",
   "has_nutrition": true,
   "basis": "每100克",
   "nutrition": [
@@ -62,6 +65,12 @@ object LabelVision {
   "suspect": [{"text": "可液块", "guess": "可可液块"}],
   "notes": ""
 }
+
+## 产品名称规则
+- product_name：照抄包装上印的产品名称，可带品牌，如「桃山皮凤梨味月饼」「GODIVA 歌帝梵 黑巧克力」。
+- 优先取「产品名称」「品名」「食品名称」后面的文字；没有这类字段时，取包装上明显的商品名。
+- 不要带净含量、规格、口味编号之外的宣传语；「营养成分表」「配料」「配料表」不是产品名。
+- 图片里只拍到表格、看不到产品名时填 ""，不要猜。
 
 ## 营养成分表规则
 - basis：照抄表头的计量基准，如「每100克」「每100毫升」「每份(30克)」。如果表里同时有「每100克」和「每份」两列，只取每100克/每100毫升那一列。
@@ -127,8 +136,22 @@ object LabelVision {
             hasIngredients = obj.optBoolean("has_ingredients", raw.isNotEmpty()) && raw.isNotEmpty(),
             ingredientsRaw = raw,
             suspects = suspects,
-            notes = obj.optString("notes").trim()
+            notes = obj.optString("notes").trim(),
+            productName = cleanProductName(obj.optString("product_name"))
         )
+    }
+
+    private val NOT_PRODUCT = setOf("营养成分表", "营养成分", "配料", "配料表", "原料", "成分", "食品标签")
+
+    /** 清洗模型给的产品名：去掉字段名前缀、净含量/规格，过长截断；不是产品名的返回空。 */
+    fun cleanProductName(raw: String?): String {
+        var s = raw.orEmpty().trim()
+        if (s.isEmpty() || s == "null") return ""
+        s = s.replace(Regex("^(产品名称|品名|食品名称|名称)\\s*[:：]\\s*"), "")
+        s = s.replace(Regex("\\s*(净含量|规格|净重)\\s*[:：]?.*$"), "")
+        s = s.replace(Regex("\\s+"), " ").trim().trim('，', ',', '。', '·', '-', ' ')
+        if (s.isEmpty() || s in NOT_PRODUCT) return ""
+        return if (s.length > 30) s.take(30) else s
     }
 
     private fun extractJson(text: String): JSONObject? {

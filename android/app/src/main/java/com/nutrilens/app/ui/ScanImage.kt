@@ -72,17 +72,22 @@ fun ScanThumbnail(path: String?, size: Dp, modifier: Modifier = Modifier) {
 fun ScanImagePreview(path: String?, modifier: Modifier = Modifier) {
     val bmp = rememberScanBitmap(path, 1080) ?: return
     var full by remember { mutableStateOf(false) }
-    Box(modifier = modifier.fillMaxWidth()) {
+    // 整张图按比例放进 180dp 高的区域并水平居中；竖图两侧留底色，不裁掉内容
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(180.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFFEFF3F1))
+            .clickable { full = true },
+        contentAlignment = Alignment.Center
+    ) {
         Image(
             bitmap = bmp.asImageBitmap(),
             contentDescription = "原始图片",
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(180.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable { full = true }
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize()
         )
         Text(
             "原图 · 点击放大",
@@ -122,8 +127,10 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
                     bitmap = bmp.asImageBitmap(),
                     contentDescription = "原始图片",
                     contentScale = ContentScale.Fit,
+                    alignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxSize()
+                        .align(Alignment.Center)
                         .graphicsLayer(
                             scaleX = scale, scaleY = scale,
                             translationX = offset.x, translationY = offset.y

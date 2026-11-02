@@ -62,7 +62,12 @@ fun SettingsScreen(
     onOpenUsage: () -> Unit = {},
     usageSummary: String = "",
     onOpenAbout: () -> Unit = {},
-    onSavePrompt: (String) -> Unit = {}
+    onSavePrompt: (String) -> Unit = {},
+    models: List<String> = emptyList(),
+    modelsLoading: Boolean = false,
+    modelsError: String? = null,
+    onLoadModels: (AiSettings, Boolean) -> Unit = { _, _ -> },
+    onResetModels: (AiSettings) -> Unit = {}
 ) {
     var provider by remember(ai) { mutableStateOf(ai.provider) }
     var baseUrl by remember(ai) { mutableStateOf(ai.baseUrl) }
@@ -94,6 +99,7 @@ fun SettingsScreen(
             baseUrl = preset.baseUrl
             model = preset.model
         }
+        onResetModels(draft())
     }
 
     Column(
@@ -176,13 +182,15 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = model,
-                        onValueChange = { model = it },
-                        label = { Text("模型名称") },
-                        placeholder = { Text("deepseek-flash") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    ModelPicker(
+                        model = model,
+                        onModelChange = { model = it },
+                        models = models,
+                        loading = modelsLoading,
+                        error = modelsError,
+                        canFetch = baseUrl.isNotBlank() && apiKey.isNotBlank(),
+                        supportsVision = { id -> draft().copy(model = id).supportsVision },
+                        onLoad = { force -> onLoadModels(draft(), force) }
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -387,6 +395,89 @@ private fun ProviderPicker(provider: String, onSelect: (String) -> Unit) {
     }
     Spacer(Modifier.height(4.dp))
     Text(current.third, fontSize = 12.sp, color = Muted)
+}
+
+/**
+ * 模型下拉：列表从提供商 /models 拉取；输入框仍可手填（自定义或本地服务可能拉不到列表）。
+ * 展开时列表为空且地址、Key 已填，就自动拉一次。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelPicker(
+    model: String,
+    onModelChange: (String) -> Unit,
+    models: List<String>,
+    loading: Boolean,
+    error: String?,
+    canFetch: Boolean,
+    supportsVision: (String) -> Boolean,
+    onLoad: (force: Boolean) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    androidx.compose.material3.ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { open ->
+            expanded = open
+            if (open && models.isEmpty() && !loading && canFetch) onLoad(false)
+        }
+    ) {
+        OutlinedTextField(
+            value = model,
+            onValueChange = onModelChange,
+            label = { Text("模型名称") },
+            placeholder = { Text("deepseek-flash") },
+            singleLine = true,
+            trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            when {
+                loading -> androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("加载中…", fontSize = 13.sp, color = Muted) },
+                    onClick = {}, enabled = false
+                )
+                error != null -> androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("拉取失败：$error", fontSize = 12.sp, color = Color(0xFFC62828), maxLines = 3) },
+                    onClick = {}, enabled = false
+                )
+                models.isEmpty() -> androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (canFetch) "暂无列表，可点「刷新列表」或直接输入" else "填好 Base URL 和 API Key 后可拉取列表，也可直接输入",
+                            fontSize = 12.sp, color = Muted
+                        )
+                    },
+                    onClick = {}, enabled = false
+                )
+            }
+            models.forEach { id ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                id, fontSize = 14.sp,
+                                fontWeight = if (id == model.trim()) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (supportsVision(id)) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("看图", fontSize = 11.sp, color = Teal700)
+                            }
+                        }
+                    },
+                    onClick = { expanded = false; onModelChange(id) }
+                )
+            }
+            if (!loading) {
+                HorizontalDivider(color = CardBorder)
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("刷新列表", fontSize = 13.sp, color = Teal700) },
+                    onClick = { onLoad(true) },
+                    enabled = canFetch
+                )
+            }
+        }
+    }
 }
 
 @Composable

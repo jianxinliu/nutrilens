@@ -33,7 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.Icons
@@ -138,89 +139,58 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             ScanFrameOverlay(controller, ui.scanMode)
         }
 
-        // 左上角：返回首页；相机开启时额外提供「关闭相机」（回到省电的静止状态）
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 28.dp, start = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0x77000000))
-                    .clickable { onBack() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("返回", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-            if (cameraOn && hasPermission) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0x77000000))
-                        .clickable { cameraOn = false }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("关闭相机", color = Color.White, fontSize = 13.sp)
-                }
-            }
-        }
-
-        // 从相册：右上角（必须在相机预览之后绘制，否则会被 PreviewView 盖住）
+        // 顶部工具栏：左「关闭」返回首页，右「相册」；贴近原生相机。
         Row(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 28.dp, end = 16.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0x77000000))
-                .clickable(enabled = !ui.processing) {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(top = 30.dp, start = 20.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("从相册", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            RoundIconButton(onClick = onBack) {
+                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            RoundIconButton(
+                enabled = !ui.processing,
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            ) {
+                Icon(Icons.Filled.PhotoLibrary, contentDescription = "从相册选择", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
         }
 
+        // 底部控制区：提示 → 变焦/补光 → 快门 → 模式切换，贴近原生相机排布。
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp, vertical = 28.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = if (!cameraOn)
-                    "点上方按钮开启相机，或从相册选一张标签照片"
-                else if (ui.scanMode == ScanMode.INGREDIENTS)
-                    "配料表尽量填满框，字小就靠近或放大，点屏幕对焦"
-                else "表格尽量填满框，字小就靠近或放大，点屏幕对焦",
-                color = Color.White,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(Modifier.height(12.dp))
             if (cameraOn && hasPermission) {
-                CameraToolbar(controller)
-                Spacer(Modifier.height(14.dp))
-            }
-
-            // 截帧按钮（仅相机开启时显示）
-            if (cameraOn && hasPermission) Box(
-                modifier = Modifier
-                    .size(78.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .clickable(enabled = !ui.processing) {
+                Text(
+                    text = if (ui.scanMode == ScanMode.INGREDIENTS)
+                        "配料表尽量填满框，字小就靠近或放大，点屏幕对焦"
+                    else "表格尽量填满框，字小就靠近或放大，点屏幕对焦",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ZoomSelector(controller)
+                    if (controller.hasTorch) {
+                        Spacer(Modifier.width(12.dp))
+                        TorchButton(on = controller.torchOn) { controller.toggleTorch() }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    ShutterButton(enabled = !ui.processing) {
                         controller.capture(
                             onCaptured = { bmp ->
                                 if (ui.scanMode == ScanMode.INGREDIENTS) vm.processIngredientBitmap(bmp)
@@ -228,36 +198,15 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                             },
                             onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
                         )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(60.dp)
-                        .clip(CircleShape)
-                        .background(if (!ui.processing) Teal700 else Color.Gray)
-                )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(20.dp))
             }
-
-            Spacer(Modifier.height(18.dp))
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0x77000000))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                ModeChip(
-                    label = "营养成分表",
-                    selected = ui.scanMode == ScanMode.NUTRITION,
-                    onClick = { vm.setScanMode(ScanMode.NUTRITION) }
-                )
-                ModeChip(
-                    label = "配料表",
-                    selected = ui.scanMode == ScanMode.INGREDIENTS,
-                    onClick = { vm.setScanMode(ScanMode.INGREDIENTS) }
-                )
-            }
+            ModeTabs(
+                nutritionSelected = ui.scanMode == ScanMode.NUTRITION,
+                onSelect = { vm.setScanMode(it) }
+            )
         }
     }
 }
@@ -337,14 +286,14 @@ private fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMode
     }
 }
 
-/** 变焦档位 + 补光灯。 */
+/** 变焦档位（原生相机式胶囊）。 */
 @Composable
-private fun CameraToolbar(controller: CameraCaptureController) {
+private fun ZoomSelector(controller: CameraCaptureController) {
     val steps = listOf(1f, 2f, 3f).filter { it <= controller.maxZoom + 0.01f }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0x77000000))
+            .background(Color(0x66000000))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -356,11 +305,97 @@ private fun CameraToolbar(controller: CameraCaptureController) {
         if (steps.none { kotlin.math.abs(controller.zoomRatio - it) < 0.25f }) {
             ToolChip(label = "%.1fx".format(controller.zoomRatio), selected = true) {}
         }
-        if (controller.hasTorch) {
-            ToolChip(label = if (controller.torchOn) "补光 开" else "补光", selected = controller.torchOn) {
-                controller.toggleTorch()
-            }
-        }
+    }
+}
+
+/** 补光灯开关（圆形图标按钮）。 */
+@Composable
+private fun TorchButton(on: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (on) Color(0xFFFFD54F) else Color(0x66000000))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (on) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+            contentDescription = "补光",
+            tint = if (on) Color.Black else Color.White,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/** 圆形图标按钮（顶部工具栏）。 */
+@Composable
+private fun RoundIconButton(enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(46.dp)
+            .clip(CircleShape)
+            .background(Color(0x66000000))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+/** 快门按钮：外圈白环 + 内圈品牌色圆点。 */
+@Composable
+private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(78.dp)
+            .clip(CircleShape)
+            .background(Color.White)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(60.dp)
+                .clip(CircleShape)
+                .background(if (enabled) Teal700 else Color.Gray)
+        )
+    }
+}
+
+/** 模式切换（原生相机式文字标签 + 下划线指示）。 */
+@Composable
+private fun ModeTabs(nutritionSelected: Boolean, onSelect: (ScanMode) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ModeTab("营养成分表", nutritionSelected) { onSelect(ScanMode.NUTRITION) }
+        ModeTab("配料表", !nutritionSelected) { onSelect(ScanMode.INGREDIENTS) }
+    }
+}
+
+@Composable
+private fun ModeTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.6f),
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+        )
+        Spacer(Modifier.height(5.dp))
+        Box(
+            modifier = Modifier
+                .width(if (selected) 18.dp else 0.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (selected) Color(0xFFFFD54F) else Color.Transparent)
+        )
     }
 }
 
@@ -376,21 +411,6 @@ private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .background(if (selected) Color(0xFFFFD54F) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
-    )
-}
-
-@Composable
-private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
-        fontSize = 13.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Teal700 else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 

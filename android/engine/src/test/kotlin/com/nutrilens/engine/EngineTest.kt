@@ -268,6 +268,41 @@ class EngineTest {
     }
 
     @Test
+    fun naturalFoods_highFatIsInfoNotWarn() {
+        val text = """
+            营养成分表
+            项目 每100g NRV%
+            能量 2500kJ 30%
+            蛋白质 21g 35%
+            脂肪 50g 83%
+            碳水化合物 20g 7%
+            钠 10mg 1%
+            配料：巴旦木
+        """.trimIndent()
+        val r = Analyzer.analyze(LabelParser.parse(text))
+        val fat = r.warnings.first { it.key == "fat" }
+        assertEquals(Severity.INFO, fat.severity, "天然坚果的高脂肪不该判为警告")
+        assertNotEquals("bad", r.verdict.level)
+    }
+
+    @Test
+    fun processedOilBlend_isWarned() {
+        val text = """
+            营养成分表
+            项目 每100g NRV%
+            能量 2300kJ 27%
+            蛋白质 5g 8%
+            脂肪 30g 50%
+            碳水化合物 60g 20%
+            钠 200mg 10%
+            配料：小麦粉、植脂末、白砂糖
+        """.trimIndent()
+        val r = Analyzer.analyze(LabelParser.parse(text))
+        val fat = r.warnings.first { it.key == "fat" }
+        assertEquals(Severity.WARN, fat.severity, "含植脂末的加工油脂应给警告")
+    }
+
+    @Test
     fun stapleFood_highCarbRatioIsNormal() {
         val text = """
             营养成分表

@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -86,6 +90,7 @@ fun AiSettingsScreen(
     var provider by remember(ai) { mutableStateOf(ai.provider) }
     var baseUrl by remember(ai) { mutableStateOf(ai.baseUrl) }
     var apiKey by remember(ai) { mutableStateOf(ai.apiKey) }
+    var showApiKey by remember { mutableStateOf(false) }
     var model by remember(ai) { mutableStateOf(ai.model) }
     var temperatureText by remember(ai) { mutableStateOf(ai.temperature.toString()) }
     var maxTokensText by remember(ai) { mutableStateOf(ai.maxTokens.toString()) }
@@ -93,6 +98,8 @@ fun AiSettingsScreen(
     var webSearch by remember(ai) { mutableStateOf(ai.webSearch) }
     var aiRecognition by remember(ai) { mutableStateOf(ai.aiRecognition) }
     var language by remember(ai) { mutableStateOf(ai.language) }
+    var showThinking by remember(ai) { mutableStateOf(ai.showThinking) }
+    var answerStyle by remember(ai) { mutableStateOf(ai.answerStyle) }
     var showPrompt by remember { mutableStateOf(false) }
 
     fun draft() = AiSettings(
@@ -105,7 +112,9 @@ fun AiSettingsScreen(
         thinking = thinking,
         webSearch = webSearch,
         aiRecognition = aiRecognition,
-        language = language
+        language = language,
+        showThinking = showThinking,
+        answerStyle = answerStyle
     )
 
     fun selectProvider(id: String) {
@@ -163,7 +172,16 @@ fun AiSettingsScreen(
                         label = { Text("API Key") },
                         placeholder = { Text("本地服务可留空") },
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showApiKey = !showApiKey }) {
+                                Icon(
+                                    if (showApiKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = if (showApiKey) "隐藏 API Key" else "显示 API Key",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
                         shape = Radius.mdShape,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -234,6 +252,31 @@ fun AiSettingsScreen(
                         thinking = listOf(
                             AiSettings.THINKING_OFF, AiSettings.THINKING_LOW,
                             AiSettings.THINKING_HIGH, AiSettings.THINKING_MAX
+                        )[idx]
+                    }
+                )
+
+                Spacer(Modifier.height(Spacing.lg))
+                ToggleRow(
+                    title = "显示思考过程",
+                    desc = "默认不显示。思考本身照常进行，只影响是否展示",
+                    checked = showThinking,
+                    enabled = true,
+                    onChange = { showThinking = it }
+                )
+
+                Spacer(Modifier.height(Spacing.lg))
+                ChoiceTitle("回答风格", "同样的判断，不同的说话方式")
+                SegmentedControl(
+                    options = listOf("平实中立", "亲切耐心", "严谨专业", "简洁直接"),
+                    selectedIndex = listOf(
+                        AiSettings.STYLE_BALANCED, AiSettings.STYLE_FRIENDLY,
+                        AiSettings.STYLE_PROFESSIONAL, AiSettings.STYLE_CONCISE
+                    ).indexOf(answerStyle).coerceAtLeast(0),
+                    onSelect = { idx ->
+                        answerStyle = listOf(
+                            AiSettings.STYLE_BALANCED, AiSettings.STYLE_FRIENDLY,
+                            AiSettings.STYLE_PROFESSIONAL, AiSettings.STYLE_CONCISE
                         )[idx]
                     }
                 )

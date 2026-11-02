@@ -32,6 +32,8 @@ class SettingsRepository(private val context: Context) {
                 temperature = p[KEY_AI_TEMPERATURE] ?: 0.2,
                 maxTokens = p[KEY_AI_MAX_TOKENS] ?: 8000,
                 thinking = p[KEY_AI_THINKING] ?: AiSettings.THINKING_LOW,
+                showThinking = p[KEY_AI_SHOW_THINKING] ?: false,
+                answerStyle = p[KEY_AI_STYLE] ?: AiSettings.STYLE_BALANCED,
                 webSearch = p[KEY_AI_WEB_SEARCH] ?: true,
                 aiRecognition = p[KEY_AI_RECOGNITION] ?: true,
                 customPrompt = p[KEY_AI_PROMPT] ?: "",
@@ -48,6 +50,8 @@ class SettingsRepository(private val context: Context) {
             p[KEY_AI_TEMPERATURE] = settings.temperature
             p[KEY_AI_MAX_TOKENS] = settings.maxTokens
             p[KEY_AI_THINKING] = settings.thinking
+            p[KEY_AI_SHOW_THINKING] = settings.showThinking
+            p[KEY_AI_STYLE] = settings.answerStyle
             p[KEY_AI_WEB_SEARCH] = settings.webSearch
             p[KEY_AI_RECOGNITION] = settings.aiRecognition
             p[KEY_AI_LANGUAGE] = settings.language
@@ -137,6 +141,8 @@ class SettingsRepository(private val context: Context) {
         private val KEY_AI_TEMPERATURE = doublePreferencesKey("ai_temperature")
         private val KEY_AI_MAX_TOKENS = intPreferencesKey("ai_max_tokens")
         private val KEY_AI_THINKING = stringPreferencesKey("ai_thinking")
+        private val KEY_AI_SHOW_THINKING = booleanPreferencesKey("ai_show_thinking")
+        private val KEY_AI_STYLE = stringPreferencesKey("ai_answer_style")
         private val KEY_AI_WEB_SEARCH = booleanPreferencesKey("ai_web_search")
         private val KEY_AI_RECOGNITION = booleanPreferencesKey("ai_recognition")
         private val KEY_AI_PROMPT = stringPreferencesKey("ai_custom_prompt")

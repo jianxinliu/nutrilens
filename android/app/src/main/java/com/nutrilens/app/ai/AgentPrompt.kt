@@ -82,10 +82,23 @@ object AgentPrompt {
     private const val CARDS_RULE = "\n\n每次回答正文结束后，单独起一行输出 3–5 个用户可能想继续问的问题（至少 1 个是对正文要点的展开），格式严格为：<cards>[\"问题1\",\"问题2\",\"问题3\"]</cards>，这一行之后不要再写内容。"
 
     /** 实际使用的系统提示词：用户自定义优先，否则内置。 */
-    fun effective(custom: String, language: String = "auto", systemLang: String = "zh"): String {
+    fun effective(
+        custom: String,
+        language: String = "auto",
+        systemLang: String = "zh",
+        answerStyle: String = "balanced"
+    ): String {
         val c = custom.trim()
         val base = if (c.isEmpty()) SYSTEM_PROMPT else if (c.contains(CARDS_OPEN)) c else c + CARDS_RULE
-        return base + "\n\n" + languageRule(language, systemLang)
+        return base + "\n\n" + languageRule(language, systemLang) + "\n\n" + styleRule(answerStyle)
+    }
+
+    /** 回答风格/人格（设置项）。只在语气和用词上生效，判断尺度与安全边界不变。 */
+    fun styleRule(style: String): String = when (style) {
+        "friendly" -> "## 回答风格\n像一位有耐心的朋友：语气温和、多用生活场景举例，可以适度口语化，不安慰过头的空话。"
+        "professional" -> "## 回答风格\n严谨专业：用词准确、结论有依据，必要时给出数值与出处；不使用夸张语气和表情符号。"
+        "concise" -> "## 回答风格\n极简直给：能一句说清就不写两句，先给结论，只保留最必要的依据，不寒暄。"
+        else -> "## 回答风格\n平实中立：说清楚、不啰嗦，必要处用日常类比帮助理解（如「10g 糖≈两块方糖」），不堆砌单位。"
     }
 
     /** 回答语言规定（App 里的设置项，默认跟随系统语言）。 */

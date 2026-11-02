@@ -15,7 +15,11 @@ data class AiSettings(
     val temperature: Double = 0.2,
     val maxTokens: Int = 8000,
     /** 思考深度：off / low / high / max。只对支持思考模式的模型（DeepSeek）生效；默认「低」，速度与质量更均衡。 */
-    val thinking: String = THINKING_OFF,
+    val thinking: String = THINKING_LOW,
+    /** 是否在界面上展示思考过程。默认不展示（思考本身照常进行），只影响显示。 */
+    val showThinking: Boolean = false,
+    /** 回答风格/人格：balanced = 平实中立，friendly = 亲切耐心，professional = 严谨专业，concise = 简洁直接。 */
+    val answerStyle: String = STYLE_BALANCED,
     /** 咨询时允许模型联网搜索权威资料（DeepSeek Search API）。 */
     val webSearch: Boolean = true,
     /** 拍照后用 AI 识别标签（App 不再内置本地 OCR）。 */
@@ -56,6 +60,11 @@ data class AiSettings(
         const val LANG_AUTO = "auto"
         const val LANG_ZH = "zh"
         const val LANG_EN = "en"
+
+        const val STYLE_BALANCED = "balanced"
+        const val STYLE_FRIENDLY = "friendly"
+        const val STYLE_PROFESSIONAL = "professional"
+        const val STYLE_CONCISE = "concise"
 
         const val THINKING_OFF = "off"
         const val THINKING_LOW = "low"

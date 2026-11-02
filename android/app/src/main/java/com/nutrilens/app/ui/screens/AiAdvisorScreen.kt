@@ -147,6 +147,7 @@ fun AiAdvisorScreen(
     onUndoMemory: (String) -> Unit = {},
     onSubmitAsk: (Map<String, String>) -> Unit = {},
     onSkipAsk: () -> Unit = {},
+    showThinking: Boolean = false,
     showProfileIntro: Boolean = false,
     onSaveProfileIntro: (Map<String, String>) -> Unit = {},
     onDismissProfileIntro: () -> Unit = {}
@@ -232,7 +233,7 @@ fun AiAdvisorScreen(
             items(items) { item ->
                 when (item) {
                     is ChatItem.User -> UserBubble(item.text)
-                    is ChatItem.Answer -> AnswerCard(item)
+                    is ChatItem.Answer -> AnswerCard(item, showThinking)
                 }
             }
             ai.error?.let { err ->
@@ -395,7 +396,7 @@ private fun UserBubble(text: String) {
 }
 
 @Composable
-private fun AnswerCard(a: ChatItem.Answer) {
+private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
     AppCard(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         contentPadding = Spacing.md
@@ -426,7 +427,7 @@ private fun AnswerCard(a: ChatItem.Answer) {
                 )
             }
         }
-        if (a.reasoning.isNotBlank()) {
+        if (showThinking && a.reasoning.isNotBlank()) {
             Spacer(Modifier.height(Spacing.xs))
             ThinkingBlock(a.reasoning, expandedWhileLive = a.live && a.content.isBlank())
         }

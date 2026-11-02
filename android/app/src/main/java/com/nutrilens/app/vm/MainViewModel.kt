@@ -872,7 +872,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val payload = mutableListOf<AiMessage>()
             payload += AiMessage(
                 "system",
-                AgentPrompt.effective(cfg.customPrompt, cfg.language, java.util.Locale.getDefault().language)
+                AgentPrompt.effective(cfg.customPrompt, cfg.language, java.util.Locale.getDefault().language, cfg.answerStyle)
             )
             val memoryDigest = if (memoryEnabled.value) {
                 runCatching { memoryRepo.digest() }.getOrDefault("")

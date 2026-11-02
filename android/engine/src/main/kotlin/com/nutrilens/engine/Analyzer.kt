@@ -71,16 +71,15 @@ object Analyzer {
                 (ratios["protein"] ?: 0.0) < 15.0 &&
                 (ratios["fat"] ?: 0.0) < 15.0 &&
                 (ratios["sugar"] ?: 0.0) < 10.0
-            if (!ok && !stapleLike) {
-                // 供能比只是结构参考，偏离不代表不能吃（例如坚果、巧克力脂肪供能天然偏高）
-                sev = Severity.WARN
-            }
+            // 供能比只作结构参考：偏离不代表"不能吃"（坚果、巧克力、主食的供能结构天然如此），
+            // 因此这里不再给出 WARN/BAD，真正的好坏由绝对含量与食材性质决定。
+            if (!ok && !stapleLike) sev = Severity.GOOD
             val msg = if (ok || stapleLike) {
                 if (stapleLike)
                     "${range.label} ${fmt(r1(v))}%，这是主食/碳水类食物的正常结构（米饭、馒头、面条都这样），不用当成问题。"
                 else "${range.label} ${fmt(r1(v))}%，在建议范围 ${fmt(range.min)}–${fmt(range.max)}% 内。"
             } else {
-                "${range.label} ${fmt(r1(v))}%，${if (v > range.max) "高于" else "低于"}建议范围 ${fmt(range.min)}–${fmt(range.max)}%。"
+                "${range.label} ${fmt(r1(v))}%，${if (v > range.max) "高于" else "低于"}常见参考范围 ${fmt(range.min)}–${fmt(range.max)}%；供能比只说明结构，不单独作为好坏判断。"
             }
             checks.add(RatioCheck(key, range.label, r1(v), range.min, range.max, ok, sev, msg))
         }
@@ -111,38 +110,91 @@ object Analyzer {
         return null
     }
 
-    private fun buildWarnings(per100: Map<String, Double>, energy: EnergyAnalysis): List<Advisory> {
+    // 天然食材识别：避免把坚果、乳制品、可可、纯肉这类整食当成"高脂高能量的问题食品"。
+    private val NATURAL_HINTS: Map<String, List<String>> = linkedMapOf(
+        "坚果籽类" to listOf("坚果","巴旦木","杏仁","核桃","腰果","榛子","花生","开心果","松子","芝麻","瓜子","奇亚籽","亚麻籽"),
+        "乳制品" to listOf("生牛乳","牛乳","牛奶","乳粉","奶粉","奶酪","芝士","酸奶","稀奶油"),
+        "可可制品" to listOf("可可液块","可可脂","可可粉","可可膏","黑巧克力"),
+        "蛋类" to listOf("鸡蛋","蛋黄","蛋清"),
+        "肉蛋水产" to listOf("猪肉","牛肉","鸡肉","羊肉","鱼肉","虾","三文鱼","金枪鱼"),
+        "豆类" to listOf("大豆","黄豆","黑豆","鹰嘴豆","豌豆","扁豆"),
+        "谷物薯类" to listOf("小麦粉","大米","糙米","燕麦","玉米","荞麦","藜麦","红薯","紫薯","马铃薯"),
+        "果蔬" to listOf("苹果","香蕉","草莓","蓝莓","番茄","胡萝卜","菠菜","橙")
+    )
+
+    private fun naturalFoods(parsed: ParsedLabel): Set<String> {
+        val text = parsed.rawText
+        if (text.isBlank()) return emptySet()
+        val out = LinkedHashSet<String>()
+        for ((tag, words) in NATURAL_HINTS) if (words.any { text.contains(it) }) out.add(tag)
+        return out
+    }
+
+    private fun hasAddedFatBlend(parsed: ParsedLabel): Boolean =
+        listOf("植脂末","代可可脂","起酥油","人造奶油","氢化").any { parsed.rawText.contains(it) }
+
+    private fun buildWarnings(
+        per100: Map<String, Double>,
+        energy: EnergyAnalysis,
+        natural: Set<String>,
+        blend: Boolean
+    ): List<Advisory> {
         val w = ArrayList<Advisory>()
         fun push(key: String, name: String, msg: String, severity: String, value: Double) {
             w.add(Advisory(key, name, msg, severity, value))
         }
 
+        val naturalText = if (natural.isEmpty()) "" else "（${natural.joinToString("、")}属于天然食材，这类成分高是正常的）"
+
         per100["sodium"]?.let { na ->
-            if (na >= 600) push(
+            if (na >= 1000) push(
                 "sodium", "钠",
-                "每100g含钠 ${fmt(r0(na))}mg，属高钠食品（≥600mg/100g）；口重的人尤其注意，做菜和零食都要算进去。",
-                if (na >= 900) Severity.BAD else Severity.WARN, na
+                "每100g含钠 ${fmt(r0(na))}mg，盐分很高；平时做菜和零食都要算进去，吃的时候注意份量。",
+                Severity.BAD, na
+            ) else if (na >= 600) push(
+                "sodium", "钠",
+                "每100g含钠 ${fmt(r0(na))}mg，偏高；口重的人尤其注意，适量吃、别同时搭配其他咸味食物。",
+                Severity.WARN, na
             )
         }
         per100["sugar"]?.let { sug ->
-            if (sug >= 22.5) push("sugar", "糖", "每100g含糖 ${fmt(r1(sug))}g，糖含量很高；偶尔吃没问题，平时注意少喝含糖饮料、少吃甜点。", Severity.WARN, sug)
-            else if (sug >= 10) push("sugar", "糖", "每100g含糖 ${fmt(r1(sug))}g，糖含量偏高，适量吃。", Severity.WARN, sug)
+            if (sug >= 22.5) push(
+                "sugar", "糖",
+                "每100g含糖 ${fmt(r1(sug))}g，含糖量高；偶尔吃没问题，平时注意少喝含糖饮料、少吃甜点。",
+                Severity.WARN, sug
+            ) else if (sug >= 10) push(
+                "sugar", "糖",
+                "每100g含糖 ${fmt(r1(sug))}g，有一定糖分；如果是乳制品或水果里的天然糖，不用太紧张，注意总摄入即可。",
+                Severity.INFO, sug
+            )
         }
         per100["saturatedFat"]?.let { sf ->
-            if (sf >= 5) push("saturatedFat", "饱和脂肪", "每100g含饱和脂肪 ${fmt(r1(sf))}g，偏高，建议控制。", Severity.WARN, sf)
+            if (sf >= 5) push(
+                "saturatedFat", "饱和脂肪",
+                if (natural.isNotEmpty())
+                    "每100g含饱和脂肪 ${fmt(r1(sf))}g$naturalText，适量吃没问题；如果当天还吃了其他高脂食物，注意总量。"
+                else "每100g含饱和脂肪 ${fmt(r1(sf))}g，偏高；可参考膳食指南把饱和脂肪控制在总能量的 10% 以内。",
+                if (natural.isNotEmpty()) Severity.INFO else Severity.WARN, sf
+            )
         }
         per100["transFat"]?.let { tf ->
-            if (tf > 0.3) push("transFat", "反式脂肪", "含反式脂肪 ${fmt(r1(tf))}g/100g，应尽量避免（每日<2g）。", Severity.BAD, tf)
-            else if (tf > 0) push("transFat", "反式脂肪", "含微量反式脂肪 ${fmt(r1(tf))}g/100g，尽量少吃。", Severity.WARN, tf)
+            if (tf > 0.3) push("transFat", "反式脂肪", "含反式脂肪 ${fmt(r1(tf))}g/100g，这类成分对心血管不利，建议尽量少吃（每日<2g）。", Severity.BAD, tf)
+            else if (tf > 0) push("transFat", "反式脂肪", "含微量反式脂肪 ${fmt(r1(tf))}g/100g，少量吃问题不大，别长期大量吃。", Severity.INFO, tf)
         }
         per100["fat"]?.let { fat ->
-            if (fat >= 20) push("fat", "脂肪", "每100g含脂肪 ${fmt(r1(fat))}g，属高脂食品；如果是坚果、巧克力这类天然高脂食物，适量吃是正常的。", Severity.WARN, fat)
+            if (fat >= 20) push(
+                "fat", "脂肪",
+                if (blend) "每100g含脂肪 ${fmt(r1(fat))}g，且配料里有植脂末/代可可脂/起酥油这类加工油脂，注意频率和份量。"
+                else if (natural.isNotEmpty()) "每100g含脂肪 ${fmt(r1(fat))}g$naturalText，适量吃是正常的。"
+                else "每100g含脂肪 ${fmt(r1(fat))}g，偏高；注意份量，搭配蔬菜和全谷物。",
+                if (blend) Severity.WARN else Severity.INFO, fat
+            )
         }
         energy.labelKJ?.let { lk ->
             if (lk >= 2000) push(
                 "energy", "能量",
-                "每100g能量 ${fmt(lk)}kJ（约 ${fmt(r0(lk / 4.184))}kcal），属高能量食品。",
-                Severity.WARN, lk
+                "每100g能量 ${fmt(lk)}kJ（约 ${fmt(r0(lk / 4.184))}kcal）；能量密度高，注意一次吃多少。",
+                Severity.INFO, lk
             )
         }
         return w
@@ -188,12 +240,14 @@ object Analyzer {
     }
 
     private fun buildVerdict(warnings: List<Advisory>, ratioChecks: List<RatioCheck>, rowsCount: Int): Verdict {
-        val bad = warnings.count { it.severity == Severity.BAD } + ratioChecks.count { it.severity == Severity.BAD }
-        val warn = warnings.count { it.severity == Severity.WARN } + ratioChecks.count { it.severity == Severity.WARN }
+        // 判定只看绝对含量与食材性质，不看供能比：供能比高的天然食物（坚果、可可、主食）不该被判为"不健康"。
+        val bad = warnings.count { it.severity == Severity.BAD }
+        val warns = warnings.filter { it.severity == Severity.WARN }
         if (rowsCount == 0) return Verdict("unknown", "无法评估", "未识别到有效营养数据。")
-        if (bad > 0) return Verdict("bad", "有需要特别注意的地方", "有 $bad 项指标明显偏高，建议控制频率和份量；偶尔吃一次不用有负担，整体饮食结构更重要。")
-        if (warn > 0) return Verdict("warn", "适量就好", "有 $warn 项指标偏高或比例偏离建议，适量吃、注意搭配即可。")
-        return Verdict("good", "比较均衡 ✅", "各项指标基本在建议范围内，可以正常吃。")
+        if (bad > 0) return Verdict("bad", "有需要特别注意的地方", "有 $bad 项指标确实偏高，注意频率和份量就好；偶尔吃一次不用有负担，整体饮食结构更重要。")
+        if (warns.size >= 2) return Verdict("warn", "适量就好", "有 ${warns.size} 项（${warns.joinToString("、") { it.name }}）偏高，适量吃、注意搭配即可。")
+        if (warns.size == 1) return Verdict("warn", "大体可以", "只有${warns.first().name}一项偏高，平时适量吃没问题，不用因此忌口。")
+        return Verdict("good", "比较均衡 ✅", "各项指标没有明显问题，可以正常吃。")
     }
 
     private fun buildSuggestions(
@@ -204,7 +258,7 @@ object Analyzer {
     ): List<String> {
         val out = ArrayList<String>()
         for (w in warnings) if (w.severity != Severity.GOOD) out.add(w.msg)
-        for (c in ratioChecks) if (!c.ok) {
+        for (c in ratioChecks) if (c.severity != Severity.GOOD) {
             val extra = when (c.key) {
                 "fat" -> "如果经常吃，可以选脂肪更低的同类产品。"
                 "sugar" -> "注意控制添加糖摄入。"
@@ -223,7 +277,7 @@ object Analyzer {
             sb.append("。")
             out.add(sb.toString())
         }
-        if (out.isEmpty()) out.add("暂无明显风险点，保持均衡饮食即可。")
+        if (out.isEmpty()) out.add("没有发现需要特别留意的点，按平时的量吃就好。")
         out.add("提示：以上基于营养标签与膳食指南估算，不能替代医生或营养师建议。")
         return out
     }
@@ -241,7 +295,8 @@ object Analyzer {
             nutrientRows.add(NutrientRow(key, spec.name, spec.unit, r1(v), nrvPercent, spec.nrv, claim))
         }
 
-        val warnings = buildWarnings(per100, energy)
+        val natural = naturalFoods(parsed)
+        val warnings = buildWarnings(per100, energy, natural, hasAddedFatBlend(parsed))
         val dailyLimit = buildDailyLimit(per100, parsed)
         val verdict = buildVerdict(warnings, energy.checks, nutrientRows.size)
         val suggestions = buildSuggestions(warnings, energy.checks, dailyLimit, parsed)

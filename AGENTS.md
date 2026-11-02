@@ -63,10 +63,15 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 回答风格（用户明确要求）：先结论，2–5 句、150 字以内；可展开的内容不要写进正文，做成追问卡片；每次回答末尾一行 `<cards>["…"]</cards>`，3–5 张，至少 1 张是对正文要点的展开；用户可多选卡片一起问。
 - 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`nutrient_reference`（NRV）。
 - 资料只认权威：提示词要求引用梅奥诊所、默沙东诊疗手册、WHO、NHS、CDC、FDA、EFSA 及国内卫健委/中国营养学会，搜索时用 `site:` 限定，不采信自媒体/电商/论坛；渲染层 `stripHtml()` 会清掉模型偶尔带出的 `<table>` 等 HTML。
-- 回答表达：少用单位，换算成日常类比（两块方糖、一碗米饭），可用字符条，不要 Markdown 表格。
-- 思考过程默认关闭（`AiSettings.thinking = THINKING_OFF`），不展示思考块。
+- 回答表达：平实中立、少堆单位，必要时用日常类比（两块方糖、一碗米饭）帮助理解；不要 Markdown 表格。语气不是写死的，设置里可选「回答风格/人格」：平实中立（默认）/亲切耐心/严谨专业/简洁直接，由 `AgentPrompt.styleRule()` 注入。
+- 思考过程默认**不展示**（`AiSettings.showThinking = false`），思考本身照常进行（`thinking` 默认 low）；用户可在设置里打开「显示思考过程」。
 - 咨询支持附图：输入框左侧图片按钮走系统相册，VM 复制到 `cacheDir/consult/` 后随下一条消息作为 `imagePath` 发送。
-- 营养分析偏向：「主食/碳水类」启发式——碳水供能比超上限但蛋白 <15%、脂肪 <15%、糖 <10% 时判为正常（米饭/馒头/面条），不再提示供能比过高。
+- 营养判定只看**绝对含量 + 食材性质**，不拿供能比当好坏依据（供能比只作结构参考，永远不给 WARN/BAD）：
+  - 天然食材识别（`Analyzer.naturalFoods()`，从配料原文匹配坚果籽类/乳制品/可可制品/蛋类/肉蛋水产/豆类/谷物薯类/果蔬）：这类食物能量、脂肪、饱和脂肪偏高属正常，降级为 info 并说明原因（坚果、黑巧、全脂奶不该被冤枉）。
+  - 加工油脂（配料含植脂末/代可可脂/起酥油/人造奶油/氢化）才给 warn。
+  - 钠 ≥1000mg bad、≥600mg warn；糖 ≥22.5g warn、10–22.5g info；反式脂肪 >0.3g bad；能量 ≥2000kJ 只作 info。
+  - 结论分档：bad「有需要特别注意的地方」/ ≥2 项 warn「适量就好」/ 1 项 warn「大体可以」/ 无「比较均衡」。
+- `AiSettingsScreen` 的 API Key 输入框带「小眼睛」可切换明文/掩码（`showApiKey` 本地状态，不落盘）。
 - 安全与合规：API Key 只存本机（DataStore），只发往所配置的服务商；绝不写进代码或日志。不做疾病诊断，不给药物/剂量。
 
 ## 6. 数据与存储

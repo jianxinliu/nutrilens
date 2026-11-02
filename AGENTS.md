@@ -113,13 +113,13 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 模型在对话中可调用工具写入记忆，界面显示「已记住：…」小卡片，可撤销。
 - 自动整理（2026-11-02 已实现）：引擎 `engine/MemoryConsolidator.kt` 为纯函数，输入 `MemoryRecord` 列表与当前时间，输出 `Plan{merges, archiveIds, conflictNotes}`。规则：同分类完全重复或包含关系合并（mentions 相加、内容取最长）、`mentions<=1` 且超过 90 天未再提的归档（健康状况/过敏/身体阶段三类永不归档）、同分类内「吃素 / 不吃素」这类肯定-否定短语标注「与记忆…说法相反，请确认」。应用侧 `MemoryRepository.consolidate(now)` 落库，`MainViewModel.maybeTidyMemories()` 在应用回到前台时触发、最多每 6 小时一次（`TIDY_MIN_INTERVAL_MS`），「我的记忆」页有「立即整理」手动入口，页顶显示上次整理结果。整理全程本地完成、不联网。
 
-## 11a. 相机与功耗（2026-11-02）
+## 11. 相机与功耗（2026-11-02）
 
 - 扫描页**默认不打开相机**：静止态显示「相机未开启」面板与「开启相机拍照」按钮，权限也在点按后才申请；开启后左上角有「关闭相机」。
 - **30 秒无操作自动关相机**（`ScanScreen` 里 `idleTick` + `LaunchedEffect(cameraOn, idleTick)`），命中后 Toast 提示。
 - `CameraCaptureController.release()` 必须 `provider.unbindAll()`：只把 `camera` 置空不会停止预览取流，用例绑在 Activity 生命周期上，离开页面会继续出帧（实测相机 HAL 28% CPU + 传感器 16%，手机发烫）。
 
-## 11. 结构化提问工具 ask_user_question（已实现，2026-11-02）
+## 12. 结构化提问工具 ask_user_question（已实现，2026-11-02）
 
 模型需要了解用户情况（年龄阶段、活动量、饮食目标、忌口程度、一顿吃多少）才能给出准确建议时，调用工具 `ask_user_question` 一次提出 1–3 个问题，界面在对话流里内联渲染成卡片，不弹窗：
 
@@ -134,6 +134,6 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 分步作答：一个问题时平铺，多个问题改成一步一题（进度 N/M + 上一个/下一个，末步提交）。
 - 跳过提醒：普通问题跳过最多提醒 3 次（`MAX_ASK_NUDGES`），回答末尾一句话带过；`important=true` 的问题（年龄、性别、过敏、疾病等关键信息）最多提醒 5 次（`MAX_IMPORTANT_NUDGES`），要求放在正文之前单独一行、语气可以坚定。提醒由 `skippedNote()` 注入 system 消息实现。
 
-## 12. 下阶段待办
+## 13. 下阶段待办
 
 - **拍照识别餐食并记录（已搁置，2026-11-02 用户决定「先搁置，后续再说」）**（记录为主、识别为辅）：目标做用户的健康教练，给日常饮食洞察。调研结论见 `docs/MEAL_LOG_RESEARCH.md`（推荐混合路线：模型只输出食物项+标准名+份量档位+置信度，营养数值查本地/权威食物成分库；MVP 为 拍照→识别→可编辑确认→入库→当天汇总）。

@@ -243,7 +243,9 @@ fun AppRoot(vm: MainViewModel) {
                     onSendMany = vm::askMany,
                     pendingMemories = pendingMemories,
                     onConfirmMemory = vm::confirmPendingMemory,
-                    onUndoMemory = vm::undoPendingMemory
+                    onUndoMemory = vm::undoPendingMemory,
+                    onSubmitAsk = vm::submitAskAnswers,
+                    onSkipAsk = vm::skipAsk
                 )
                 Screen.CONSULT -> AiAdvisorScreen(
                     ai = ai,
@@ -263,7 +265,9 @@ fun AppRoot(vm: MainViewModel) {
                     placeholder = "问问饮食与营养的问题…",
                     pendingMemories = pendingMemories,
                     onConfirmMemory = vm::confirmPendingMemory,
-                    onUndoMemory = vm::undoPendingMemory
+                    onUndoMemory = vm::undoPendingMemory,
+                    onSubmitAsk = vm::submitAskAnswers,
+                    onSkipAsk = vm::skipAsk
                 )
             }
         }

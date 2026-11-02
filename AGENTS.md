@@ -110,3 +110,16 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 隐私说明要写清楚：记忆只存本机；咨询内容会发给所配置的 AI 服务商，App 本地不另存对话内容。
 - 模型在对话中可调用工具写入记忆，界面显示「已记住：…」小卡片，可撤销。
 - 自动整理（2026-11-02 已实现）：引擎 `engine/MemoryConsolidator.kt` 为纯函数，输入 `MemoryRecord` 列表与当前时间，输出 `Plan{merges, archiveIds, conflictNotes}`。规则：同分类完全重复或包含关系合并（mentions 相加、内容取最长）、`mentions<=1` 且超过 90 天未再提的归档（健康状况/过敏/身体阶段三类永不归档）、同分类内「吃素 / 不吃素」这类肯定-否定短语标注「与记忆…说法相反，请确认」。应用侧 `MemoryRepository.consolidate(now)` 落库，`MainViewModel.maybeTidyMemories()` 在应用回到前台时触发、最多每 6 小时一次（`TIDY_MIN_INTERVAL_MS`），「我的记忆」页有「立即整理」手动入口，页顶显示上次整理结果。整理全程本地完成、不联网。
+
+## 11. 结构化提问工具 ask_user_question（已实现，2026-11-02）
+
+模型需要了解用户情况（年龄阶段、活动量、饮食目标、忌口程度、一顿吃多少）才能给出准确建议时，调用工具 `ask_user_question` 一次提出 1–3 个问题，界面在对话流里内联渲染成卡片，不弹窗：
+
+- 单选：整行选项（圆形勾选）；多选：可换行标签；滑块：带单位与刻度吸附。
+- 用户点「提交」后，答案以工具结果（`{"answers":[{"question":..,"answer":..}]}`）回传，模型继续本轮回答；点「跳过」回传「用户跳过了这次提问」，模型按已有信息继续。
+- 实现：`ai/AskQuestion.kt`（`AskQuestion`/`AskRequest`/`AskQuestions.parse|answerJson|SPEC`，内置 `MiniJson` 极简解析，单测不依赖 org.json）、`AiClient.converse` 返回 `ConverseResult(messages, ask)` 并在遇到该工具时中断等待、`vm/MainViewModel.submitAskAnswers/skipAsk`（用 `launchAi(t, replayOverride)` 续跑）、`ui/AskQuestionCard.kt`、`ui/screens/AiAdvisorScreen.kt` 渲染 `ai.pendingAsk`。
+- 注意：模型同一轮可能同时调用其他工具，必须先执行其余工具，再为提问工具保留未回传状态，否则 DeepSeek 返回 HTTP 400（assistant tool_calls 必须被每条 tool_call_id 的 tool 消息应答）。
+
+## 12. 下阶段待办
+
+- **拍照识别餐食并记录**（记录为主、识别为辅）：目标做用户的健康教练，给日常饮食洞察。调研结论见 `docs/MEAL_LOG_RESEARCH.md`（推荐混合路线：模型只输出食物项+标准名+份量档位+置信度，营养数值查本地/权威食物成分库；MVP 为 拍照→识别→可编辑确认→入库→当天汇总）。

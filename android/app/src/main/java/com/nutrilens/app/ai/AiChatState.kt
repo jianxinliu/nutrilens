@@ -10,7 +10,9 @@ data class AiChatState(
     val messages: List<AiMessage> = emptyList(),
     val streaming: List<AiMessage> = emptyList(),
     val loading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** 模型发起的结构化提问，用户回答后清空。 */
+    val pendingAsk: AskRequest? = null
 ) {
     val hasAnswer: Boolean get() = messages.any { it.role == "assistant" && it.toolCalls.isEmpty() && it.content.isNotBlank() }
 }

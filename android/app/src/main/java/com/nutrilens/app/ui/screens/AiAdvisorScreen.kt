@@ -131,7 +131,9 @@ fun AiAdvisorScreen(
     placeholder: String = "继续追问…",
     pendingMemories: List<com.nutrilens.app.vm.PendingMemory> = emptyList(),
     onConfirmMemory: (String) -> Unit = {},
-    onUndoMemory: (String) -> Unit = {}
+    onUndoMemory: (String) -> Unit = {},
+    onSubmitAsk: (Map<String, String>) -> Unit = {},
+    onSkipAsk: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     // 最新一次回答的追问卡片；没有对话时用开场卡片
@@ -230,11 +232,17 @@ fun AiAdvisorScreen(
             items(pendingMemories, key = { it.id }) { p ->
                 MemoryCandidateCard(p, onConfirm = { onConfirmMemory(p.id) }, onUndo = { onUndoMemory(p.id) })
             }
-            if (!ai.loading && ai.error == null && cards.isNotEmpty()) {
+            ai.pendingAsk?.let { ask ->
+                item(key = "ask-${ask.toolCallId}") {
+                    com.nutrilens.app.ui.AskQuestionCard(ask, onSubmit = onSubmitAsk, onSkip = onSkipAsk)
+                }
+            }
+            if (!ai.loading && ai.error == null && ai.pendingAsk == null && cards.isNotEmpty()) {
                 item(key = cards.joinToString("|")) { FollowUpCards(cards, onSendMany) }
             }
         }
 
+        if (ai.pendingAsk != null) return@Column
         Row(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalAlignment = Alignment.Bottom

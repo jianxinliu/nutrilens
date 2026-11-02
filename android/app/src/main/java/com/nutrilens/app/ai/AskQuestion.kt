@@ -1,0 +1,238 @@
+package com.nutrilens.app.ai
+
+/**
+ * 模型向用户发起的结构化提问（单选 / 多选 / 滑块）。
+ *
+ * 目的是少用一段文字反问，改用可点的组件收集信息，答案再作为工具结果回传给模型。
+ */
+data class AskQuestion(
+    val id: String,
+    val title: String,
+    /** single = 单选；multi = 多选；scale = 滑块 */
+    val type: String,
+    val options: List<String> = emptyList(),
+    val min: Int = 1,
+    val max: Int = 10,
+    val step: Int = 1,
+    val unit: String = "",
+    val hint: String = ""
+)
+
+/** 一次提问请求：toolCallId 用于把答案作为工具结果回传；replay 是提交后继续对话所需的历史。 */
+data class AskRequest(
+    val toolCallId: String,
+    val questions: List<AskQuestion>,
+    val replay: List<AiMessage>
+)
+
+object AskQuestions {
+
+    const val TOOL_NAME = "ask_user_question"
+
+    /** 给模型看的工具定义（JSON 文本，直接放进 tools 数组）。 */
+    val SPEC: String = """
+    {
+      "type": "function",
+      "function": {
+        "name": "ask_user_question",
+        "description": "向用户提出 1-3 个结构化问题（单选/多选/滑块），让用户在界面上点选而不是打字。需要了解用户情况才能给出准确建议时使用，例如年龄阶段、活动量、饮食目标、忌口严格程度、一顿吃多少。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "questions": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "string", "description": "英文短 id，如 age, goal"},
+                  "title": {"type": "string", "description": "问题，12 字以内"},
+                  "type": {"type": "string", "enum": ["single", "multi", "scale"]},
+                  "options": {"type": "array", "items": {"type": "string"}, "description": "single/multi 的选项，2-6 个，每个 8 字以内"},
+                  "min": {"type": "integer", "description": "scale 最小值，默认 1"},
+                  "max": {"type": "integer", "description": "scale 最大值，默认 10"},
+                  "step": {"type": "integer", "description": "scale 步长，默认 1"},
+                  "unit": {"type": "string", "description": "scale 单位，如 次/天、碗"},
+                  "hint": {"type": "string", "description": "补充说明，20 字以内"}
+                },
+                "required": ["id", "title", "type"]
+              }
+            }
+          },
+          "required": ["questions"]
+        }
+      }
+    }
+    """.trimIndent()
+
+    /** 解析模型给的参数；格式有问题时返回空列表，让上层退化成普通文本回复。 */
+    fun parse(argsJson: String): List<AskQuestion> {
+        val root = runCatching { MiniJson.parse(argsJson) }.getOrNull() as? Map<*, *> ?: return emptyList()
+        val arr = root["questions"] as? List<*> ?: return emptyList()
+        val out = ArrayList<AskQuestion>()
+        for (item in arr.take(3)) {
+            val o = item as? Map<*, *> ?: continue
+            val title = (o["title"] as? String)?.trim().orEmpty()
+            if (title.isBlank()) continue
+            val rawType = (o["type"] as? String) ?: "single"
+            val type = if (rawType in setOf("single", "multi", "scale")) rawType else "single"
+            val options = (o["options"] as? List<*>).orEmpty()
+                .mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
+                .take(6)
+            if (type != "scale" && options.isEmpty()) continue
+            val min = (o["min"] as? Number)?.toInt() ?: 1
+            val max = ((o["max"] as? Number)?.toInt() ?: 10).coerceAtLeast(min + 1)
+            out.add(
+                AskQuestion(
+                    id = (o["id"] as? String)?.takeIf { it.isNotBlank() } ?: "q${out.size}",
+                    title = title.take(24),
+                    type = type,
+                    options = options,
+                    min = min,
+                    max = max,
+                    step = ((o["step"] as? Number)?.toInt() ?: 1).coerceAtLeast(1),
+                    unit = (o["unit"] as? String).orEmpty(),
+                    hint = (o["hint"] as? String).orEmpty()
+                )
+            )
+        }
+        return out
+    }
+
+    /** 把用户的选择整理成模型易读的工具结果。 */
+    fun answerJson(questions: List<AskQuestion>, answers: Map<String, String>): String {
+        val parts = ArrayList<String>()
+        for (q in questions) {
+            val v = answers[q.id]?.trim().orEmpty()
+            if (v.isBlank()) continue
+            val shown = if (q.type == "scale" && q.unit.isNotBlank()) "$v ${q.unit}" else v
+            parts.add("""{"question":${quote(q.title)},"answer":${quote(shown)}}""")
+        }
+        if (parts.isEmpty()) return "用户跳过了这次提问，没有回答。请直接按已有信息给出建议，不要重复追问。"
+        return """{"answers":[${parts.joinToString(",")}]}"""
+    }
+
+    private fun quote(s: String): String = buildString {
+        append('"')
+        for (c in s) {
+            when (c) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (c < ' ') append("\\u%04x".format(c.code)) else append(c)
+            }
+        }
+        append('"')
+    }
+}
+
+/** 极简 JSON 解析：只支持对象/数组/字符串/数字/布尔/null，够解析模型参数即可（避免测试依赖 org.json）。 */
+internal object MiniJson {
+
+    fun parse(text: String): Any? {
+        val p = P(text.trim())
+        val v = p.value()
+        p.skipWs()
+        require(p.i >= p.s.length) { "JSON 尾部有多余内容" }
+        return v
+    }
+
+    private class P(val s: String) {
+        var i = 0
+        fun skipWs() { while (i < s.length && s[i].isWhitespace()) i++ }
+        fun value(): Any? {
+            skipWs()
+            if (i >= s.length) throw IllegalArgumentException("JSON 意外结束")
+            return when (s[i]) {
+                '{' -> obj()
+                '[' -> arr()
+                '"' -> str()
+                't' -> lit("true", true)
+                'f' -> lit("false", false)
+                'n' -> lit("null", null)
+                else -> num()
+            }
+        }
+        private fun <T> lit(word: String, v: T): T {
+            require(s.startsWith(word, i)) { "非法字面量" }
+            i += word.length
+            return v
+        }
+        private fun obj(): Map<String, Any?> {
+            val m = LinkedHashMap<String, Any?>()
+            i++ // {
+            skipWs()
+            if (i < s.length && s[i] == '}') { i++; return m }
+            while (true) {
+                skipWs()
+                val k = str()
+                skipWs()
+                require(i < s.length && s[i] == ':') { "缺少冒号" }
+                i++
+                m[k] = value()
+                skipWs()
+                if (i < s.length && s[i] == ',') { i++; continue }
+                require(i < s.length && s[i] == '}') { "对象未闭合" }
+                i++
+                return m
+            }
+        }
+        private fun arr(): List<Any?> {
+            val l = ArrayList<Any?>()
+            i++ // [
+            skipWs()
+            if (i < s.length && s[i] == ']') { i++; return l }
+            while (true) {
+                l.add(value())
+                skipWs()
+                if (i < s.length && s[i] == ',') { i++; continue }
+                require(i < s.length && s[i] == ']') { "数组未闭合" }
+                i++
+                return l
+            }
+        }
+        private fun str(): String {
+            require(i < s.length && s[i] == '"') { "应为字符串" }
+            i++
+            val sb = StringBuilder()
+            while (i < s.length) {
+                val c = s[i++]
+                when (c) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        require(i < s.length) { "转义不完整" }
+                        when (val e = s[i++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                require(i + 4 <= s.length) { "\\u 不完整" }
+                                sb.append(s.substring(i, i + 4).toInt(16).toChar())
+                                i += 4
+                            }
+                            else -> throw IllegalArgumentException("非法转义 \\$e")
+                        }
+                    }
+                    else -> sb.append(c)
+                }
+            }
+            throw IllegalArgumentException("字符串未闭合")
+        }
+        private fun num(): Number {
+            val start = i
+            while (i < s.length && (s[i].isDigit() || s[i] in "-+.eE")) i++
+            val t = s.substring(start, i)
+            require(t.isNotEmpty()) { "非法字符 ${s.getOrNull(start)}" }
+            return t.toDoubleOrNull()?.let { if (it == it.toLong().toDouble()) it.toLong() else it }
+                ?: throw IllegalArgumentException("非法数字 $t")
+        }
+    }
+}

@@ -98,7 +98,7 @@ object AiClient {
         purpose: String,
         localTools: AgentTools? = null,
         onProgress: (List<AiMessage>) -> Unit
-    ): Result<List<AiMessage>> = withContext(Dispatchers.IO) {
+    ): Result<ConverseResult> = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         var total = AiUsage.EMPTY
         var ok = false
@@ -110,10 +110,11 @@ object AiClient {
             val toolSpecs: JSONArray? = JSONArray().apply {
                 if (settings.canUseWebSearch) for (i in 0 until TOOLS.length()) put(TOOLS.get(i))
                 localTools?.specs?.let { s -> for (i in 0 until s.length()) put(s.get(i)) }
+                if (localTools != null) put(org.json.JSONObject(AskQuestions.SPEC))
             }.takeIf { it.length() > 0 }
             val useTools = toolSpecs != null
             var round = 0
-            var answer: List<AiMessage>? = null
+            var answer: ConverseResult? = null
             while (answer == null) {
                 currentCoroutineContext().ensureActive()
                 val allowTools = useTools && round < MAX_TOOL_ROUNDS
@@ -146,10 +147,14 @@ object AiClient {
                     }
                     produced += final
                     onProgress(produced.toList())
-                    answer = produced.toList()
+                    answer = ConverseResult(produced.toList(), null)
                 } else {
                     produced += msg
+                    // 模型可能同时调用了别的工具：先执行其余工具，提问工具留到用户作答后回传
+                    val askCall = msg.toolCalls.firstOrNull { it.name == AskQuestions.TOOL_NAME }
+                    val askQuestions = askCall?.let { AskQuestions.parse(it.arguments) }.orEmpty()
                     for (call in msg.toolCalls) {
+                        if (askCall != null && call.id == askCall.id && askQuestions.isNotEmpty()) continue
                         val pending = AiMessage(
                             role = "tool", content = "", toolCallId = call.id, toolName = call.name,
                             toolQuery = describeCall(call)
@@ -169,6 +174,13 @@ object AiClient {
                         }
                         produced += result
                         onProgress(produced.toList())
+                    }
+                    if (askCall != null && askQuestions.isNotEmpty()) {
+                        answer = ConverseResult(
+                            produced.toList(),
+                            AskRequest(askCall.id, askQuestions, history + produced)
+                        )
+                        break
                     }
                     round++
                 }
@@ -475,6 +487,7 @@ object AiClient {
             "get_scan" -> "读取记录 #" + (args?.optString("id").orEmpty())
             "lookup_additive" -> "查添加剂库：" + args?.optString("name").orEmpty()
             "nutrient_reference" -> "查营养素参考值：" + args?.optString("name").orEmpty()
+            "ask_user_question" -> "向你确认情况"
             "save_memory" -> "记住：" + args?.optString("content").orEmpty()
             "list_memories" -> "查看我的记忆"
             else -> call.name

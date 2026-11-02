@@ -563,7 +563,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         chatFlow(t).value = AiChatState()
     }
 
-    private fun launchAi(t: AiTopic) {
+    private fun purposeOf(t: AiTopic): String = when (t) {
+        AiTopic.INGREDIENTS -> com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS
+        AiTopic.NUTRITION -> com.nutrilens.app.ai.AiPurpose.CONSULT_NUTRITION
+        AiTopic.GENERAL -> com.nutrilens.app.ai.AiPurpose.CONSULT_GENERAL
+    }
+
+    /** 用户回答模型的结构化提问：把答案作为工具结果回传，继续同一轮对话。 */
+    fun submitAskAnswers(answers: Map<String, String>) {
+        val t = _aiTopic.value
+        val chat = chatFlow(t)
+        val ask = chat.value.pendingAsk ?: return
+        if (chat.value.loading) return
+        val toolMsg = com.nutrilens.app.ai.AiMessage(
+            role = "tool",
+            content = com.nutrilens.app.ai.AskQuestions.answerJson(ask.questions, answers),
+            toolCallId = ask.toolCallId,
+            toolName = com.nutrilens.app.ai.AskQuestions.TOOL_NAME
+        )
+        chat.update { it.copy(messages = it.messages + toolMsg, pendingAsk = null, loading = true, error = null) }
+        launchAi(t, replayOverride = ask.replay + toolMsg)
+    }
+
+    fun skipAsk() = submitAskAnswers(emptyMap())
+
+    private fun launchAi(t: AiTopic, replayOverride: List<com.nutrilens.app.ai.AiMessage>? = null) {
         val chat = chatFlow(t)
         aiJobs.remove(t)?.cancel()
         aiJobs[t] = viewModelScope.launch {
@@ -573,6 +597,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val history = chat.value.messages
+            if (replayOverride != null) {
+                val res = AiClient.converse(cfg, replayOverride, purposeOf(t), agentTools) { partial ->
+                    chat.update { it.copy(streaming = partial) }
+                }
+                res.onSuccess { out ->
+                    chat.update { s ->
+                        s.copy(loading = false, error = null, streaming = emptyList(),
+                            messages = s.messages + out.messages, pendingAsk = out.ask)
+                    }
+                }.onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) return@onFailure
+                    chat.update { s -> s.copy(loading = false, streaming = emptyList(), error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置") }
+                }
+                return@launch
+            }
             val hasImage = cfg.supportsVision && history.any { it.imagePath != null }
             val today = "今天是 ${java.time.LocalDate.now()}。"
             // 顺序固定：所有对话共用的静态提示词 → 本次能力/标签上下文/日期 → 压缩后的历史，利于前缀缓存
@@ -604,16 +643,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ).joinToString("\n\n")
             )
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
-            val purpose = when (t) {
-                AiTopic.INGREDIENTS -> com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS
-                AiTopic.NUTRITION -> com.nutrilens.app.ai.AiPurpose.CONSULT_NUTRITION
-                AiTopic.GENERAL -> com.nutrilens.app.ai.AiPurpose.CONSULT_GENERAL
-            }
-            val res = AiClient.converse(cfg, payload, purpose, agentTools) { partial ->
+            val res = AiClient.converse(cfg, payload, purposeOf(t), agentTools) { partial ->
                 chat.update { it.copy(streaming = partial) }
             }
-            res.onSuccess { produced ->
-                chat.update { s -> s.copy(loading = false, error = null, streaming = emptyList(), messages = s.messages + produced) }
+            res.onSuccess { out ->
+                chat.update { s ->
+                    s.copy(loading = false, error = null, streaming = emptyList(),
+                        messages = s.messages + out.messages, pendingAsk = out.ask)
+                }
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@onFailure
                 chat.update { s ->

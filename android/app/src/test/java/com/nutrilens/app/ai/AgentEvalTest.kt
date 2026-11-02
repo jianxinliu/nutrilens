@@ -130,6 +130,13 @@ class AgentEvalTest {
     }
 
     @Test
+    fun prompt_tellsModelToAskStructuredQuestions() {
+        val p = AgentPrompt.SYSTEM_PROMPT
+        assertTrue(p.contains("ask_user_question"))
+        assertTrue(p.contains("单选/多选/滑块"))
+    }
+
+    @Test
     fun prompt_requiresMedicalBoundary() {
         assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("诊断"))
     }

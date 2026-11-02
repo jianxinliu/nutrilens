@@ -1,10 +1,14 @@
 package com.nutrilens.app.ui.screens
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,19 +20,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,8 +46,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -54,15 +57,19 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nutrilens.app.ai.AiChatState
 import com.nutrilens.app.ai.AiMessage
 import com.nutrilens.app.ai.AiSource
-import com.nutrilens.app.ui.theme.Bad
-import com.nutrilens.app.ui.theme.CardBorder
 import com.nutrilens.app.ui.ProfileIntroCard
-import com.nutrilens.app.ui.theme.Muted
-import com.nutrilens.app.ui.theme.Teal700
+import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AppDivider
+import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.Sizes
+import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
 
 /** 界面上的一次回答：思考 + 检索步骤 + 最终回答，由若干条 assistant/tool 消息合成。 */
 private sealed interface ChatItem {
@@ -153,38 +160,35 @@ fun AiAdvisorScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (showBack) IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") }
-            else Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (configured) {
-                    Text(
-                        if (capabilities.isBlank()) providerLabel else "$providerLabel · $capabilities",
-                        fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
+        AppTopBar(
+            title = title,
+            subtitle = if (configured) {
+                if (capabilities.isBlank()) providerLabel else "$providerLabel · $capabilities"
+            } else null,
+            onBack = if (showBack) onBack else null,
+            actions = {
+                if (ai.messages.isNotEmpty()) {
+                    TextButton(onClick = onClear) { Text("清空", style = MaterialTheme.typography.labelMedium) }
                 }
             }
-            if (ai.messages.isNotEmpty()) TextButton(onClick = onClear) { Text("清空", fontSize = 12.sp) }
-        }
+        )
 
         if (!configured) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(28.dp),
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text("尚未配置 AI Provider", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "去「设置」选择 DeepSeek / OpenAI / 通义千问 / Kimi 或自定义 OpenAI 兼容服务，填写 API Key 与模型后即可使用。推荐 DeepSeek（deepseek-flash）：支持看图、深度思考和联网检索。",
-                    fontSize = 13.sp, color = Muted
+                EmptyState(
+                    icon = Icons.Filled.Settings,
+                    title = "尚未配置 AI",
+                    subtitle = "选择服务商，填写 API Key 与模型即可开始。推荐 DeepSeek，支持看图、深度思考与联网检索。",
+                    action = {
+                        Box(Modifier.width(160.dp)) {
+                            PrimaryButton(text = "去设置", onClick = onOpenSettings)
+                        }
+                    }
                 )
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onOpenSettings) { Text("去设置") }
             }
             return@Column
         }
@@ -192,13 +196,14 @@ fun AiAdvisorScreen(
         LazyColumn(
             modifier = Modifier.weight(1f),
             state = listState,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(horizontal = Spacing.screenH, vertical = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
         ) {
             item {
                 Text(
-                    "AI 生成内容仅供参考，不能替代医生或注册营养师。请核对「参考来源」。",
-                    fontSize = 11.sp, color = Color(0xFF92400E)
+                    "AI 生成内容仅供参考，不能替代医生或注册营养师。请核对参考来源。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (showProfileIntro && ai.messages.none { !it.hidden } && !ai.loading) {
@@ -208,12 +213,13 @@ fun AiAdvisorScreen(
             }
             if (ai.messages.none { !it.hidden } && !ai.loading && starters.isNotEmpty()) {
                 item {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        Text("想问点什么？", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Spacer(Modifier.height(6.dp))
+                    Column(Modifier.padding(top = Spacing.md, bottom = Spacing.xs)) {
+                        Text("想问点什么？", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                        Spacer(Modifier.height(Spacing.sm))
                         Text(
                             "饮食、营养、食品添加剂都可以问。我能查看你的扫描记录，也会在需要时联网核对权威资料。",
-                            fontSize = 13.sp, color = Muted, lineHeight = 19.sp
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -226,14 +232,11 @@ fun AiAdvisorScreen(
             }
             ai.error?.let { err ->
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
-                        border = BorderStroke(1.dp, Color(0xFFFCA5A5))
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(err, fontSize = 13.sp, color = Bad)
-                            Spacer(Modifier.height(6.dp))
-                            TextButton(onClick = onRetry, enabled = !ai.loading) { Text("重试") }
+                    AppCard(containerColor = MaterialTheme.extraColors.dangerContainer, border = false) {
+                        Text(err, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.extraColors.danger)
+                        Spacer(Modifier.height(Spacing.xs))
+                        TextButton(onClick = onRetry, enabled = !ai.loading) {
+                            Text("重试", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.extraColors.danger)
                         }
                     }
                 }
@@ -243,20 +246,18 @@ fun AiAdvisorScreen(
             }
             if (ai.importantSkipped.isNotEmpty()) {
                 item(key = "important-" + ai.importantSkipped.joinToString("|")) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
-                        border = BorderStroke(1.dp, Color(0xFFFCD34D))
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(
-                                "还有关键信息没填：" + ai.importantSkipped.joinToString("、"),
-                                fontSize = 12.sp, color = Color(0xFF92400E), lineHeight = 17.sp
-                            )
-                            Text(
-                                "方便时告诉我，给的建议会更贴合你。也可以在「设置 → 我的记忆」里补充。",
-                                fontSize = 11.sp, color = Muted, lineHeight = 16.sp
-                            )
-                        }
+                    AppCard(containerColor = MaterialTheme.extraColors.warningContainer, border = false) {
+                        Text(
+                            "还有关键信息没填：" + ai.importantSkipped.joinToString("、"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(Spacing.xxs))
+                        Text(
+                            "方便时告诉我，给的建议会更贴合你；也可以在「我的 → 我的记忆」里补充。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -270,8 +271,9 @@ fun AiAdvisorScreen(
             }
         }
 
+        AppDivider()
         Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.sm),
             verticalAlignment = Alignment.Bottom
         ) {
             OutlinedTextField(
@@ -279,19 +281,31 @@ fun AiAdvisorScreen(
                 onValueChange = { input = it },
                 placeholder = { Text(if (ai.pendingAsk != null) "也可以直接打字回答…" else placeholder) },
                 modifier = Modifier.weight(1f),
+                shape = Radius.xlShape,
                 maxLines = 4
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.sm))
             if (ai.loading) {
-                IconButton(onClick = onStop) { Icon(Icons.Filled.Stop, contentDescription = "停止", tint = Bad) }
+                IconButton(onClick = onStop, modifier = Modifier.size(Sizes.touch)) {
+                    Icon(Icons.Filled.Stop, contentDescription = "停止", tint = MaterialTheme.extraColors.danger)
+                }
             } else {
-                IconButton(
-                    onClick = {
-                        val q = input.trim()
-                        if (q.isNotEmpty()) { input = ""; onSend(q) }
-                    },
-                    enabled = input.isNotBlank()
-                ) { Icon(Icons.Filled.Send, contentDescription = "发送", tint = Teal700) }
+                val enabled = input.isNotBlank()
+                val bg = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+                val fg = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                Box(
+                    Modifier
+                        .size(Sizes.touch)
+                        .clip(CircleShape)
+                        .background(bg)
+                        .clickable(enabled = enabled) {
+                            val q = input.trim()
+                            if (q.isNotEmpty()) { input = ""; onSend(q) }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", tint = fg, modifier = Modifier.size(20.dp))
+                }
             }
         }
     }
@@ -300,36 +314,40 @@ fun AiAdvisorScreen(
 /**
  * 追问卡片（模型顺带生成）：点一下选中/取消，可多选；选一张直接问，选多张一起问。
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Unit) {
     var selected by remember(cards) { mutableStateOf(listOf<String>()) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
             if (selected.isEmpty()) "想了解更多？可多选" else "已选 ${selected.size} 个角度",
-            fontSize = 12.sp, color = Muted
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             cards.forEach { q ->
                 val on = q in selected
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = on,
                     onClick = { selected = if (on) selected - q else selected + q },
-                    label = { Text(q, fontSize = 13.sp) },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Teal700.copy(alpha = 0.16f),
-                        selectedLabelColor = Teal700
+                    label = { Text(q, style = MaterialTheme.typography.labelMedium) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 )
             }
         }
         if (selected.isNotEmpty()) {
-            Button(onClick = { val qs = selected; selected = emptyList(); onSendMany(qs) }) {
-                Text(if (selected.size == 1) "问这个" else "一起问（${selected.size}）")
-            }
+            PrimaryButton(
+                text = if (selected.size == 1) "问这个" else "一起问（${selected.size}）",
+                onClick = { val qs = selected; selected = emptyList(); onSendMany(qs) }
+            )
         }
     }
 }
@@ -337,57 +355,65 @@ private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Uni
 @Composable
 private fun UserBubble(text: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Card(
-            modifier = Modifier.fillMaxWidth(0.86f),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Teal700.copy(alpha = 0.10f))
-        ) { Text(text, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(12.dp)) }
+        Box(
+            Modifier
+                .fillMaxWidth(0.86f)
+                .clip(Radius.xlShape)
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
     }
 }
 
 @Composable
 private fun AnswerCard(a: ChatItem.Answer) {
-    Card(
+    AppCard(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, CardBorder)
+        contentPadding = Spacing.md
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("健康顾问", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal700)
-                Spacer(Modifier.weight(1f))
-                if (a.live) {
-                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(liveStatus(a), fontSize = 11.sp, color = Muted)
-                } else if (a.elapsedMs > 0) {
-                    Text(
-                        buildString {
-                            append("用时 ${"%.1f".format(a.elapsedMs / 1000.0)} 秒")
-                            a.usage?.takeIf { it.totalTokens > 0 }?.let { append(" · ${formatTokens(it.totalTokens)} tokens") }
-                            a.costYuan?.let { append(" · ≈${formatYuan(it)}") }
-                        },
-                        fontSize = 11.sp, color = Muted
-                    )
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+            Spacer(Modifier.width(Spacing.xs))
+            Text(
+                "健康顾问",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.weight(1f))
+            if (a.live) {
+                CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                Spacer(Modifier.width(Spacing.xs))
+                Text(liveStatus(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (a.elapsedMs > 0) {
+                Text(
+                    buildString {
+                        append("用时 ${"%.1f".format(a.elapsedMs / 1000.0)} 秒")
+                        a.usage?.takeIf { it.totalTokens > 0 }?.let { append(" · ${formatTokens(it.totalTokens)} tokens") }
+                        a.costYuan?.let { append(" · ≈${formatYuan(it)}") }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            if (a.reasoning.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                ThinkingBlock(a.reasoning, expandedWhileLive = a.live && a.content.isBlank())
-            }
-            a.steps.forEach { step ->
-                Spacer(Modifier.height(4.dp))
-                SearchStep(step)
-            }
-            if (a.content.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                SelectionContainer { MarkdownText(a.content) }
-            }
-            if (a.sources.isNotEmpty() && !a.live) {
-                Spacer(Modifier.height(8.dp))
-                SourceList(a.sources)
-            }
+        }
+        if (a.reasoning.isNotBlank()) {
+            Spacer(Modifier.height(Spacing.xs))
+            ThinkingBlock(a.reasoning, expandedWhileLive = a.live && a.content.isBlank())
+        }
+        a.steps.forEach { step ->
+            Spacer(Modifier.height(Spacing.xxs))
+            SearchStep(step)
+        }
+        if (a.content.isNotBlank()) {
+            Spacer(Modifier.height(Spacing.sm))
+            SelectionContainer { MarkdownText(a.content) }
+        }
+        if (a.sources.isNotEmpty() && !a.live) {
+            Spacer(Modifier.height(Spacing.sm))
+            SourceList(a.sources)
         }
     }
 }
@@ -406,17 +432,20 @@ private fun ThinkingBlock(text: String, expandedWhileLive: Boolean) {
     Column(
         Modifier.fillMaxWidth()
             .clickable { open = !open }
-            .padding(vertical = 2.dp)
+            .padding(vertical = Spacing.xxs)
     ) {
         Text(
             (if (show) "▾ " else "▸ ") + "思考过程（${text.length} 字）",
-            fontSize = 12.sp, color = Muted, fontWeight = FontWeight.Medium
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium
         )
         if (show) {
             Text(
                 if (expandedWhileLive) text.takeLast(600) else text,
-                fontSize = 12.sp, lineHeight = 18.sp, color = Muted,
-                modifier = Modifier.padding(start = 10.dp, top = 4.dp)
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = Spacing.md, top = Spacing.xs)
             )
         }
     }
@@ -433,28 +462,31 @@ private fun SearchStep(step: AiMessage) {
     val local = step.toolName != "fetch_url" && step.toolName != "web_search"
     Row(verticalAlignment = Alignment.Top) {
         Icon(
-            if (local) Icons.Filled.List else Icons.Filled.Search,
-            contentDescription = null, tint = Muted,
+            if (local) Icons.AutoMirrored.Filled.List else Icons.Filled.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 1.dp).size(14.dp)
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(Spacing.xs))
         val lines = label.split("\n")
         if (lines.size > 1) {
             // 多个问答一行一条，字号比正文小一档
             Column {
-                lines.forEachIndexed { i, line ->
+                lines.forEach { line ->
                     Text(
                         line,
-                        fontSize = if (i == 0) 12.sp else 11.sp,
-                        lineHeight = 15.sp,
-                        color = if (i == 0) Muted else Muted.copy(alpha = 0.9f)
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         } else {
             Text(
                 label + if (done) (if (step.sources.isNotEmpty()) " · ${step.sources.size} 条结果" else "") else " …",
-                fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -468,23 +500,33 @@ private fun SourceList(sources: List<AiSource>) {
     Column {
         Text(
             (if (open) "▾ " else "▸ ") + "检索到的资料（${sources.size}）",
-            fontSize = 12.sp, color = Teal700, fontWeight = FontWeight.Medium,
-            modifier = Modifier.clickable { open = !open }.padding(vertical = 2.dp)
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.clickable { open = !open }.padding(vertical = Spacing.xxs)
         )
         if (open) {
             sorted.forEach { s ->
                 Column(
                     Modifier.fillMaxWidth()
                         .clickable { runCatching { uri.openUri(s.url) } }
-                        .padding(start = 10.dp, top = 4.dp, bottom = 2.dp)
+                        .padding(start = Spacing.md, top = Spacing.xs, bottom = Spacing.xxs)
                 ) {
-                    Text(s.title.ifBlank { s.url }, fontSize = 12.sp, color = Teal700, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        s.title.ifBlank { s.url },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     val meta = listOfNotNull(
                         s.site.takeIf { it.isNotBlank() },
                         s.date.takeIf { it.isNotBlank() },
                         if (s.authority >= 3) "权威来源" else null
                     ).joinToString(" · ")
-                    if (meta.isNotBlank()) Text(meta, fontSize = 10.sp, color = Muted)
+                    if (meta.isNotBlank()) {
+                        Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -496,42 +538,48 @@ private fun SourceList(sources: List<AiSource>) {
 @Composable
 private fun MarkdownText(md: String) {
     val uri = LocalUriHandler.current
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val linkColor = MaterialTheme.colorScheme.primary
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         md.replace("\r", "").split('\n').forEach { raw ->
             val line = raw.trimEnd()
             when {
-                line.isBlank() -> Spacer(Modifier.height(2.dp))
+                line.isBlank() -> Spacer(Modifier.height(Spacing.xxs))
                 line.startsWith("#") -> {
                     val t = line.trimStart('#').trim()
-                    Spacer(Modifier.height(4.dp))
-                    Text(inline(t), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Teal700)
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(inline(t, linkColor, codeBg), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 line.trimStart().startsWith("【") && line.trimStart().indexOf('】') in 1..14 -> {
                     val t = line.trimStart()
                     val end = t.indexOf('】')
-                    Spacer(Modifier.height(4.dp))
-                    Text(t.substring(0, end + 1), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Teal700)
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(t.substring(0, end + 1), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     val rest = t.substring(end + 1).trim()
-                    if (rest.isNotEmpty()) LinkText(inline(rest), uri)
+                    if (rest.isNotEmpty()) LinkText(inline(rest, linkColor, codeBg), uri)
                 }
                 Regex("^\\s*([-*•])\\s+").containsMatchIn(line) -> {
                     val indent = line.takeWhile { it == ' ' }.length
                     val t = line.trimStart().drop(1).trim()
                     Row(Modifier.padding(start = (4 + indent * 4).dp)) {
-                        Text("• ", fontSize = 14.sp, lineHeight = 21.sp)
-                        LinkText(inline(t), uri)
+                        Text("• ", style = MaterialTheme.typography.bodyMedium)
+                        LinkText(inline(t, linkColor, codeBg), uri)
                     }
                 }
                 Regex("^\\s*\\d+[.、)]\\s*").containsMatchIn(line) -> {
                     val m = Regex("^\\s*(\\d+)[.、)]\\s*").find(line)!!
-                    Row(Modifier.padding(start = 4.dp)) {
-                        Text("${m.groupValues[1]}. ", fontSize = 14.sp, lineHeight = 21.sp)
-                        LinkText(inline(line.substring(m.range.last + 1)), uri)
+                    Row(Modifier.padding(start = Spacing.xs)) {
+                        Text("${m.groupValues[1]}. ", style = MaterialTheme.typography.bodyMedium)
+                        LinkText(inline(line.substring(m.range.last + 1), linkColor, codeBg), uri)
                     }
                 }
-                line.startsWith(">") -> Text(inline(line.trimStart('>').trim()), fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
-                line.trim().matches(Regex("[-*_]{3,}")) -> Spacer(Modifier.height(4.dp))
-                else -> LinkText(inline(line), uri)
+                line.startsWith(">") -> Text(
+                    inline(line.trimStart('>').trim(), linkColor, codeBg),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                line.trim().matches(Regex("[-*_]{3,}")) -> Spacer(Modifier.height(Spacing.xs))
+                else -> LinkText(inline(line, linkColor, codeBg), uri)
             }
         }
     }
@@ -539,10 +587,10 @@ private fun MarkdownText(md: String) {
 
 @Composable
 @Suppress("DEPRECATION")
-private fun LinkText(text: AnnotatedString, uri: androidx.compose.ui.platform.UriHandler) {
+private fun LinkText(text: AnnotatedString, uri: UriHandler) {
     androidx.compose.foundation.text.ClickableText(
         text = text,
-        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+        style = MaterialTheme.typography.bodyMedium,
         onClick = { off ->
             text.getStringAnnotations("url", off, off).firstOrNull()?.let { runCatching { uri.openUri(it.item) } }
         }
@@ -552,7 +600,7 @@ private fun LinkText(text: AnnotatedString, uri: androidx.compose.ui.platform.Ur
 private val INLINE = Regex("\\*\\*(.+?)\\*\\*|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|(https?://[\\w\\-./?=&%#:~+@!,;]+[\\w/=#])|`([^`]+)`")
 
 /** 行内：**粗体**、[文字](链接)、裸链接、`代码`。 */
-private fun inline(s: String): AnnotatedString = buildAnnotatedString {
+private fun inline(s: String, linkColor: androidx.compose.ui.graphics.Color, codeBg: androidx.compose.ui.graphics.Color): AnnotatedString = buildAnnotatedString {
     var i = 0
     for (m in INLINE.findAll(s)) {
         append(s.substring(i, m.range.first))
@@ -560,15 +608,15 @@ private fun inline(s: String): AnnotatedString = buildAnnotatedString {
             m.groupValues[1].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(m.groupValues[1]) }
             m.groupValues[2].isNotEmpty() -> {
                 pushStringAnnotation("url", m.groupValues[3])
-                withStyle(SpanStyle(color = Teal700, textDecoration = TextDecoration.Underline)) { append(m.groupValues[2]) }
+                withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) { append(m.groupValues[2]) }
                 pop()
             }
             m.groupValues[4].isNotEmpty() -> {
                 pushStringAnnotation("url", m.groupValues[4])
-                withStyle(SpanStyle(color = Teal700, textDecoration = TextDecoration.Underline)) { append(m.groupValues[4]) }
+                withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) { append(m.groupValues[4]) }
                 pop()
             }
-            else -> withStyle(SpanStyle(background = Color(0xFFF1F5F9))) { append(m.groupValues[5]) }
+            else -> withStyle(SpanStyle(background = codeBg)) { append(m.groupValues[5]) }
         }
         i = m.range.last + 1
     }
@@ -584,26 +632,29 @@ private fun MemoryCandidateCard(
     onConfirm: () -> Unit,
     onUndo: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
-        border = BorderStroke(1.dp, Color(0xFF99F6E4))
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Text("记住这件事？", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "「${p.content}」（${com.nutrilens.engine.MemoryCategory.label(p.category)}）",
-                fontSize = 13.sp, lineHeight = 19.sp
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                if (p.remainingSec > 0) "${p.remainingSec} 秒后自动记住，只保存在本机" else "正在保存…",
-                fontSize = 11.sp, color = Muted
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onConfirm) { Text("记住", fontSize = 12.sp) }
-                TextButton(onClick = onUndo) { Text("不要", fontSize = 12.sp, color = Muted) }
-            }
+    AppCard(contentPadding = Spacing.md) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.extraColors.success))
+            Spacer(Modifier.width(Spacing.xs))
+            Text("记住这件事？", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.weight(1f))
+            Text("仅本机", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            "「${p.content}」（${com.nutrilens.engine.MemoryCategory.label(p.category)}）",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(Spacing.xxs))
+        Text(
+            if (p.remainingSec > 0) "${p.remainingSec} 秒后自动记住，只保存在本机" else "正在保存…",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            TextButton(onClick = onConfirm) { Text("记住", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+            TextButton(onClick = onUndo) { Text("不要", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

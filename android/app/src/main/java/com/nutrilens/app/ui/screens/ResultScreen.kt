@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,17 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,14 +26,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.nutrilens.app.ui.MemoryAlertCard
 import com.nutrilens.app.ui.ScanImagePreview
-import com.nutrilens.app.ui.severityColor
-import com.nutrilens.app.ui.theme.CardBorder
-import com.nutrilens.app.ui.theme.Muted
-import com.nutrilens.app.ui.theme.Teal700
+import com.nutrilens.app.ui.SourceNote
+import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AppDivider
+import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.IconTile
+import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.SecondaryButton
+import com.nutrilens.app.ui.components.SectionHeader
+import com.nutrilens.app.ui.components.StatusBadge
+import com.nutrilens.app.ui.components.StatusTone
+import com.nutrilens.app.ui.components.severityTone
+import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
+import com.nutrilens.app.vm.MemoryAlert
+import com.nutrilens.app.vm.RecognitionSource
 import com.nutrilens.engine.Advisory
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.DailyLimitItem
@@ -51,49 +59,48 @@ fun ResultScreen(
     result: AnalysisResult?,
     imagePath: String? = null,
     productTitle: String? = null,
-    source: com.nutrilens.app.vm.RecognitionSource? = null,
-    memoryAlerts: List<com.nutrilens.app.vm.MemoryAlert> = emptyList(),
+    source: RecognitionSource? = null,
+    memoryAlerts: List<MemoryAlert> = emptyList(),
     onBack: () -> Unit,
     aiConfigured: Boolean,
     onOpenAi: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
-            }
-            Text(
-                productTitle?.takeIf { it.isNotBlank() }?.take(24) ?: "分析结果",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        AppTopBar(
+            title = productTitle?.takeIf { it.isNotBlank() }?.take(24) ?: "分析结果",
+            subtitle = "营养成分分析",
+            onBack = onBack
+        )
 
         if (result == null || !result.ok) {
-            EmptyResult()
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                EmptyState(
+                    icon = Icons.Filled.Search,
+                    title = "未能识别到营养成分信息",
+                    subtitle = "请重拍，或从相册选一张更清晰的照片。"
+                )
+            }
             return@Column
         }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp
+            contentPadding = PaddingValues(
+                start = Spacing.screenH, end = Spacing.screenH, top = Spacing.sm, bottom = Spacing.xxxl
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
         ) {
             if (imagePath != null) item { ScanImagePreview(imagePath) }
-            source?.let { src -> item { com.nutrilens.app.ui.SourceNote(src) } }
+            source?.let { src -> item { SourceNote(src) } }
 
             item { VerdictCard(result) }
 
-            if (memoryAlerts.isNotEmpty()) item { com.nutrilens.app.ui.MemoryAlertCard(memoryAlerts) }
+            if (memoryAlerts.isNotEmpty()) item { MemoryAlertCard(memoryAlerts) }
 
             item { AiEntryCard(configured = aiConfigured, onOpen = onOpenAi, onOpenSettings = onOpenSettings) }
 
@@ -113,123 +120,172 @@ fun ResultScreen(
 
             item { SectionCard("营养成分（每100g）") { NutrientTable(result.nutrientRows) } }
 
-            item { SectionCard("给您的建议") { SuggestionsBlock(result.suggestions) }
-            }
+            item { SectionCard("给您的建议") { SuggestionsBlock(result.suggestions) } }
         }
     }
 }
+
+// ── 语义色辅助 ─────────────────────────────────────────────
+
+@Composable
+private fun toneAccent(tone: StatusTone): Color {
+    val e = MaterialTheme.extraColors
+    return when (tone) {
+        StatusTone.SUCCESS -> e.success
+        StatusTone.WARNING -> e.warning
+        StatusTone.DANGER -> e.danger
+        StatusTone.INFO -> e.info
+        StatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+@Composable
+private fun toneContainer(tone: StatusTone): Color {
+    val e = MaterialTheme.extraColors
+    return when (tone) {
+        StatusTone.SUCCESS -> e.successContainer
+        StatusTone.WARNING -> e.warningContainer
+        StatusTone.DANGER -> e.dangerContainer
+        StatusTone.INFO -> e.infoContainer
+        StatusTone.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+}
+
+@Composable
+private fun toneOn(tone: StatusTone): Color {
+    val e = MaterialTheme.extraColors
+    return when (tone) {
+        StatusTone.SUCCESS -> e.onSuccess
+        StatusTone.WARNING -> e.onWarning
+        StatusTone.DANGER -> e.onDanger
+        StatusTone.INFO -> e.onInfo
+        StatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+// ── 结论卡 ────────────────────────────────────────────────
 
 @Composable
 private fun VerdictCard(result: AnalysisResult) {
-    val c = severityColor(result.verdict.level)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = c.copy(alpha = 0.12f))
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val tone = severityTone(result.verdict.level)
+    val accent = toneAccent(tone)
+    val levelText = when (result.verdict.level) {
+        "good" -> "优"; "warn" -> "中"; "bad" -> "差"; else -> "—"
+    }
+    AppCard(containerColor = toneContainer(tone), border = false) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier.size(56.dp).clip(CircleShape).background(c),
+                modifier = Modifier.size(64.dp).clip(CircleShape).background(accent),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = when (result.verdict.level) {
-                        "good" -> "优"; "warn" -> "中"; "bad" -> "差"; else -> "?"
-                    },
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp
-                )
+                Text(levelText, style = MaterialTheme.typography.headlineMedium, color = toneOn(tone))
             }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(result.verdict.title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = c)
-                Spacer(Modifier.height(2.dp))
-                Text(result.verdict.summary, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(Spacing.md))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    "基准：${result.basisLabel}",
-                    color = Muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp)
+                    text = result.verdict.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(Spacing.xxs))
+                Text(
+                    text = result.verdict.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = "基准：${result.basisLabel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
     }
 }
 
+// ── 通用区块卡 ────────────────────────────────────────────
+
+@Composable
+private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    AppCard {
+        SectionHeader(title = title)
+        content()
+    }
+}
+
+// ── AI 入口 ──────────────────────────────────────────────
+
 @Composable
 private fun AiEntryCard(configured: Boolean, onOpen: () -> Unit, onOpenSettings: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Teal700.copy(alpha = 0.08f))
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("AI 健康解读", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Teal700)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (configured)
-                    "让 AI 结合本地分析结果与权威膳食指南，解释这款食品的营养特点、食用量建议和注意事项。会发送营养数据、标签文字和标签照片；DeepSeek 可联网核对权威资料。"
-                else
-                    "尚未配置 AI Provider。配置后可由 AI 结合权威膳食指南做进一步解读；也可继续只使用本地规则分析。",
-                fontSize = 13.sp
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = if (configured) onOpen else onOpenSettings) {
-                Text(if (configured) "生成 AI 解读" else "去配置 Provider")
+    val e = MaterialTheme.extraColors
+    AppCard(containerColor = e.brandSoft, border = false) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(Icons.Filled.AutoAwesome)
+            Spacer(Modifier.width(Spacing.sm))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "AI 健康解读",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(Spacing.xxs))
+                Text(
+                    text = if (configured)
+                        "结合本地分析与膳食指南，解读营养特点与食用建议。会发送营养数据、标签文字和照片。"
+                    else
+                        "配置 AI Provider 后，可由 AI 结合膳食指南进一步解读。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+        }
+        Spacer(Modifier.height(Spacing.md))
+        if (configured) {
+            PrimaryButton("生成 AI 解读", onOpen, icon = Icons.Filled.AutoAwesome)
+        } else {
+            SecondaryButton("去配置 Provider", onOpenSettings)
         }
     }
 }
 
 @Composable
 private fun ParseWarningsCard(list: List<String>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB))
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            list.forEach {
-                Text("• $it", fontSize = 13.sp, color = Color(0xFF92400E))
-            }
+    val e = MaterialTheme.extraColors
+    AppCard(containerColor = e.warningContainer, border = false) {
+        Text("解析提示", style = MaterialTheme.typography.titleSmall, color = e.onWarningContainer)
+        Spacer(Modifier.height(Spacing.xs))
+        list.forEach {
+            Text("· $it", style = MaterialTheme.typography.bodySmall, color = e.onWarningContainer)
         }
     }
 }
 
-@Composable
-private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Teal700)
-            Spacer(Modifier.height(10.dp))
-            content()
-        }
-    }
-}
+// ── 供能比 ────────────────────────────────────────────────
 
 @Composable
 private fun EnergyBlock(checks: List<RatioCheck>) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         checks.forEach { c ->
-            val color = severityColor(c.severity)
+            val accent = toneAccent(severityTone(c.severity))
             Column {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(c.label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "%.1f%%".format(c.percent),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = color
+                        text = c.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "%.1f%%".format(c.percent),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                RatioBar(percent = c.percent, color = color)
-                Spacer(Modifier.height(4.dp))
-                Text(c.msg, fontSize = 12.sp, color = Muted)
+                Spacer(Modifier.height(Spacing.xs))
+                RatioBar(percent = c.percent, color = accent)
+                Spacer(Modifier.height(Spacing.xs))
+                Text(c.msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -241,38 +297,43 @@ private fun RatioBar(percent: Double, color: Color) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(10.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(Color(0xFFE2E8F0))
+            .height(8.dp)
+            .clip(Radius.pillShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(frac)
-                .height(10.dp)
-                .clip(RoundedCornerShape(5.dp))
+                .height(8.dp)
+                .clip(Radius.pillShape)
                 .background(color)
         )
     }
 }
 
+// ── 风险提示 ──────────────────────────────────────────────
+
 @Composable
 private fun WarningsBlock(list: List<Advisory>) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         list.forEach { w ->
+            val accent = toneAccent(severityTone(w.severity))
             Row(verticalAlignment = Alignment.Top) {
                 Box(
                     modifier = Modifier
                         .padding(top = 6.dp)
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(severityColor(w.severity))
+                        .background(accent)
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(w.msg, fontSize = 14.sp)
+                Spacer(Modifier.width(Spacing.sm))
+                Text(w.msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
 }
+
+// ── 每日建议上限 ──────────────────────────────────────────
 
 @Composable
 private fun DailyLimitBlock(result: AnalysisResult) {
@@ -280,34 +341,42 @@ private fun DailyLimitBlock(result: AnalysisResult) {
     val binding = dl.binding
     Column {
         if (binding != null) {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Teal700.copy(alpha = 0.10f))
+            val e = MaterialTheme.extraColors
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(Radius.mdShape)
+                    .background(e.brandSoft)
+                    .padding(Spacing.md)
             ) {
-                Column(Modifier.padding(14.dp)) {
+                Column {
                     Text(
-                        "主要限制：${binding.name}",
-                        fontWeight = FontWeight.Bold,
-                        color = Teal700
+                        text = "主要限制 · ${binding.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     val servings = dl.maxServings
                     val servingSize = dl.servingSize
-                    val extra = if (servings != null && servingSize != null)
-                        "（约 %.1f 份，每份 %dg）".format(servings, servingSize.toInt())
-                    else ""
+                    val extraText = if (servings != null && servingSize != null)
+                        "（约 %.1f 份，每份 %dg）".format(servings, servingSize.toInt()) else ""
                     Text(
-                        "以本商品为当天唯一来源，每天建议不超过约 %dg%s".format(binding.maxGrams.toInt(), extra),
-                        fontSize = 15.sp
+                        text = "以本商品为当天唯一来源，每天建议不超过约 %dg%s".format(binding.maxGrams.toInt(), extraText),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(binding.advice, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                    Text(
+                        text = binding.advice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Spacing.xs)
+                    )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Spacing.md))
         }
-        HorizontalDivider(color = CardBorder)
-        Spacer(Modifier.height(8.dp))
-        dl.items.forEach { item ->
+        dl.items.forEachIndexed { i, item ->
+            if (i > 0) AppDivider()
             DailyLimitRow(item)
         }
     }
@@ -316,88 +385,103 @@ private fun DailyLimitBlock(result: AnalysisResult) {
 @Composable
 private fun DailyLimitRow(item: DailyLimitItem) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(item.name, fontSize = 14.sp)
+        Text(item.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
-            "≤ ${item.maxGrams.toInt()}g",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = Teal700
+            text = "≤ ${item.maxGrams.toInt()}g",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }
 
+// ── 营养成分表 ────────────────────────────────────────────
+
 @Composable
 private fun NutrientTable(rows: List<NutrientRow>) {
+    val hasClaim = rows.any { it.claim != null }
     Column {
-        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-            Text("项目", modifier = Modifier.weight(1.3f), fontSize = 12.sp, color = Muted)
-            Text("每100g", modifier = Modifier.weight(1f), fontSize = 12.sp, color = Muted)
-            Text("NRV%", modifier = Modifier.weight(0.8f), fontSize = 12.sp, color = Muted)
-            Text("声称", modifier = Modifier.weight(1.2f), fontSize = 12.sp, color = Muted)
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm)) {
+            TableHeader("项目", Modifier.weight(1.4f), TextAlign.Start)
+            TableHeader("每100g", Modifier.weight(1f), TextAlign.End)
+            TableHeader("NRV%", Modifier.weight(0.8f), TextAlign.End)
+            if (hasClaim) TableHeader("声称", Modifier.weight(1.2f), TextAlign.Start)
         }
-        HorizontalDivider(color = CardBorder)
-        rows.forEach { row ->
+        AppDivider()
+        rows.forEachIndexed { index, row ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (index % 2 == 1) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent
+                    )
+                    .padding(vertical = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(row.name, modifier = Modifier.weight(1.3f), fontSize = 14.sp)
                 Text(
-                    "${fmtNum(row.per100)}${row.unit}",
+                    text = row.name,
+                    modifier = Modifier.weight(1.4f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${fmtNum(row.per100)}${row.unit}",
                     modifier = Modifier.weight(1f),
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End
                 )
                 Text(
-                    row.nrvPercent?.let { "${fmtNum(it)}%" } ?: "-",
+                    text = row.nrvPercent?.let { "${fmtNum(it)}%" } ?: "-",
                     modifier = Modifier.weight(0.8f),
-                    fontSize = 14.sp,
-                    color = Muted
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End
                 )
-                Box(modifier = Modifier.weight(1.2f)) {
-                    val claim = row.claim
-                    if (claim != null) {
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(claim.label, fontSize = 11.sp) },
-                            colors = AssistChipDefaults.assistChipColors(
-                                labelColor = severityColor(claim.severity)
-                            )
-                        )
+                if (hasClaim) {
+                    Box(modifier = Modifier.weight(1.2f)) {
+                        row.claim?.let { StatusBadge(it.label, severityTone(it.severity)) }
                     }
                 }
             }
-            HorizontalDivider(color = CardBorder.copy(alpha = 0.5f))
+            if (index != rows.lastIndex) AppDivider()
         }
     }
 }
+
+@Composable
+private fun TableHeader(text: String, modifier: Modifier, align: TextAlign) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = align,
+        maxLines = 1
+    )
+}
+
+// ── 建议 ─────────────────────────────────────────────────
 
 @Composable
 private fun SuggestionsBlock(list: List<String>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         list.forEachIndexed { i, s ->
-            Row {
-                Text("${i + 1}.", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Teal700)
-                Spacer(Modifier.width(6.dp))
-                Text(s, fontSize = 14.sp)
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = "${i + 1}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.width(Spacing.xl)
+                )
+                Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
-    }
-}
-
-@Composable
-private fun EmptyResult() {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text("未能识别到营养成分信息", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text("请重拍，或从相册选一张更清晰的照片。", color = Muted, fontSize = 13.sp)
     }
 }
 

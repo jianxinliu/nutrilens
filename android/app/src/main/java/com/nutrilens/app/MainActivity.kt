@@ -5,8 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.ui.AppRoot
+import com.nutrilens.app.ui.theme.FontSize
 import com.nutrilens.app.ui.theme.NutriLensTheme
+import com.nutrilens.app.ui.theme.ThemeMode
 import com.nutrilens.app.vm.MainViewModel
 
 class MainActivity : ComponentActivity() {
@@ -17,7 +21,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NutriLensTheme {
+            val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+            val fontSize by vm.fontSize.collectAsStateWithLifecycle()
+            NutriLensTheme(
+                themeMode = ThemeMode.fromKey(themeMode),
+                fontSize = FontSize.fromKey(fontSize)
+            ) {
                 AppRoot(vm)
             }
         }

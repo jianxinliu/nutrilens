@@ -74,9 +74,11 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 7. UI
 
-- Compose + Material3，`AppRoot` 管 `Screen` 枚举导航（SCAN/RESULT/HISTORY/MANUAL/ABOUT/SETTINGS/AI/INGREDIENT_RESULT/ADDITIVES/USAGE/CONSULT），`MainViewModel.back()` 统一处理系统返回键（`BackHandler`）。
-- 底部 tab：扫描 / 咨询 / 添加剂 / 记录 / 设置；关于页从设置顶部进入。
-- 中文界面；文案简洁，不啰嗦。
+- Compose + Material3，`AppRoot` 管 `Screen` 枚举导航（HOME/HISTORY/CONSULT/SETTINGS/SCAN/RESULT/MANUAL/ABOUT/AI/INGREDIENT_RESULT/ADDITIVES/USAGE/MEMORY/AI_SETTINGS/APPEARANCE），`MainViewModel.back()` 统一处理系统返回键（`BackHandler`）。
+- 信息架构（2026-11-02 重构）：底部 4 tab = 首页 / 记录 / 咨询 / 我的。首页 `HomeScreen` 聚合拍照识别大按钮、健康咨询/添加剂百科快捷入口、最近记录；设置收进「我的」`ProfileScreen` 枢纽，拆成 AI 设置 `AiSettingsScreen`、外观 `AppearanceScreen`、我的记忆、AI 用量、关于等子页；添加剂库不再占 tab，从首页工具与配料结果进入。
+- 拍照入口为首页「拍照识别」按钮，进入扫描页后自动开启相机（`ScanScreen` 内 `LaunchedEffect` 自动开/申请权限），无需再点一次开启按钮。
+- 设计系统（`ui/theme/`）：`Color.kt` 令牌色板（主色 BrandGreen700=#0E7C6B，语义色 success/warning/danger/info + 深色暗色面板）、`Type.kt` 自定义完整字阶、`Dimens.kt` 间距 Spacing / 圆角 Radius / 尺寸 Sizes、`Theme.kt` `NutriLensTheme(themeMode, fontSize)` 支持跟随系统/浅色/深色与四档字号。共享组件在 `ui/components/Components.kt`（AppCard / StatusBadge / SegmentedControl / AppTopBar / SettingRow / EmptyState 等）。新页面一律用这些令牌与组件，不再直接写死颜色/圆角/间距；禁止再用旧色常量（Teal700/Muted/BgColor/Surf/CardBorder 等，已作废弃别名保留）。设计规范见 `docs/UI_REDESIGN.md`。
+- 中文界面；文案简洁、有主次（小字 eyebrow + 主标题 + 副文案，避免长段落堆砌）。
 - 结果页必须显示原始图片（用户要求），并标注来源「由 AI 看图识别」。
 
 ## 8. 工程约定
@@ -89,11 +91,10 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 9. 已知问题 / 待办
 
-- 结果页顶部标题仍显示固定「分析结果」，没有显示识别出的产品名（需要改 `AppRoot` 传参）。
 - 设置页只改 Base URL 不换 provider 时，模型下拉列表不会自动刷新，要手动点「刷新列表」。
 - `/models` 返回的 `input_modalities` 能更准判断是否支持看图，目前仍按模型名规则判断。
 - 思考深度默认「高」，首次解读约 30–45 秒；可考虑默认「低」减半耗时（待用户决定）。
-- 记忆功能已实现（2026-11-02）：引擎侧 `engine/Memory.kt`（`MemoryCategory`/`MemoryEntry`/`MemoryRules`/`MemoryDigest`），数据侧 `data/MemoryEntity`+`MemoryDao`+`MemoryRepository`（房间表 `memory`），界面 `ui/screens/MemoryScreen.kt`，入口在「设置 → 我的记忆」。模型通过工具 `save_memory`/`list_memories` 写入与查询，界面弹 5 秒可撤销的确认卡片；扫描结果页用 `MemoryRules` 在本地生成提醒（`ui/MemoryAlertCard.kt`）。详见第 10 节。
+- 记忆功能已实现（2026-11-02）：引擎侧 `engine/Memory.kt`（`MemoryCategory`/`MemoryEntry`/`MemoryRules`/`MemoryDigest`），数据侧 `data/MemoryEntity`+`MemoryDao`+`MemoryRepository`（房间表 `memory`），界面 `ui/screens/MemoryScreen.kt`，入口在「我的 → 我的记忆」。模型通过工具 `save_memory`/`list_memories` 写入与查询，界面弹 5 秒可撤销的确认卡片；扫描结果页用 `MemoryRules` 在本地生成提醒（`ui/MemoryAlertCard.kt`）。详见第 10 节。
 
 ## 10. 记忆功能（已实现，2026-11-02）
 
@@ -115,8 +116,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 11. 相机与功耗（2026-11-02）
 
-- 扫描页**默认不打开相机**：静止态显示「相机未开启」面板与「开启相机拍照」按钮，权限也在点按后才申请；开启后左上角有「关闭相机」。
-- **30 秒无操作自动关相机**（`ScanScreen` 里 `idleTick` + `LaunchedEffect(cameraOn, idleTick)`），命中后 Toast 提示。
+- 扫描页相机**默认自动开启**：拍照入口是首页「拍照识别」按钮，进入即申请权限并开启相机（`ScanScreen` 内 `LaunchedEffect(Unit)`）。权限被拒时显示「相机未开启」面板与「开启相机拍照」按钮兜底。界面按原生相机排布：顶部左侧关闭(X)、右侧相册，底部变焦(1x/2x/3x)+补光、居中大快门、模式文字标签（营养成分表/配料表）。
+- **30 秒无操作自动关相机**（`ScanScreen` 里 `idleTick` + `LaunchedEffect(cameraOn, idleTick)`），命中后 Toast 提示并回到「相机未开启」面板。
 - `CameraCaptureController.release()` 必须 `provider.unbindAll()`：只把 `camera` 置空不会停止预览取流，用例绑在 Activity 生命周期上，离开页面会继续出帧（实测相机 HAL 28% CPU + 传感器 16%，手机发烫）。
 
 ## 12. 结构化提问工具 ask_user_question（已实现，2026-11-02）

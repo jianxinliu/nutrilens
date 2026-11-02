@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,11 +36,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nutrilens.app.data.ScanImageStore
-import com.nutrilens.app.ui.theme.Muted
+import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -63,7 +64,7 @@ fun ScanThumbnail(path: String?, size: Dp, modifier: Modifier = Modifier) {
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Radius.smShape)
     )
 }
 
@@ -77,8 +78,8 @@ fun ScanImagePreview(path: String?, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(180.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFFEFF3F1))
+            .clip(Radius.lgShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable { full = true },
         contentAlignment = Alignment.Center
     ) {
@@ -92,12 +93,12 @@ fun ScanImagePreview(path: String?, modifier: Modifier = Modifier) {
         Text(
             "原图 · 点击放大",
             color = Color.White,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(8.dp)
-                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .padding(Spacing.sm)
+                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(Radius.sm))
+                .padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
         )
     }
     if (full) FullScreenImage(path = path!!, onDismiss = { full = false })
@@ -121,7 +122,11 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
                 }
         ) {
             if (bmp == null) {
-                Text("图片加载中…", color = Muted, modifier = Modifier.align(Alignment.Center))
+                Text(
+                    "图片加载中…",
+                    color = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.align(Alignment.Center)
+                )
             } else {
                 Image(
                     bitmap = bmp.asImageBitmap(),
@@ -137,7 +142,7 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
                         )
                 )
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.md)) {
                 Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
             }
         }
@@ -145,12 +150,13 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
 }
 
 /** 结果页图片下方的识别来源说明，以及疑似错印等备注。 */
-@androidx.compose.runtime.Composable
+@Composable
 fun SourceNote(src: com.nutrilens.app.vm.RecognitionSource) {
     val label = "由 AI 看图识别"
-    androidx.compose.material3.Text(
-        if (src.note.isBlank()) label else "$label · ${src.note}",
-        fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
-        color = com.nutrilens.app.ui.theme.Muted
+    Text(
+        text = if (src.note.isBlank()) label else "$label · ${src.note}",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Spacing.xxs)
     )
 }

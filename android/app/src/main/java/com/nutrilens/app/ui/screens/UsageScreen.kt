@@ -12,18 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,16 +28,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nutrilens.app.ai.AiPurpose
 import com.nutrilens.app.data.AiUsageEntity
-import com.nutrilens.app.ui.theme.Bad
-import com.nutrilens.app.ui.theme.CardBorder
-import com.nutrilens.app.ui.theme.Muted
-import com.nutrilens.app.ui.theme.Teal500
-import com.nutrilens.app.ui.theme.Teal700
+import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.SegmentedControl
+import com.nutrilens.app.ui.components.SectionHeader
+import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.AiPricing
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -132,52 +126,61 @@ fun UsageScreen(
     val daily = dailyCost(records, now, 14)
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") }
-            Text("AI 费用与用量", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (records.isNotEmpty()) TextButton(onClick = { showConfirm = true }) { Text("清空") }
-        }
+        AppTopBar(
+            title = "AI 费用与用量",
+            onBack = onBack,
+            actions = {
+                if (records.isNotEmpty()) TextButton(onClick = { showConfirm = true }) { Text("清空") }
+            }
+        )
 
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Spacing.screenH, end = Spacing.screenH, top = Spacing.sm, bottom = Spacing.xxxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Period.entries.forEach { p ->
-                        FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.label, fontSize = 12.sp) })
-                    }
-                }
+                SegmentedControl(
+                    options = Period.entries.map { it.label },
+                    selectedIndex = Period.entries.indexOf(period),
+                    onSelect = { period = Period.entries[it] }
+                )
             }
-            item { SummaryCard(totals) }
+            item { SummaryHero(totals) }
             if (records.isNotEmpty()) item { DailyChart(daily) }
             if (byPurpose.isNotEmpty()) item {
-                UsageCard("按用途") {
-                    byPurpose.forEach { (purpose, t) ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader("按用途")
+                AppCard {
+                    byPurpose.forEachIndexed { i, (purpose, t) ->
+                        if (i > 0) Spacer(Modifier.height(Spacing.sm))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(AiPurpose.label(purpose), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(AiPurpose.label(purpose), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                 Text(
                                     "${t.calls} 次 · ${formatTokens(t.tokens)} tokens" +
                                         (if (t.search + t.fetch > 0) " · 检索 ${t.search + t.fetch} 次" else ""),
-                                    fontSize = 11.sp, color = Muted
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(formatYuan(t.cost), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(formatYuan(t.cost), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
             }
-            if (inPeriod.isEmpty()) item {
-                Text(
-                    if (records.isEmpty()) "还没有 AI 调用记录。用 AI 识别标签或生成解读后，这里会记录每次的 token 和费用。" else "这个时间段没有记录。",
-                    color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp)
-                )
+            if (inPeriod.isEmpty()) {
+                item {
+                    AppCard {
+                        Text(
+                            if (records.isEmpty()) "还没有 AI 调用记录。用 AI 识别标签或生成解读后，这里会记录每次的 token 和费用。"
+                            else "这个时间段没有记录。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             } else {
-                item { Text("调用明细（${inPeriod.size}）", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                item { SectionHeader(title = "调用明细", subtitle = "${inPeriod.size} 条") }
                 items(inPeriod.take(200), key = { it.id }) { RecordRow(it) }
             }
             item {
@@ -185,7 +188,8 @@ fun UsageScreen(
                     "费用为估算：按 ${AiPricing.PRICE_SOURCE}，区分缓存命中 / 未命中和高峰 / 空闲时段" +
                         "（高峰为北京时间工作日 9–12 点、14–18 点，法定节假日按工作日估算），联网检索每次 ¥0.005。" +
                         "其他服务商没有内置价格，只记录 token。实际扣费以服务商账单为准。",
-                    fontSize = 11.sp, color = Muted
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -196,57 +200,53 @@ fun UsageScreen(
             onDismissRequest = { showConfirm = false },
             title = { Text("清空用量记录？") },
             text = { Text("只删除本机的统计记录，不影响服务商账单。") },
-            confirmButton = { TextButton(onClick = { showConfirm = false; onClear() }) { Text("清空", color = Bad) } },
+            confirmButton = {
+                TextButton(onClick = { showConfirm = false; onClear() }) {
+                    Text("清空", color = MaterialTheme.extraColors.danger)
+                }
+            },
             dismissButton = { TextButton(onClick = { showConfirm = false }) { Text("取消") } }
         )
     }
 }
 
 @Composable
-private fun UsageCard(title: String, content: @Composable () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
-        modifier = Modifier.fillMaxWidth()
+private fun SummaryHero(t: Totals) {
+    val onHero = MaterialTheme.colorScheme.onPrimary
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(Radius.xlShape)
+            .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
+            .padding(Spacing.xl)
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Spacer(Modifier.height(8.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SummaryCard(t: Totals) {
-    Card(colors = CardDefaults.cardColors(containerColor = Teal700), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text("估算费用", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-            Text(formatYuan(t.cost), color = androidx.compose.ui.graphics.Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Column {
+            Text("估算费用", color = onHero.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
+            Text(formatYuan(t.cost), color = onHero, style = MaterialTheme.typography.displaySmall)
             if (t.unpriced > 0) {
-                Text("另有 ${t.unpriced} 次调用的服务商没有内置价格，未计入", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+                Text("另有 ${t.unpriced} 次调用的服务商无内置价格，未计入", color = onHero.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Spacing.md))
             Row(Modifier.fillMaxWidth()) {
-                Metric("调用", "${t.calls} 次" + if (t.failed > 0) "（失败 ${t.failed}）" else "", Modifier.weight(1f))
-                Metric("Tokens", formatTokens(t.tokens), Modifier.weight(1f))
-                Metric("缓存命中", if (t.prompt > 0) "%.0f%%".format(t.hitRate) else "—", Modifier.weight(1f))
+                HeroMetric("调用", "${t.calls} 次" + if (t.failed > 0) "（失败 ${t.failed}）" else "", Modifier.weight(1f), onHero)
+                HeroMetric("Tokens", formatTokens(t.tokens), Modifier.weight(1f), onHero)
+                HeroMetric("缓存命中", if (t.prompt > 0) "%.0f%%".format(t.hitRate) else "—", Modifier.weight(1f), onHero)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.sm))
             Row(Modifier.fillMaxWidth()) {
-                Metric("输入", formatTokens(t.prompt), Modifier.weight(1f))
-                Metric("输出（含思考）", formatTokens(t.completion), Modifier.weight(1f))
-                Metric("联网检索", "${t.search + t.fetch} 次", Modifier.weight(1f))
+                HeroMetric("输入", formatTokens(t.prompt), Modifier.weight(1f), onHero)
+                HeroMetric("输出（含思考）", formatTokens(t.completion), Modifier.weight(1f), onHero)
+                HeroMetric("联网检索", "${t.search + t.fetch} 次", Modifier.weight(1f), onHero)
             }
         }
     }
 }
 
 @Composable
-private fun Metric(label: String, value: String, modifier: Modifier) {
+private fun HeroMetric(label: String, value: String, modifier: Modifier, onHero: androidx.compose.ui.graphics.Color) {
     Column(modifier) {
-        Text(label, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
-        Text(value, color = androidx.compose.ui.graphics.Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = onHero.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+        Text(value, color = onHero, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -270,7 +270,8 @@ private fun dailyCost(records: List<AiUsageEntity>, now: Long, n: Int): List<Pai
 @Composable
 private fun DailyChart(days: List<Pair<String, Double>>) {
     val max = days.maxOf { it.second }.takeIf { it > 0 } ?: 1.0
-    UsageCard("近 14 天费用") {
+    SectionHeader("近 14 天费用")
+    AppCard {
         Row(
             Modifier.fillMaxWidth().height(110.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -282,15 +283,15 @@ private fun DailyChart(days: List<Pair<String, Double>>) {
                     Box(
                         Modifier.fillMaxWidth().fillMaxHeight(if (v > 0) frac.coerceAtLeast(0.03f) else 0.01f)
                             .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                            .background(if (v > 0) Teal500 else CardBorder)
+                            .background(if (v > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant)
                     )
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(days.first().first, fontSize = 10.sp, color = Muted)
-            Text("最高 ${formatYuan(days.maxOf { it.second })}", fontSize = 10.sp, color = Muted)
-            Text(days.last().first, fontSize = 10.sp, color = Muted)
+        Row(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(days.first().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("最高 ${formatYuan(days.maxOf { it.second })}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(days.last().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -298,32 +299,29 @@ private fun DailyChart(days: List<Pair<String, Double>>) {
 @Composable
 private fun RecordRow(e: AiUsageEntity) {
     val time = remember(e.createdAt) { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(e.createdAt)) }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(AiPurpose.label(e.purpose), fontWeight = FontWeight.Medium, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Text(e.costYuan?.let { formatYuan(it) } ?: "—", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            Text(
-                "$time · ${e.model} · ${"%.1f".format(e.elapsedMs / 1000.0)} 秒" + if (e.requests > 1) " · ${e.requests} 轮" else "",
-                fontSize = 11.sp, color = Muted
-            )
-            Spacer(Modifier.width(2.dp))
-            Text(
-                buildString {
-                    append("输入 ${formatTokens(e.promptTokens)}")
-                    if (e.cacheHitTokens > 0) append("（命中 ${formatTokens(e.cacheHitTokens)}）")
-                    append(" · 输出 ${formatTokens(e.completionTokens)}")
-                    if (e.reasoningTokens > 0) append("（思考 ${formatTokens(e.reasoningTokens)}）")
-                    if (e.searchCalls + e.fetchCalls > 0) append(" · 检索 ${e.searchCalls + e.fetchCalls} 次")
-                },
-                fontSize = 11.sp, color = Muted
-            )
-            if (!e.ok) Text("未完成：${e.note.ifBlank { "请求失败" }}", fontSize = 11.sp, color = Bad)
+    AppCard(contentPadding = Spacing.md) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(AiPurpose.label(e.purpose), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(e.costYuan?.let { formatYuan(it) } ?: "—", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
+        Text(
+            "$time · ${e.model} · ${"%.1f".format(e.elapsedMs / 1000.0)} 秒" + if (e.requests > 1) " · ${e.requests} 轮" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            buildString {
+                append("输入 ${formatTokens(e.promptTokens)}")
+                if (e.cacheHitTokens > 0) append("（命中 ${formatTokens(e.cacheHitTokens)}）")
+                append(" · 输出 ${formatTokens(e.completionTokens)}")
+                if (e.reasoningTokens > 0) append("（思考 ${formatTokens(e.reasoningTokens)}）")
+                if (e.searchCalls + e.fetchCalls > 0) append(" · 检索 ${e.searchCalls + e.fetchCalls} 次")
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!e.ok) {
+            Text("未完成：${e.note.ifBlank { "请求失败" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extraColors.danger)
         }
     }
 }

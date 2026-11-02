@@ -15,7 +15,9 @@ data class AskQuestion(
     val max: Int = 10,
     val step: Int = 1,
     val unit: String = "",
-    val hint: String = ""
+    val hint: String = "",
+    /** 重要问题：用户跳过后，后续每次回答都要提醒，直到回答或提醒满 5 次。 */
+    val important: Boolean = false
 )
 
 /** 一次提问请求：toolCallId 用于把答案作为工具结果回传；replay 是提交后继续对话所需的历史。 */
@@ -54,7 +56,8 @@ object AskQuestions {
                   "max": {"type": "integer", "description": "scale 最大值，默认 10"},
                   "step": {"type": "integer", "description": "scale 步长，默认 1"},
                   "unit": {"type": "string", "description": "scale 单位，如 次/天、碗"},
-                  "hint": {"type": "string", "description": "补充说明，20 字以内"}
+                  "hint": {"type": "string", "description": "补充说明，20 字以内"},
+                  "important": {"type": "boolean", "description": "是否关键信息（年龄/性别/过敏/疾病等）。为 true 时用户跳过会被多次提醒"}
                 },
                 "required": ["id", "title", "type"]
               }
@@ -93,7 +96,8 @@ object AskQuestions {
                     max = max,
                     step = ((o["step"] as? Number)?.toInt() ?: 1).coerceAtLeast(1),
                     unit = (o["unit"] as? String).orEmpty(),
-                    hint = (o["hint"] as? String).orEmpty()
+                    hint = (o["hint"] as? String).orEmpty(),
+                    important = (o["important"] as? Boolean) ?: (o["important"] as? String)?.equals("true", true) ?: false
                 )
             )
         }

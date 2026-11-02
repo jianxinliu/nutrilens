@@ -82,6 +82,18 @@ class AskQuestionsTest {
     }
 
     @Test
+    fun parse_readsImportantFlag() {
+        val qs = AskQuestions.parse(
+            """{"questions":[{"id":"age","title":"你的年龄","type":"single","options":["18-29","30-44"],"important":true},
+               {"id":"goal","title":"你的目标","type":"single","options":["减脂","增肌"]}]}"""
+        )
+        assertEquals(2, qs.size)
+        assertTrue(qs[0].important)
+        assertTrue(!qs[1].important)
+        assertTrue(AskQuestions.SPEC.contains("important"))
+    }
+
+    @Test
     fun spec_describesTool() {
         val spec = AskQuestions.SPEC
         assertTrue(spec.contains("ask_user_question"))

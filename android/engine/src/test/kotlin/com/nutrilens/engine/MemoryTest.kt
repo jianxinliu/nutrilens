@@ -27,14 +27,15 @@ class MemoryTest {
 
     @Test
     fun category_allAndLabelAndValidity() {
-        assertEquals(8, MemoryCategory.all.size)
+        assertEquals(9, MemoryCategory.all.size)
         assertEquals(
             listOf(
-                MemoryCategory.HEALTH, MemoryCategory.GOAL, MemoryCategory.KNOWLEDGE, MemoryCategory.ALLERGY,
-                MemoryCategory.STAGE, MemoryCategory.DIET, MemoryCategory.LOG, MemoryCategory.FAMILY
+                MemoryCategory.PROFILE, MemoryCategory.HEALTH, MemoryCategory.GOAL, MemoryCategory.KNOWLEDGE,
+                MemoryCategory.ALLERGY, MemoryCategory.STAGE, MemoryCategory.DIET, MemoryCategory.LOG, MemoryCategory.FAMILY
             ),
             MemoryCategory.all
         )
+        assertEquals("个人信息", MemoryCategory.label(MemoryCategory.PROFILE))
         assertEquals("健康状况", MemoryCategory.label(MemoryCategory.HEALTH))
         assertEquals("过敏与不耐受", MemoryCategory.label(MemoryCategory.ALLERGY))
         assertEquals("饮食限制与口味", MemoryCategory.label(MemoryCategory.DIET))

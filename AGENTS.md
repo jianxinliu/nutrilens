@@ -99,7 +99,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 用户诉求：作为健康 agent 要了解用户、有记忆，能定时整理更新，用户可查看修改，每条记忆带时间。
 
-记忆分类：健康状况（疾病/忌口）、饮食目标（减脂/备孕/增肌）、反复问过的知识、过敏与不耐受、身体阶段（孕期/哺乳期/年龄）、饮食限制与口味、饮食记录（按周汇总）、家人信息。
+记忆分类：**个人信息**（年龄、性别、身高体重、职业、地区、家庭构成，2026-11-02 新增）、健康状况（疾病/忌口）、饮食目标（减脂/备孕/增肌）、反复问过的知识、过敏与不耐受、身体阶段（孕期/哺乳期）、饮食限制与口味、饮食记录（按周汇总）、家人信息。
+
+个人信息（`MemoryCategory.PROFILE`）的约定：模型只在用户明确说出时记录，一条一个事实（「35 岁」「男性」「身高 175cm，体重 78kg」），有新值以新值为准；描述必须中性客观，不写评价、不贴标签、不做外貌评判、不含歧视性表述；已记录过的年龄/性别不要再问；该分类与健康状况、过敏、身体阶段一样**永不自动归档**。
 
 已确认的规则：
 - 数据**全部存本地**（新增本地记忆表，字段：分类、内容、来源、首次时间、最近提及时间、次数、状态）。
@@ -110,6 +112,12 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 隐私说明要写清楚：记忆只存本机；咨询内容会发给所配置的 AI 服务商，App 本地不另存对话内容。
 - 模型在对话中可调用工具写入记忆，界面显示「已记住：…」小卡片，可撤销。
 - 自动整理（2026-11-02 已实现）：引擎 `engine/MemoryConsolidator.kt` 为纯函数，输入 `MemoryRecord` 列表与当前时间，输出 `Plan{merges, archiveIds, conflictNotes}`。规则：同分类完全重复或包含关系合并（mentions 相加、内容取最长）、`mentions<=1` 且超过 90 天未再提的归档（健康状况/过敏/身体阶段三类永不归档）、同分类内「吃素 / 不吃素」这类肯定-否定短语标注「与记忆…说法相反，请确认」。应用侧 `MemoryRepository.consolidate(now)` 落库，`MainViewModel.maybeTidyMemories()` 在应用回到前台时触发、最多每 6 小时一次（`TIDY_MIN_INTERVAL_MS`），「我的记忆」页有「立即整理」手动入口，页顶显示上次整理结果。整理全程本地完成、不联网。
+
+## 11a. 相机与功耗（2026-11-02）
+
+- 扫描页**默认不打开相机**：静止态显示「相机未开启」面板与「开启相机拍照」按钮，权限也在点按后才申请；开启后左上角有「关闭相机」。
+- **30 秒无操作自动关相机**（`ScanScreen` 里 `idleTick` + `LaunchedEffect(cameraOn, idleTick)`），命中后 Toast 提示。
+- `CameraCaptureController.release()` 必须 `provider.unbindAll()`：只把 `camera` 置空不会停止预览取流，用例绑在 Activity 生命周期上，离开页面会继续出帧（实测相机 HAL 28% CPU + 传感器 16%，手机发烫）。
 
 ## 11. 结构化提问工具 ask_user_question（已实现，2026-11-02）
 
@@ -123,6 +131,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 作答后会话里留一行工具记录，**问题与答案都要有**（`AskQuestions.summary`/`typedSummary`，如「问答：减脂节奏=温和减脂 · 活动量=久坐为主」「问答：目标、活动量 → 已跳过」），与读取记忆等工具一致。
 - 回答语言：设置里可选「跟随系统（默认）/中文/English」(`AiSettings.language`、`KEY_AI_LANGUAGE`)，由 `AgentPrompt.languageRule()` 注入；回答正文与追问卡片用同一种语言。
 - 注意：模型同一轮可能同时调用其他工具，必须先执行其余工具，再为提问工具保留未回传状态，否则 DeepSeek 返回 HTTP 400（assistant tool_calls 必须被每条 tool_call_id 的 tool 消息应答）。
+- 分步作答：一个问题时平铺，多个问题改成一步一题（进度 N/M + 上一个/下一个，末步提交）。
+- 跳过提醒：普通问题跳过最多提醒 3 次（`MAX_ASK_NUDGES`），回答末尾一句话带过；`important=true` 的问题（年龄、性别、过敏、疾病等关键信息）最多提醒 5 次（`MAX_IMPORTANT_NUDGES`），要求放在正文之前单独一行、语气可以坚定。提醒由 `skippedNote()` 注入 system 消息实现。
 
 ## 12. 下阶段待办
 

@@ -36,10 +36,12 @@ import com.nutrilens.app.ui.theme.CardBorder
 import com.nutrilens.app.ui.theme.Good
 import com.nutrilens.app.ui.theme.Muted
 import com.nutrilens.app.ui.theme.Surf
+import com.nutrilens.app.ui.theme.Teal700
 import com.nutrilens.app.ui.theme.Warn
 import com.nutrilens.engine.Additive
 import com.nutrilens.engine.AdditiveRisk
 import com.nutrilens.engine.IngredientAnalysis
+import com.nutrilens.engine.IngredientInsights
 
 private fun riskColor(risk: AdditiveRisk): Color = when (risk) {
     AdditiveRisk.LOW -> Good
@@ -59,7 +61,10 @@ fun IngredientResultScreen(
     analysis: IngredientAnalysis?,
     imagePath: String? = null,
     onBack: () -> Unit,
-    onOpenLibrary: () -> Unit
+    onOpenLibrary: () -> Unit,
+    aiConfigured: Boolean = false,
+    onOpenAi: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -91,6 +96,8 @@ fun IngredientResultScreen(
         ) {
             if (imagePath != null) item { ScanImagePreview(imagePath) }
             item { VerdictCard(analysis) }
+            if (analysis.insights.flags.isNotEmpty()) item { JudgeCard(analysis.insights) }
+            item { IngredientAiCard(aiConfigured, onOpenAi, onOpenSettings) }
             item { SectionCard("成分清单（${analysis.items.size} 项）") {
                 if (analysis.items.isEmpty()) {
                     Text("未拆出具体成分。", color = Muted, fontSize = 13.sp)
@@ -117,6 +124,8 @@ fun IngredientResultScreen(
             } }
             item {
                 SectionCard("识别到的食品添加剂（${analysis.additives.size} 种）") {
+                    Text(analysis.verdictSummary, fontSize = 12.sp, color = Muted)
+                    Spacer(Modifier.height(8.dp))
                     if (analysis.additives.isEmpty()) {
                         Text("未识别到本库收录的常见食品添加剂。", color = Muted, fontSize = 13.sp)
                     } else {
@@ -144,23 +153,82 @@ fun IngredientResultScreen(
     }
 }
 
+private fun levelColor(level: String): Color = when (level) {
+    "bad" -> Bad
+    "warn" -> Warn
+    "good" -> Good
+    "info" -> Teal700
+    else -> Muted
+}
+
 @Composable
 private fun VerdictCard(a: IngredientAnalysis) {
-    val color = when (a.verdictLevel) {
-        "caution" -> Bad
-        "note" -> Warn
-        "low" -> Good
-        else -> Muted
-    }
+    val i = a.insights
+    val color = levelColor(i.level)
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.10f)),
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(Modifier.padding(18.dp)) {
-            Text(a.verdictTitle, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = color)
+            Text(i.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = color)
             Spacer(Modifier.height(6.dp))
-            Text(a.verdictSummary, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(i.summary, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+            if (i.allergens.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("致敏物质：${i.allergens.keys.joinToString("、")}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Bad)
+            }
+        }
+    }
+}
+
+@Composable
+private fun JudgeCard(i: IngredientInsights) {
+    SectionCard("配料解读") {
+        i.flags.forEachIndexed { idx, f ->
+            if (idx > 0) Spacer(Modifier.height(10.dp))
+            val c = levelColor(f.level)
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    when (f.level) { "bad" -> "高"; "warn" -> "注意"; "good" -> "好"; else -> "提示" },
+                    fontSize = 11.sp, color = c,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(f.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(f.detail, fontSize = 13.sp)
+                    if (f.source.isNotBlank()) Text("依据：${f.source}", fontSize = 11.sp, color = Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("配料按加入量从多到少排列（GB 7718-2011），排位只能说明相对多少，具体含量请看营养成分表。", fontSize = 12.sp, color = Muted)
+    }
+}
+
+@Composable
+private fun IngredientAiCard(configured: Boolean, onOpen: () -> Unit, onOpenSettings: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Teal700.copy(alpha = 0.08f))
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("AI 配料表解读", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Teal700)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (configured)
+                    "让 AI 结合本地判断、GB 2760 / GB 7718 和膳食指南，逐项解释主要配料和添加剂、这款食品适合谁、怎么吃。只发送配料文字，不上传照片。"
+                else
+                    "尚未配置 AI Provider。配置后可由 AI 进一步解读配料表；本地判断不受影响。",
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = if (configured) onOpen else onOpenSettings) {
+                Text(if (configured) "生成 AI 解读" else "去配置 Provider")
+            }
         }
     }
 }

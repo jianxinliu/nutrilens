@@ -16,7 +16,9 @@ data class IngredientAnalysis(
     val notes: List<String>,
     val verdictLevel: String,
     val verdictTitle: String,
-    val verdictSummary: String
+    val verdictSummary: String,
+    /** 配料本身的判断：糖/油/盐排位、反式脂肪风险、甜味剂、致敏物质等。 */
+    val insights: IngredientInsights = IngredientInsights.EMPTY
 )
 
 /**
@@ -96,7 +98,8 @@ object IngredientParser {
             notes = notes,
             verdictLevel = level,
             verdictTitle = title,
-            verdictSummary = summary
+            verdictSummary = summary,
+            insights = IngredientJudge.judge(items, additives.toList())
         )
     }
 

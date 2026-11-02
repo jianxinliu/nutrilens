@@ -54,6 +54,7 @@ fun AiAdvisorScreen(
     ai: AiChatState,
     configured: Boolean,
     providerLabel: String,
+    title: String = "AI 健康顾问",
     onBack: () -> Unit,
     onSend: (String) -> Unit,
     onRetry: () -> Unit,
@@ -77,7 +78,7 @@ fun AiAdvisorScreen(
                 Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
             }
             Column(Modifier.weight(1f)) {
-                Text("AI 健康顾问", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (configured) Text("Provider：$providerLabel", fontSize = 11.sp, color = Muted)
             }
             if (ai.messages.isNotEmpty()) {
@@ -158,7 +159,7 @@ fun AiAdvisorScreen(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("继续问健康顾问…") },
+                placeholder = { Text("继续追问…") },
                 modifier = Modifier.weight(1f),
                 maxLines = 4
             )

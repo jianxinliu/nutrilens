@@ -105,4 +105,39 @@ class AdditiveTest {
         val a = IngredientParser.parse(t)
         assertEquals(listOf("姜黄（添加量46%）", "肉桂", "姜", "黑胡椒", "肉豆蔻", "丁香"), a.items.map { it.text })
     }
+
+    // ---------- 配料本身的判断 ----------
+    @Test
+    fun judge_sugarFirstIsBad() {
+        val a = IngredientParser.parse("配料：白砂糖、小麦粉、氢化植物油、全脂乳粉、鸡蛋、食用盐、碳酸氢钠")
+        val i = a.insights
+        assertEquals("bad", i.level)
+        assertTrue(i.sugarSources.contains("白砂糖"))
+        assertTrue(i.transFatRisk.contains("氢化植物油"))
+        assertTrue(i.allergens.keys.containsAll(setOf("含麸质谷物", "乳及乳制品", "蛋类")), "${i.allergens}")
+    }
+
+    @Test
+    fun judge_simpleIsGood() {
+        val i = IngredientParser.parse("配料：甜菜根").insights
+        assertEquals("good", i.level)
+        assertTrue(i.flags.first().title.contains("配料简单"))
+        assertTrue(i.allergens.isEmpty())
+    }
+
+    @Test
+    fun judge_sweetenerNotSugar() {
+        val i = IngredientParser.parse("配料：水、赤藓糖醇、三氯蔗糖、柠檬酸、乳酸钙、食用香精").insights
+        assertTrue(i.sugarSources.isEmpty(), "糖醇/三氯蔗糖不是添加糖: ${i.sugarSources}")
+        assertTrue(i.sweeteners.containsAll(listOf("赤藓糖醇", "三氯蔗糖")))
+        assertFalse(i.allergens.containsKey("乳及乳制品"), "乳酸钙不是乳制品")
+    }
+
+    @Test
+    fun judge_multipleSugars() {
+        val i = IngredientParser.parse("配料：水、牛奶、白砂糖、果葡糖浆、可可粉、卡拉胶").insights
+        assertEquals(listOf("白砂糖", "果葡糖浆"), i.sugarSources)
+        assertTrue(i.flags.any { it.level == "warn" && it.title.contains("2 种添加糖") })
+        assertFalse(i.allergens.containsKey("大豆"))
+    }
 }

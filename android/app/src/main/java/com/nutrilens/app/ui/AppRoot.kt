@@ -52,6 +52,7 @@ import com.nutrilens.app.ui.screens.SettingsScreen
 import com.nutrilens.app.ui.theme.Surf
 import com.nutrilens.app.vm.MainViewModel
 import com.nutrilens.app.vm.ScanMode
+import com.nutrilens.app.vm.AiTopic
 import com.nutrilens.app.vm.Screen
 
 private data class TabItem(val screen: Screen, val label: String, val icon: ImageVector)
@@ -65,6 +66,7 @@ fun AppRoot(vm: MainViewModel) {
     val resultImage by vm.resultImage.collectAsStateWithLifecycle()
     val ingredientImage by vm.ingredientImage.collectAsStateWithLifecycle()
     val ai by vm.ai.collectAsStateWithLifecycle()
+    val aiTopic by vm.aiTopic.collectAsStateWithLifecycle()
     val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
@@ -129,7 +131,10 @@ fun AppRoot(vm: MainViewModel) {
                     analysis = ingredientResult,
                     imagePath = ingredientImage,
                     onBack = { vm.navigate(Screen.SCAN) },
-                    onOpenLibrary = vm::openAdditiveLibrary
+                    onOpenLibrary = vm::openAdditiveLibrary,
+                    aiConfigured = aiCfg.isConfigured,
+                    onOpenAi = vm::openIngredientAi,
+                    onOpenSettings = { vm.navigate(Screen.SETTINGS) }
                 )
                 Screen.ADDITIVES -> AdditiveLibraryScreen(
                     onBack = { vm.navigate(Screen.SCAN) }
@@ -147,7 +152,8 @@ fun AppRoot(vm: MainViewModel) {
                     ai = ai,
                     configured = aiCfg.isConfigured,
                     providerLabel = aiCfg.providerLabel,
-                    onBack = { vm.navigate(Screen.RESULT) },
+                    title = if (aiTopic == AiTopic.INGREDIENTS) "AI 配料表解读" else "AI 健康顾问",
+                    onBack = vm::closeAi,
                     onSend = vm::askAi,
                     onRetry = vm::retryAi,
                     onOpenSettings = { vm.navigate(Screen.SETTINGS) },

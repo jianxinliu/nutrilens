@@ -9,6 +9,7 @@ import com.nutrilens.app.ai.AiChatState
 import com.nutrilens.app.ai.AiClient
 import com.nutrilens.app.ai.AiMessage
 import com.nutrilens.app.ai.HealthAdvisorPrompt
+import com.nutrilens.app.ai.IngredientAdvisorPrompt
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.HistoryEntity
 import com.nutrilens.app.ocr.BitmapMapper
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -35,6 +37,8 @@ import kotlinx.coroutines.withContext
 enum class Screen { SCAN, RESULT, HISTORY, MANUAL, ABOUT, SETTINGS, AI, INGREDIENT_RESULT, ADDITIVES }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
+
+enum class AiTopic { NUTRITION, INGREDIENTS }
 
 data class UiState(
     val screen: Screen = Screen.SCAN,
@@ -77,8 +81,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前分析对应的标签原文（供 AI 上下文使用）。 */
     private var currentRawText: String = ""
 
+    /** 营养解读与配料表解读各自一份对话，互不覆盖。 */
     private val _ai = MutableStateFlow(AiChatState())
-    val ai: StateFlow<AiChatState> = _ai.asStateFlow()
+    private val _ingredientAi = MutableStateFlow(AiChatState())
+    private val _aiTopic = MutableStateFlow(AiTopic.NUTRITION)
+    val aiTopic: StateFlow<AiTopic> = _aiTopic.asStateFlow()
+    val ai: StateFlow<AiChatState> = combine(_aiTopic, _ai, _ingredientAi) { t, n, i ->
+        if (t == AiTopic.INGREDIENTS) i else n
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, AiChatState())
+
+    /** 配料表原文（与营养标签原文分开，避免两种 AI 上下文串台）。 */
+    private var ingredientRawText: String = ""
+
+    private fun chatFlow(t: AiTopic): MutableStateFlow<AiChatState> =
+        if (t == AiTopic.INGREDIENTS) _ingredientAi else _ai
 
     val aiSettings: StateFlow<AiSettings> =
         settings.aiSettingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, AiSettings())
@@ -158,67 +174,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openAiAdvisor() {
+    fun openAiAdvisor() = openAi(AiTopic.NUTRITION)
+
+    fun openIngredientAi() = openAi(AiTopic.INGREDIENTS)
+
+    private fun openAi(t: AiTopic) {
+        _aiTopic.value = t
         _ui.update { it.copy(screen = Screen.AI, error = null) }
-        if (_ai.value.messages.isEmpty() && !_ai.value.loading) {
-            generateAiInterpretation()
-        }
+        val st = chatFlow(t).value
+        if (st.messages.isEmpty() && !st.loading) generateAiInterpretation()
+    }
+
+    /** AI 页返回到对应的结果页。 */
+    fun closeAi() {
+        navigate(if (_aiTopic.value == AiTopic.INGREDIENTS) Screen.INGREDIENT_RESULT else Screen.RESULT)
     }
 
     fun generateAiInterpretation() {
-        val result = _result.value
-        if (result == null || !result.ok) {
-            _ai.update { it.copy(error = "没有可解读的分析结果，请先扫描或手动输入营养成分表。") }
-            return
+        val t = _aiTopic.value
+        val chat = chatFlow(t)
+        val first = if (t == AiTopic.INGREDIENTS) {
+            val a = _ingredientResult.value
+            if (a == null || !a.ok) {
+                chat.update { it.copy(error = "没有可解读的配料表，请先扫描或手动输入配料表。") }
+                return
+            }
+            AiMessage("user", IngredientAdvisorPrompt.interpretationRequest())
+        } else {
+            val result = _result.value
+            if (result == null || !result.ok) {
+                chat.update { it.copy(error = "没有可解读的分析结果，请先扫描或手动输入营养成分表。") }
+                return
+            }
+            AiMessage("user", HealthAdvisorPrompt.interpretationRequest())
         }
-        val first = AiMessage("user", HealthAdvisorPrompt.interpretationRequest())
-        _ai.update { it.copy(messages = listOf(first), loading = true, error = null) }
-        launchAi(_ai.value.messages)
+        chat.update { it.copy(messages = listOf(first), loading = true, error = null) }
+        launchAi(t, chat.value.messages)
     }
 
     fun askAi(question: String) {
         val q = question.trim()
         if (q.isBlank()) return
-        val messages = _ai.value.messages + AiMessage("user", q)
-        _ai.update { it.copy(messages = messages, loading = true, error = null) }
-        launchAi(messages)
+        val t = _aiTopic.value
+        val chat = chatFlow(t)
+        val messages = chat.value.messages + AiMessage("user", q)
+        chat.update { it.copy(messages = messages, loading = true, error = null) }
+        launchAi(t, messages)
     }
 
     fun retryAi() {
-        val state = _ai.value
+        val t = _aiTopic.value
+        val chat = chatFlow(t)
+        val state = chat.value
         if (state.messages.isEmpty()) {
             generateAiInterpretation()
             return
         }
-        _ai.update { it.copy(loading = true, error = null) }
-        launchAi(state.messages)
+        chat.update { it.copy(loading = true, error = null) }
+        launchAi(t, state.messages)
     }
 
     fun clearAiChat() {
-        _ai.value = AiChatState()
+        chatFlow(_aiTopic.value).value = AiChatState()
     }
 
-    private fun launchAi(messages: List<AiMessage>) {
-        val result = _result.value
+    private fun launchAi(t: AiTopic, messages: List<AiMessage>) {
+        val chat = chatFlow(t)
+        val payload = mutableListOf<AiMessage>()
+        if (t == AiTopic.INGREDIENTS) {
+            payload.add(AiMessage("system", IngredientAdvisorPrompt.SYSTEM_PROMPT))
+            _ingredientResult.value?.takeIf { it.ok }?.let {
+                payload.add(AiMessage("system", IngredientAdvisorPrompt.contextMessage(it, ingredientRawText)))
+            }
+        } else {
+            payload.add(AiMessage("system", HealthAdvisorPrompt.SYSTEM_PROMPT))
+            _result.value?.takeIf { it.ok }?.let {
+                payload.add(AiMessage("system", HealthAdvisorPrompt.contextMessage(it, currentRawText)))
+            }
+        }
+        payload.addAll(messages)
         viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrDefault(AiSettings())
             if (!cfg.isConfigured) {
-                _ai.update { it.copy(loading = false, error = "尚未配置 AI Provider，请到「设置」中配置后再试。") }
+                chat.update { it.copy(loading = false, error = "尚未配置 AI Provider，请到「设置」中配置后再试。") }
                 return@launch
             }
-            val payload = mutableListOf(AiMessage("system", HealthAdvisorPrompt.SYSTEM_PROMPT))
-            if (result != null && result.ok) {
-                payload.add(AiMessage("system", HealthAdvisorPrompt.contextMessage(result, currentRawText)))
-            }
-            payload.addAll(messages)
             val res = withContext(Dispatchers.IO) { AiClient.chat(cfg, payload) }
             res.onSuccess { reply ->
-                _ai.update { s ->
-                    s.copy(loading = false, error = null, messages = s.messages + AiMessage("assistant", reply))
-                }
-            }.onFailure { t ->
-                _ai.update { s ->
-                    s.copy(loading = false, error = t.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置")
+                chat.update { s -> s.copy(loading = false, error = null, messages = s.messages + AiMessage("assistant", reply)) }
+            }.onFailure { e ->
+                chat.update { s ->
+                    s.copy(loading = false, error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置")
                 }
             }
         }
@@ -305,7 +351,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (analysis.ok) {
                     _ingredientResult.value = analysis
                     _ingredientImage.value = imagePathHolder
-                    currentRawText = text
+                    ingredientRawText = text
+                    _ingredientAi.value = AiChatState()
                 }
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$ocrDebug")
                 _ui.update {
@@ -335,7 +382,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(text) }
             _ingredientResult.value = analysis
             _ingredientImage.value = null
-            currentRawText = text
+            if (analysis.ok) {
+                ingredientRawText = text
+                _ingredientAi.value = AiChatState()
+            }
             _ui.update {
                 it.copy(
                     processing = false,

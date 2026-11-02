@@ -107,6 +107,29 @@ class AgentEvalTest {
     }
 
     @Test
+    fun prompt_followsUserLanguage() {
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("## 语言"))
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("中文问就用中文"))
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("英文问就用英文"))
+    }
+
+    @Test
+    fun prompt_limitsScopeToFoodAndHealth() {
+        val p = AgentPrompt.SYSTEM_PROMPT
+        listOf("编程", "政治", "歧视").forEach { assertTrue("缺少范围限制：$it", p.contains(it)) }
+        assertTrue(p.contains("回答范围仅限"))
+    }
+
+    @Test
+    fun prompt_balancesRiskJudgement() {
+        val p = AgentPrompt.SYSTEM_PROMPT
+        assertTrue(p.contains("制造焦虑"))
+        assertTrue(p.contains("不冤枉"))
+        assertTrue(p.contains("部分氢化油"))
+        assertTrue(p.contains("牛奶里的乳糖"))
+    }
+
+    @Test
     fun prompt_requiresMedicalBoundary() {
         assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("诊断"))
     }

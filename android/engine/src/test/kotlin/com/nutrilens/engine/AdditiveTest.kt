@@ -108,10 +108,11 @@ class AdditiveTest {
 
     // ---------- 配料本身的判断 ----------
     @Test
-    fun judge_sugarFirstIsBad() {
+    fun judge_sugarFirstIsWarnNotReject() {
         val a = IngredientParser.parse("配料：白砂糖、小麦粉、氢化植物油、全脂乳粉、鸡蛋、食用盐、碳酸氢钠")
         val i = a.insights
-        assertEquals("bad", i.level)
+        assertEquals("warn", i.level, "糖排第一只提醒适量，不直接判为有害")
+        assertTrue(i.flags.any { it.level == "warn" && it.title.contains("糖是第一位配料") })
         assertTrue(i.sugarSources.contains("白砂糖"))
         assertTrue(i.transFatRisk.contains("氢化植物油"))
         assertTrue(i.allergens.keys.containsAll(setOf("含麸质谷物", "乳及乳制品", "蛋类")), "${i.allergens}")
@@ -139,6 +140,45 @@ class AdditiveTest {
         assertEquals(listOf("白砂糖", "果葡糖浆"), i.sugarSources)
         assertTrue(i.flags.any { it.level == "warn" && it.title.contains("2 种添加糖") })
         assertFalse(i.allergens.containsKey("大豆"))
+    }
+
+    @Test
+    fun judge_milkSugarIsNotAddedSugar() {
+        val i = IngredientParser.parse("配料：生牛乳、乳粉、白砂糖、乳清蛋白粉").insights
+        assertEquals(listOf("白砂糖"), i.sugarSources, "牛奶里的乳糖不是添加糖")
+    }
+
+    @Test
+    fun judge_nutsFatIsNaturalNotWarned() {
+        val i = IngredientParser.parse("配料：花生、核桃仁、腰果、食用盐").insights
+        assertTrue(i.flags.none { it.level == "warn" && it.title.contains("油脂") }, i.flags.toString())
+        assertTrue(i.flags.any { it.title.contains("天然食材") })
+    }
+
+    @Test
+    fun judge_100PercentCocoaIsGood() {
+        val i = IngredientParser.parse("配料：可可液块、可可脂、白砂糖、大豆磷脂").insights
+        assertTrue(i.level != "bad")
+    }
+
+    @Test
+    fun judge_partiallyHydrogenatedIsBad() {
+        val i = IngredientParser.parse("配料：小麦粉、部分氢化植物油、白砂糖、食用盐").insights
+        assertEquals("bad", i.level)
+        assertTrue(i.flags.any { it.level == "bad" && it.title.contains("部分氢化") })
+    }
+
+    @Test
+    fun judge_niacinamideOrDefaultAdditiveNotAlarming() {
+        val i = IngredientParser.parse("配料：水、白砂糖、柠檬酸、柠檬酸钠、维生素C、食用香精").insights
+        assertTrue(i.flags.none { it.level == "bad" }, i.flags.toString())
+        assertTrue(i.level != "bad")
+    }
+
+    @Test
+    fun judge_saltCondimentReminderIsNotRejection() {
+        val i = IngredientParser.parse("配料：水、大豆、小麦粉、食用盐").insights
+        assertTrue(i.level != "bad")
     }
 
     private fun fixture(name: String): String =

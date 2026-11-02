@@ -51,7 +51,7 @@ class AiLabelTextTest {
         assertTrue(a.ok)
         assertEquals("白砂糖", a.items.first().text)
         assertEquals(6, a.items.size)
-        assertEquals("bad", a.insights.level)
+        assertEquals("warn", a.insights.level, "糖排第一只提醒适量")
     }
 
     @Test

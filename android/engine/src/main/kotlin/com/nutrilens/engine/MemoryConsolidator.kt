@@ -47,6 +47,7 @@ object MemoryConsolidator {
 
     /** 永不归档的分类：健康、过敏、身体阶段必须 100% 保留。 */
     private val NEVER_ARCHIVE = setOf(
+        MemoryCategory.PROFILE,
         MemoryCategory.HEALTH,
         MemoryCategory.ALLERGY,
         MemoryCategory.STAGE

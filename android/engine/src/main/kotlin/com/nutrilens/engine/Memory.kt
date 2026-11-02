@@ -10,6 +10,7 @@ import java.util.Locale
  * 分类字段只用于界面分组展示，避免因为用户把一条记忆归类到不同分类而漏判。
  */
 object MemoryCategory {
+    const val PROFILE = "profile"      // 用户基本信息：年龄、性别、身高体重、职业等
     const val HEALTH = "health"        // 健康状况：高血压要少盐、痛风、糖尿病
     const val GOAL = "goal"            // 饮食目标：减脂、增肌、备孕
     const val KNOWLEDGE = "knowledge"  // 反复问过的知识
@@ -19,9 +20,10 @@ object MemoryCategory {
     const val LOG = "log"              // 饮食记录（按周汇总）
     const val FAMILY = "family"        // 家人信息
 
-    val all: List<String> = listOf(HEALTH, GOAL, KNOWLEDGE, ALLERGY, STAGE, DIET, LOG, FAMILY)
+    val all: List<String> = listOf(PROFILE, HEALTH, GOAL, KNOWLEDGE, ALLERGY, STAGE, DIET, LOG, FAMILY)
 
     fun label(key: String): String = when (key) {
+        PROFILE -> "个人信息"
         HEALTH -> "健康状况"
         GOAL -> "饮食目标"
         KNOWLEDGE -> "知识"

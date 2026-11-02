@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,6 +72,7 @@ import com.nutrilens.app.vm.MainViewModel
 import com.nutrilens.app.vm.ScanMode
 import com.nutrilens.app.vm.Screen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -102,6 +104,15 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val controller = remember { CameraCaptureController() }
     // 关闭相机或离开页面时解绑，确保预览不再后台取流
     LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }
+    // 30 秒无操作自动关相机省电；任何触摸都会重新计时
+    var idleTick by remember { mutableStateOf(0) }
+    LaunchedEffect(cameraOn, idleTick) {
+        if (cameraOn) {
+            delay(30_000)
+            cameraOn = false
+            Toast.makeText(context, "相机已自动关闭（30 秒未操作）", Toast.LENGTH_SHORT).show()
+        }
+    }
     DisposableEffect(Unit) { onDispose { controller.release() } }
     val scope = rememberCoroutineScope()
 
@@ -119,7 +130,19 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent()
+                        idleTick++
+                    }
+                }
+            }
+    ) {
         if (cameraOn && hasPermission) {
             CameraScanner(
                 controller = controller,

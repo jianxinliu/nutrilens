@@ -81,6 +81,7 @@ private val CONSULT_STARTERS = listOf(
 @Composable
 fun AppRoot(vm: MainViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val showProfileIntro by vm.showProfileIntro.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
@@ -297,7 +298,10 @@ fun AppRoot(vm: MainViewModel) {
                     onConfirmMemory = vm::confirmPendingMemory,
                     onUndoMemory = vm::undoPendingMemory,
                     onSubmitAsk = vm::submitAskAnswers,
-                    onSkipAsk = vm::skipAsk
+                    onSkipAsk = vm::skipAsk,
+                    showProfileIntro = showProfileIntro,
+                    onSaveProfileIntro = vm::saveProfileIntro,
+                    onDismissProfileIntro = vm::dismissProfileIntro
                 )
             }
         }

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.AiChatState
 import com.nutrilens.app.ai.AiMessage
 import com.nutrilens.app.ai.AiSource
+import com.nutrilens.app.ui.ProfileIntroCard
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
@@ -140,7 +141,10 @@ fun AiAdvisorScreen(
     onConfirmMemory: (String) -> Unit = {},
     onUndoMemory: (String) -> Unit = {},
     onSubmitAsk: (Map<String, String>) -> Unit = {},
-    onSkipAsk: () -> Unit = {}
+    onSkipAsk: () -> Unit = {},
+    showProfileIntro: Boolean = false,
+    onSaveProfileIntro: (Map<String, String>) -> Unit = {},
+    onDismissProfileIntro: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     // 最新一次回答的追问卡片；没有对话时用开场卡片
@@ -202,6 +206,11 @@ fun AiAdvisorScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (showProfileIntro && ai.messages.none { !it.hidden } && !ai.loading) {
+                item(key = "profile-intro") {
+                    ProfileIntroCard(onSave = onSaveProfileIntro, onDismiss = onDismissProfileIntro)
+                }
+            }
             if (ai.messages.none { !it.hidden } && !ai.loading && starters.isNotEmpty()) {
                 item {
                     Column(Modifier.padding(top = Spacing.md, bottom = Spacing.xs)) {
@@ -234,6 +243,23 @@ fun AiAdvisorScreen(
             }
             items(pendingMemories, key = { it.id }) { p ->
                 MemoryCandidateCard(p, onConfirm = { onConfirmMemory(p.id) }, onUndo = { onUndoMemory(p.id) })
+            }
+            if (ai.importantSkipped.isNotEmpty()) {
+                item(key = "important-" + ai.importantSkipped.joinToString("|")) {
+                    AppCard(containerColor = MaterialTheme.extraColors.warningContainer, border = false) {
+                        Text(
+                            "还有关键信息没填：" + ai.importantSkipped.joinToString("、"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(Spacing.xxs))
+                        Text(
+                            "方便时告诉我，给的建议会更贴合你；也可以在「我的 → 我的记忆」里补充。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
             ai.pendingAsk?.let { ask ->
                 item(key = "ask-${ask.toolCallId}") {

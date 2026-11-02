@@ -82,6 +82,30 @@ class AskQuestionsTest {
     }
 
     @Test
+    fun parse_readsImportantFlag() {
+        val qs = AskQuestions.parse(
+            """{"questions":[{"id":"age","title":"你的年龄","type":"single","options":["18-29","30-44"],"important":true},
+               {"id":"goal","title":"你的目标","type":"single","options":["减脂","增肌"]}]}"""
+        )
+        assertEquals(2, qs.size)
+        assertTrue(qs[0].important)
+        assertTrue(!qs[1].important)
+        assertTrue(AskQuestions.SPEC.contains("important"))
+    }
+
+    @Test
+    fun parse_supportsTextQuestion() {
+        val qs = AskQuestions.parse(
+            """{"questions":[{"id":"taste","title":"口味偏好","type":"text","hint":"例如清淡、爱辣"}]}"""
+        )
+        assertEquals(1, qs.size)
+        assertEquals("text", qs[0].type)
+        assertTrue(qs[0].options.isEmpty())
+        assertTrue(AskQuestions.SPEC.contains("\"text\""))
+        assertEquals("问：口味偏好\n答：清淡少油", AskQuestions.answerText(qs, mapOf("taste" to "清淡少油")))
+    }
+
+    @Test
     fun spec_describesTool() {
         val spec = AskQuestions.SPEC
         assertTrue(spec.contains("ask_user_question"))

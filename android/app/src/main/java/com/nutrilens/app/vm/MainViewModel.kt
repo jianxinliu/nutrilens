@@ -269,6 +269,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val memoryEnabled: StateFlow<Boolean> =
         settings.memoryEnabledFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /**
+     * 「认识你」卡片是否展示：没有填写过、且记忆里还没有个人信息时才展示。
+     * 记忆开关打开后才有意义，否则写了也存不进去。
+     */
+    val showProfileIntro: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(
+        memories, memoryEnabled,
+        settings.profileIntroDoneFlow
+    ) { list, enabled, done ->
+        enabled && !done && list.none { it.category == com.nutrilens.engine.MemoryCategory.PROFILE }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** 保存「认识你」卡片里的答案：逐个分类写入本地记忆。 */
+    fun saveProfileIntro(answers: Map<String, String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pairs = listOf(
+                com.nutrilens.engine.MemoryCategory.PROFILE to answers["age"]?.takeIf { it.isNotBlank() }?.let { "年龄段 $it" },
+                com.nutrilens.engine.MemoryCategory.PROFILE to answers["sex"]?.takeIf { it.isNotBlank() && it != "不便透露" }?.let { "性别 $it" },
+                com.nutrilens.engine.MemoryCategory.GOAL to answers["goal"]?.takeIf { it.isNotBlank() }?.let { "目标：$it" },
+                com.nutrilens.engine.MemoryCategory.DIET to answers["diet"]?.takeIf { it.isNotBlank() && !it.contains("无忌口") }?.let { "饮食：$it" },
+                com.nutrilens.engine.MemoryCategory.ALLERGY to answers["allergy"]?.takeIf { it.isNotBlank() && it != "无" }?.let { "避开：$it" }
+            )
+            pairs.forEach { (cat, text) ->
+                if (text != null) runCatching { memoryRepo.remember(cat, text, source = "profile_intro") }
+            }
+            runCatching { settings.setProfileIntroDone(true) }
+        }
+    }
+
+    fun dismissProfileIntro() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { settings.setProfileIntroDone(true) } }
+    }
+
     val memoryConsentAsked: StateFlow<Boolean> =
         settings.memoryConsentAskedFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -614,13 +646,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 用户回答模型的结构化提问：把答案作为工具结果回传，继续同一轮对话。 */
     /** 用户跳过的提问：每条最多提醒 MAX_ASK_NUDGES 次，之后不再提。 */
-    private data class SkippedAsk(val title: String, var nudges: Int = 0)
+    private data class SkippedAsk(val title: String, var nudges: Int = 0, val important: Boolean = false)
     private val skippedAsks = mutableMapOf<AiTopic, MutableList<SkippedAsk>>()
 
     private fun rememberSkipped(t: AiTopic, questions: List<com.nutrilens.app.ai.AskQuestion>, answers: Map<String, String>) {
         val list = skippedAsks.getOrPut(t) { mutableListOf() }
         questions.filter { answers[it.id].isNullOrBlank() }.forEach { q ->
-            if (list.none { it.title == q.title }) list += SkippedAsk(q.title)
+            if (list.none { it.title == q.title }) list += SkippedAsk(q.title, important = q.important)
         }
         // 已经答过的，从待补充里移除
         questions.filter { !answers[it.id].isNullOrBlank() }.forEach { q ->
@@ -628,15 +660,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 仍未补充的关键信息标题，界面固定显示一行。 */
+    private fun importantPending(t: AiTopic): List<String> =
+        skippedAsks[t]?.filter { it.important }?.map { it.title }?.distinct().orEmpty()
+
     /** 生成「待补充信息」提示，并把提醒次数 +1；达到上限后不再提示。 */
     private fun skippedNote(t: AiTopic): String {
-        val list = skippedAsks[t]?.filter { it.nudges < MAX_ASK_NUDGES } ?: return ""
+        val list = skippedAsks[t]?.filter { it.nudges < if (it.important) MAX_IMPORTANT_NUDGES else MAX_ASK_NUDGES } ?: return ""
         if (list.isEmpty()) return ""
         list.forEach { it.nudges++ }
-        val titles = list.joinToString("、") { it.title }
-        val round = list.maxOf { it.nudges }
-        skippedAsks[t]?.removeAll { it.nudges >= MAX_ASK_NUDGES }
-        return "【待补充信息】用户跳过了这些提问：$titles。请在本次回答最后单独一行用一句话提醒用户方便时补充（例如「方便的话告诉我你的活动量，我可以算得更准」），不要重复弹同样的选择题。这是第 $round 次提醒，最多提醒 $MAX_ASK_NUDGES 次，之后不再提。"
+        val important = list.filter { it.important }
+        val normal = list.filter { !it.important }
+        skippedAsks[t]?.removeAll { it.nudges >= if (it.important) MAX_IMPORTANT_NUDGES else MAX_ASK_NUDGES }
+        chatFlow(t).update { it.copy(importantSkipped = importantPending(t)) }
+        val parts = ArrayList<String>()
+        if (important.isNotEmpty()) {
+            parts += "【重要信息待补充】用户跳过了这些关键问题：${important.joinToString("、") { it.title }}。" +
+                "请在本次回答的最前面、正文之前单独一行，明确提醒用户补充（例如「先补一个关键信息：你多大年龄？我按年龄给更准的建议」），" +
+                "语气可以坚定一些但不要责备；不要重复弹同样的选择题。这是第 ${important.maxOf { it.nudges }} 次提醒，最多 $MAX_IMPORTANT_NUDGES 次。"
+        }
+        if (normal.isNotEmpty()) {
+            parts += "【待补充信息】用户跳过了这些提问：${normal.joinToString("、") { it.title }}。" +
+                "请在本次回答最后单独一行用一句话提醒用户方便时补充（例如「方便的话告诉我你的活动量，我可以算得更准」），" +
+                "不要重复弹同样的选择题。这是第 ${normal.maxOf { it.nudges }} 次提醒，最多 $MAX_ASK_NUDGES 次，之后不再提。"
+        }
+        return parts.joinToString("\n")
     }
 
     fun submitAskAnswers(answers: Map<String, String>) {
@@ -1007,6 +1055,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 /** 跳过的提问最多再提醒几次，之后忽略。 */
 private const val MAX_ASK_NUDGES = 3
+private const val MAX_IMPORTANT_NUDGES = 5
 
 private const val AI_REQUIRED_HINT = "识别需要 AI 看图：请到「设置」选择支持看图的模型（推荐 DeepSeek deepseek-flash）后重试。"
 private const val TIDY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L

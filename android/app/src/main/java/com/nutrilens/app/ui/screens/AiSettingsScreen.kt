@@ -1,5 +1,6 @@
 package com.nutrilens.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -10,14 +11,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,11 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.nutrilens.app.data.AiProviders
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.ui.components.AppCard
@@ -283,36 +295,51 @@ fun AiSettingsScreen(
     if (showPrompt) {
         val default = com.nutrilens.app.ai.AgentPrompt.SYSTEM_PROMPT
         var text by remember(ai.customPrompt) { mutableStateOf(ai.customPrompt.ifBlank { default }) }
-        AlertDialog(
-            onDismissRequest = { showPrompt = false },
-            title = { Text("系统提示词") },
-            text = {
-                Column {
+        Dialog(onDismissRequest = { showPrompt = false }) {
+            Surface(shape = Radius.xlShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                Column(Modifier.padding(Spacing.lg)) {
                     Text(
-                        "用于营养与配料解读、健康咨询。保存后新对话生效。",
-                        fontSize = 12.sp,
+                        "系统提示词",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(
+                        "用于营养与配料解读、健康咨询；保存后新对话生效。",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(Spacing.sm))
+                    Spacer(Modifier.height(Spacing.md))
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
                         shape = Radius.mdShape,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 400.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 360.dp)
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { onSavePrompt(text); showPrompt = false }, enabled = text.isNotBlank()) { Text("保存") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { text = default; onSavePrompt(""); showPrompt = false }) { Text("恢复默认") }
-                    TextButton(onClick = { showPrompt = false }) { Text("取消") }
+                    Spacer(Modifier.height(Spacing.lg))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { text = default; onSavePrompt(""); showPrompt = false }) {
+                            Icon(
+                                Icons.Filled.Restore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(Spacing.xxs))
+                            Text("恢复默认")
+                        }
+                        Spacer(Modifier.weight(1f))
+                        SecondaryButton(text = "取消", onClick = { showPrompt = false })
+                        Spacer(Modifier.width(Spacing.sm))
+                        PrimaryButton(
+                            text = "保存",
+                            onClick = { onSavePrompt(text); showPrompt = false },
+                            enabled = text.isNotBlank()
+                        )
+                    }
                 }
             }
-        )
+        }
     }
 }
 
@@ -387,15 +414,36 @@ private fun ProviderPicker(provider: String, onSelect: (String) -> Unit) {
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (id, label, hint) ->
+                val selected = id == provider
+                val isOff = id == AiProviders.OFF
                 androidx.compose.material3.DropdownMenuItem(
+                    modifier = Modifier.background(
+                        if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else Color.Transparent
+                    ),
+                    leadingIcon = {
+                        Icon(
+                            if (isOff) Icons.Filled.CloudOff else Icons.Filled.Cloud,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     text = {
                         Column {
-                            Text(label, fontSize = 14.sp, fontWeight = if (id == provider) FontWeight.Bold else FontWeight.Normal)
+                            Text(
+                                label,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
                             Text(hint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
                     },
+                    trailingIcon = if (selected) {
+                        { Icon(Icons.Filled.Check, contentDescription = "已选", tint = MaterialTheme.colorScheme.primary) }
+                    } else null,
                     onClick = { expanded = false; onSelect(id) }
                 )
+                if (isOff) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }

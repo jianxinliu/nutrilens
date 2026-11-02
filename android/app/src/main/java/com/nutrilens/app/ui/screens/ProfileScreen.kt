@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
@@ -54,9 +55,19 @@ fun ProfileScreen(
     onOpenAiSettings: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenUsage: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    onExportBackup: (android.net.Uri, Boolean) -> Unit,
+    onImportBackup: (android.net.Uri) -> Unit
 ) {
     var showMemoryConsent by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> uri?.let { onExportBackup(it, false) } }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { onImportBackup(it) } }
 
     Column(
         Modifier
@@ -113,6 +124,32 @@ fun ProfileScreen(
         }
 
         Spacer(Modifier.height(Spacing.lg))
+        SectionHeader("备份与恢复")
+        AppCard(contentPadding = 0.dp) {
+            SettingRow(
+                title = "导出备份",
+                subtitle = "记录、记忆、照片与设置打包成 zip，存到你选的位置",
+                icon = Icons.Filled.CloudUpload,
+                onClick = { showExportDialog = true },
+                showChevron = false
+            )
+            AppDivider()
+            SettingRow(
+                title = "从备份恢复",
+                subtitle = "选择之前导出的 zip，记录与记忆会追加进来",
+                icon = Icons.Filled.CloudUpload,
+                onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                showChevron = false
+            )
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            "卸载或换手机前请先导出备份：卸载会清空本地记录、记忆和照片，且无法恢复。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(Modifier.height(Spacing.lg))
         SectionHeader("通用")
         AppCard(contentPadding = 0.dp) {
             SettingRow(
@@ -138,6 +175,20 @@ fun ProfileScreen(
         )
     }
 
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = { Text("导出备份") },
+            text = { Text("会打包历史记录、记忆、标签照片和 AI/外观设置（不含 API Key），保存成 zip 文件。\n\n卸载会清空本地数据，建议定期导出。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExportDialog = false
+                    exportLauncher.launch(com.nutrilens.app.data.Backup.DEFAULT_FILE_NAME)
+                }) { Text("选择保存位置") }
+            },
+            dismissButton = { TextButton(onClick = { showExportDialog = false }) { Text("取消") } }
+        )
+    }
     if (showMemoryConsent) {
         AlertDialog(
             onDismissRequest = { showMemoryConsent = false },

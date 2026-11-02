@@ -181,7 +181,9 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) },
                     onOpenAppearance = { vm.navigate(Screen.APPEARANCE) },
                     onOpenUsage = { vm.navigate(Screen.USAGE) },
-                    onOpenAbout = { vm.navigate(Screen.ABOUT) }
+                    onOpenAbout = { vm.navigate(Screen.ABOUT) },
+                    onExportBackup = vm::exportBackup,
+                    onImportBackup = vm::importBackup
                 )
                 Screen.AI_SETTINGS -> AiSettingsScreen(
                     ai = aiCfg,

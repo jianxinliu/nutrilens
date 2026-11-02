@@ -261,6 +261,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- 用户记忆 ----------------
 
     private val memoryRepo = application.memoryRepository
+    private val memoryDao = application.memoryDao
 
     /** 当前有效记忆（我的记忆页用）。 */
     val memories: StateFlow<List<MemoryEntity>> =
@@ -294,6 +295,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (text != null) runCatching { memoryRepo.remember(cat, text, source = "profile_intro") }
             }
             runCatching { settings.setProfileIntroDone(true) }
+        }
+    }
+
+    /** 导出备份到用户选定的文件（zip）。 */
+    fun exportBackup(uri: android.net.Uri, includeApiKey: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                val bytes = com.nutrilens.app.data.Backup.export(
+                    application, historyDao, memoryDao, settings, includeApiKey
+                )
+                application.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("无法写入所选文件")
+                "已导出备份"
+            }.getOrElse { "导出失败：${it.message}" }
+            withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** 从备份 zip 恢复（新增语义，不删除现有数据）。 */
+    fun importBackup(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                val bytes = application.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("无法读取所选文件")
+                val st = com.nutrilens.app.data.Backup.import(
+                    application, bytes, historyDao, memoryDao, settings
+                )
+                "已导入：记录 ${st.history} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
+            }.getOrElse { "导入失败：${it.message}" }
+            withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
 

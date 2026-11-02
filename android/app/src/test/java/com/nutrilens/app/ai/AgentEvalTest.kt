@@ -1,0 +1,153 @@
+package com.nutrilens.app.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 行为回归：回答格式、追问卡片、提示词约束。
+ * 改提示词或卡片解析后跑这里，防止「简短回答 + 可点卡片」的行为退化。
+ */
+class AgentEvalTest {
+
+    // ---------- 卡片解析 ----------
+    @Test
+    fun cards_normalJson() {
+        val (body, cards) = AgentPrompt.splitCards("结论一句话。\n<cards>[\"孩子能吃吗？\",\"一天吃多少？\",\"替代品\"]</cards>")
+        assertEquals("结论一句话。", body)
+        assertEquals(listOf("孩子能吃吗？", "一天吃多少？", "替代品"), cards)
+    }
+
+    @Test
+    fun cards_absentGivesEmptyList() {
+        val (body, cards) = AgentPrompt.splitCards("只有正文，没有卡片。")
+        assertEquals("只有正文，没有卡片。", body)
+        assertTrue(cards.isEmpty())
+    }
+
+    @Test
+    fun cards_partialMarkerHiddenWhileStreaming() {
+        val (body, cards) = AgentPrompt.splitCards("正文内容<car")
+        assertEquals("正文内容", body)
+        assertTrue(cards.isEmpty())
+    }
+
+    @Test
+    fun cards_unclosedIgnored() {
+        val (body, cards) = AgentPrompt.splitCards("正文\n<cards>[\"甲\",\"乙\"]")
+        assertEquals("正文", body)
+        assertTrue(cards.isEmpty())
+    }
+
+    @Test
+    fun cards_brokenJsonFallsBackToSplitting() {
+        val (_, cards) = AgentPrompt.splitCards("正文<cards>[\"孩子能吃吗？\",\"一天吃多少？\",]</cards>")
+        assertTrue(cards.size >= 2)
+        assertTrue(cards.contains("孩子能吃吗？"))
+    }
+
+    @Test
+    fun cards_dedupAndCapAtSix() {
+        val raw = (1..9).joinToString(",") { "\"问题$it\"" }
+        val (_, cards) = AgentPrompt.splitCards("正文<cards>[$raw,\"问题1\"]</cards>")
+        assertEquals(6, cards.size)
+        assertEquals(cards.distinct(), cards)
+    }
+
+    @Test
+    fun cards_emptyEntriesFiltered() {
+        val (_, cards) = AgentPrompt.splitCards("正文<cards>[\"\",\"  \",\"有效问题\"]</cards>")
+        assertEquals(listOf("有效问题"), cards)
+    }
+
+    // ---------- 多选问题合成 ----------
+    @Test
+    fun multi_singleQuestionUnchanged() {
+        assertEquals("孩子能吃吗？", AgentPrompt.multiQuestion(listOf("孩子能吃吗？")))
+    }
+
+    @Test
+    fun multi_multipleNumbered() {
+        val q = AgentPrompt.multiQuestion(listOf("孩子能吃吗？", "一天吃多少？"))
+        assertTrue(q.contains("1. 孩子能吃吗？"))
+        assertTrue(q.contains("2. 一天吃多少？"))
+        assertTrue(q.startsWith("请分别简要回答"))
+    }
+
+    // ---------- 提示词约束 ----------
+    @Test
+    fun prompt_requiresConciseAnswers() {
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("2–5 句话"))
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("150 字"))
+    }
+
+    @Test
+    fun prompt_requiresCardsEveryAnswer() {
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains(AgentPrompt.CARDS_OPEN))
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("3–5 个"))
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("至少 1 个卡片"))
+    }
+
+    @Test
+    fun prompt_noTablesOnPhone() {
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("不用表格"))
+    }
+
+    @Test
+    fun prompt_forbidsFabrication() {
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("不得编造"))
+    }
+
+    @Test
+    fun prompt_hasAuthoritativeSources() {
+        listOf("膳食指南（2022）", "GB 28050", "GB 7718", "GB 2760-2024", "WHO").forEach {
+            assertTrue("缺少权威依据：$it", AgentPrompt.SYSTEM_PROMPT.contains(it))
+        }
+    }
+
+    @Test
+    fun prompt_requiresMedicalBoundary() {
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("诊断"))
+    }
+
+    @Test
+    fun effective_defaultIsSystemPrompt() {
+        assertEquals(AgentPrompt.SYSTEM_PROMPT, AgentPrompt.effective(""))
+        assertEquals(AgentPrompt.SYSTEM_PROMPT, AgentPrompt.effective("   "))
+    }
+
+    @Test
+    fun effective_customWithoutCardsGetsRuleAppended() {
+        val p = AgentPrompt.effective("你是营养师。")
+        assertTrue(p.startsWith("你是营养师。"))
+        assertTrue(p.contains(AgentPrompt.CARDS_OPEN))
+    }
+
+    @Test
+    fun effective_customWithCardsLeftAlone() {
+        val custom = "你是营养师。\n<cards>[\"a\",\"b\"]</cards>"
+        assertEquals(custom, AgentPrompt.effective(custom))
+    }
+
+    @Test
+    fun requests_areShortAndSpecific() {
+        assertTrue(AgentPrompt.NUTRITION_REQUEST.length < 120)
+        assertTrue(AgentPrompt.NUTRITION_REQUEST.contains("营养成分表"))
+        assertTrue(AgentPrompt.INGREDIENT_REQUEST.length < 120)
+        assertTrue(AgentPrompt.INGREDIENT_REQUEST.contains("配料表"))
+    }
+
+    @Test
+    fun capabilityNote_mentionsPhotoRuleWhenEnabled() {
+        val cfg = com.nutrilens.app.data.AiSettings(
+            provider = com.nutrilens.app.data.AiProviders.DEEPSEEK,
+            baseUrl = "https://api.deepseek.com/v1",
+            apiKey = "k",
+            model = "deepseek-flash"
+        )
+        val note = AdvisorCapabilities.note(cfg, hasImage = true)
+        assertTrue(note.isNotBlank())
+        assertFalse(note.contains("不可用"))
+    }
+}

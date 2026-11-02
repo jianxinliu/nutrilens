@@ -1,0 +1,87 @@
+package com.nutrilens.app.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 对话上下文压缩：丢掉思考/工具消息，较早轮次压成摘要，最近轮次保持原样。 */
+class ChatContextTest {
+
+    private fun turn(q: String, a: String): List<AiMessage> =
+        listOf(AiMessage("user", q), AiMessage("assistant", a, reasoning = "长思考过程".repeat(50)))
+
+    private fun history(turns: Int): List<AiMessage> {
+        val out = ArrayList<AiMessage>()
+        out += AiMessage("user", "请解读这款食品的营养成分表", imagePath = "/tmp/a.jpg")
+        out += AiMessage("assistant", "结论：整体尚可，注意钠。")
+        for (i in 2..turns) out += turn("问题$i", "回答$i：结论$i。补充说明$i。")
+        return out
+    }
+
+    @Test
+    fun shortHistory_keptVerbatimWithoutReasoning() {
+        val out = ChatContext.compact(history(3))
+        assertEquals(6, out.size)
+        assertTrue(out.none { it.reasoning.isNotEmpty() })
+        assertEquals("/tmp/a.jpg", out.first().imagePath)
+        assertEquals("问题3", out[4].content)
+        assertEquals("回答3：结论3。补充说明3。", out[5].content)
+    }
+
+    @Test
+    fun longHistory_summarizesDroppedTurnsInsteadOfDroppingThem() {
+        val out = ChatContext.compact(history(16))
+        val summary = out.filter { it.role == "user" && it.content.startsWith("（较早的") }
+        assertEquals(1, summary.size)
+        val text = summary.first().content
+        assertTrue("摘要要保留较早问题的关键内容", text.contains("问：问题"))
+        assertTrue("摘要要保留较早回答的结论", text.contains("答：回答"))
+        assertTrue(text.length <= ChatContext.SUMMARY_MAX_CHARS + 60)
+        // 第一轮（带照片）与最近几轮仍在
+        assertEquals("/tmp/a.jpg", out.first().imagePath)
+        assertTrue(out.any { it.content == "问题16" })
+        assertTrue(out.any { it.content == "问题14" })
+    }
+
+    @Test
+    fun toolMessagesAndEmptyAssistant_removed() {
+        val h = listOf(
+            AiMessage("user", "问1"),
+            AiMessage("assistant", "", toolCalls = listOf(AiToolCall("1", "web_search", "{}"))),
+            AiMessage("tool", "检索结果", toolCallId = "1"),
+            AiMessage("assistant", "答1。")
+        )
+        val out = ChatContext.compact(h)
+        assertEquals(listOf("user", "assistant"), out.map { it.role })
+        assertEquals("答1。", out.last().content)
+    }
+
+    @Test
+    fun summaryIsDeterministic_forCacheStability() {
+        val h = history(16)
+        assertEquals(ChatContext.compact(h), ChatContext.compact(h))
+    }
+
+    @Test
+    fun clean_stripsMarkdownAndCards() {
+        val raw = """
+            ## 【结论】
+            **注意钠**：每100g含钠 497mg。
+            - 每天不超过半块
+            <cards>["孩子能吃吗？"]</cards>
+        """.trimIndent()
+        val c = ChatContext.clean(raw)
+        assertFalse(c.contains("**"))
+        assertFalse(c.contains("<cards>"))
+        assertFalse(c.contains("#"))
+        assertTrue(c.contains("注意钠"))
+    }
+
+    @Test
+    fun clip_cutsAtSentenceBoundary() {
+        val s = "第一句话。第二句话很长很长很长。第三句。"
+        assertTrue(ChatContext.clip(s, 8).endsWith("。"))
+        assertEquals("短句", ChatContext.clip("短句", 10))
+    }
+}

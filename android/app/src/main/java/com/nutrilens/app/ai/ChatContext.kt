@@ -12,15 +12,23 @@ package com.nutrilens.app.ai
  */
 object ChatContext {
 
-    /** 超过这么多轮后，只保留第一轮（带照片的解读）和最近 [KEEP_RECENT_TURNS] 轮。 */
+    /** 超过这么多轮后，把较早的轮次压成摘要，保留第一轮（带照片的解读）和最近 [KEEP_RECENT_TURNS] 轮。 */
     const val MAX_TURNS = 8
     const val KEEP_RECENT_TURNS = 5
+
+    /** 较早轮次摘要的总字数上限（中文按字符计）。 */
+    const val SUMMARY_MAX_CHARS = 900
+
+    /** 单条摘要里问题、回答各自的截断长度。 */
+    private const val QUESTION_CHARS = 40
+    private const val ANSWER_CHARS = 70
 
     /**
      * 压缩已经完成的对话历史（不包含正在进行的这一轮里的工具调用）：
      * - 去掉每轮的思考过程（reasoning）：一轮动辄上万字，对后续回答价值很小；实测不传回也不会报错；
      * - 去掉中间的工具调用与检索结果：结论和引用已写在最终回答里，检索原文动辄几千字；
-     * - 轮数过多时只留第一轮 + 最近几轮，中间用一句说明代替。
+     * - 轮数过多时，较早的轮次压成「问 → 答要点」摘要（而不是直接丢弃），
+     *   避免追问到后面丢掉前面说过的忌口、过敏、结论等关键信息。
      */
     fun compact(history: List<AiMessage>): List<AiMessage> {
         val slim = history.mapNotNull { m ->
@@ -42,11 +50,57 @@ object ChatContext {
         // 每次多省略 3 轮：省略点不会每轮都移动，之后几轮追问的前缀仍能命中缓存
         val excess = turns.size - 1 - KEEP_RECENT_TURNS
         val dropped = minOf(turns.size - 2, ((excess + 2) / 3) * 3)
+        val droppedTurns = turns.subList(1, 1 + dropped)
         val out = ArrayList<AiMessage>()
         out += turns.first()
-        out += AiMessage("user", "（中间省略了 $dropped 轮较早的问答）")
-        out += AiMessage("assistant", "好的。")
+        out += AiMessage("user", summaryText(droppedTurns, dropped))
+        out += AiMessage("assistant", "好的，我已了解前面这些内容。")
         turns.drop(1 + dropped).forEach { out += it }
         return out
+    }
+
+    /** 把较早的若干轮压成一段摘要：每轮一行「问：… → 答：…」，超预算时从最早的开始丢。 */
+    internal fun summaryText(droppedTurns: List<List<AiMessage>>, dropped: Int): String {
+        val lines = ArrayList<String>()
+        var used = 0
+        var omittedEarlier = 0
+        for (turn in droppedTurns.asReversed()) {
+            val q = turn.firstOrNull { it.role == "user" }?.content?.let { clean(it) }?.let { clip(it, QUESTION_CHARS) }
+            val a = turn.lastOrNull { it.role == "assistant" }?.content?.let { clean(it) }?.let { clip(it, ANSWER_CHARS) }
+            if (q.isNullOrBlank() && a.isNullOrBlank()) continue
+            val line = buildString {
+                if (!q.isNullOrBlank()) append("问：").append(q)
+                if (!a.isNullOrBlank()) {
+                    if (!q.isNullOrBlank()) append(" → ")
+                    append("答：").append(a)
+                }
+            }
+            if (used + line.length > SUMMARY_MAX_CHARS) { omittedEarlier++; continue }
+            lines.add(line)
+            used += line.length
+        }
+        val head = "（较早的 $dropped 轮对话已压缩为摘要，供你保持上下文）"
+        val tail = if (omittedEarlier > 0) "\n…另有 $omittedEarlier 轮更早的问答已省略。" else ""
+        return head + "\n" + lines.asReversed().joinToString("\n") + tail
+    }
+
+    /** 去掉 Markdown 标记、卡片行、换行，压成一行便于摘要。 */
+    internal fun clean(text: String): String {
+        val body = AgentPrompt.splitCards(text).first
+        return body
+            .replace(Regex("(?m)^\\s*#{1,6}\\s*"), "")
+            .replace(Regex("[*_`>]"), "")
+            .replace(Regex("(?m)^\\s*[-•]\\s*"), "")
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex("（[^）]{0,20}）$"), "")
+            .trim()
+    }
+
+    /** 按句号/分号截断到不超过 [max] 个字，尽量不截半个句子。 */
+    internal fun clip(text: String, max: Int): String {
+        if (text.length <= max) return text
+        val head = text.take(max)
+        val cut = head.indexOfLast { it == '。' || it == '；' || it == '！' || it == '？' }
+        return if (cut >= max / 3) head.take(cut + 1) else head.trimEnd() + "…"
     }
 }

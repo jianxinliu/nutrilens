@@ -109,4 +109,5 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 新增记忆要询问用户确认后写入；若 5 秒无操作则默认记住（小定时）。
 - 提供「我的记忆」页面，可按分类/时间查看、编辑、删除。
 - 隐私说明要写清楚：记忆只存本机；咨询内容会发给所配置的 AI 服务商，App 本地不另存对话内容。
-- 模型在对话中可调用工具写入记忆，界面显示「已记住：…」小卡片，可撤销；每天首次打开时用低成本模式整理一次。
+- 模型在对话中可调用工具写入记忆，界面显示「已记住：…」小卡片，可撤销。
+- 自动整理（2026-11-02 已实现）：引擎 `engine/MemoryConsolidator.kt` 为纯函数，输入 `MemoryRecord` 列表与当前时间，输出 `Plan{merges, archiveIds, conflictNotes}`。规则：同分类完全重复或包含关系合并（mentions 相加、内容取最长）、`mentions<=1` 且超过 90 天未再提的归档（健康状况/过敏/身体阶段三类永不归档）、同分类内「吃素 / 不吃素」这类肯定-否定短语标注「与记忆…说法相反，请确认」。应用侧 `MemoryRepository.consolidate(now)` 落库，`MainViewModel.maybeTidyMemories()` 在应用回到前台时触发、最多每 6 小时一次（`TIDY_MIN_INTERVAL_MS`），「我的记忆」页有「立即整理」手动入口，页顶显示上次整理结果。整理全程本地完成、不联网。

@@ -252,6 +252,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val memoryConsentAsked: StateFlow<Boolean> =
         settings.memoryConsentAskedFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** 上次整理记忆的结果摘要（我的记忆页展示）。 */
+    val memoryTidySummary: StateFlow<String> =
+        settings.memoryTidySummaryFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    private var tidyJob: Job? = null
+
+    /**
+     * 应用回到前台时整理一次记忆：合并重复/包含、归档长期未再提的条目、标注互相矛盾的条目。
+     * 最多每 6 小时一次；只在开启记忆后执行，且只操作本地数据。
+     */
+    fun maybeTidyMemories() = startTidy(force = false)
+
+    /** 用户手动触发整理（不受 6 小时间隔限制）。 */
+    fun tidyMemoriesNow() = startTidy(force = true)
+
+    private fun startTidy(force: Boolean) {
+        if (tidyJob?.isActive == true) return
+        tidyJob = viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                // 开关状态从持久化设置读，避免 ViewModel 刚创建、状态还没加载完就跳过
+                if (!settings.memoryEnabledFlow.first()) return@runCatching
+                val now = System.currentTimeMillis()
+                if (!force && now - settings.memoryLastTidyAt() < TIDY_MIN_INTERVAL_MS) return@runCatching
+                val r = memoryRepo.consolidate(now)
+                val at = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA)
+                    .format(java.util.Date(now))
+                val detail = if (!r.changed) "无重复或过期条目" else buildList {
+                    if (r.merged > 0) add("合并 ${r.merged} 条")
+                    if (r.archived > 0) add("归档 ${r.archived} 条")
+                    if (r.conflicts > 0) add("标注 ${r.conflicts} 条冲突")
+                }.joinToString("，")
+                settings.setMemoryTidy(now, "上次整理：$at · $detail")
+            }
+        }
+    }
+
     /** 当前结果页关联的记忆提醒。 */
     private val _memoryAlerts = MutableStateFlow<List<MemoryAlert>>(emptyList())
     val memoryAlerts: StateFlow<List<MemoryAlert>> = _memoryAlerts.asStateFlow()
@@ -929,6 +965,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 /** 高分辨率检测输入中的字高下限（px），低于它漏检明显增多。 */
 private const val SMALL_TEXT_PX = 16f
+private const val TIDY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L
 /** 识别平均置信度下限，低于它多半是失焦/反光。 */
 private const val LOW_CONF = 0.80f
 

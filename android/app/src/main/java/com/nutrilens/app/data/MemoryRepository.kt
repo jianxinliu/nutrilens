@@ -1,9 +1,16 @@
 package com.nutrilens.app.data
 
 import com.nutrilens.engine.MemoryCategory
+import com.nutrilens.engine.MemoryConsolidator
 import com.nutrilens.engine.MemoryDigest
 import com.nutrilens.engine.MemoryEntry
+import com.nutrilens.engine.MemoryRecord
 import kotlinx.coroutines.flow.Flow
+
+/** 一次整理的统计。 */
+data class MemoryTidyResult(val merged: Int, val archived: Int, val conflicts: Int) {
+    val changed: Boolean get() = merged > 0 || archived > 0 || conflicts > 0
+}
 
 /** 用户记忆的读写入口。相同分类 + 相同内容只保留一条，重复提及时累加次数。 */
 class MemoryRepository(private val dao: MemoryDao) {
@@ -51,6 +58,36 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun delete(id: Long) = dao.deleteById(id)
 
     suspend fun clear() = dao.clearAll()
+
+    /**
+     * 整理记忆：合并重复与包含关系、归档长期未再提的条目、给互相矛盾的条目标注。
+     * 健康、过敏、身体阶段三类永不归档。只操作本地数据，不联网。
+     */
+    suspend fun consolidate(now: Long = System.currentTimeMillis()): MemoryTidyResult {
+        val active = dao.allActive()
+        if (active.size < 2) return MemoryTidyResult(0, 0, 0)
+        val plan = MemoryConsolidator.plan(
+            active.map { MemoryRecord(it.id, it.category, it.content, it.firstSeenAt, it.lastSeenAt, it.mentions) },
+            now
+        )
+        var merged = 0
+        for (m in plan.merges) {
+            val keep = dao.findById(m.keepId) ?: continue
+            dao.update(keep.copy(content = m.content, mentions = m.mentions, lastSeenAt = m.lastSeenAt))
+            for (id in m.dropIds) dao.deleteById(id)
+            merged += m.dropIds.size
+        }
+        for (id in plan.archiveIds) {
+            dao.findById(id)?.let { dao.update(it.copy(status = MemoryEntity.STATUS_ARCHIVED)) }
+        }
+        for ((id, content) in plan.conflictNotes) {
+            // MemoryConsolidator 返回的是「原内容 + 提示」的完整新内容，直接覆盖，避免重复拼接
+            dao.findById(id)?.let { e ->
+                dao.update(e.copy(content = content.take(MAX_CONTENT_CHARS).trimEnd()))
+            }
+        }
+        return MemoryTidyResult(merged, plan.archiveIds.size, plan.conflictNotes.size)
+    }
 
     /** 给 AI 请求用的记忆摘要。 */
     suspend fun digest(): String =

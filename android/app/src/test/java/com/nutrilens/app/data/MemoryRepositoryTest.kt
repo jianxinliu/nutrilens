@@ -84,4 +84,53 @@ class MemoryRepositoryTest {
         repo.clear()
         assertTrue(dao.rows.value.isEmpty())
     }
+
+    @Test
+    fun consolidateMergesDuplicateAndContainedEntries() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repo = MemoryRepository(dao)
+        val day = 1_000L * 60 * 60 * 24
+        val now = 300 * day
+        val hi = repo.remember(MemoryCategory.HEALTH, "高血压，需要少盐", now = now - day)
+        val hiShort = repo.remember(MemoryCategory.HEALTH, "高血压", now = now - day)
+        val fresh = repo.remember(MemoryCategory.GOAL, "减脂", now = now - day)
+
+        val r = repo.consolidate(now)
+        assertEquals(1, r.merged)              // 「高血压」并入「高血压，需要少盐」
+        assertEquals(0, r.archived)            // 未过期
+        val rows = dao.rows.value
+        assertEquals(2, rows.size)
+        val kept = rows.first { it.id == hi.id }
+        assertEquals("高血压，需要少盐", kept.content)
+        assertEquals(2, kept.mentions)         // 合并累加
+        assertTrue(rows.none { it.id == hiShort.id })
+        assertEquals(MemoryEntity.STATUS_ACTIVE, rows.first { it.id == fresh.id }.status)
+    }
+
+    @Test
+    fun consolidateArchivesStaleKnowledgeButNotHealth() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repo = MemoryRepository(dao)
+        val day = 1_000L * 60 * 60 * 24
+        val now = 300 * day
+        val old = repo.remember(MemoryCategory.KNOWLEDGE, "旧笔记：少喝奶茶", now = now - 200 * day)
+        val oldHealth = repo.remember(MemoryCategory.HEALTH, "高血压", now = now - 200 * day)
+        repo.remember(MemoryCategory.GOAL, "增肌", now = now - day)
+
+        val r = repo.consolidate(now)
+        assertEquals(1, r.archived)
+        assertEquals(2, dao.rows.value.count { it.status == MemoryEntity.STATUS_ACTIVE })
+        assertEquals(MemoryEntity.STATUS_ARCHIVED, dao.rows.value.first { it.id == old.id }.status)
+        assertEquals(MemoryEntity.STATUS_ACTIVE, dao.rows.value.first { it.id == oldHealth.id }.status)
+    }
+
+    @Test
+    fun consolidateLeavesFiveOrFewerUntouched() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repo = MemoryRepository(dao)
+        repo.remember(MemoryCategory.DIET, "素食", now = 1)
+        val r = repo.consolidate(now = 1)
+        assertEquals(MemoryTidyResult(0, 0, 0), r)
+        assertEquals(1, dao.rows.value.size)
+    }
 }

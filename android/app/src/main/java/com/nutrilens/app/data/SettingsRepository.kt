@@ -7,9 +7,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "nutrilens_settings")
@@ -77,6 +79,20 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_MEMORY_CONSENT_ASKED] = v }
     }
 
+    /** 上次整理记忆的时间与结果摘要，用于节流与界面展示。 */
+    val memoryTidySummaryFlow: Flow<String> =
+        context.dataStore.data.map { it[KEY_MEMORY_TIDY_SUMMARY] ?: "" }
+
+    suspend fun memoryLastTidyAt(): Long =
+        context.dataStore.data.map { it[KEY_MEMORY_LAST_TIDY] ?: 0L }.first()
+
+    suspend fun setMemoryTidy(at: Long, summary: String) {
+        context.dataStore.edit {
+            it[KEY_MEMORY_LAST_TIDY] = at
+            it[KEY_MEMORY_TIDY_SUMMARY] = summary
+        }
+    }
+
     companion object {
         const val OCR_MLKIT = "mlkit"
         const val OCR_ONNX = "onnx"
@@ -95,5 +111,7 @@ class SettingsRepository(private val context: Context) {
 
         private val KEY_MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
         private val KEY_MEMORY_CONSENT_ASKED = booleanPreferencesKey("memory_consent_asked")
+        private val KEY_MEMORY_LAST_TIDY = longPreferencesKey("memory_last_tidy")
+        private val KEY_MEMORY_TIDY_SUMMARY = stringPreferencesKey("memory_tidy_summary")
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -40,6 +41,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.ui.screens.AboutScreen
 import com.nutrilens.app.ui.screens.AdditiveLibraryScreen
@@ -88,6 +92,17 @@ fun AppRoot(vm: MainViewModel) {
     val aiUsage by vm.aiUsage.collectAsStateWithLifecycle()
     val modelList by vm.modelList.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
+    val memoryTidySummary by vm.memoryTidySummary.collectAsStateWithLifecycle()
+
+    // 回到前台时整理一次记忆（内部按 6 小时节流），等同于「每天闲时整理」。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.maybeTidyMemories()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val memoryEnabled by vm.memoryEnabled.collectAsStateWithLifecycle()
     val memoryConsentAsked by vm.memoryConsentAsked.collectAsStateWithLifecycle()
     val memoryAlerts by vm.memoryAlerts.collectAsStateWithLifecycle()
@@ -197,6 +212,8 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.MEMORY -> MemoryScreen(
                     memories = memories,
+                    tidySummary = memoryTidySummary,
+                    onTidy = vm::tidyMemoriesNow,
                     onBack = { vm.navigate(Screen.SETTINGS) },
                     onUpdate = vm::updateMemory,
                     onDelete = vm::deleteMemory,

@@ -50,6 +50,8 @@ import java.util.Calendar
 @Composable
 fun MemoryScreen(
     memories: List<MemoryEntity>,
+    tidySummary: String = "",
+    onTidy: () -> Unit = {},
     onBack: () -> Unit,
     onUpdate: (Long, String) -> Unit,
     onDelete: (Long) -> Unit,
@@ -82,6 +84,11 @@ fun MemoryScreen(
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("记忆只保存在这台手机上。App 不会上传记忆；你可以在任何时候修改或删除。", fontSize = 13.sp)
                         Text("识别或咨询时，相关记忆会作为参考随请求发送给你配置的 AI 服务商。", fontSize = 11.sp, color = Muted)
+                        Text(
+                            if (tidySummary.isBlank()) "开启后会每天在后台整理：合并重复、归档长期没再提的，健康与过敏记录永久保留。"
+                            else "$tidySummary（合并重复、归档过期，健康与过敏永久保留）",
+                            fontSize = 11.sp, color = Muted
+                        )
                     }
                 }
             }
@@ -110,8 +117,9 @@ fun MemoryScreen(
 
             if (memories.isNotEmpty()) {
                 item {
-                    TextButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("清空全部记忆", color = Bad)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = onTidy) { Text("立即整理", color = Teal700) }
+                        TextButton(onClick = { confirmClear = true }) { Text("清空全部记忆", color = Bad) }
                     }
                 }
             }

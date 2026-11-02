@@ -223,4 +223,44 @@ class EngineTest {
         assertEquals(22.0, p.nutrients["sodium"]!!, 0.01)
         assertFalse(p.rows.first { it.key == "energy" }.assumedUnit)
     }
+
+    @Test
+    fun fortifiedNutrients_vitaminsMinerals() {
+        val t = """
+            营养成分表
+            项目 每100克 NRV%
+            能量 1600千焦 19%
+            蛋白质 20.0克 33%
+            脂肪 10.0克 17%
+            饱和脂肪 3.0克 15%
+            单不饱和脂肪酸 4.0克
+            多不饱和脂肪酸 2.5克
+            碳水化合物 50.0克 17%
+            钠 300毫克 15%
+            维生素E 7.0毫克 50%
+            维生素B1 0.70毫克 50%
+            维生素B12 1.2微克 50%
+            叶酸 200微克 50%
+            磷 350毫克 50%
+            镁 150毫克 50%
+            碘 75微克 50%
+            硒 25微克 50%
+        """.trimIndent()
+        val p = LabelParser.parseNutritionLabel(t)
+        val n = p.nutrients
+        assertEquals(3.0, n["saturatedFat"], "单不饱和不应覆盖饱和脂肪")
+        assertEquals(4.0, n["monoUnsatFat"])
+        assertEquals(2.5, n["polyUnsatFat"])
+        assertEquals(0.70, n["vitaminB1"])
+        assertEquals(1.2, n["vitaminB12"], "B12 不应被 B1 吃掉")
+        assertEquals(7.0, n["vitaminE"])
+        assertEquals(200.0, n["folate"])
+        assertEquals(350.0, n["phosphorus"])
+        assertEquals(150.0, n["magnesium"])
+        assertEquals(75.0, n["iodine"])
+        assertEquals(25.0, n["selenium"])
+        val a = Analyzer.analyze(p)
+        val b1 = a.nutrientRows.first { it.key == "vitaminB1" }
+        assertEquals(50.0, b1.nrvPercent, "NRV 应按 GB 28050 的 1.4mg 计算")
+    }
 }

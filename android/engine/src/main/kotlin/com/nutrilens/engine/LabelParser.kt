@@ -6,12 +6,17 @@ package com.nutrilens.engine
  */
 object LabelParser {
 
-    private val MATCH_PRIORITY = listOf(
-        "saturatedFat", "transFat", "sugar", "fiber", "cholesterol",
-        "protein", "fat", "carb", "energy",
-        "sodium", "potassium", "calcium", "iron", "zinc",
-        "vitaminA", "vitaminC", "vitaminD"
-    )
+    /**
+     * 匹配顺序：名字是别的营养素前缀/子串的放后面，
+     * 如「单不饱和脂肪酸」先于「饱和脂肪」，「维生素B12」先于「维生素B1」。
+     */
+    private val MATCH_PRIORITY: List<String> = run {
+        val first = listOf(
+            "monoUnsatFat", "polyUnsatFat", "saturatedFat", "transFat", "sugar", "fiber", "cholesterol",
+            "protein", "fat", "carb", "energy", "vitaminB12"
+        )
+        first + NUTRIENT_KEYS.filter { it !in first }
+    }
 
     private fun normalizeText(raw: String?): String {
         if (raw == null) return ""
@@ -122,9 +127,9 @@ object LabelParser {
             return Conv(value, target, true, false)
         }
         if (target.contains("μg")) {
-            massToG[u]?.let { return Conv(value * it * 1e6, target, false, true) }
             if (u == "μg" || u == "ug" || u == "mcg" || u == "微克") return Conv(value, target, false, false)
             if (u == "mg" || u == "毫克") return Conv(value * 1000.0, target, false, true)
+            massToG[u]?.let { return Conv(value * it * 1e6, target, false, true) }
             return Conv(value, target, true, false)
         }
         return Conv(value, target, true, false)
@@ -148,6 +153,8 @@ object LabelParser {
                 val spec = NUTRIENTS[key]!!
                 for (alias in spec.aliases) {
                     if (key == "fat" && Regex("饱和|反式").containsMatchIn(line)) continue
+                    if (key == "saturatedFat" && line.contains("不饱和")) continue
+                    if (key == "vitaminB1" && Regex("(?i)b1[0-9２]").containsMatchIn(line)) continue
                     if (key == "carb" && line.contains("糖") && !line.contains("碳水")) continue
                     val idx = line.indexOf(alias, ignoreCase = true)
                     if (idx == -1) continue

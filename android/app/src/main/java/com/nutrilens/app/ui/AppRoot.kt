@@ -51,6 +51,7 @@ import com.nutrilens.app.ui.screens.ScanScreen
 import com.nutrilens.app.ui.screens.SettingsScreen
 import com.nutrilens.app.ui.theme.Surf
 import com.nutrilens.app.vm.MainViewModel
+import androidx.activity.compose.BackHandler
 import com.nutrilens.app.vm.ScanMode
 import com.nutrilens.app.vm.AiTopic
 import com.nutrilens.app.vm.Screen
@@ -76,6 +77,9 @@ fun AppRoot(vm: MainViewModel) {
             vm.dismissError()
         }
     }
+
+    // 系统返回键 / 返回手势：不在扫描首页时回到上一级，而不是直接退出应用
+    BackHandler(enabled = ui.screen != Screen.SCAN) { vm.back() }
 
     val showBar = ui.screen == Screen.SCAN || ui.screen == Screen.HISTORY ||
         ui.screen == Screen.ABOUT || ui.screen == Screen.SETTINGS ||

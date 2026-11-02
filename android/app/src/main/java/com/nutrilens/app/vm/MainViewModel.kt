@@ -126,6 +126,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(screen = screen, error = null) }
     }
 
+    /** 系统返回键：子页面回到上一级；返回 false 表示已在扫描首页，交给系统退出。 */
+    fun back(): Boolean {
+        val target = when (_ui.value.screen) {
+            Screen.SCAN -> return false
+            Screen.AI -> if (_aiTopic.value == AiTopic.INGREDIENTS) Screen.INGREDIENT_RESULT else Screen.RESULT
+            else -> Screen.SCAN
+        }
+        navigate(target)
+        return true
+    }
+
     fun setScanMode(mode: ScanMode) {
         _ui.update { it.copy(scanMode = mode, error = null) }
     }

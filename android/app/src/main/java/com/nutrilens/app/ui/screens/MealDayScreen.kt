@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.data.StoredReview
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.EmptyState
@@ -74,6 +77,7 @@ fun MealDayScreen(
     avoidMemos: List<String> = emptyList(),
     weeklyMeals: List<MealEntity> = emptyList(),
     waterTodayMl: Int = 0,
+    waterToday: List<WaterEntity> = emptyList(),
     waterNotice: String? = null,
     onDismissWaterNotice: () -> Unit = {}
 ) {
@@ -88,6 +92,10 @@ fun MealDayScreen(
     val weekInsights = MealWeekStats.insights(weekBuckets, target)
     val weekMaxKcal = weekBuckets.maxOfOrNull { it.kcal } ?: 0.0
     val grouped = meals.sortedBy { it.eatenAt }.groupBy { it.mealType }
+    val waterByType = waterToday.groupBy { mealTypeFor(it.at) }
+    val typeOrder = listOf("早餐", "午餐", "晚餐", "加餐")
+    val timelineTypes = typeOrder.filter { grouped.containsKey(it) || waterByType.containsKey(it) } +
+        (grouped.keys + waterByType.keys).filter { it !in typeOrder }.distinct()
     var selectedMeal by remember { mutableStateOf<MealEntity?>(null) }
 
     selectedMeal?.let { meal ->
@@ -156,12 +164,10 @@ fun MealDayScreen(
     }
 
     if (waterNotice != null) {
-        AlertDialog(
-            onDismissRequest = onDismissWaterNotice,
-            title = { Text("饮水已记录") },
-            text = { Text(waterNotice) },
-            confirmButton = { TextButton(onClick = onDismissWaterNotice) { Text("知道了") } }
-        )
+        LaunchedEffect(waterNotice) {
+            kotlinx.coroutines.delay(10_000)
+            onDismissWaterNotice()
+        }
     }
 
     Column(
@@ -178,6 +184,16 @@ fun MealDayScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (waterNotice != null) {
+            Spacer(Modifier.height(Spacing.sm))
+            AppCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(
+                    waterNotice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+        }
         Spacer(Modifier.height(Spacing.lg))
 
         // 一、今日概览：能量 + 三大指标，合为一张卡，避免一屏都是重复标题的白卡
@@ -245,9 +261,16 @@ fun MealDayScreen(
 
         // 二、今天吃了什么：主内容，紧跟概览
         Spacer(Modifier.height(Spacing.xl))
-        SectionHeader(title = "今天吃了什么", subtitle = if (meals.isEmpty()) "还没有记录" else "${meals.size} 餐 · 共 ${consumed.toInt()} 千卡")
+        SectionHeader(
+            title = "今天吃了什么",
+            subtitle = when {
+                meals.isEmpty() && waterToday.isEmpty() -> "还没有记录"
+                meals.isEmpty() -> "饮水 ${waterTodayMl} ml"
+                else -> "${meals.size} 餐" + (if (waterToday.isNotEmpty()) " · 饮水 ${waterTodayMl} ml" else "") + " · 共 ${consumed.toInt()} 千卡"
+            }
+        )
         Spacer(Modifier.height(Spacing.sm))
-        if (meals.isEmpty()) {
+        if (meals.isEmpty() && waterToday.isEmpty()) {
             AppCard {
                 EmptyState(
                     icon = Icons.Filled.Restaurant,
@@ -258,7 +281,7 @@ fun MealDayScreen(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                grouped.forEach { (type, group) ->
+                timelineTypes.forEach { type ->
                     Text(
                         type,
                         style = MaterialTheme.typography.labelLarge,
@@ -266,14 +289,20 @@ fun MealDayScreen(
                         modifier = Modifier.padding(top = Spacing.xs),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    group.forEach { meal ->
-                        MealTimelineCard(
-                            meal = meal,
-                            review = mealReviews[meal.id],
-                            reviewLoading = mealReviewLoading.contains(meal.id),
-                            onClick = { selectedMeal = meal; onOpenMeal(meal) },
-                            onDelete = { onDeleteMeal(meal) }
-                        )
+                    val entries: List<Pair<Long, Any>> =
+                        (grouped[type]?.map { it.eatenAt to (it as Any) } ?: emptyList()) +
+                            (waterByType[type]?.map { it.at to (it as Any) } ?: emptyList())
+                    entries.sortedBy { it.first }.forEach { (_, item) ->
+                        when (item) {
+                            is WaterEntity -> WaterTimelineRow(item)
+                            is MealEntity -> MealTimelineCard(
+                                meal = item,
+                                review = mealReviews[item.id],
+                                reviewLoading = mealReviewLoading.contains(item.id),
+                                onClick = { selectedMeal = item; onOpenMeal(item) },
+                                onDelete = { onDeleteMeal(item) }
+                            )
+                        }
                     }
                 }
             }
@@ -346,6 +375,34 @@ fun MealDayScreen(
         }
 
         Spacer(Modifier.height(Spacing.xxxl))
+    }
+}
+
+private fun mealTypeFor(ts: Long): String {
+    val hour = java.util.Calendar.getInstance().apply { timeInMillis = ts }.get(java.util.Calendar.HOUR_OF_DAY)
+    return when (hour) { in 5..10 -> "早餐"; in 11..14 -> "午餐"; in 17..21 -> "晚餐"; else -> "加餐" }
+}
+
+@Composable
+private fun WaterTimelineRow(water: WaterEntity) {
+    AppCard {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.LocalDrink,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = Spacing.sm)
+            )
+            Text("饮水 ${water.ml} ml", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(water.at)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

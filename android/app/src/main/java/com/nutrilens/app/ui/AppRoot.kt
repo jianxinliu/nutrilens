@@ -23,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -180,7 +181,9 @@ fun AppRoot(vm: MainViewModel) {
                     TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
                     TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
                 )
-                NavigationBar {
+                Column {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = ui.screen == tab.screen,
@@ -192,6 +195,7 @@ fun AppRoot(vm: MainViewModel) {
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer
                             )
                         )
+                    }
                     }
                 }
             }

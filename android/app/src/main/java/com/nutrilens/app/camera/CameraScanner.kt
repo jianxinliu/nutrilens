@@ -10,6 +10,7 @@ import android.view.ScaleGestureDetector
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -17,12 +18,17 @@ import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -51,6 +57,14 @@ class CameraCaptureController {
     /** 保存 provider，离开页面时才能 unbind；只置空 camera 不会停止预览取流。 */
     var provider: ProcessCameraProvider? = null
     private val executor = Executors.newSingleThreadExecutor()
+    internal val liveExecutor = Executors.newSingleThreadExecutor()
+    internal fun lastLiveAtMillis(): Long = lastLiveAt
+    internal fun markLiveAt(t: Long) { lastLiveAt = t }
+    internal fun publishLiveFrame(bmp: Bitmap) {
+        val old = liveFrame
+        liveFrame = bmp
+        if (old != null && old !== bmp) old.recycle()
+    }
 
     var zoomRatio by mutableFloatStateOf(1f)
         private set
@@ -65,6 +79,20 @@ class CameraCaptureController {
         internal set
     var focusTick by mutableStateOf(0)
         private set
+
+    /** 打开后实时预览增强后的画面（类似相机美颜滤镜），并让拍照结果也走增强。 */
+    private val _enhanceLive = mutableStateOf(false)
+    var enhanceLive: Boolean
+        get() = _enhanceLive.value
+        set(value) {
+            _enhanceLive.value = value
+            if (!value) liveFrame = null
+        }
+    /** 最近一帧增强后的预览图（供界面叠加显示）。 */
+    var liveFrame by mutableStateOf<Bitmap?>(null)
+        private set
+    internal var analysis: ImageAnalysis? = null
+    @Volatile private var lastLiveAt = 0L
 
     /** 取景框在预览视图中的位置（0~1 归一化），拍照后据此裁剪。 */
     var frame: RectF = RectF(0.05f, 0.17f, 0.95f, 0.54f)
@@ -100,6 +128,9 @@ class CameraCaptureController {
     fun release() {
         if (torchOn) camera?.cameraControl?.enableTorch(false)
         torchOn = false
+        analysis?.clearAnalyzer()
+        analysis = null
+        liveFrame = null
         runCatching { provider?.unbindAll() }
         provider = null
         camera = null
@@ -116,7 +147,8 @@ class CameraCaptureController {
                     val raw = proxy.toBitmap()
                     val upright = cropAndRotate(raw, proxy.cropRect, proxy.imageInfo.rotationDegrees.toFloat())
                     val framed = cropToFrame(upright, frameSnap, vw, vh)
-                    onCaptured(limit(framed))
+                    val limited = limit(framed)
+                    onCaptured(if (enhanceLive) com.nutrilens.app.vm.ImageEnhance.enhance(limited) else limited)
                 } catch (t: Throwable) {
                     onError(t.message ?: "图片转换失败")
                 } finally {
@@ -190,8 +222,9 @@ fun CameraScanner(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    Box(modifier = modifier) {
     AndroidView(
-        modifier = modifier,
+        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
         factory = { ctx ->
             val previewView = PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -231,10 +264,38 @@ fun CameraScanner(
                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                             .build()
                         controller.imageCapture = imageCapture
+                        val analysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                            .build()
+                        analysis.setAnalyzer(controller.liveExecutor) { proxy ->
+                            try {
+                                if (!controller.enhanceLive) return@setAnalyzer
+                                val now = System.currentTimeMillis()
+                                if (now - controller.lastLiveAtMillis() < 110L) return@setAnalyzer
+                                controller.markLiveAt(now)
+                                val raw = proxy.toBitmap()
+                                val deg = proxy.imageInfo.rotationDegrees
+                                val bmp = if (deg != 0) Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(deg.toFloat()) }, true).also { raw.recycle() } else raw
+                                val longSide = maxOf(bmp.width, bmp.height)
+                                val scaled = if (longSide > 720) {
+                                    val s = 720f / longSide
+                                    Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt().coerceAtLeast(1), (bmp.height * s).toInt().coerceAtLeast(1), true)
+                                } else bmp
+                                val enhanced = com.nutrilens.app.vm.ImageEnhance.enhance(scaled)
+                                controller.publishLiveFrame(enhanced)
+                                if (scaled !== bmp) bmp.recycle()
+                            } catch (_: Throwable) {
+                                // 预览帧转换失败时忽略，下一次再试
+                            } finally {
+                                proxy.close()
+                            }
+                        }
+                        controller.analysis = analysis
                         controller.provider = provider
                         provider.unbindAll()
                         // ViewPort 让拍照结果的 cropRect 与预览所见一致，取景框裁剪才对得上
-                        val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(imageCapture)
+                        val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(imageCapture).addUseCase(analysis)
                         previewView.viewPort?.let { group.setViewPort(it) }
                         controller.camera = provider.bindToLifecycle(
                             lifecycleOwner,
@@ -249,4 +310,14 @@ fun CameraScanner(
             previewView
         }
     )
+    val live = controller.liveFrame
+    if (controller.enhanceLive && live != null) {
+        Image(
+            bitmap = live.asImageBitmap(),
+            contentDescription = "增强预览",
+            contentScale = ContentScale.Crop,
+            modifier = androidx.compose.ui.Modifier.fillMaxSize()
+        )
+    }
+    }
 }

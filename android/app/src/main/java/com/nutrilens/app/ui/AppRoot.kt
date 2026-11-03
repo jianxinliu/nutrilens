@@ -287,7 +287,7 @@ fun AppRoot(vm: MainViewModel) {
                     memoryAlerts = memoryAlerts,
                     onBack = { vm.navigate(Screen.HOME) },
                     aiConfigured = aiCfg.isConfigured,
-                    onOpenAi = vm::openAiAdvisor,
+                    onOpenAi = vm::openProductConsult,
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
                 )
                 Screen.HISTORY -> HistoryScreen(

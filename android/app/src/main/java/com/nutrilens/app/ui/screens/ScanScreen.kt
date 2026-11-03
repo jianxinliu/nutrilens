@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -107,6 +109,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     val controller = remember { CameraCaptureController() }
     val shots = remember { mutableStateListOf<android.graphics.Bitmap>() }
+    var showEnhance by remember { mutableStateOf(false) }
     // 关闭相机或离开页面时解绑，确保预览不再后台取流
     LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }
     // 30 秒无操作自动关相机省电；任何触摸都会重新计时
@@ -225,6 +228,22 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Text("共 ${shots.size} 张", color = Color.White, fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x66000000))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ToolChip(label = "精细识别", selected = false, enabled = !ui.processing) {
+                        val list = shots.toList()
+                        shots.clear()
+                        vm.processLabelBitmaps(list, fine = true)
+                    }
+                    ToolChip(label = "增强", selected = false, enabled = !ui.processing) { showEnhance = true }
+                }
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
                         val list = shots.toList()
@@ -232,17 +251,20 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                         vm.processLabelBitmaps(list)
                     },
                     enabled = !ui.processing,
+                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.92f), contentColor = Color.Black)
                 ) { Text(if (ui.processing) "正在识别" else "完成，开始识别（${shots.size} 张）") }
-                TextButton(
-                    onClick = {
-                        val list = shots.toList()
-                        shots.clear()
-                        vm.processLabelBitmaps(list, fine = true)
-                    },
-                    enabled = !ui.processing
-                ) { Text("精细识别（更准，稍慢）", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp) }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
+                if (showEnhance) {
+                    EnhancePreviewDialog(
+                        original = shots.first(),
+                        onApply = {
+                            for (i in shots.indices) shots[i] = com.nutrilens.app.vm.ImageEnhance.enhance(shots[i])
+                            showEnhance = false
+                        },
+                        onDismiss = { showEnhance = false }
+                    )
+                }
             }
             if (cameraOn && hasPermission) {
                 Text(
@@ -255,8 +277,12 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ZoomSelector(controller)
                     if (controller.hasTorch) {
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(8.dp))
                         TorchButton(on = controller.torchOn) { controller.toggleTorch() }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ToolChip(label = "增强", selected = controller.enhanceLive) {
+                        controller.enhanceLive = !controller.enhanceLive
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -463,13 +489,13 @@ private fun ModeTab(label: String, selected: Boolean, onClick: () -> Unit) {
                 .width(if (selected) 18.dp else 0.dp)
                 .height(3.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (selected) Color(0xFFFFD54F) else Color.Transparent)
+                .background(if (selected) Color(0xFFFFD54F) else Color(0x40000000))
         )
     }
 }
 
 @Composable
-private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ToolChip(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Text(
         text = label,
         color = if (selected) Color.Black else Color.White,
@@ -478,7 +504,7 @@ private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) Color(0xFFFFD54F) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     )
 }
@@ -533,4 +559,39 @@ private fun PermissionPrompt(onGrant: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         Button(onClick = onGrant) { Text("去授权") }
     }
+}
+
+
+@Composable
+private fun EnhancePreviewDialog(
+    original: android.graphics.Bitmap,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var enhanced by remember { mutableStateOf(true) }
+    val preview = remember(original) { com.nutrilens.app.vm.ImageEnhance.enhance(original) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("增强预览") },
+        text = {
+            Column {
+                Image(
+                    bitmap = (if (enhanced) preview else original).asImageBitmap(),
+                    contentDescription = "增强预览",
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { enhanced = false }) { Text(if (!enhanced) "• 原图" else "原图") }
+                    TextButton(onClick = { enhanced = true }) { Text(if (enhanced) "• 增强" else "增强") }
+                }
+                Text(
+                    "只做亮度/对比度拉伸，适合偏暗或发灰的照片；不保存修改，仅用于本次识别。",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onApply) { Text("使用增强图识别") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }

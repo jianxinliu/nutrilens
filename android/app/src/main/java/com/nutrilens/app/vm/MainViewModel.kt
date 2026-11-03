@@ -1370,6 +1370,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 独立入口：健康咨询（不绑定某次扫描，模型可用工具查记录）。 */
+    /** 「继续问 AI」：把当前扫描到的产品/营养/配料信息带进咨询，避免 AI 说没有可解读的结果。 */
+    fun openProductConsult() {
+        val p = _productInfo.value
+        val n = _productNutrition.value
+        val ing = _productIngredients.value
+        val q = buildString {
+            append("请帮我解读刚扫描的这款食品")
+            if (p.name.isNotBlank()) append("「").append(p.name).append("」")
+            append("：综合营养成分、配料与添加剂，说说值不值得买、有哪些需要注意的地方。")
+            val facts = buildList {
+                if (p.manufacturer.isNotBlank()) add("生产厂家：" + p.manufacturer)
+                if (p.standardCode.isNotBlank()) add("执行标准：" + p.standardCode)
+                if (p.netContent.isNotBlank()) add("净含量：" + p.netContent)
+                if (n != null) {
+                    val kcal = n.per100["energy"]?.let { (it * 0.239).toInt() }
+                    val sodium = n.per100["sodium"]?.toInt()
+                    val sugar = n.per100["sugar"]
+                    add("营养结论：" + n.verdict.title +
+                        (kcal?.let { "；能量约 " + it + " 千卡/100g" } ?: "") +
+                        (sodium?.let { "；钠 " + it + "mg/100g" } ?: "") +
+                        (sugar?.let { "；糖 " + it + "g/100g" } ?: ""))
+                }
+                if (ing != null) {
+                    val allergens = ing.insights.allergens.keys
+                    add("配料 " + ing.items.size + " 项，添加剂 " + ing.additives.size + " 种" +
+                        if (allergens.isNotEmpty()) "，致敏物质：" + allergens.joinToString("、") else "")
+                }
+            }
+            if (facts.isNotEmpty()) append("\n已知信息：\n").append(facts.joinToString("\n"))
+        }
+        _aiTopic.value = AiTopic.GENERAL
+        _generalAi.value = AiChatState()
+        consultSessionId = null
+        _currentConsultId.value = null
+        _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
+        askAi(q)
+    }
+
     fun openConsult() {
         _aiTopic.value = AiTopic.GENERAL
         _ui.update { it.copy(screen = Screen.CONSULT, error = null) }

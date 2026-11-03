@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,6 +55,9 @@ import com.nutrilens.app.ui.screens.HistoryScreen
 import com.nutrilens.app.ui.screens.HomeScreen
 import com.nutrilens.app.ui.screens.IngredientResultScreen
 import com.nutrilens.app.ui.screens.ManualEntryScreen
+import com.nutrilens.app.ui.screens.MealConfirmScreen
+import com.nutrilens.app.ui.screens.MealDayScreen
+import com.nutrilens.app.ui.screens.MealScanScreen
 import com.nutrilens.app.ui.screens.MemoryScreen
 import com.nutrilens.app.ui.screens.ProfileScreen
 import com.nutrilens.app.ui.screens.ResultScreen
@@ -90,6 +94,15 @@ fun AppRoot(vm: MainViewModel) {
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
+    val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
+    val mealTarget by vm.mealTarget.collectAsStateWithLifecycle()
+    val mealTargetIsPersonalized by vm.mealTargetIsPersonalized.collectAsStateWithLifecycle()
+    val mealReviews by vm.mealReviews.collectAsStateWithLifecycle()
+    val mealReviewLoading by vm.mealReviewLoading.collectAsStateWithLifecycle()
+    val mealReviewError by vm.mealReviewError.collectAsStateWithLifecycle()
+    val dayReview by vm.dayReview.collectAsStateWithLifecycle()
+    val dayReviewLoading by vm.dayReviewLoading.collectAsStateWithLifecycle()
+    val dayReviewError by vm.dayReviewError.collectAsStateWithLifecycle()
     val resultImage by vm.resultImage.collectAsStateWithLifecycle()
     val ingredientImage by vm.ingredientImage.collectAsStateWithLifecycle()
     val resultTitle by vm.resultTitle.collectAsStateWithLifecycle()
@@ -136,7 +149,7 @@ fun AppRoot(vm: MainViewModel) {
 
     // 键盘弹出时收起底部 tab：否则 adjustResize 后可视区被 tab + 键盘挤掉一大块，输入区几乎没地方
     val imeVisible = WindowInsets.isImeVisible
-    val showBar = !imeVisible && (ui.screen == Screen.HOME || ui.screen == Screen.HISTORY ||
+    val showBar = !imeVisible && (ui.screen == Screen.HOME || ui.screen == Screen.HISTORY || ui.screen == Screen.MEAL ||
         ui.screen == Screen.CONSULT || ui.screen == Screen.SETTINGS)
 
     Scaffold(
@@ -146,6 +159,7 @@ fun AppRoot(vm: MainViewModel) {
                 val tabs = listOf(
                     TabItem(Screen.HOME, "首页", Icons.Filled.Home),
                     TabItem(Screen.HISTORY, "记录", Icons.AutoMirrored.Filled.List),
+                    TabItem(Screen.MEAL, "饮食", Icons.Filled.Restaurant),
                     TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
                     TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
                 )
@@ -168,6 +182,24 @@ fun AppRoot(vm: MainViewModel) {
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner)) {
             when (ui.screen) {
+                Screen.MEAL -> MealDayScreen(
+                    meals = mealsToday,
+                    target = mealTarget,
+                    targetIsPersonalized = mealTargetIsPersonalized,
+                    dayReview = dayReview,
+                    dayReviewLoading = dayReviewLoading,
+                    dayReviewError = dayReviewError,
+                    mealReviews = mealReviews,
+                    mealReviewLoading = mealReviewLoading,
+                    mealReviewError = mealReviewError,
+                    onRetryDayReview = vm::retryDayReview,
+                    onReviewMeal = vm::refreshMealReview,
+                    onAddMeal = { vm.navigate(Screen.MEAL_SCAN) },
+                    onOpenMeal = vm::refreshMealReview,
+                    onDeleteMeal = vm::deleteMeal
+                )
+                Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
+                Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL_SCAN) })
                 Screen.HOME -> HomeScreen(
                     history = history,
                     onScan = { vm.navigate(Screen.SCAN) },

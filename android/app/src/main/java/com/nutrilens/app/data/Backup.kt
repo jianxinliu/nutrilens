@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -22,23 +23,33 @@ object Backup {
     const val FORMAT = "nutrilens-backup"
     const val VERSION = 1
     const val DEFAULT_FILE_NAME = "nutrilens-backup.zip"
+    private const val MAX_ARCHIVE_BYTES = 50L * 1024 * 1024
+    private const val MAX_ENTRY_BYTES = 20L * 1024 * 1024
+    private const val MAX_EXPANDED_BYTES = 64L * 1024 * 1024
+    private const val MAX_IMAGE_BYTES = 48L * 1024 * 1024
+    private const val MAX_ENTRIES = 2_000
 
-    data class Stats(val history: Int = 0, val memories: Int = 0, val images: Int = 0)
+    internal fun readArchiveBytes(input: InputStream, limit: Long = MAX_ARCHIVE_BYTES): ByteArray = input.readBounded(limit)
+
+    data class Stats(val history: Int = 0, val memories: Int = 0, val meals: Int = 0, val images: Int = 0)
 
     suspend fun export(
         context: Context,
         historyDao: HistoryDao,
         memoryDao: MemoryDao,
+        mealDao: MealDao,
         settings: SettingsRepository,
         includeApiKey: Boolean,
         since: Long = 0L
     ): ByteArray {
-        // since > 0 时只导出该时间点之后新增的记录与记忆（增量备份）
+        // since > 0 时只导出该时间点之后新增的记录、餐食与记忆（增量备份）
         val history = historyDao.observeAll().first().filter { it.createdAt > since }
-        val memories = memoryDao.allActive().filter { it.firstSeenAt > since }
+        val memories = memoryDao.allActive().filter { maxOf(it.firstSeenAt, it.lastSeenAt) > since }
+        val meals = mealDao.observeAll().first().filter { it.createdAt > since }
         val cfg = settings.aiSettingsFlow.first()
 
         val historyArr = JSONArray()
+        val mealArr = JSONArray()
         val imageEntries = LinkedHashMap<String, File>()
         history.forEach { h ->
             historyArr.put(JSONObject().apply {
@@ -72,6 +83,27 @@ object Backup {
                 put("mentions", m.mentions)
             })
         }
+        meals.forEach { meal ->
+            mealArr.put(JSONObject().apply {
+                put("eatenAt", meal.eatenAt)
+                put("mealType", meal.mealType)
+                put("itemsJson", meal.itemsJson)
+                meal.kcalMid?.let { put("kcalMid", it) }
+                meal.proteinG?.let { put("proteinG", it) }
+                meal.fatG?.let { put("fatG", it) }
+                meal.carbG?.let { put("carbG", it) }
+                meal.fiberG?.let { put("fiberG", it) }
+                meal.sodiumMg?.let { put("sodiumMg", it) }
+                put("source", meal.source)
+                put("createdAt", meal.createdAt)
+                val path = meal.imagePath
+                if (path != null && File(path).isFile) {
+                    val name = File(path).name
+                    put("image", name)
+                    imageEntries[name] = File(path)
+                }
+            })
+        }
         val settingsObj = JSONObject().apply {
             put("provider", cfg.provider)
             put("baseUrl", cfg.baseUrl)
@@ -95,6 +127,7 @@ object Backup {
             put("incremental", since > 0)
             put("since", since)
             put("history", historyArr)
+            put("meals", mealArr)
             put("memories", memoryArr)
             put("settings", settingsObj)
         }
@@ -115,16 +148,24 @@ object Backup {
 
     /** 预读 zip 里的记录+记忆条数，用于「没有新增内容」的判断。 */
     fun peekCounts(bytes: ByteArray): Int {
+        require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件超过 ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB 限制" }
         var n = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var count = 0
+            var total = 0L
             var e = zip.nextEntry
             while (e != null) {
+                count++
+                require(count <= MAX_ENTRIES) { "备份文件条目过多（最多 $MAX_ENTRIES 个）" }
                 if (e.name == "backup.json") {
-                    val o = JSONObject(String(zip.readBytes(), Charsets.UTF_8))
+                    val data = zip.readBounded(MAX_ENTRY_BYTES) { total += it; require(total <= MAX_EXPANDED_BYTES) { "备份解压后超过限制" } }
+                    val o = JSONObject(String(data, Charsets.UTF_8))
                     n = (o.optJSONArray("history")?.length() ?: 0) +
+                        (o.optJSONArray("meals")?.length() ?: 0) +
                         (o.optJSONArray("memories")?.length() ?: 0)
                 } else if (!e.isDirectory) {
-                    zip.skip(Long.MAX_VALUE)
+                    val limit = if (e.name.startsWith("images/")) MAX_IMAGE_BYTES else MAX_ENTRY_BYTES
+                    zip.readBounded(limit) { total += it; require(total <= MAX_EXPANDED_BYTES) { "备份解压后超过限制" } }
                 }
                 zip.closeEntry()
                 e = zip.nextEntry
@@ -138,16 +179,26 @@ object Backup {
         bytes: ByteArray,
         historyDao: HistoryDao,
         memoryDao: MemoryDao,
+        mealDao: MealDao,
         settings: SettingsRepository
     ): Stats {
+        require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件超过 ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB 限制" }
         var root: JSONObject? = null
         val images = HashMap<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var entry: ZipEntry? = zip.nextEntry
+            var count = 0
+            var total = 0L
             while (entry != null) {
+                count++
+                require(count <= MAX_ENTRIES) { "备份文件条目过多（最多 $MAX_ENTRIES 个）" }
                 val name = entry.name
                 if (!entry.isDirectory) {
-                    val data = zip.readBytes()
+                    val limit = if (name.startsWith("images/")) MAX_IMAGE_BYTES else MAX_ENTRY_BYTES
+                    val data = zip.readBounded(limit) {
+                        total += it
+                        require(total <= MAX_EXPANDED_BYTES) { "备份解压后超过限制" }
+                    }
                     when {
                         name == "backup.json" -> root = JSONObject(String(data, Charsets.UTF_8))
                         name.startsWith("images/") -> images[name.removePrefix("images/")] = data
@@ -161,11 +212,11 @@ object Backup {
         require(obj.optString("format") == FORMAT) { "不是本应用的备份文件" }
         require(obj.optInt("version", 0) <= VERSION) { "备份文件版本过新，请先升级应用" }
 
-        val scanDir = File(context.filesDir, "scans").apply { mkdirs() }
-        fun restoreImage(name: String?): String? {
+        fun restoreImage(name: String?, subdirectory: String): String? {
             if (name.isNullOrBlank()) return null
             val data = images[name] ?: return null
-            val f = File(scanDir, "restored_${System.currentTimeMillis()}_$name")
+            val dir = File(context.filesDir, subdirectory).apply { mkdirs() }
+            val f = File(dir, "restored_${System.currentTimeMillis()}_${File(name).name}")
             f.writeBytes(data)
             return f.absolutePath
         }
@@ -176,7 +227,7 @@ object Backup {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val imgName = o.optString("image").takeIf { it.isNotBlank() }
-                val restored = restoreImage(imgName)
+                val restored = restoreImage(imgName, "scans")
                 if (restored != null) imageCount++
                 historyDao.insert(
                     HistoryEntity(
@@ -195,6 +246,31 @@ object Backup {
                     )
                 )
                 historyCount++
+            }
+        }
+        var mealCount = 0
+        obj.optJSONArray("meals")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val restored = restoreImage(o.optString("image").takeIf { it.isNotBlank() }, "meals")
+                if (restored != null) imageCount++
+                mealDao.insert(
+                    MealEntity(
+                        eatenAt = o.optLong("eatenAt", o.optLong("createdAt", System.currentTimeMillis())),
+                        mealType = o.optString("mealType", "加餐").takeIf { it in setOf("早餐", "午餐", "晚餐", "加餐") } ?: "加餐",
+                        imagePath = restored,
+                        itemsJson = o.optString("itemsJson", "{\"items\":[]}"),
+                        kcalMid = o.optNullableDouble("kcalMid"),
+                        proteinG = o.optNullableDouble("proteinG"),
+                        fatG = o.optNullableDouble("fatG"),
+                        carbG = o.optNullableDouble("carbG"),
+                        fiberG = o.optNullableDouble("fiberG"),
+                        sodiumMg = o.optNullableDouble("sodiumMg"),
+                        source = o.optString("source", "backup"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+                mealCount++
             }
         }
         var memoryCount = 0
@@ -220,10 +296,13 @@ object Backup {
         }
         obj.optJSONObject("settings")?.let { s ->
             val current = settings.aiSettingsFlow.first()
+            val importedBaseUrl = s.optString("baseUrl", current.baseUrl)
+            val sameEndpoint = importedBaseUrl.trimEnd('/') == current.baseUrl.trimEnd('/')
             settings.setAiSettings(
                 current.copy(
                     provider = s.optString("provider", current.provider),
-                    baseUrl = s.optString("baseUrl", current.baseUrl),
+                    // Never pair this device's credential with a destination from an imported archive.
+                    baseUrl = if (sameEndpoint) importedBaseUrl else current.baseUrl,
                     model = s.optString("model", current.model),
                     temperature = s.optDouble("temperature", current.temperature),
                     maxTokens = s.optInt("maxTokens", current.maxTokens),
@@ -233,12 +312,30 @@ object Backup {
                     language = s.optString("language", current.language),
                     customPrompt = s.optString("customPrompt", current.customPrompt),
                     // 备份里没有 Key 时保留当前设备上已配置的 Key
-                    apiKey = s.optString("apiKey").takeIf { it.isNotBlank() } ?: current.apiKey
+                    apiKey = if (sameEndpoint) s.optString("apiKey").takeIf { it.isNotBlank() } ?: current.apiKey else current.apiKey
                 )
             )
             s.optString("themeMode").takeIf { it.isNotBlank() }?.let { settings.setThemeMode(it) }
             s.optString("fontSize").takeIf { it.isNotBlank() }?.let { settings.setFontSize(it) }
         }
-        return Stats(historyCount, memoryCount, imageCount)
+        return Stats(historyCount, memoryCount, mealCount, imageCount)
     }
+}
+
+private fun JSONObject.optNullableDouble(name: String): Double? =
+    if (!has(name) || isNull(name)) null else optDouble(name).takeIf(Double::isFinite)
+
+private fun InputStream.readBounded(limit: Long, onBytes: (Int) -> Unit = {}): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var count = 0L
+    while (true) {
+        val read = read(buffer)
+        if (read < 0) break
+        count += read
+        require(count <= limit) { "备份内容超过 ${limit / 1024 / 1024} MB 限制" }
+        onBytes(read)
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
 }

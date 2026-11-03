@@ -14,9 +14,14 @@ import java.io.File
 class ScanImageStore(private val context: Context) {
 
     private val dir: File get() = File(context.filesDir, "scans").apply { mkdirs() }
+    private val mealDir: File get() = File(context.filesDir, "meals").apply { mkdirs() }
 
     fun saveForHistory(bitmap: Bitmap): String? =
         write(bitmap, File(dir, "scan_${System.currentTimeMillis()}.jpg"))
+
+    /** Keep meal photos separate from scan history until their meal records are deleted. */
+    fun saveForMeal(bitmap: Bitmap): String? =
+        write(bitmap, File(mealDir, "meal_${System.currentTimeMillis()}.jpg"))
 
     /** 每次用新文件名，避免界面仍按旧路径缓存图片；旧的一并清掉。 */
     fun saveLatestIngredient(bitmap: Bitmap): String? {

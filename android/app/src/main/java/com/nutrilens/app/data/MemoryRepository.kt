@@ -46,11 +46,11 @@ class MemoryRepository(private val dao: MemoryDao) {
         return entity.copy(id = id)
     }
 
-    suspend fun updateContent(id: Long, content: String) {
+    suspend fun updateContent(id: Long, content: String, now: Long = System.currentTimeMillis()) {
         val text = normalize(content)
         require(text.isNotEmpty()) { "记忆内容为空（id $id）" }
         val existing = dao.findById(id) ?: throw IllegalArgumentException("记忆不存在：id $id")
-        dao.update(existing.copy(content = text))
+        dao.update(existing.copy(content = text, lastSeenAt = now))
     }
 
     suspend fun allActive(): List<MemoryEntity> = dao.allActive()

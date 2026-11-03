@@ -7,6 +7,7 @@ import com.nutrilens.app.data.AiUsageEntity
 import com.nutrilens.app.data.AppDatabase
 import com.nutrilens.app.data.HistoryDao
 import com.nutrilens.app.data.MemoryDao
+import com.nutrilens.app.data.MealDao
 import com.nutrilens.app.data.MemoryRepository
 import com.nutrilens.app.data.ScanImageStore
 import com.nutrilens.app.data.SettingsRepository
@@ -24,6 +25,7 @@ class NutriLensApp : Application() {
     val historyDao: HistoryDao by lazy { database.historyDao() }
     val aiUsageDao: AiUsageDao by lazy { database.aiUsageDao() }
     val memoryDao: MemoryDao by lazy { database.memoryDao() }
+    val mealDao: MealDao by lazy { database.mealDao() }
     val memoryRepository: MemoryRepository by lazy { MemoryRepository(memoryDao) }
     val settings: SettingsRepository by lazy { SettingsRepository(this) }
     val scanImages: ScanImageStore by lazy { ScanImageStore(this) }

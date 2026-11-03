@@ -14,6 +14,21 @@ import com.nutrilens.app.ai.HealthAdvisorPrompt
 import com.nutrilens.app.ai.IngredientAdvisorPrompt
 import com.nutrilens.app.ai.LabelVision
 import com.nutrilens.app.ai.VisionLabel
+import com.nutrilens.app.ai.MealVision
+import com.nutrilens.app.ai.MealReview
+import com.nutrilens.app.ai.MealReviewInput
+import com.nutrilens.app.ai.DayReviewInput
+import com.nutrilens.app.ai.ReviewedFood
+import com.nutrilens.app.data.MealReviewStore
+import com.nutrilens.app.data.StoredReview
+import com.nutrilens.app.data.MealEntity
+import com.nutrilens.engine.DailyNutritionTarget
+import com.nutrilens.engine.DailyNutritionTargets
+import com.nutrilens.engine.MealFood
+import com.nutrilens.engine.MealFoodMatch
+import com.nutrilens.engine.MealItem
+import com.nutrilens.engine.MealLog
+import com.nutrilens.engine.PortionTier
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.HistoryEntity
 import com.nutrilens.app.data.MemoryEntity
@@ -32,20 +47,37 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Screen {
     // 底部导航主页面
-    HOME, HISTORY, CONSULT, SETTINGS,
+    HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
-    SCAN, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
+    SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
     AI_SETTINGS, APPEARANCE
 }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
 
 enum class AiTopic { NUTRITION, INGREDIENTS, GENERAL }
+
+data class MealFoodEntry(
+    val food: MealFood,
+    val tier: PortionTier,
+    val confidence: Double,
+    val evidence: String
+)
+
+data class MealDraft(
+    val imagePath: String?,
+    val foods: List<MealFoodEntry>,
+    val mealType: String,
+    val rawJson: String,
+    val unmatchedNames: List<String> = emptyList(),
+    val mealTime: Long = System.currentTimeMillis()
+)
 
 /** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
 data class RecognitionSource(val note: String = "")
@@ -130,7 +162,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val settings = application.settings
     private val scanImages = application.scanImages
+    private val mealDao = application.mealDao
+    private val mealReviewStore = MealReviewStore(application)
 
+    private val _mealDraft = MutableStateFlow<MealDraft?>(null)
+    val mealDraft: StateFlow<MealDraft?> = _mealDraft.asStateFlow()
+    private val _mealRecognizing = MutableStateFlow(false)
+    val mealRecognizing: StateFlow<Boolean> = _mealRecognizing.asStateFlow()
+    private val _mealSearchResults = MutableStateFlow<List<MealFoodMatch>>(emptyList())
+    val mealSearchResults: StateFlow<List<MealFoodMatch>> = _mealSearchResults.asStateFlow()
+    val mealsToday: StateFlow<List<MealEntity>> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            val now = java.util.Calendar.getInstance()
+            now.set(java.util.Calendar.HOUR_OF_DAY, 0); now.set(java.util.Calendar.MINUTE, 0)
+            now.set(java.util.Calendar.SECOND, 0); now.set(java.util.Calendar.MILLISECOND, 0)
+            val start = now.timeInMillis
+            val end = now.clone().let { (it as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis }
+            emit(mealDao.observeBetween(start, end).first())
+            kotlinx.coroutines.delay(60_000)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
@@ -267,6 +318,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val memories: StateFlow<List<MemoryEntity>> =
         memoryRepo.memories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 仅从用户个人资料与目标记忆提取完整画像；否则使用通用成人参考值。 */
+    private fun mealProfileText(list: List<MemoryEntity>): String = list
+        .filter { it.category == com.nutrilens.engine.MemoryCategory.PROFILE || it.category == com.nutrilens.engine.MemoryCategory.GOAL }
+        .joinToString(" ") { it.content }
+
+    val mealTarget: StateFlow<DailyNutritionTarget> = memories.map { list ->
+        DailyNutritionTargets.fromText(mealProfileText(list)) ?: DailyNutritionTarget(2000.0, 60.0, 60.0, 300.0)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, DailyNutritionTarget(2000.0, 60.0, 60.0, 300.0))
+
+    val mealTargetIsPersonalized: StateFlow<Boolean> = memories.map { list ->
+        DailyNutritionTargets.fromText(mealProfileText(list)) != null
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _mealReviews = MutableStateFlow<Map<Long, StoredReview>>(emptyMap())
+    val mealReviews: StateFlow<Map<Long, StoredReview>> = _mealReviews.asStateFlow()
+    private val _mealReviewLoading = MutableStateFlow<Set<Long>>(emptySet())
+    val mealReviewLoading: StateFlow<Set<Long>> = _mealReviewLoading.asStateFlow()
+    private val _mealReviewError = MutableStateFlow<String?>(null)
+    val mealReviewError: StateFlow<String?> = _mealReviewError.asStateFlow()
+    private val _dayReview = MutableStateFlow<StoredReview?>(null)
+    val dayReview: StateFlow<StoredReview?> = _dayReview.asStateFlow()
+    private val _dayReviewLoading = MutableStateFlow(false)
+    val dayReviewLoading: StateFlow<Boolean> = _dayReviewLoading.asStateFlow()
+    private val _dayReviewError = MutableStateFlow<String?>(null)
+    val dayReviewError: StateFlow<String?> = _dayReviewError.asStateFlow()
+    private var dayReviewJob: Job? = null
+    private var dayReviewRequestId = 0L
+    private val mealReviewJobs = mutableMapOf<Long, Job>()
+    private var dayReviewKey: String? = null
+    private var dayReviewRefreshPending = false
+
     val memoryEnabled: StateFlow<Boolean> =
         settings.memoryEnabledFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -312,12 +394,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val since = settings.lastBackupAtFlow.first()
             val hasNew = runCatching {
                 historyDao.observeAll().first().any { it.createdAt > since } ||
-                    memoryDao.allActive().any { it.firstSeenAt > since }
+                    mealDao.observeAll().first().any { it.createdAt > since } ||
+                    memoryDao.allActive().any { maxOf(it.firstSeenAt, it.lastSeenAt) > since }
             }.getOrDefault(true)
             withContext(Dispatchers.Main) {
                 if (hasNew) onProceed()
                 else android.widget.Toast.makeText(
-                    application, "没有新增的记录或记忆，无需备份", android.widget.Toast.LENGTH_SHORT
+                    application, "没有新增的标签记录、餐食或记忆，无需备份", android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
         }
@@ -329,7 +412,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, settings, includeApiKey, since
+                    application, historyDao, memoryDao, mealDao, settings, includeApiKey, since
                 )
                 val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
                 if (incremental && root == 0) {
@@ -356,8 +439,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val prompted = settings.backupPromptedAt()
                 val now = System.currentTimeMillis()
                 val week = 7L * 24 * 60 * 60 * 1000
-                if (historyDao.observeAll().first().isEmpty()) return@runCatching
-                val lastTouch = if (last > 0) last else historyDao.observeAll().first().maxOf { it.createdAt }
+                val history = historyDao.observeAll().first()
+                val meals = mealDao.observeAll().first()
+                val memories = memoryDao.allActive()
+                if (history.isEmpty() && meals.isEmpty() && memories.isEmpty()) return@runCatching
+                val latestRecord = maxOf(
+                    history.maxOfOrNull { it.createdAt } ?: 0L,
+                    meals.maxOfOrNull { it.createdAt } ?: 0L,
+                    memories.maxOfOrNull { maxOf(it.firstSeenAt, it.lastSeenAt) } ?: 0L
+                )
+                val lastTouch = if (last > 0) last else latestRecord
                 if (now - lastTouch < week) return@runCatching
                 if (now - prompted < week) return@runCatching
                 settings.setBackupPromptedAt(now)
@@ -376,12 +467,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importBackup(uri: android.net.Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
-                val bytes = application.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val input = application.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("无法读取所选文件")
+                val bytes = input.use { com.nutrilens.app.data.Backup.readArchiveBytes(it) }
                 val st = com.nutrilens.app.data.Backup.import(
-                    application, bytes, historyDao, memoryDao, settings
+                    application, bytes, historyDao, memoryDao, mealDao, settings
                 )
-                "已导入：记录 ${st.history} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
+                "已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
             }.getOrElse { "导入失败：${it.message}" }
             withContext(Dispatchers.Main) {
                 android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
@@ -529,12 +621,289 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun navigate(screen: Screen) {
         if (screen == Screen.CONSULT) _aiTopic.value = AiTopic.GENERAL
         _ui.update { it.copy(screen = screen, error = null) }
+        if (screen == Screen.MEAL) refreshDayReview()
+    }
+
+    fun refreshMealReview(meal: MealEntity) {
+        val input = mealReviewInput(meal) ?: return
+        val signature = MealReview.mealSignature(input)
+        val cached = mealReviewStore.loadMeal(meal.id, signature)
+        if (cached != null) {
+            _mealReviews.update { it + (meal.id to cached) }
+            return
+        }
+        if (_mealReviewLoading.value.contains(meal.id)) return
+        mealReviewJobs[meal.id]?.cancel()
+        mealReviewJobs[meal.id] = viewModelScope.launch {
+            _mealReviewError.value = null
+            _mealReviewLoading.update { it + meal.id }
+            try {
+                val cfg = settings.aiSettingsFlow.first()
+                if (!cfg.isConfigured) throw IllegalStateException("请先在「我的 → AI 设置」配置模型")
+                val text = AiClient.completeText(
+                    cfg, MealReview.systemPrompt(), MealReview.mealUserText(input),
+                    MealReview.maxTokens, MealReview.TIMEOUT_MS, com.nutrilens.app.ai.AiPurpose.REVIEW_MEAL,
+                    thinking = AiSettings.THINKING_OFF
+                ).getOrElse { throw IllegalStateException(it.message ?: "AI 点评失败") }
+                val review = StoredReview(text, signature, System.currentTimeMillis())
+                withContext(Dispatchers.IO) { mealReviewStore.saveMeal(meal.id, review) }
+                _mealReviews.update { it + (meal.id to review) }
+                _mealReviewError.value = null
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _mealReviewError.value = t.message ?: "AI 点评失败，请稍后重试"
+            } finally {
+                _mealReviewLoading.update { it - meal.id }
+                mealReviewJobs.remove(meal.id)
+            }
+        }
+    }
+
+    private fun refreshDayReview() {
+        // 已有请求在跑时不重复触发（切 tab、回到前台都会调用到这里）。
+        if (_dayReviewLoading.value) {
+            dayReviewRefreshPending = true
+            return
+        }
+        dayReviewJob?.cancel()
+        val requestId = ++dayReviewRequestId
+        dayReviewRefreshPending = false
+        dayReviewJob = viewModelScope.launch {
+            _dayReviewLoading.value = true
+            _dayReviewError.value = null
+            try {
+                val now = java.util.Calendar.getInstance()
+                now.set(java.util.Calendar.HOUR_OF_DAY, 0); now.set(java.util.Calendar.MINUTE, 0)
+                now.set(java.util.Calendar.SECOND, 0); now.set(java.util.Calendar.MILLISECOND, 0)
+                val start = now.timeInMillis
+                val end = (now.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+                val meals = mealDao.observeBetween(start, end).first()
+                if (meals.isEmpty()) {
+                    _dayReview.value = null
+                    _dayReviewError.value = null
+                    return@launch
+                }
+                val target = mealTarget.value
+                val personalized = mealTargetIsPersonalized.value
+                val input = dayReviewInput(meals, target, personalized)
+                val signature = MealReview.daySignature(input)
+                val dateKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date(start))
+                if (_dayReview.value?.signature == signature) return@launch
+                val cached = withContext(Dispatchers.IO) { mealReviewStore.loadDay(dateKey, signature) }
+                if (cached != null) {
+                    _dayReview.value = cached
+                    return@launch
+                }
+                val cfg = settings.aiSettingsFlow.first()
+                if (!cfg.isConfigured) throw IllegalStateException("请先在「我的 → AI 设置」配置模型")
+                if (requestId != dayReviewRequestId) return@launch
+                dayReviewKey = signature
+                val text = AiClient.completeText(
+                    cfg, MealReview.systemPrompt(), MealReview.dayUserText(input),
+                    MealReview.maxTokens, MealReview.TIMEOUT_MS, com.nutrilens.app.ai.AiPurpose.REVIEW_DAY,
+                    thinking = AiSettings.THINKING_OFF
+                ).getOrElse { throw IllegalStateException(it.message ?: "AI 当天总结失败") }
+                val review = StoredReview(text, signature, System.currentTimeMillis())
+                withContext(Dispatchers.IO) { mealReviewStore.saveDay(dateKey, review) }
+                if (requestId == dayReviewRequestId) {
+                    _dayReview.value = review
+                    _dayReviewError.value = null
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (requestId == dayReviewRequestId) _dayReviewError.value = t.message ?: "AI 当天总结失败，请稍后重试"
+            } finally {
+                // 只有最后一次请求能改状态：取消旧请求时它也会走到这里。
+                if (requestId == dayReviewRequestId) {
+                    _dayReviewLoading.value = false
+                    dayReviewKey = null
+                    if (dayReviewRefreshPending) refreshDayReview()
+                }
+            }
+        }
+    }
+
+    fun retryDayReview() {
+        dayReviewJob?.cancel()
+        _dayReviewLoading.value = false
+        refreshDayReview()
+    }
+
+    private fun mealReviewInput(meal: MealEntity): MealReviewInput? {
+        val foods = runCatching {
+            val root = com.nutrilens.app.ai.MiniJson.parse(meal.itemsJson) as? Map<*, *>
+                ?: return@runCatching emptyList()
+            val items = root["items"] as? List<*> ?: emptyList<Any?>()
+            items.mapNotNull { raw ->
+                val item = raw as? Map<*, *> ?: return@mapNotNull null
+                val name = (item["name"] as? String)?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                ReviewedFood(
+                    name = name,
+                    tierLabel = item["tier"] as? String ?: "中份",
+                    grams = (item["grams"] as? Number)?.toDouble()?.takeIf { it.isFinite() && it > 0 } ?: 0.0
+                )
+            }
+        }.getOrDefault(emptyList())
+        val nutrition = com.nutrilens.engine.FoodNutrition(
+            meal.kcalMid ?: 0.0, meal.proteinG ?: 0.0, meal.fatG ?: 0.0,
+            meal.carbG ?: 0.0, meal.fiberG ?: 0.0, meal.sodiumMg ?: 0.0
+        )
+        return MealReviewInput(meal.mealType, meal.eatenAt, foods, nutrition, mealTarget.value, mealTargetIsPersonalized.value)
+    }
+
+    private fun dayReviewInput(meals: List<MealEntity>, target: DailyNutritionTarget, personalized: Boolean): DayReviewInput =
+        DayReviewInput(
+            dateLabel = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()),
+            meals = meals.mapNotNull { meal ->
+                val input = mealReviewInput(meal) ?: return@mapNotNull null
+                input.copy(target = target, targetIsPersonalized = personalized)
+            },
+            target = target,
+            targetIsPersonalized = personalized
+        )
+
+    fun captureMeal(bitmap: Bitmap) {
+        if (_mealRecognizing.value) return
+        _mealRecognizing.value = true
+        _ui.update { it.copy(processing = true, statusText = "正在识别餐食…", error = null) }
+        viewModelScope.launch {
+            var savedImage: String? = null
+            try {
+                val cfg = settings.aiSettingsFlow.first()
+                if (!cfg.canRecognize) throw IllegalStateException(AI_REQUIRED_HINT)
+                val result = AiClient.recognize(
+                    cfg, bitmap, MealVision.SYSTEM_PROMPT, MealVision.USER_TEXT,
+                    timeoutMs = 25_000, purpose = com.nutrilens.app.ai.AiPurpose.RECOGNIZE_MEAL,
+                    thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF
+                ).getOrElse { throw IllegalStateException("餐食识别失败：${it.message ?: "请求错误"}") }
+                val parsed = MealVision.parse(result) ?: throw IllegalStateException("识别结果无法解析，请重拍或从本地库手动添加")
+                if (parsed.items.isEmpty()) throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物，请重拍或手动添加" })
+                savedImage = withContext(Dispatchers.IO) { scanImages.saveForMeal(bitmap) }
+                val matches = parsed.items.map { item ->
+                    val match = MealLog.matchFoods(item.stdName).firstOrNull()
+                        ?: MealLog.matchFoods(item.name).firstOrNull()
+                    item to match
+                }
+                val foodEntries = matches.mapNotNull { (item, match) ->
+                    match?.let {
+                        MealFoodEntry(
+                            it.food,
+                            runCatching { PortionTier.valueOf(item.portionTier.uppercase()) }
+                                .getOrDefault(PortionTier.MEDIUM),
+                            item.confidence,
+                            item.evidence
+                        )
+                    }
+                }
+                val now = System.currentTimeMillis()
+                val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
+                val type = when (calendar.get(java.util.Calendar.HOUR_OF_DAY)) { in 5..10 -> "早餐"; in 11..14 -> "午餐"; in 17..21 -> "晚餐"; else -> "加餐" }
+                _mealDraft.value = MealDraft(
+                    imagePath = savedImage,
+                    foods = foodEntries,
+                    mealType = type,
+                    rawJson = result,
+                    unmatchedNames = matches.filter { it.second == null }.map { it.first.name },
+                    mealTime = now
+                )
+                _mealSearchResults.value = emptyList()
+                _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                scanImages.delete(savedImage)
+                _ui.update { it.copy(processing = false, error = t.message ?: "餐食识别失败，请重试") }
+            } finally {
+                _mealRecognizing.value = false
+            }
+        }
+    }
+
+    fun setMealFoodTier(index: Int, tier: PortionTier) {
+        _mealDraft.update { draft -> draft?.let { it.copy(foods = it.foods.mapIndexed { i, entry -> if (i == index) entry.copy(tier = tier) else entry }) } }
+    }
+
+    fun removeMealFood(index: Int) {
+        _mealDraft.update { draft -> draft?.let { it.copy(foods = it.foods.filterIndexed { i, _ -> i != index }) } }
+    }
+
+    fun addMealFood(food: MealFood) {
+        _mealDraft.update { draft -> draft?.let {
+            it.copy(
+                foods = it.foods + MealFoodEntry(food, PortionTier.MEDIUM, 1.0, "手动添加"),
+                unmatchedNames = it.unmatchedNames.filterNot { name -> name.equals(food.name, ignoreCase = true) }
+            )
+        } }
+    }
+
+    fun setMealSearch(query: String) {
+        _mealSearchResults.value = MealLog.matchFoods(query).map { it }
+    }
+
+    fun setMealType(type: String) {
+        if (type !in setOf("早餐", "午餐", "晚餐", "加餐")) return
+        _mealDraft.update { it?.copy(mealType = type) }
+    }
+
+    fun saveMeal() {
+        val draft = _mealDraft.value ?: return
+        if (draft.foods.isEmpty()) {
+            _ui.update { it.copy(error = "请至少匹配或添加一项食物后再保存，避免记录为 0 千卡") }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val items = draft.foods.map { MealItem(it.food.id, it.tier) }
+            val total = MealLog.total(items)
+            if (total.unknownFoodIds.isNotEmpty()) {
+                _ui.update { it.copy(error = "部分食物未能匹配本地库，请重新添加") }
+                return@launch
+            }
+            val entity = MealEntity(
+                eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
+                itemsJson = mealItemsJson(draft), kcalMid = total.nutrition.kcal,
+                proteinG = total.nutrition.protein, fatG = total.nutrition.fat, carbG = total.nutrition.carbs,
+                fiberG = total.nutrition.fiber, sodiumMg = total.nutrition.sodium,
+                source = "ai_confirmed_local_nutrition", createdAt = System.currentTimeMillis()
+            )
+            runCatching { mealDao.insert(entity) }.onSuccess { mealId ->
+                _mealDraft.value = null
+                _mealSearchResults.value = emptyList()
+                _ui.update { it.copy(screen = Screen.MEAL, error = "已保存餐食记录") }
+                mealDao.findById(mealId)?.let(::refreshMealReview)
+                refreshDayReview()
+            }.onFailure { t -> _ui.update { it.copy(error = "保存餐食失败：${t.message ?: "未知错误"}") } }
+        }
+    }
+
+    private fun mealItemsJson(draft: MealDraft): String {
+        fun quote(value: String) = com.nutrilens.app.ai.AskQuestions.quoteJsonString(value)
+        val items = draft.foods.joinToString(",") { entry ->
+            "{\"foodId\":${quote(entry.food.id)},\"name\":${quote(entry.food.name)}," +
+                "\"tier\":${quote(entry.tier.name)},\"grams\":${entry.food.baseGrams * entry.tier.factor}," +
+                "\"confidence\":${entry.confidence},\"evidence\":${quote(entry.evidence)}}"
+        }
+        val unmatched = draft.unmatchedNames.joinToString(",") { quote(it) }
+        return "{\"items\":[$items],\"unmatchedNames\":[$unmatched],\"rawJson\":${quote(draft.rawJson)}}"
+    }
+
+    fun deleteMeal(meal: MealEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { mealDao.deleteById(meal.id) }
+                .onSuccess {
+                    scanImages.delete(meal.imagePath)
+                    mealReviewStore.deleteMeal(meal.id)
+                    refreshDayReview()
+                }
+                .onFailure { t -> _ui.update { it.copy(error = "删除餐食失败：${t.message ?: "未知错误"}") } }
+        }
     }
 
     /** 系统返回键：子页面回到上一级；返回 false 表示已在首页，交给系统退出。 */
     fun back(): Boolean {
         val target = when (_ui.value.screen) {
             Screen.HOME -> return false
+            Screen.MEAL -> Screen.HOME
+            Screen.MEAL_CONFIRM -> Screen.MEAL_SCAN
+            Screen.MEAL_SCAN -> Screen.MEAL
             Screen.AI -> when (_aiTopic.value) {
                 AiTopic.INGREDIENTS -> Screen.INGREDIENT_RESULT
                 AiTopic.NUTRITION -> Screen.RESULT

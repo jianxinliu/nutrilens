@@ -63,6 +63,9 @@ data class AiCallRecord(
 object AiPurpose {
     const val RECOGNIZE_NUTRITION = "recognize_nutrition"
     const val RECOGNIZE_INGREDIENTS = "recognize_ingredients"
+    const val RECOGNIZE_MEAL = "recognize_meal"
+    const val REVIEW_MEAL = "review_meal"
+    const val REVIEW_DAY = "review_day"
     const val CONSULT_NUTRITION = "consult_nutrition"
     const val CONSULT_INGREDIENTS = "consult_ingredients"
     const val CONSULT_GENERAL = "consult_general"
@@ -71,6 +74,9 @@ object AiPurpose {
     fun label(p: String): String = when (p) {
         RECOGNIZE_NUTRITION -> "识别营养成分表"
         RECOGNIZE_INGREDIENTS -> "识别配料表"
+        RECOGNIZE_MEAL -> "识别餐食"
+        REVIEW_MEAL -> "单餐饮食点评"
+        REVIEW_DAY -> "当日饮食总结"
         CONSULT_NUTRITION -> "营养解读 / 追问"
         CONSULT_INGREDIENTS -> "配料表解读 / 追问"
         CONSULT_GENERAL -> "健康咨询"

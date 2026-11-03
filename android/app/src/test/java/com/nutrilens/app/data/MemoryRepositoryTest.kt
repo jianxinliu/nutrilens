@@ -74,8 +74,9 @@ class MemoryRepositoryTest {
         val repo = MemoryRepository(dao)
         val a = repo.remember(MemoryCategory.ALLERGY, "对花生过敏", now = 1)
         val b = repo.remember(MemoryCategory.GOAL, "减脂", now = 2)
-        repo.updateContent(a.id, "对花生和腰果过敏。")
+        repo.updateContent(a.id, "对花生和腰果过敏。", now = 3)
         assertEquals("对花生和腰果过敏", dao.findById(a.id)!!.content)
+        assertEquals(3L, dao.findById(a.id)!!.lastSeenAt)
         assertThrows(IllegalArgumentException::class.java) { runBlocking { repo.updateContent(999, "x") } }
 
         repo.delete(b.id)

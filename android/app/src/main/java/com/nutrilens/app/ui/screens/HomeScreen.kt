@@ -44,6 +44,7 @@ import com.nutrilens.engine.DailyNutritionTarget
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.GradientCta
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.StatusTone
@@ -187,55 +188,12 @@ private fun mealHint(stats: MealDayStats.Stats, target: DailyNutritionTarget): S
 
 @Composable
 private fun ScanCta(onClick: () -> Unit) {
-    val shape = Radius.xlShape
-    val brush = Brush.linearGradient(
-        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+    GradientCta(
+        title = "拍照识别",
+        subtitle = "营养成分表 · 配料表",
+        icon = Icons.Filled.CameraAlt,
+        onClick = onClick
     )
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(150.dp)
-            .clip(shape)
-            .background(brush)
-            .clickable { onClick() }
-            .padding(Spacing.xl),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "拍照识别",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                "营养成分表 · 配料表",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-            )
-            Spacer(Modifier.height(Spacing.md))
-            Row(
-                Modifier
-                    .clip(Radius.pillShape)
-                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f))
-                    .padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(Spacing.xs + 2.dp))
-                Text("开始", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
-            }
-        }
-        Box(
-            Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(32.dp))
-        }
-    }
 }
 
 @Composable

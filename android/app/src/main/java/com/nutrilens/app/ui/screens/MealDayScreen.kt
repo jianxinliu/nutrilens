@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,10 @@ import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.data.StoredReview
 import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.GradientCta
+import com.nutrilens.app.ui.components.StatusBadge
+import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
@@ -169,7 +174,9 @@ fun MealDayScreen(
             .padding(horizontal = Spacing.screenH)
     ) {
         Spacer(Modifier.height(Spacing.lg))
-        Text("今日饮食", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+        Text("饮食 · 今日", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(Spacing.xs))
+        Text("今天吃了什么", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         Text(
             if (meals.isEmpty()) "记录第一餐后，这里会汇总今日能量和营养指标。"
             else "热量仅供参考，不构成医疗或营养建议",
@@ -180,26 +187,20 @@ fun MealDayScreen(
 
         val isEmptyDay = meals.isEmpty() && waterToday.isEmpty()
         if (isEmptyDay) {
-            AppCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                Text(
-                    "今天还没有记录",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    "拍一张餐食或饮品照片，确认后保存。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Spacer(Modifier.height(Spacing.md))
-                PrimaryButton(
-                    text = "拍照记录第一餐",
-                    onClick = onAddMeal,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = Icons.Filled.PhotoCamera
+            AppCard {
+                EmptyState(
+                    icon = Icons.Filled.Restaurant,
+                    title = "今天还没有记录",
+                    subtitle = "拍一张餐食或饮品照片，确认后保存。"
                 )
             }
+            Spacer(Modifier.height(Spacing.md))
+            GradientCta(
+                title = "拍照记录",
+                subtitle = "吃的、喝的、水果零食都能记",
+                icon = Icons.Filled.PhotoCamera,
+                onClick = onAddMeal
+            )
         } else {
             // 一、今日概览：能量 + 三大指标 + 饮水，合为一张卡
             AppCard {
@@ -221,7 +222,10 @@ fun MealDayScreen(
                             )
                         }
                     }
-                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    StatusBadge(
+                        text = if (meals.isEmpty()) "仅饮水" else "${(progress * 100).toInt()}% 完成",
+                        tone = if (meals.isEmpty()) StatusTone.NEUTRAL else StatusTone.INFO
+                    )
                 }
                 Spacer(Modifier.height(Spacing.sm))
                 LinearProgressIndicator(
@@ -237,20 +241,29 @@ fun MealDayScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(Spacing.md))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                Spacer(Modifier.height(Spacing.md))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-                    MacroStat("蛋白质", stats.proteinG, target.proteinGrams, "g", lowIsBetter = false, modifier = Modifier.weight(1f))
-                    MacroStat("蔬菜", stats.vegGrams, MealDayStats.VEGETABLE_GUIDELINE_G, "g", lowIsBetter = false, modifier = Modifier.weight(1f))
-                    MacroStat("钠", stats.sodiumMg, MealDayStats.SODIUM_LIMIT_MG, "mg", lowIsBetter = true, modifier = Modifier.weight(1f))
+                if (meals.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.md))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    Spacer(Modifier.height(Spacing.md))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                        MacroStat("蛋白质", stats.proteinG, target.proteinGrams, "g", lowIsBetter = false, modifier = Modifier.weight(1f))
+                        MacroStat("蔬菜", stats.vegGrams, MealDayStats.VEGETABLE_GUIDELINE_G, "g", lowIsBetter = false, modifier = Modifier.weight(1f))
+                        MacroStat("钠", stats.sodiumMg, MealDayStats.SODIUM_LIMIT_MG, "mg", lowIsBetter = true, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        "蔬菜按 300g/天、钠按 2000mg/天参考；均为粗略估算。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        "今天只记录了饮水，补充一餐后会显示营养达成。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Spacer(Modifier.height(Spacing.sm))
-                Text(
-                    "蔬菜按 300g/天、钠按 2000mg/天参考；均为粗略估算。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (waterTodayMl > 0) {
                     Spacer(Modifier.height(Spacing.sm))
                     Text(
@@ -262,12 +275,11 @@ fun MealDayScreen(
             }
 
             Spacer(Modifier.height(Spacing.md))
-            PrimaryButton(text = "拍照记录", onClick = onAddMeal, modifier = Modifier.fillMaxWidth(), icon = Icons.Filled.PhotoCamera)
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                "吃的、喝的、水果零食都能记；AI 会识别出内容和份量。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            GradientCta(
+                title = "拍照记录",
+                subtitle = "吃的、喝的、水果零食都能记",
+                icon = Icons.Filled.PhotoCamera,
+                onClick = onAddMeal
             )
 
             // 二、今天吃了什么：主内容，紧跟概览

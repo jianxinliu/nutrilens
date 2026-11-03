@@ -30,6 +30,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - **更新用户日常使用的 release 包前，必须先备份再恢复**（用户明确要求）：①在 release App 内「我的 → 备份与恢复 → 导出备份 → 全量导出」保存 zip；②安装新 release（若签名变化需先卸载）；③打开后「从备份恢复」。未备份前不要卸载或覆盖 release 包。
 - **不要每次改完就打包**。用户明确要求：他说打包才打包（2026-11-02）。编译 + 单测够用就停。
 - release 包需要 `keystore.properties`（不进仓库）；没有时 release 不签名。
+- **发版签名必须与设备上已装 release 包一致**（2026-11-03 踩过）：日常包当前用 `~/.android/debug.keystore`（证书 SHA-256 `c39da480…`）签名；若 `android/keystore.properties` 指向别的 keystore（如 `keystore/nutrilens-release.jks`），直接 `assembleRelease` 出的 APK 会因签名不一致无法覆盖安装（只能卸载→丢数据）。发版前先用 `apksigner verify --print-certs` 对比设备包与新包指纹，不一致就用调试证书重签（`zipalign` 后再 `apksigner sign --ks ~/.android/debug.keystore`）再 `adb install -r`；同证书可增量覆盖、保留数据。
 
 ## 3. 真机调试
 

@@ -50,7 +50,6 @@ import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.components.severityTone
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
-import com.nutrilens.app.ui.theme.extraColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -97,6 +96,9 @@ fun HomeScreen(
         ScanCta(onClick = onScan)
 
         Spacer(Modifier.height(Spacing.md))
+        HomeStatusCard(meals = mealsToday, target = mealTarget, onClick = onOpenMeal)
+
+        Spacer(Modifier.height(Spacing.md))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             QuickAction(
                 title = "健康咨询",
@@ -112,8 +114,6 @@ fun HomeScreen(
             )
         }
 
-        Spacer(Modifier.height(Spacing.md))
-        TodayMealCard(meals = mealsToday, target = mealTarget, onClick = onOpenMeal)
 
         Spacer(Modifier.height(Spacing.lg))
         SectionHeader(
@@ -142,44 +142,39 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TodayMealCard(meals: List<MealEntity>, target: DailyNutritionTarget, onClick: () -> Unit) {
+private fun HomeStatusCard(meals: List<MealEntity>, target: DailyNutritionTarget, onClick: () -> Unit) {
     val stats = remember(meals) { MealDayStats.compute(meals) }
     val kcal = meals.sumOf { it.kcalMid ?: 0.0 }
     val ratio = (kcal / target.kcal).coerceIn(0.0, 1.0).toFloat()
-    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("今日饮食", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+    AppCard(onClick = onClick, contentPadding = Spacing.md) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("今日状态", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.weight(1f))
-            Text("${(ratio * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+            StatusBadge(
+                text = if (kcal <= 0.0) "待记录" else "${(ratio * 100).toInt()}% 达标",
+                tone = if (kcal <= 0.0) StatusTone.NEUTRAL else StatusTone.INFO
+            )
         }
+        Spacer(Modifier.height(Spacing.sm))
+        val primaryText = if (meals.isEmpty()) "还没开始记一餐" else "${kcal.toInt()} / ${target.kcal.toInt()} 千卡"
+        Text(
+            text = primaryText,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         Spacer(Modifier.height(Spacing.xs))
-        if (meals.isEmpty()) {
-            Text(
-                "今天还没记录，拍一张记一餐",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${kcal.toInt()}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    " / ${target.kcal.toInt()} 千卡 · ${meals.size} 餐",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-            }
-            Spacer(Modifier.height(Spacing.xs))
-            LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(Radius.pillShape),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-            Spacer(Modifier.height(Spacing.xs))
-            Text(mealHint(stats, target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(
+            text = if (meals.isEmpty()) "记录一餐后，系统会帮你整理饮食状态。" else "${meals.size} 餐 · ${mealHint(stats, target)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        LinearProgressIndicator(
+            progress = { ratio },
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(Radius.pillShape),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
     }
 }
 
@@ -262,14 +257,7 @@ private fun QuickAction(title: String, icon: ImageVector, onClick: () -> Unit, m
 
 @Composable
 private fun RecentRow(item: HistoryEntity, onClick: () -> Unit) {
-    val extra = MaterialTheme.extraColors
     val tone = severityTone(item.verdictLevel)
-    val dotColor = when (tone) {
-        StatusTone.SUCCESS -> extra.success
-        StatusTone.WARNING -> extra.warning
-        StatusTone.DANGER -> extra.danger
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -277,13 +265,6 @@ private fun RecentRow(item: HistoryEntity, onClick: () -> Unit) {
             .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).background(dotColor.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dotColor))
-        }
-        Spacer(Modifier.width(Spacing.md))
         Column(Modifier.weight(1f)) {
             Text(
                 item.title.ifBlank { if (item.isIngredients) "配料表" else "食品" },

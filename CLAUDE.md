@@ -182,3 +182,15 @@ NutriLens 应该做成“健康场景中的个性化 AI 伙伴”，而不是“
 - 持续记忆
 - 健康场景的规则与安全边界
 - 低认知负担的日常陪伴
+
+## 产品化 UI（agent notes）
+
+- 设计目标、页面信息层级与原型验收标准见 `docs/UX_PRODUCTIZATION_PLAN.md` 和 `docs/PROTOTYPE_SPEC.md`。
+- 主流程优先呈现主动作或结论，再展示重点、依据与细节；一个状态只保留一个主要动作。
+- 饮食页当天无记录（无餐食且无饮水）时，先引导记录第一餐，不显示没有数据支撑的零值指标或空点评；已有记录后再展示今日概览、时间线、AI 点评和周趋势。
+
+## 构建与编辑（agent notes）
+
+- 正式应用包名保持 `com.nutrilens.app`；debug/测试变体使用 `.debug` 后缀（`applicationIdSuffix = ".debug"`）和单独 app label（`resValue app_name = 食鉴测试版`），禁止把调试包名写入 `defaultConfig`，以免改变 release 包名。
+- 项目构建与测试命令、JDK 版本和提交前检查遵循 `AGENTS.md`。
+- 文件编辑返回 `FS_STALE_VERSION` 时，先重新读取最新文件内容，再把目标修改基于新内容重做；不要直接重放旧替换。

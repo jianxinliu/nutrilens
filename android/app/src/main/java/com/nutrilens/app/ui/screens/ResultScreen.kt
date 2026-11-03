@@ -95,12 +95,13 @@ fun ResultScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
         ) {
-            if (imagePath != null) item { ScanImagePreview(imagePath) }
-            source?.let { src -> item { SourceNote(src) } }
-
             item { VerdictCard(result) }
+            item { FocusPointsCard(result) }
 
             if (memoryAlerts.isNotEmpty()) item { MemoryAlertCard(memoryAlerts) }
+
+            if (imagePath != null) item { ScanImagePreview(imagePath) }
+            source?.let { src -> item { SourceNote(src) } }
 
             item { AiEntryCard(configured = aiConfigured, onOpen = onOpenAi, onOpenSettings = onOpenSettings) }
 
@@ -194,11 +195,58 @@ private fun VerdictCard(result: AnalysisResult) {
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(Spacing.xs))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    StatusBadge("AI 看图识别", StatusTone.INFO)
+                    StatusBadge("仅供参考", StatusTone.NEUTRAL)
+                }
+                Spacer(Modifier.height(Spacing.xs))
                 Text(
                     text = "基准：${result.basisLabel}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusPointsCard(result: AnalysisResult) {
+    val items = listOf(
+        result.warnings.firstOrNull()?.let { "${it.name}：${it.msg}" },
+        result.nutrientRows.firstOrNull { it.key == "sugar" || it.key == "salt" || it.key == "fat" }?.let {
+            "重点数据：${it.name} ${it.per100}${it.unit}"
+        },
+        if (result.ratioChecks.isNotEmpty()) {
+            val ratio = result.ratioChecks.first()
+            "供能比：${ratio.label} ${ratio.percent.toInt()}%"
+        } else null
+    ).filterNotNull().take(3)
+
+    AppCard {
+        SectionHeader(title = "重点关注")
+        if (items.isEmpty()) {
+            Text(
+                "本次识别结果较稳定，继续查看详细数据即可。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                items.forEach { item ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Box(
+                            Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                                .padding(top = 4.dp)
+                        )
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(
+                            text = item,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             }
         }
     }

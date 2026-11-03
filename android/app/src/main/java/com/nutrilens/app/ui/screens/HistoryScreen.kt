@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ChevronRight
@@ -46,7 +45,6 @@ import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.StatusBadge
-import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.components.severityTone
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
@@ -175,14 +173,7 @@ private fun SessionHeader(s: ScanSessions.Session, open: Boolean, onToggle: () -
 
 @Composable
 private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () -> Unit) {
-    val extra = MaterialTheme.extraColors
     val tone = severityTone(item.verdictLevel)
-    val c = when (tone) {
-        StatusTone.SUCCESS -> extra.success
-        StatusTone.WARNING -> extra.warning
-        StatusTone.DANGER -> extra.danger
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
     AppCard(onClick = onOpen, contentPadding = Spacing.md) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
@@ -194,10 +185,6 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     )
                 }
-                Box(
-                    modifier = Modifier.align(Alignment.TopStart).padding(3.dp)
-                        .size(10.dp).clip(CircleShape).background(c)
-                )
             }
             Spacer(Modifier.width(Spacing.md))
             Column(modifier = Modifier.weight(1f)) {

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ContentPaste
@@ -85,7 +86,6 @@ import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.ChartBlock
-import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.InlineBadge
 import com.nutrilens.app.ui.components.SourcesBlock
 import com.nutrilens.app.ui.components.SourcesParser
@@ -285,19 +285,44 @@ private fun AiAdvisorContent(
 
         if (!configured) {
             Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screenH, vertical = Spacing.xl)
             ) {
-                EmptyState(
-                    icon = Icons.Filled.Settings,
-                    title = "尚未配置 AI",
-                    subtitle = "选择服务商，填写 API Key 与模型即可开始。推荐 DeepSeek，支持看图、深度思考与联网检索。",
-                    action = {
-                        Box(Modifier.width(160.dp)) {
-                            PrimaryButton(text = "去设置", onClick = onOpenSettings)
-                        }
-                    }
+                Text(
+                    "开始营养咨询",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    "配置你选择的 AI 服务后，即可讨论营养、食品与日常饮食。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(Spacing.lg))
+                AppCard(containerColor = MaterialTheme.colorScheme.surface) {
+                    Text(
+                        "连接 AI 服务",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(
+                        "在设置中选择服务商并完成模型配置，即可开始对话。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(Spacing.md))
+                    PrimaryButton(text = "去配置 AI", onClick = onOpenSettings)
+                }
+                Spacer(Modifier.height(Spacing.md))
+                Text(
+                    "对话内容由你选择的 AI 服务商处理；建议仅供参考，不替代专业诊疗。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             return@Column
@@ -310,11 +335,22 @@ private fun AiAdvisorContent(
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
         ) {
             item {
-                Text(
-                    "AI 生成内容仅供参考，不能替代医生或注册营养师。请核对参考来源。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                AppCard(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                    border = false
+                ) {
+                    Text(
+                        "先结论，再细聊：我能帮你看食品、营养和饮食习惯；必要时会核对权威来源。",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(
+                        "AI 生成内容仅供参考，不能替代医生或注册营养师。请核对参考来源。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (showProfileIntro && ai.messages.none { !it.hidden } && !ai.loading) {
                 item(key = "profile-intro") {
@@ -324,10 +360,10 @@ private fun AiAdvisorContent(
             if (ai.messages.none { !it.hidden } && !ai.loading && starters.isNotEmpty()) {
                 item {
                     Column(Modifier.padding(top = Spacing.md, bottom = Spacing.xs)) {
-                        Text("想问点什么？", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                        Text("先看你最关心的几类问题", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
                         Spacer(Modifier.height(Spacing.sm))
                         Text(
-                            "饮食、营养、食品添加剂都可以问。我能查看你的扫描记录，也会在需要时联网核对权威资料。",
+                            "饮食、营养、食品添加剂都可以问。我会优先给出结论，再按你的需求展开。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

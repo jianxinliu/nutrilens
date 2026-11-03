@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -101,6 +103,7 @@ fun AiSettingsScreen(
     var showThinking by remember(ai) { mutableStateOf(ai.showThinking) }
     var answerStyle by remember(ai) { mutableStateOf(ai.answerStyle) }
     var showPrompt by remember { mutableStateOf(false) }
+    var showAdvanced by remember(ai) { mutableStateOf(ai.provider == AiProviders.CUSTOM) }
 
     fun draft() = AiSettings(
         provider = provider,
@@ -139,7 +142,7 @@ fun AiSettingsScreen(
             Spacer(Modifier.height(Spacing.sm))
             AppCard(containerColor = MaterialTheme.colorScheme.secondaryContainer, border = false) {
                 Text(
-                    "拍照识别依赖 AI 看图，请选择支持看图的模型。推荐 DeepSeek deepseek-flash：看图、思考、联网检索都支持。",
+                    "填入 API Key 就能开始。推荐 DeepSeek，支持看图识别标签。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -157,20 +160,11 @@ fun AiSettingsScreen(
                     )
                 } else {
                     Spacer(Modifier.height(Spacing.lg))
-                    AppOutlinedField(
-                        value = baseUrl,
-                        onValueChange = { baseUrl = it },
-                        label = "Base URL",
-                        placeholder = "https://api.deepseek.com/v1",
-                        keyboardType = KeyboardType.Uri,
-                        onClear = { baseUrl = "" }
-                    )
-                    Spacer(Modifier.height(Spacing.md))
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
                         label = { Text("API Key") },
-                        placeholder = { Text("本地服务可留空") },
+                        placeholder = { Text("粘贴你的 API Key") },
                         singleLine = true,
                         visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
@@ -185,139 +179,167 @@ fun AiSettingsScreen(
                         shape = Radius.mdShape,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(Spacing.md))
-                    ModelPicker(
-                        model = model,
-                        onModelChange = { model = it },
-                        models = models,
-                        loading = modelsLoading,
-                        error = modelsError,
-                        canFetch = baseUrl.isNotBlank() && apiKey.isNotBlank(),
-                        supportsVision = { id -> draft().copy(model = id).supportsVision },
-                        onLoad = { force -> onLoadModels(draft(), force) }
-                    )
-                    Spacer(Modifier.height(Spacing.md))
+                    if (model.isBlank()) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            "该服务商还没有默认模型，请展开下方「高级设置」填写模型名称。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Spacer(Modifier.height(Spacing.lg))
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                        OutlinedTextField(
-                            value = temperatureText,
-                            onValueChange = { temperatureText = it },
-                            label = { Text("Temperature") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            shape = Radius.mdShape,
+                        PrimaryButton(
+                            text = if (testingAi) "测试中…" else "保存设置",
+                            onClick = { onSave(draft()) },
+                            enabled = baseUrl.isNotBlank() && model.isNotBlank(),
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
-                            value = maxTokensText,
-                            onValueChange = { maxTokensText = it },
-                            label = { Text("Max tokens") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = Radius.mdShape,
+                        SecondaryButton(
+                            text = "测试连接",
+                            onClick = { onTest(draft()) },
+                            enabled = baseUrl.isNotBlank() && model.isNotBlank() && !testingAi,
                             modifier = Modifier.weight(1f)
                         )
                     }
-
-                    val d = draft()
-                    Spacer(Modifier.height(Spacing.lg))
-                    ToggleRow(
-                        title = "AI 看图识别",
-                        desc = if (d.supportsVision) "拍照后由 AI 直接读标签" else "当前模型不支持看图，无法识别",
-                        checked = aiRecognition && d.supportsVision,
-                        enabled = d.supportsVision,
-                        onChange = { aiRecognition = it }
-                    )
-                    if (d.isDeepSeek) {
-                        ToggleRow(
-                            title = "联网检索",
-                            desc = "解读时可检索国标、WHO 等资料并给出链接",
-                            checked = webSearch,
-                            enabled = true,
-                            onChange = { webSearch = it }
-                        )
+                    if (testingAi) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        CircularProgressIndicator(Modifier.height(18.dp).width(18.dp))
                     }
                 }
             }
 
             if (provider != AiProviders.OFF) {
                 Spacer(Modifier.height(Spacing.lg))
-                ChoiceTitle("思考深度", "越深越准，但更慢")
-                SegmentedControl(
-                    options = listOf("关闭", "低", "高", "最强"),
-                    selectedIndex = listOf(
-                        AiSettings.THINKING_OFF, AiSettings.THINKING_LOW,
-                        AiSettings.THINKING_HIGH, AiSettings.THINKING_MAX
-                    ).indexOf(thinking).coerceAtLeast(0),
-                    onSelect = { idx ->
-                        thinking = listOf(
-                            AiSettings.THINKING_OFF, AiSettings.THINKING_LOW,
-                            AiSettings.THINKING_HIGH, AiSettings.THINKING_MAX
-                        )[idx]
-                    }
-                )
-
-                Spacer(Modifier.height(Spacing.lg))
-                ToggleRow(
-                    title = "显示思考过程",
-                    desc = "默认不显示。思考本身照常进行，只影响是否展示",
-                    checked = showThinking,
-                    enabled = true,
-                    onChange = { showThinking = it }
-                )
-
-                Spacer(Modifier.height(Spacing.lg))
-                ChoiceTitle("回答风格", "同样的判断，不同的说话方式")
-                SegmentedControl(
-                    options = listOf("平实中立", "亲切耐心", "严谨专业", "简洁直接"),
-                    selectedIndex = listOf(
-                        AiSettings.STYLE_BALANCED, AiSettings.STYLE_FRIENDLY,
-                        AiSettings.STYLE_PROFESSIONAL, AiSettings.STYLE_CONCISE
-                    ).indexOf(answerStyle).coerceAtLeast(0),
-                    onSelect = { idx ->
-                        answerStyle = listOf(
-                            AiSettings.STYLE_BALANCED, AiSettings.STYLE_FRIENDLY,
-                            AiSettings.STYLE_PROFESSIONAL, AiSettings.STYLE_CONCISE
-                        )[idx]
-                    }
-                )
-
-                Spacer(Modifier.height(Spacing.lg))
-                ChoiceTitle("回答语言", "问答与追问卡片使用同一语言")
-                SegmentedControl(
-                    options = listOf("跟随系统", "中文", "English"),
-                    selectedIndex = listOf(
-                        AiSettings.LANG_AUTO, AiSettings.LANG_ZH, AiSettings.LANG_EN
-                    ).indexOf(language).coerceAtLeast(0),
-                    onSelect = { idx ->
-                        language = listOf(AiSettings.LANG_AUTO, AiSettings.LANG_ZH, AiSettings.LANG_EN)[idx]
-                    }
-                )
-
-                Spacer(Modifier.height(Spacing.lg))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    PrimaryButton(
-                        text = if (testingAi) "测试中…" else "保存设置",
-                        onClick = { onSave(draft()) },
-                        enabled = baseUrl.isNotBlank() && model.isNotBlank(),
-                        modifier = Modifier.weight(1f)
+                AppCard {
+                    SectionToggle(
+                        title = "高级设置",
+                        subtitle = "Base URL、模型、参数与回答风格",
+                        expanded = showAdvanced,
+                        onClick = { showAdvanced = !showAdvanced }
                     )
-                    SecondaryButton(
-                        text = "测试连接",
-                        onClick = { onTest(draft()) },
-                        enabled = baseUrl.isNotBlank() && model.isNotBlank() && !testingAi,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (testingAi) {
-                    Spacer(Modifier.height(Spacing.sm))
-                    CircularProgressIndicator(Modifier.height(18.dp).width(18.dp))
-                }
+                    if (showAdvanced) {
+                        Spacer(Modifier.height(Spacing.md))
+                        AppOutlinedField(
+                            value = baseUrl,
+                            onValueChange = { baseUrl = it },
+                            label = "Base URL",
+                            placeholder = "https://api.deepseek.com/v1",
+                            keyboardType = KeyboardType.Uri,
+                            onClear = { baseUrl = "" }
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        ModelPicker(
+                            model = model,
+                            onModelChange = { model = it },
+                            models = models,
+                            loading = modelsLoading,
+                            error = modelsError,
+                            canFetch = baseUrl.isNotBlank() && apiKey.isNotBlank(),
+                            supportsVision = { id -> draft().copy(model = id).supportsVision },
+                            onLoad = { force -> onLoadModels(draft(), force) }
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                            OutlinedTextField(
+                                value = temperatureText,
+                                onValueChange = { temperatureText = it },
+                                label = { Text("Temperature") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = Radius.mdShape,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = maxTokensText,
+                                onValueChange = { maxTokensText = it },
+                                label = { Text("Max tokens") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = Radius.mdShape,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
-                Spacer(Modifier.height(Spacing.md))
-                SecondaryButton(
-                    text = if (ai.customPrompt.isBlank()) "查看 / 修改系统提示词" else "系统提示词（已自定义）",
-                    onClick = { showPrompt = true }
-                )
+                        val d = draft()
+                        Spacer(Modifier.height(Spacing.lg))
+                        ToggleRow(
+                            title = "AI 看图识别",
+                            desc = if (d.supportsVision) "拍照后由 AI 直接读标签" else "当前模型不支持看图，无法识别",
+                            checked = aiRecognition && d.supportsVision,
+                            enabled = d.supportsVision,
+                            onChange = { aiRecognition = it }
+                        )
+                        if (d.isDeepSeek) {
+                            ToggleRow(
+                                title = "联网检索",
+                                desc = "解读时可检索国标、WHO 等资料并给出链接",
+                                checked = webSearch,
+                                enabled = true,
+                                onChange = { webSearch = it }
+                            )
+                        }
+
+                        Spacer(Modifier.height(Spacing.lg))
+                        ChoiceTitle("思考深度", "越深越准，但更慢")
+                        SegmentedControl(
+                            options = listOf("关闭", "低", "高", "最强"),
+                            selectedIndex = listOf(
+                                AiSettings.THINKING_OFF, AiSettings.THINKING_LOW,
+                                AiSettings.THINKING_HIGH, AiSettings.THINKING_MAX
+                            ).indexOf(thinking).coerceAtLeast(0),
+                            onSelect = { idx ->
+                                thinking = listOf(
+                                    AiSettings.THINKING_OFF, AiSettings.THINKING_LOW,
+                                    AiSettings.THINKING_HIGH, AiSettings.THINKING_MAX
+                                )[idx]
+                            }
+                        )
+
+                        Spacer(Modifier.height(Spacing.lg))
+                        ToggleRow(
+                            title = "显示思考过程",
+                            desc = "默认不显示。思考本身照常进行，只影响是否展示",
+                            checked = showThinking,
+                            enabled = true,
+                            onChange = { showThinking = it }
+                        )
+
+                        Spacer(Modifier.height(Spacing.lg))
+                        ChoiceTitle("回答风格", "同样的判断，不同的说话方式")
+                        SegmentedControl(
+                            options = listOf("平实中立", "亲切耐心", "严谨专业", "简洁直接"),
+                            selectedIndex = listOf(
+                                AiSettings.STYLE_BALANCED, AiSettings.STYLE_FRIENDLY,
+                                AiSettings.STYLE_PROFESSIONAL, AiSettings.STYLE_CONCISE
+                            ).indexOf(answerStyle).coerceAtLeast(0),
+                            onSelect = { idx ->
+                                answerStyle = listOf(
+                                    AiSettings.STYLE_BALANCED, AiSettings.STYLE_FRIENDLY,
+                                    AiSettings.STYLE_PROFESSIONAL, AiSettings.STYLE_CONCISE
+                                )[idx]
+                            }
+                        )
+
+                        Spacer(Modifier.height(Spacing.lg))
+                        ChoiceTitle("回答语言", "问答与追问卡片使用同一语言")
+                        SegmentedControl(
+                            options = listOf("跟随系统", "中文", "English"),
+                            selectedIndex = listOf(
+                                AiSettings.LANG_AUTO, AiSettings.LANG_ZH, AiSettings.LANG_EN
+                            ).indexOf(language).coerceAtLeast(0),
+                            onSelect = { idx ->
+                                language = listOf(AiSettings.LANG_AUTO, AiSettings.LANG_ZH, AiSettings.LANG_EN)[idx]
+                            }
+                        )
+
+                        Spacer(Modifier.height(Spacing.lg))
+                        SecondaryButton(
+                            text = if (ai.customPrompt.isBlank()) "查看 / 修改系统提示词" else "系统提示词（已自定义）",
+                            onClick = { showPrompt = true }
+                        )
+                    }
+                }
             }
 
             testMessage?.let { msg ->
@@ -452,6 +474,28 @@ private fun ToggleRow(title: String, desc: String, checked: Boolean, enabled: Bo
     }
 }
 
+/** 可展开/收起的设置分组标题。 */
+@Composable
+private fun SectionToggle(title: String, subtitle: String, expanded: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = if (expanded) "收起" else "展开",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 /** Provider 下拉选择。 */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -476,7 +520,7 @@ private fun ProviderPicker(provider: String, onSelect: (String) -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "AI Provider",
+                    "AI 服务商",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -528,7 +572,7 @@ private fun ProviderPicker(provider: String, onSelect: (String) -> Unit) {
     Text(current.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** 模型下拉：列表从提供商 /models 拉取；输入框仍可手填。 */
+/** 模型下拉：默认按服务商自动带出且只读，可下拉改选或点「编辑」手填自定义名称。 */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelPicker(
@@ -542,7 +586,9 @@ private fun ModelPicker(
     onLoad: (force: Boolean) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var editable by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
+    Column {
     androidx.compose.material3.ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { open ->
@@ -552,10 +598,14 @@ private fun ModelPicker(
     ) {
         OutlinedTextField(
             value = model,
-            onValueChange = onModelChange,
+            onValueChange = { if (editable) onModelChange(it) },
+            readOnly = !editable,
             label = { Text("模型名称") },
             placeholder = { Text("deepseek-flash") },
             singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = if (editable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            ),
             trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             shape = Radius.mdShape,
             modifier = Modifier.menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryEditable).fillMaxWidth()
@@ -604,6 +654,19 @@ private fun ModelPicker(
                     onClick = { onLoad(true) },
                     enabled = canFetch
                 )
+            }
+        }
+    }
+        Spacer(Modifier.height(Spacing.xs))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (editable) "可直接输入自定义模型名称" else "已按服务商自动填好，需要时可手动改",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { editable = !editable }) {
+                Text(if (editable) "完成" else "编辑")
             }
         }
     }

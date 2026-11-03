@@ -163,7 +163,7 @@ fun AppRoot(vm: MainViewModel) {
     // 键盘弹出时收起底部 tab：否则 adjustResize 后可视区被 tab + 键盘挤掉一大块，输入区几乎没地方
     val imeVisible = WindowInsets.isImeVisible
     val showBar = !imeVisible && (ui.screen == Screen.HOME || ui.screen == Screen.HISTORY || ui.screen == Screen.MEAL ||
-        ui.screen == Screen.CONSULT || ui.screen == Screen.SETTINGS)
+        ui.screen == Screen.SETTINGS)
 
     Scaffold(
         snackbarHost = {
@@ -379,7 +379,7 @@ fun AppRoot(vm: MainViewModel) {
                     title = "健康咨询",
                     capabilities = aiCfg.capabilityLabel,
                     showThinking = aiCfg.showThinking,
-                    onBack = vm::closeAi,
+                    onBack = { vm.navigate(Screen.HOME) },
                     onSend = vm::askAi,
                     consultImage = consultImage,
                     onAttachImage = vm::attachConsultImage,
@@ -389,7 +389,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) },
                     onClear = vm::clearAiChat,
                     onSendMany = vm::askMany,
-                    showBack = false,
+                    showBack = true,
                     starters = CONSULT_STARTERS,
                     placeholder = "问问饮食与营养的问题…",
                     pendingMemories = pendingMemories,

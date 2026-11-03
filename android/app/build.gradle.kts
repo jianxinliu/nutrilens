@@ -23,6 +23,8 @@ android {
 
     defaultConfig {
         applicationId = "com.nutrilens.app"
+        // 正式包不含开发 Key；仅 debug 构建会在下面对该字段赋真实值
+        buildConfigField("String", "DEV_AI_KEY", "\"\"")
         minSdk = 24
         targetSdk = 34
         versionCode = 21

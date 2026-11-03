@@ -84,7 +84,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 6. 数据与存储
 
 - 不再使用 `fallbackToDestructiveMigration()`：迁移漏写会直接抛异常而不是静默清库（2026-11-02 按用户要求移除）。
-- Room `AppDatabase` 当前 **version 8**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- Room `AppDatabase` 当前 **version 9**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
 - 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录及确认后的估算）。
 - 图片：`filesDir/scans/scan_<ts>.jpg`（标签历史 JPEG 92）；`filesDir/meals/meal_<ts>.jpg`（餐食记录）。删除餐食记录时同步删餐食图片。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
@@ -168,6 +168,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 首次打开且 `history` 为空时，`MainViewModel.seedSampleRecordsIfNeeded()` 用 assets 里 3 张自绘标签图（`android/app/src/main/assets/samples/label_nuts.jpg`、`label_milk.jpg`、`ingredient_chips.jpg`，由 `vm/LabelSamples.kt` 描述文本）播入 3 条 `HistoryEntity`：每日坚果（营养成分表）、全脂纯牛奶（营养成分表）、香辣味薯片（配料表）。
 - 结论随包固化：`LabelSamples` 里直接写好结论级别/标题/摘要与列表数值（不每次现算），`seedSampleRecordsIfNeeded()` 依样落库；有单测断言固化结论与当前引擎一致，防止引擎更新后过期。图片用 `scanImages.saveForHistory` 存到 `filesDir/scans`。
 - 只播一次：标记文件 `filesDir/sample_records_seeded`；若已有历史记录也会写标记并跳过。因此老用户不会被打扰，用户清空记录后也不会再补。
+- 示例记录带 `isSample=1` 标记：首页「最近记录」与「记录」页在存在真实记录时不展示示例（`MainViewModel.historyForDisplay`）；旧版本已播入、未打标记的示例会按「标题+原文完全一致」在启动时补标记（`markLegacySamples`），避免示例挤占最近记录。
 - 咨询页开场问题（`AppRoot.CONSULT_STARTERS`）同步为 3 条更具体的提问。
 - 设备验证提示：读设备库必须同时拉 `databases/nutrilens.db` + `-wal` + `-shm`，否则 WAL 未 checkpoint 会读到 0 条。
 

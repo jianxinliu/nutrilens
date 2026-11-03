@@ -303,6 +303,39 @@ object AiClient {
         }.also { r -> report(settings, purpose, usage, started, r.isSuccess, r.exceptionOrNull()?.message.orEmpty()) }
     }
 
+    // ---------------------------------------------------------------- 纯文本（非流式）
+
+    /**
+     * 一次非流式文本请求，返回模型正文。用于餐食点评这类「输入已是结构化数据、只要一段话」的场景：
+     * 不需要图片、不需要 JSON、不需要工具循环。
+     */
+    suspend fun completeText(
+        settings: AiSettings,
+        systemPrompt: String,
+        userText: String,
+        maxTokens: Int,
+        timeoutMs: Int,
+        purpose: String,
+        thinking: String = AiSettings.THINKING_OFF
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
+        var usage = AiUsage(requests = 1)
+        runCatching {
+            val payload = basePayload(settings.copy(thinking = thinking), maxTokens).apply {
+                put("stream", false)
+                put("messages", JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", userText)))
+            }
+            val body = post(settings, "/chat/completions", payload, readTimeoutMs = timeoutMs, connectTimeoutMs = minOf(timeoutMs, 8_000))
+            usage = parseUsage(JSONObject(body).optJSONObject("usage"))
+            val message = JSONObject(body).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+            val content = message?.optStringOrNull("content").orEmpty().trim()
+            if (content.isBlank()) throw IllegalStateException("AI 返回为空")
+            content
+        }.also { r -> report(settings, purpose, usage, started, r.isSuccess, r.exceptionOrNull()?.message.orEmpty()) }
+    }
+
     // ---------------------------------------------------------------- 请求构造
 
     private fun basePayload(settings: AiSettings, maxTokens: Int): JSONObject = JSONObject().apply {

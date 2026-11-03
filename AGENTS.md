@@ -77,24 +77,25 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 6. 数据与存储
 
 - 不再使用 `fallbackToDestructiveMigration()`：迁移漏写会直接抛异常而不是静默清库（2026-11-02 按用户要求移除）。
-- Room `AppDatabase` 当前 **version 5**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
-- 表：`history`（每次识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）。
-- 图片：`filesDir/scans/scan_<ts>.jpg`（历史记录用，JPEG 92）；配料最新图放 `cacheDir`。删除记录时同步删文件。
+- Room `AppDatabase` 当前 **version 6**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录及确认后的估算）。
+- 图片：`filesDir/scans/scan_<ts>.jpg`（标签历史 JPEG 92）；`filesDir/meals/meal_<ts>.jpg`（餐食记录）。删除餐食记录时同步删餐食图片。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
 - 扫描批次分组：`ScanSessions`，45 分钟间隔或跨天即分新组，用于历史页折叠和「AI 点评这组」。
 
 ## 6.1 备份与恢复（2026-11-02 新增）
 
-- 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把历史记录、记忆、标签照片、AI/外观设置打包成 zip（`backup.json` + `images/`），通过系统文件选择器保存到用户指定位置；导入为「追加」语义，不删除现有数据，重复导入会产生重复记录。
-- **API Key 默认不写入备份**（备份文件可能被转发或存云盘）；导入时若备份里没有 Key，保留本机已配置的 Key。
-- 增量备份：`Backup.export(..., since)` 只打包 `since` 之后新增的记录与记忆，界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统选择器建出空文件。上次备份时间存 `last_backup_at`。
-- 每周提醒：`maybePromptBackup()` 在应用回到前台时检查，距上次备份（或最近一条记录）超过 7 天且 7 天内没提醒过（`backup_prompted_at`）就 Toast 提示去导出增量备份。
+- 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把标签记录、餐食记录、记忆、标签/餐食照片、AI/外观设置打包成 zip（`backup.json` + `images/`），通过系统文件选择器保存到用户指定位置；导入为「追加」语义，不删除现有数据，重复导入会产生重复记录。
+- **API Key 默认不写入备份**（备份文件可能被转发或存云盘）；导入时若备份里没有 Key，保留本机已配置的 Key。为防止本机凭证被发送到备份指定的服务端，导入不会更改当前 `baseUrl`，备份内的 API Key 也只在服务地址一致时恢复。
+- 增量备份：`Backup.export(..., since)` 打包 `since` 之后新增的标签/餐食记录，并包含自上次备份以来新建或更新的活动记忆（按 `max(firstSeenAt,lastSeenAt)` 判断）；界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统文件选择器建出空文件。上次备份时间存 `last_backup_at`。
+- 导入限制：归档文件最多 50 MB、单个图片条目最多 48 MB、其他解压条目最多 20 MB、最多 2000 个条目、解压总量最多 64 MB；超限时拒绝导入并提示原因。
+- 每周提醒：`maybePromptBackup()` 在应用回到前台时检查标签、餐食和活动记忆；距上次备份（或最近一条记录）超过 7 天且 7 天内没提醒过（`backup_prompted_at`）就 Toast 提示去导出增量备份。
 - 卸载提醒：Android 无法拦截或监听自身被卸载（卸载前应用收不到任何回调），因此做不到「卸载前弹窗」。替代做法是在「我的」页固定提示「卸载或换机前请先导出备份」，并提供一键导出入口。
 
 ## 7. UI
 
 - Compose + Material3，`AppRoot` 管 `Screen` 枚举导航（HOME/HISTORY/CONSULT/SETTINGS/SCAN/RESULT/MANUAL/ABOUT/AI/INGREDIENT_RESULT/ADDITIVES/USAGE/MEMORY/AI_SETTINGS/APPEARANCE），`MainViewModel.back()` 统一处理系统返回键（`BackHandler`）。
-- 信息架构（2026-11-02 重构）：底部 4 tab = 首页 / 记录 / 咨询 / 我的。首页 `HomeScreen` 聚合拍照识别大按钮、健康咨询/添加剂百科快捷入口、最近记录；设置收进「我的」`ProfileScreen` 枢纽，拆成 AI 设置 `AiSettingsScreen`、外观 `AppearanceScreen`、我的记忆、AI 用量、关于等子页；添加剂库不再占 tab，从首页工具与配料结果进入。
+- 信息架构（2026-11-02 重构，餐食记录后）：底部 5 tab = 首页 / 记录 / 饮食 / 咨询 / 我的。首页 `HomeScreen` 聚合包装食品拍照识别大按钮、健康咨询/添加剂百科快捷入口、「今日饮食」摘要卡（能量进度 + 餐数 + 本地规则提示，点击进「饮食」tab）、最近记录；「饮食」`MealDayScreen` 提供当日餐食拍照、确认、时间线；设置收进「我的」`ProfileScreen` 枢纽，拆成 AI 设置 `AiSettingsScreen`、外观 `AppearanceScreen`、我的记忆、AI 用量、关于等子页；添加剂库不再占 tab，从首页工具与配料结果进入。
 - 拍照入口为首页「拍照识别」按钮，进入扫描页后自动开启相机（`ScanScreen` 内 `LaunchedEffect` 自动开/申请权限），无需再点一次开启按钮。
 - 设计系统（`ui/theme/`）：`Color.kt` 令牌色板（主色 BrandGreen700=#0E7C6B，语义色 success/warning/danger/info + 深色暗色面板）、`Type.kt` 自定义完整字阶、`Dimens.kt` 间距 Spacing / 圆角 Radius / 尺寸 Sizes、`Theme.kt` `NutriLensTheme(themeMode, fontSize)` 支持跟随系统/浅色/深色与四档字号。共享组件在 `ui/components/Components.kt`（AppCard / StatusBadge / SegmentedControl / AppTopBar / SettingRow / EmptyState 等）。新页面一律用这些令牌与组件，不再直接写死颜色/圆角/间距；禁止再用旧色常量（Teal700/Muted/BgColor/Surf/CardBorder 等，已作废弃别名保留）。设计规范见 `docs/UI_REDESIGN.md`。
 - 中文界面；文案简洁、有主次（小字 eyebrow + 主标题 + 副文案，避免长段落堆砌）。
@@ -154,6 +155,20 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 分步作答：一个问题时平铺，多个问题改成一步一题（进度 N/M + 上一个/下一个，末步提交）。
 - 跳过提醒：普通问题跳过最多提醒 3 次（`MAX_ASK_NUDGES`），回答末尾一句话带过；`important=true` 的问题（年龄、性别、过敏、疾病等关键信息）最多提醒 5 次（`MAX_IMPORTANT_NUDGES`），要求放在正文之前单独一行、语气可以坚定。提醒由 `skippedNote()` 注入 system 消息实现。
 
-## 13. 下阶段待办
+## 13. 拍照记餐（2026-11-03 已实现核心闭环）
 
-- **拍照识别餐食并记录（已搁置，2026-11-02 用户决定「先搁置，后续再说」）**（记录为主、识别为辅）：目标做用户的健康教练，给日常饮食洞察。调研结论见 `docs/MEAL_LOG_RESEARCH.md`（推荐混合路线：模型只输出食物项+标准名+份量档位+置信度，营养数值查本地/权威食物成分库；MVP 为 拍照→识别→可编辑确认→入库→当天汇总）。
+- 咨询回答支持简单图表：模型可在正文用 `<chart>{json}</chart>` 输出柱状/进度/占比环，界面 `ui/components/ChartBlock.kt` 解析并用 Compose 绘制（`bars`/`progress`/`donut`/`line` 折线趋势/`stacked` 堆叠构成，可带 title/unit/color）；解析失败显示「图表暂时无法显示」。格式说明在 `AgentPrompt` 的「简单图表（可选）」段，数据须来自已知记录或工具结果，一次最多 1 个图表。`RichAnswer` 统一分词渲染 `<chart>/<table>/<sources>/<badge>`：小对比表（≤4 列 ≤8 行）、可折叠的参考来源（点击系统浏览器打开，只收 http(s)）、结论徽章（success/info/warn/danger），解析与限额见 `ui/components/RichBlocks.kt`（有单测）。
+- 首页「今日饮食」摘要卡读取当天 `mealsToday` 与 `mealTarget`，用 `MealDayStats` 生成提示（钠偏高/蔬菜偏少/蛋白质偏少），点击跳到饮食 tab。
+
+- 底部「饮食」页完成当天闭环：相机/相册 → `MealVision` 只识别食物名称、标准名候选、份量档位、置信度、配料与依据（提示词明确禁止生成营养数值）→ 用户确认/移除/搜索本地库 → `MealLog` 按份量计算 → Room `meal` 表保存 → 当日时间线与总能量显示。
+- 本地食物库为手工整理的 332 条食材/菜品（13 个分类：家常菜、主食面点、早餐、汤羹、肉蛋水产、蔬菜菌菇、水果、豆制品乳品、坚果零食、饮品、快餐外卖等），每 100g 估算值与中份参考量仅用于粗略记录；数值为估算，未逐条核对《中国食物成分表》等权威来源。照片无法精确推算克数，低置信或库外项需用户确认。页面注明个人资料不完整时使用通用成人参考目标，结果仅供参考、不构成医疗或营养建议。
+- 已保存的一餐可再编辑：时间线打开详情 →「编辑这一餐」复用确认页（`MainViewModel.editMeal` 解析 `itemsJson` 回填 `MealDraft.editingMealId`，改份量/增删后 `MealDao.update` 覆盖原记录并触发点评重算）。
+- 餐食记录及照片纳入完整/增量备份与追加式恢复；默认不导出 API Key。备份 ZIP 的图片仍放在 `images/` 目录，餐食记录引用其文件名。
+- AI 点评：保存餐食后自动生成单餐点评，饮食页根据当日记录生成总结；只向所配置的 AI 服务商发送已确认食物名称/份量与本地估算营养，不发送照片。点评以签名缓存到本机 `filesDir/meal_reviews/`（纯文本缓存文件），输入变化则重算；点评可再生成，不进入备份。文本点评使用非流式 `AiClient.completeText()`，关闭思考且不启用工具调用。模型提示词要求温和简短、不诊断、不提供药物/剂量，并明确数值是估算。未配置 AI 时显示配置提示；网络失败可重试。
+- 饮食页结构（自上而下）：今日概览卡（能量进度 + 蛋白质/蔬菜/钠三指标）→「拍照记录一餐」→「今天吃了什么」时间线（按餐次分组）→「AI 今日点评」→「近 7 天趋势」；整页 `verticalScroll`，内容多时滚动，避免时间线被压缩。
+- 餐食摘要注入咨询：`vm/MealDigest.kt` 把当天餐食汇总成一段文字（餐数、总热量/目标、蛋白/脂肪/碳水/钠、主要食物名），在咨询对话的第二条 system 消息里以「【今日饮食】」注入；只做本地汇总，不发送照片。
+- 营养达成与供能比：饮食页显示蛋白质/蔬菜/钠三条达成进度（蔬菜参考 300g、钠上限 2000mg，超标标红），每餐详情显示蛋白/脂肪/碳水供能比（4/9/4 换算）。计算集中在 `vm/MealDayStats.kt`（纯函数，有单测）。
+- 忌口/过敏提醒：确认页与详情读取用户记忆中的「过敏与不耐受 / 饮食限制与口味」条目，命中食物名（或素食记忆命中肉蛋水产类）时标红提示，纯本地规则不联网；实现见 `vm/AllergyAdvisor.kt`（有单测，宁可少报避免误报）。
+- 常吃快选与份量语义：确认页「常吃」区按历史记录出现频次给出可一键添加的食物（`vm/MealFrequentFoods.kt` 纯函数，有单测）；份量档位对主食面点显示「半碗/一碗/一碗半」，其他食物显示「少/适中/多」，并在档位下标注约多少克。
+- 周视图与本地洞察：饮食页「近 7 天」展示每日能量柱状与本地规则提示（记录天数、平均能量/蛋白质是否偏离目标、钠偏高天数），纯本地计算不联网；实现见 `vm/MealWeekStats.kt`（有单测）。
+- 暂未实现：参照物提示、多图、条码、餐食摘要写入记忆。研究与方案仍见 `docs/MEAL_LOG_RESEARCH.md`。

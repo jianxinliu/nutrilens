@@ -31,6 +31,9 @@ object AskQuestions {
 
     const val TOOL_NAME = "ask_user_question"
 
+    /** 将字符串转成 JSON 字面量，供工具结果和其它模块复用。 */
+    internal fun quoteJsonString(value: String): String = quote(value)
+
     /** 给模型看的工具定义（JSON 文本，直接放进 tools 数组）。 */
     val SPEC: String = """
     {

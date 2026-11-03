@@ -73,7 +73,13 @@ import com.nutrilens.app.ui.ProfileIntroCard
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.ChartBlock
 import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.InlineBadge
+import com.nutrilens.app.ui.components.SourcesBlock
+import com.nutrilens.app.ui.components.SourcesParser
+import com.nutrilens.app.ui.components.TableBlock
+import com.nutrilens.app.ui.components.TableSpecParser
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Sizes
@@ -449,7 +455,7 @@ private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
         }
         if (a.content.isNotBlank()) {
             Spacer(Modifier.height(Spacing.sm))
-            SelectionContainer { MarkdownText(a.content) }
+            RichAnswer(a.content)
         }
         if (a.sources.isNotEmpty() && !a.live) {
             Spacer(Modifier.height(Spacing.sm))
@@ -596,6 +602,75 @@ private fun SourceList(sources: List<AiSource>) {
 }
 
 // ------------------------------------------------------------------ 简易 Markdown
+
+private val RICH_TAG = Regex(
+    "<chart>\\s*([\\s\\S]*?)</chart>" +
+        "|<table>\\s*([\\s\\S]*?)</table>" +
+        "|<sources>\\s*([\\s\\S]*?)</sources>" +
+        "|<badge(?:\\s+tone=\"(\\w+)\"\\s*)?>([\\s\\S]*?)</badge>"
+)
+
+private val RICH_OPENERS = listOf(
+    "<chart" to "</chart>",
+    "<table" to "</table>",
+    "<sources" to "</sources>",
+    "<badge" to "</badge>"
+)
+
+/** 流式输出时某类标签可能还没闭合，截掉尾部半截，避免闪出原始标签。 */
+private fun truncateUnclosedRich(s: String): String {
+    var cut = s.length
+    for ((openTag, closeTag) in RICH_OPENERS) {
+        val start = s.indexOf(openTag)
+        if (start >= 0 && s.indexOf(closeTag, start) < 0) cut = minOf(cut, start)
+    }
+    return s.substring(0, cut)
+}
+
+/** 正文：把 <chart>/<table>/<sources>/<badge> 渲染成对应组件，其余按 Markdown 文本渲染。 */
+@Composable
+private fun RichAnswer(text: String) {
+    // 不能先 stripHtml，否则自定义标签会被当成 HTML 去掉；文本段交给 MarkdownText 各自清理
+    val visible = remember(text) { truncateUnclosedRich(text) }
+    val tokens = remember(visible) {
+        val out = mutableListOf<RichToken>()
+        var last = 0
+        for (m in RICH_TAG.findAll(visible)) {
+            if (m.range.first > last) out += RichToken.Text(visible.substring(last, m.range.first))
+            val g = m.groupValues
+            when {
+                g[1].isNotBlank() || m.value.startsWith("<chart") -> out += RichToken.Chart(g[1])
+                m.value.startsWith("<table") -> out += RichToken.Table(g[2])
+                m.value.startsWith("<sources") -> out += RichToken.Sources(g[3])
+                else -> out += RichToken.Badge(g[5], g[4])
+            }
+            last = m.range.last + 1
+        }
+        if (last < visible.length) out += RichToken.Text(visible.substring(last))
+        out
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        tokens.forEach { token ->
+            when (token) {
+                is RichToken.Text -> if (token.body.isNotBlank()) {
+                    SelectionContainer { MarkdownText(token.body) }
+                }
+                is RichToken.Chart -> ChartBlock(token.json.trim())
+                is RichToken.Table -> TableSpecParser.parse(token.json)?.let { TableBlock(it) }
+                is RichToken.Sources -> SourcesBlock(SourcesParser.parse(token.json))
+                is RichToken.Badge -> InlineBadge(token.text.trim(), token.tone)
+            }
+        }
+    }
+}
+
+private sealed interface RichToken {
+    data class Text(val body: String) : RichToken
+    data class Chart(val json: String) : RichToken
+    data class Table(val json: String) : RichToken
+    data class Sources(val json: String) : RichToken
+    data class Badge(val text: String, val tone: String) : RichToken
+}
 
 @Composable
 private fun MarkdownText(md: String) {

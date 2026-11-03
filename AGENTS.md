@@ -1,7 +1,7 @@
 # AGENTS.md — NutriLens 项目知识库
 
 给后续接手的人 / agent 看的工作手册。记录「为什么这样做」和踩过的坑，不是 API 文档。
-产品说明见 `README.md`，历史设计文档见 `docs/`。
+产品说明见 `README.md`，版本与迭代记录见 `CHANGELOG.md`，历史设计文档见 `docs/`。
 
 ## 1. 项目概况
 

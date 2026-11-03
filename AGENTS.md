@@ -100,6 +100,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 信息架构（2026-11-02 重构，餐食记录后）：底部 5 tab = 首页 / 记录 / 饮食 / 咨询 / 我的。首页 `HomeScreen` 聚合包装食品拍照识别大按钮、健康咨询/添加剂百科快捷入口、「今日饮食」摘要卡（能量进度 + 餐数 + 本地规则提示，点击进「饮食」tab）、最近记录；「饮食」`MealDayScreen` 提供当日餐食拍照、确认、时间线；设置收进「我的」`ProfileScreen` 枢纽，拆成 AI 设置 `AiSettingsScreen`、外观 `AppearanceScreen`、我的记忆、AI 用量、关于等子页；添加剂库不再占 tab，从首页工具与配料结果进入。
 - 拍照入口为首页「拍照识别」按钮，进入扫描页后自动开启相机（`ScanScreen` 内 `LaunchedEffect` 自动开/申请权限），无需再点一次开启按钮。
 - 设计系统（`ui/theme/`）：`Color.kt` 令牌色板（主色 BrandGreen700=#0E7C6B，语义色 success/warning/danger/info + 深色暗色面板）、`Type.kt` 自定义完整字阶、`Dimens.kt` 间距 Spacing / 圆角 Radius / 尺寸 Sizes、`Theme.kt` `NutriLensTheme(themeMode, fontSize)` 支持跟随系统/浅色/深色与四档字号。共享组件在 `ui/components/Components.kt`（AppCard / StatusBadge / SegmentedControl / AppTopBar / SettingRow / EmptyState 等）。新页面一律用这些令牌与组件，不再直接写死颜色/圆角/间距；禁止再用旧色常量（Teal700/Muted/BgColor/Surf/CardBorder 等，已作废弃别名保留）。设计规范见 `docs/UI_REDESIGN.md`。
+- 全局轻提示统一走 `vm/AppMessage.kt`（`AppMessageTone` 四级：信息/成功/警告/错误）+ `ui/components/AppMessageHost.kt`（浮层，不参与布局，出现/消失不推动内容），由 `AppRoot` 的 `Scaffold.snackbarHost` 渲染；页面内不要再内嵌顶端提示条，也不要用 `Toast`。
 - 中文界面；文案简洁、有主次（小字 eyebrow + 主标题 + 副文案，避免长段落堆砌）。
 - 结果页必须显示原始图片（用户要求），并标注来源「由 AI 看图识别」。
 

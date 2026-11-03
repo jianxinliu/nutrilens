@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,9 @@ fun MealDayScreen(
     onDeleteMeal: (MealEntity) -> Unit,
     avoidMemos: List<String> = emptyList(),
     weeklyMeals: List<MealEntity> = emptyList(),
-    waterTodayMl: Int = 0
+    waterTodayMl: Int = 0,
+    waterNotice: String? = null,
+    onDismissWaterNotice: () -> Unit = {}
 ) {
     val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
     val targetKcal = target.kcal
@@ -149,6 +152,15 @@ fun MealDayScreen(
                     meal.imagePath?.let { com.nutrilens.app.ui.ScanImagePreview(path = it, modifier = Modifier.fillMaxWidth().height(180.dp)) }
                 }
             }
+        )
+    }
+
+    if (waterNotice != null) {
+        AlertDialog(
+            onDismissRequest = onDismissWaterNotice,
+            title = { Text("饮水已记录") },
+            text = { Text(waterNotice) },
+            confirmButton = { TextButton(onClick = onDismissWaterNotice) { Text("知道了") } }
         )
     }
 

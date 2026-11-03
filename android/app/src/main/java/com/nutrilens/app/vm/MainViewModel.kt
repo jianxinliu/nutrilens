@@ -176,6 +176,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val mealDraft: StateFlow<MealDraft?> = _mealDraft.asStateFlow()
     private val _mealRecognizing = MutableStateFlow(false)
     val mealRecognizing: StateFlow<Boolean> = _mealRecognizing.asStateFlow()
+    private val _mealNotice = MutableStateFlow<String?>(null)
+    val mealNotice: StateFlow<String?> = _mealNotice.asStateFlow()
     private val _mealSearchResults = MutableStateFlow<List<MealFoodMatch>>(emptyList())
     val mealSearchResults: StateFlow<List<MealFoodMatch>> = _mealSearchResults.asStateFlow()
     private fun todayRange(): Pair<Long, Long> {
@@ -914,6 +916,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             targetIsPersonalized = personalized
         )
 
+    fun dismissMealNotice() { _mealNotice.value = null }
+
     fun captureMeal(bitmap: Bitmap) {
         if (_mealRecognizing.value) return
         _mealRecognizing.value = true
@@ -929,7 +933,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF
                 ).getOrElse { throw IllegalStateException("餐食识别失败：${it.message ?: "请求错误"}") }
                 val parsed = MealVision.parse(result) ?: throw IllegalStateException("识别结果无法解析，请重拍或从本地库手动添加")
-                if (parsed.items.isEmpty()) throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物，请重拍或手动添加" })
+                if (parsed.items.isEmpty()) throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物或饮水，请重拍或手动添加" })
                 savedImage = withContext(Dispatchers.IO) { scanImages.saveForMeal(bitmap) }
                 val now = System.currentTimeMillis()
                 // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
@@ -941,6 +945,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
                     }
                 }
+                val usedCupFallback = waterItems.any { it.volumeMl == null }
+                val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
+                    "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
                 val visionFoods = parsed.items.filterNot { WaterIntake.isWaterName(it.name, it.stdName) }
                 val matches = visionFoods.map { item ->
                     val match = MealLog.matchFoods(item.stdName).firstOrNull()
@@ -962,12 +969,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (foodEntries.isEmpty() && unmatchedNames.isEmpty()) {
                     // 只识别到水：直接入账，回到饮食页；没有容量时提示用饮水卡
                     scanImages.delete(savedImage)
-                    val totalMl = waterMlToRecord.sum()
-                    val hint = if (totalMl > 0) "已记录饮水 $totalMl ml"
-                    else "没有识别到可记录的食物或饮水，请重拍"
-                    withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(application, hint, android.widget.Toast.LENGTH_LONG).show()
-                    }
+                    _mealNotice.value = waterNoticeText ?: "没有识别到可记录的食物或饮水，请重拍"
                     _mealDraft.value = null
                     _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
                     return@launch
@@ -983,6 +985,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     mealTime = now
                 )
                 _mealSearchResults.value = emptyList()
+                if (waterNoticeText != null) _mealNotice.value = waterNoticeText
                 _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t

@@ -92,6 +92,7 @@ fun AppRoot(vm: MainViewModel) {
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
+    val mealNotice by vm.mealNotice.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
     val mealTarget by vm.mealTarget.collectAsStateWithLifecycle()
     val mealTargetIsPersonalized by vm.mealTargetIsPersonalized.collectAsStateWithLifecycle()
@@ -203,7 +204,9 @@ fun AppRoot(vm: MainViewModel) {
                     onDeleteMeal = vm::deleteMeal,
                     avoidMemos = avoidMemos,
                     weeklyMeals = mealsLast7Days,
-                    waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday)
+                    waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
+                    waterNotice = mealNotice,
+                    onDismissWaterNotice = vm::dismissMealNotice
                 )
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
                 Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, onBack = { vm.back() })

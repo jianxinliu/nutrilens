@@ -13,6 +13,8 @@ class WaterIntakeTest {
         assertTrue(WaterIntake.isWaterName("苏打水"))
         assertTrue(WaterIntake.isWaterName("水"))
         assertTrue(WaterIntake.isWaterName("某品牌", "纯净水"))
+        assertTrue(WaterIntake.isWaterName("农夫山泉饮用天然水"))
+        assertTrue(WaterIntake.isWaterName("一杯水"))
     }
 
     @Test

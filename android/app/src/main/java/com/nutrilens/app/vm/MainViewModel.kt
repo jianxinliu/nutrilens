@@ -586,6 +586,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val pendingMemories: StateFlow<List<PendingMemory>> = _pendingMemories.asStateFlow()
     private val pendingMemoryJobs = HashMap<String, Job>()
 
+    /** 本轮回答还在生成时，模型请求记住的条目先排在这里，等回答结束后再展示，避免抢注意力。 */
+    private val memoryBacklog = ArrayDeque<PendingMemory>()
+
     fun setMemoryEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setMemoryEnabled(enabled) }
     }
@@ -606,18 +609,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.clear() } }
     }
 
-    /** 模型请求记住一条信息：界面提示，5 秒无操作自动写入。 */
+    /** 模型请求记住一条信息：先入队，等本轮回答呈现完再显示确认卡（5 秒无操作自动写入）。 */
     private fun offerMemory(category: String, content: String) {
         if (!memoryEnabled.value) return
-        val id = "${System.currentTimeMillis()}-${_pendingMemories.value.size}"
-        _pendingMemories.update { it + PendingMemory(id, category, content, CONFIRM_SECONDS) }
+        val id = "${System.currentTimeMillis()}-${_pendingMemories.value.size + memoryBacklog.size}"
+        memoryBacklog.addLast(PendingMemory(id, category, content, CONFIRM_SECONDS))
+        if (!aiBusy()) flushMemoryBacklog()
+    }
+
+    /** 把排队中的记忆确认卡放出来（回答结束后调用）。 */
+    private fun flushMemoryBacklog() {
+        while (memoryBacklog.isNotEmpty()) {
+            showPendingMemory(memoryBacklog.removeFirst())
+        }
+    }
+
+    private fun aiBusy(): Boolean =
+        _ai.value.loading || _ingredientAi.value.loading || _generalAi.value.loading
+
+    private fun showPendingMemory(item: PendingMemory) {
+        val id = item.id
+        _pendingMemories.update { it + item }
         pendingMemoryJobs[id]?.cancel()
         pendingMemoryJobs[id] = viewModelScope.launch {
             for (s in (CONFIRM_SECONDS - 1) downTo 0) {
                 kotlinx.coroutines.delay(1_000)
                 _pendingMemories.update { list -> list.map { if (it.id == id) it.copy(remainingSec = s) else it } }
             }
-            runCatching { memoryRepo.remember(category, content) }
+            runCatching { memoryRepo.remember(item.category, item.content) }
             pendingMemoryJobs.remove(id)
             _pendingMemories.update { list -> list.filterNot { it.id == id } }
         }
@@ -698,40 +717,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull()
             }
             val createdAt = now - offsets.getOrElse(i) { (i + 1) * 3_600_000L }
-            if (sample.ingredient) {
-                val a = IngredientParser.parse(sample.text)
-                historyDao.insert(
-                    HistoryEntity(
-                        createdAt = createdAt,
-                        title = sample.title,
-                        rawText = sample.text,
-                        verdictLevel = a.insights.level,
-                        verdictTitle = a.insights.title,
-                        verdictSummary = a.insights.summary,
-                        energyKJ = 0, sodiumMg = 0, sugarG = 0.0,
-                        imagePath = imagePath,
-                        kind = HistoryEntity.KIND_INGREDIENTS,
-                        subtitle = "配料 ${a.items.size} 项 · 添加剂 ${a.additives.size} 种"
-                    )
+            historyDao.insert(
+                HistoryEntity(
+                    createdAt = createdAt,
+                    title = sample.title,
+                    rawText = sample.text,
+                    verdictLevel = sample.verdictLevel,
+                    verdictTitle = sample.verdictTitle,
+                    verdictSummary = sample.verdictSummary,
+                    energyKJ = sample.energyKJ,
+                    sodiumMg = sample.sodiumMg,
+                    sugarG = sample.sugarG,
+                    imagePath = imagePath,
+                    kind = if (sample.ingredient) HistoryEntity.KIND_INGREDIENTS else HistoryEntity.KIND_NUTRITION,
+                    subtitle = sample.subtitle
                 )
-            } else {
-                val a = analyzeText(sample.text)
-                historyDao.insert(
-                    HistoryEntity(
-                        createdAt = createdAt,
-                        title = sample.title,
-                        rawText = sample.text,
-                        verdictLevel = a.verdict.level,
-                        verdictTitle = a.verdict.title,
-                        verdictSummary = a.verdict.summary,
-                        energyKJ = (a.per100["energy"] ?: 0.0).roundToInt(),
-                        sodiumMg = (a.per100["sodium"] ?: 0.0).roundToInt(),
-                        sugarG = a.per100["sugar"] ?: 0.0,
-                        imagePath = imagePath,
-                        kind = HistoryEntity.KIND_NUTRITION
-                    )
-                )
-            }
+            )
         }
         runCatching { marker.createNewFile() }
     }
@@ -1256,6 +1257,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = _aiTopic.value
         aiJobs.remove(t)?.cancel()
         chatFlow(t).update { it.copy(loading = false, streaming = emptyList(), error = "已停止生成") }
+        flushMemoryBacklog()
     }
 
     fun clearAiChat() {
@@ -1427,9 +1429,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             messages = s.messages + out.messages, pendingAsk = out.ask)
                     }
                     if (t == AiTopic.GENERAL) persistConsult()
+                    if (out.ask == null) flushMemoryBacklog()
                 }.onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) return@onFailure
                     chat.update { s -> s.copy(loading = false, streaming = emptyList(), error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置") }
+                    flushMemoryBacklog()
                 }
                 return@launch
             }
@@ -1484,11 +1488,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         messages = s.messages + out.messages, pendingAsk = out.ask)
                 }
                 if (t == AiTopic.GENERAL) persistConsult()
+                if (out.ask == null) flushMemoryBacklog()
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@onFailure
                 chat.update { s ->
                     s.copy(loading = false, streaming = emptyList(), error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置")
                 }
+                flushMemoryBacklog()
             }
         }
     }

@@ -894,16 +894,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun mealItemsJson(draft: MealDraft): String {
-        fun quote(value: String) = com.nutrilens.app.ai.AskQuestions.quoteJsonString(value)
-        val items = draft.foods.joinToString(",") { entry ->
-            "{\"foodId\":${quote(entry.food.id)},\"name\":${quote(entry.food.name)}," +
-                "\"tier\":${quote(entry.tier.name)},\"grams\":${entry.food.baseGrams * entry.tier.factor}," +
-                "\"confidence\":${entry.confidence},\"evidence\":${quote(entry.evidence)}}"
-        }
-        val unmatched = draft.unmatchedNames.joinToString(",") { quote(it) }
-        return "{\"items\":[$items],\"unmatchedNames\":[$unmatched],\"rawJson\":${quote(draft.rawJson)}}"
-    }
+    private fun mealItemsJson(draft: MealDraft): String =
+        MealItemsCodec.encode(draft.foods, draft.unmatchedNames, draft.rawJson)
 
     fun deleteMeal(meal: MealEntity) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -919,23 +911,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 打开一条已保存记录的确认页进行编辑：改份量、增删食物后重新计算并覆盖保存。 */
     fun editMeal(meal: MealEntity) {
-        val root = runCatching { com.nutrilens.app.ai.MiniJson.parse(meal.itemsJson) as? Map<*, *> }.getOrNull()
-        val items = (root?.get("items") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
-        val entries = items.mapNotNull { m ->
-            val foodId = m["foodId"] as? String ?: return@mapNotNull null
-            val food = MealLog.resolveFood(foodId) ?: return@mapNotNull null
-            val tier = runCatching { PortionTier.valueOf((m["tier"] as? String ?: "").uppercase()) }
-                .getOrDefault(PortionTier.MEDIUM)
-            val confidence = (m["confidence"] as? Number)?.toDouble() ?: 1.0
-            MealFoodEntry(food, tier, confidence, m["evidence"] as? String ?: "")
-        }
-        val unmatched = (root?.get("unmatchedNames") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+        val decoded = MealItemsCodec.decode(meal.itemsJson)
         _mealDraft.value = MealDraft(
             imagePath = meal.imagePath,
-            foods = entries,
+            foods = decoded.foods,
             mealType = meal.mealType,
-            rawJson = "",
-            unmatchedNames = unmatched,
+            rawJson = decoded.rawJson,
+            unmatchedNames = decoded.unmatchedNames,
             mealTime = meal.eatenAt,
             editingMealId = meal.id
         )

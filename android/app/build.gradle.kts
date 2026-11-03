@@ -42,6 +42,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 测试包与日常使用的 release 包区分包名，两者可同时安装、数据互不影响
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            // 桌面名称也区分，避免和日常使用的正式包混淆
+            resValue("string", "app_name", "食鉴测试版")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

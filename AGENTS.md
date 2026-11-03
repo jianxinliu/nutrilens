@@ -26,6 +26,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - **必须用 JDK 17**。系统里的 JBR 21 会失败：`engine` 模块写死 `jvmToolchain(17)`。
 - 腾讯云 maven 镜像已在 `settings.gradle.kts` 配好；`local.properties` 里的 `sdk.dir` 是本机路径，已被 gitignore。
 - 测试数量基线：engine 约 61+ 个（`EngineTest` / `AdditiveTest` / `RealOcrFixtureTest` / `AiLabelTextTest` / `AiPricingTest` / `LabelCheckTest`）。
+- 包名区分（2026-11-03）：debug 测试包 `applicationIdSuffix = ".debug"`，包名 `com.nutrilens.app.debug`、桌面名「食鉴测试版」、versionName 带 `-debug`；release 正式包仍为 `com.nutrilens.app`（日常使用）。两者可同时安装，数据互不影响。
+- **更新用户日常使用的 release 包前，必须先备份再恢复**（用户明确要求）：①在 release App 内「我的 → 备份与恢复 → 导出备份 → 全量导出」保存 zip；②安装新 release（若签名变化需先卸载）；③打开后「从备份恢复」。未备份前不要卸载或覆盖 release 包。
 - **不要每次改完就打包**。用户明确要求：他说打包才打包（2026-11-02）。编译 + 单测够用就停。
 - release 包需要 `keystore.properties`（不进仓库）；没有时 release 不签名。
 

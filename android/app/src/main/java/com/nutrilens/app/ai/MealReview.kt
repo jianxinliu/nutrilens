@@ -24,7 +24,8 @@ data class DayReviewInput(
     val dateLabel: String,
     val meals: List<MealReviewInput>,
     val target: DailyNutritionTarget,
-    val targetIsPersonalized: Boolean
+    val targetIsPersonalized: Boolean,
+    val waterMl: Int = 0
 )
 
 /**
@@ -78,6 +79,7 @@ object MealReview {
             }
             appendLine("合计：${nutritionText(totalOf(input.meals))}")
         }
+        if (input.waterMl > 0) appendLine("饮水：约 ${input.waterMl} ml")
         appendLine("每日参考目标：${targetText(input.target, input.targetIsPersonalized)}")
         append("请按系统要求输出 2–4 句中文总结，指出最值得调整的一点。")
     }
@@ -98,6 +100,7 @@ object MealReview {
         append(input.dateLabel).append('|')
         input.meals.forEach { append(mealSignature(it)).append('#') }
         append('|').append(nutritionKey(totalOf(input.meals)))
+        append('|').append("water=").append(input.waterMl)
         append('|').append(targetKey(input.target, input.targetIsPersonalized))
     }
 

@@ -53,4 +53,13 @@ class MealReviewTest {
         val changed = input.copy(meals = listOf(first, meal().copy(mealType = "晚餐")))
         assertNotEquals(MealReview.daySignature(input), MealReview.daySignature(changed))
     }
+
+    @Test
+    fun dayReviewIncludesWaterAndSignatureTracksIt() {
+        val meal = MealReviewInput("早餐", 1_700_000_000_000, emptyList(), com.nutrilens.engine.FoodNutrition(300.0, 10.0, 5.0, 40.0, 2.0, 300.0), com.nutrilens.engine.DailyNutritionTarget(2000.0, 60.0, 60.0, 300.0), false)
+        val base = DayReviewInput("2026-11-03", listOf(meal), com.nutrilens.engine.DailyNutritionTarget(2000.0, 60.0, 60.0, 300.0), false, waterMl = 0)
+        val withWater = base.copy(waterMl = 550)
+        assertTrue(MealReview.dayUserText(withWater).contains("饮水：约 550 ml"))
+        assertNotEquals(MealReview.daySignature(base), MealReview.daySignature(withWater))
+    }
 }

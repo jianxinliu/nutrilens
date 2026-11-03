@@ -70,7 +70,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasPermission = granted
         cameraOn = granted
-        if (!granted) Toast.makeText(context, "需要相机权限才能拍摄餐食", Toast.LENGTH_SHORT).show()
+        if (!granted) vm.showMessage("需要相机权限才能拍摄餐食", com.nutrilens.app.vm.AppMessageTone.WARNING)
     }
     LaunchedEffect(Unit) {
         if (hasPermission) cameraOn = true else permissionLauncher.launch(Manifest.permission.CAMERA)
@@ -82,7 +82,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         if (uri != null && !recognizing) {
             scope.launch {
                 val bitmap = withContext(Dispatchers.IO) { decodeMealImage(context, uri) }
-                if (bitmap == null) Toast.makeText(context, "无法读取该图片", Toast.LENGTH_SHORT).show()
+                if (bitmap == null) vm.showMessage("无法读取该图片", com.nutrilens.app.vm.AppMessageTone.ERROR)
                 else vm.captureMeal(bitmap)
             }
         }
@@ -95,7 +95,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 CameraScanner(
                     controller = controller,
                     modifier = Modifier.fillMaxSize().clip(Radius.xlShape),
-                    onCameraError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+                    onCameraError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR, 4000L) }
                 )
             } else {
                 CameraPermissionPanel(
@@ -114,7 +114,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 onClick = {
                     controller.capture(
                         onCaptured = vm::captureMeal,
-                        onError = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+                        onError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR) }
                     )
                 },
                 enabled = cameraOn && hasPermission && !recognizing,

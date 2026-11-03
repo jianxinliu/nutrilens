@@ -80,9 +80,7 @@ fun MealDayScreen(
     weeklyMeals: List<MealEntity> = emptyList(),
     waterTodayMl: Int = 0,
     waterToday: List<WaterEntity> = emptyList(),
-    onDeleteWater: (WaterEntity) -> Unit = {},
-    waterNotice: String? = null,
-    onDismissWaterNotice: () -> Unit = {}
+    onDeleteWater: (WaterEntity) -> Unit = {}
 ) {
     val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
     val targetKcal = target.kcal
@@ -166,12 +164,6 @@ fun MealDayScreen(
         )
     }
 
-    if (waterNotice != null) {
-        LaunchedEffect(waterNotice) {
-            kotlinx.coroutines.delay(10_000)
-            onDismissWaterNotice()
-        }
-    }
 
     Column(
         Modifier
@@ -187,16 +179,6 @@ fun MealDayScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (waterNotice != null) {
-            Spacer(Modifier.height(Spacing.sm))
-            AppCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    waterNotice,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-        }
         Spacer(Modifier.height(Spacing.lg))
 
         // 一、今日概览：能量 + 三大指标，合为一张卡，避免一屏都是重复标题的白卡

@@ -110,7 +110,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         if (cameraOn) {
             delay(30_000)
             cameraOn = false
-            Toast.makeText(context, "相机已自动关闭（30 秒未操作）", Toast.LENGTH_SHORT).show()
+            vm.showMessage("相机已自动关闭（30 秒未操作）", com.nutrilens.app.vm.AppMessageTone.INFO)
         }
     }
     DisposableEffect(Unit) { onDispose { controller.release() } }
@@ -125,7 +125,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 if (bmp != null) {
                     if (ui.scanMode == ScanMode.INGREDIENTS) vm.processIngredientBitmap(bmp)
                     else vm.processBitmap(bmp)
-                } else Toast.makeText(context, "无法读取该图片", Toast.LENGTH_SHORT).show()
+                } else vm.showMessage("无法读取该图片", com.nutrilens.app.vm.AppMessageTone.ERROR)
             }
         }
     }
@@ -147,7 +147,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             CameraScanner(
                 controller = controller,
                 modifier = Modifier.fillMaxSize(),
-                onCameraError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+                onCameraError = { msg -> vm.showMessage(msg, com.nutrilens.app.vm.AppMessageTone.ERROR, 4000L) }
             )
         } else {
             CameraOffPanel(
@@ -219,7 +219,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 if (ui.scanMode == ScanMode.INGREDIENTS) vm.processIngredientBitmap(bmp)
                                 else vm.processBitmap(bmp)
                             },
-                            onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
+                            onError = { err -> vm.showMessage(err, com.nutrilens.app.vm.AppMessageTone.ERROR) }
                         )
                     }
                     Spacer(Modifier.weight(1f))

@@ -176,8 +176,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val mealDraft: StateFlow<MealDraft?> = _mealDraft.asStateFlow()
     private val _mealRecognizing = MutableStateFlow(false)
     val mealRecognizing: StateFlow<Boolean> = _mealRecognizing.asStateFlow()
-    private val _mealNotice = MutableStateFlow<String?>(null)
-    val mealNotice: StateFlow<String?> = _mealNotice.asStateFlow()
+    private val _appMessage = MutableStateFlow<AppMessage?>(null)
+    val appMessage: StateFlow<AppMessage?> = _appMessage.asStateFlow()
+    private var messageSeq = 0L
     private val _mealSearchResults = MutableStateFlow<List<MealFoodMatch>>(emptyList())
     val mealSearchResults: StateFlow<List<MealFoodMatch>> = _mealSearchResults.asStateFlow()
     private fun todayRange(): Pair<Long, Long> {
@@ -487,9 +488,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrDefault(true)
             withContext(Dispatchers.Main) {
                 if (hasNew) onProceed()
-                else android.widget.Toast.makeText(
-                    application, "没有新增的标签记录、餐食或记忆，无需备份", android.widget.Toast.LENGTH_SHORT
-                ).show()
+                else showMessage("没有新增的记录、餐食、咨询或记忆，无需备份", AppMessageTone.INFO)
             }
         }
     }
@@ -514,7 +513,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (incremental) "已导出增量备份（$root 条新增）" else "已导出完整备份"
             }.getOrElse { "导出失败：${it.message}" }
             withContext(Dispatchers.Main) {
-                android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
+                showMessage(msg, if (msg.startsWith("导出失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 4000L)
             }
         }
     }
@@ -541,11 +540,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (now - prompted < week) return@runCatching
                 settings.setBackupPromptedAt(now)
                 withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(
-                        application,
-                        "距上次备份已超过 7 天，建议到「我的 → 备份与恢复」导出增量备份",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
+                    showMessage("距上次备份已超过 7 天，建议到「我的 → 备份与恢复」导出增量备份", AppMessageTone.WARNING, 5000L)
                 }
             }
         }
@@ -564,7 +559,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 "已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
             }.getOrElse { "导入失败：${it.message}" }
             withContext(Dispatchers.Main) {
-                android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
+                showMessage(msg, if (msg.startsWith("导入失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 4000L)
             }
         }
     }
@@ -832,14 +827,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val start = now.timeInMillis
                 val end = (now.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis
                 val meals = mealDao.observeBetween(start, end).first()
-                if (meals.isEmpty()) {
+                val waterMl = withContext(Dispatchers.IO) { WaterStats.totalMl(waterDao.observeBetween(start, end).first()) }
+                if (meals.isEmpty() && waterMl <= 0) {
                     _dayReview.value = null
                     _dayReviewError.value = null
                     return@launch
                 }
                 val target = mealTarget.value
                 val personalized = mealTargetIsPersonalized.value
-                val input = dayReviewInput(meals, target, personalized)
+                val input = dayReviewInput(meals, target, personalized, waterMl)
                 val signature = MealReview.daySignature(input)
                 val dateKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date(start))
                 if (_dayReview.value?.signature == signature) return@launch
@@ -905,7 +901,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return MealReviewInput(meal.mealType, meal.eatenAt, foods, nutrition, mealTarget.value, mealTargetIsPersonalized.value)
     }
 
-    private fun dayReviewInput(meals: List<MealEntity>, target: DailyNutritionTarget, personalized: Boolean): DayReviewInput =
+    private fun dayReviewInput(meals: List<MealEntity>, target: DailyNutritionTarget, personalized: Boolean, waterMl: Int = 0): DayReviewInput =
         DayReviewInput(
             dateLabel = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()),
             meals = meals.mapNotNull { meal ->
@@ -913,13 +909,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 input.copy(target = target, targetIsPersonalized = personalized)
             },
             target = target,
-            targetIsPersonalized = personalized
+            targetIsPersonalized = personalized,
+            waterMl = waterMl
         )
 
-    fun dismissMealNotice() { _mealNotice.value = null }
+    fun dismissMessage() { _appMessage.value = null }
+
+    fun showMessage(text: String, tone: AppMessageTone = AppMessageTone.INFO, durationMs: Long = 3500L) {
+        _appMessage.value = AppMessage(++messageSeq, text, tone, durationMs)
+    }
 
     fun deleteWater(water: WaterEntity) {
-        viewModelScope.launch { withContext(Dispatchers.IO) { waterDao.deleteById(water.id) } }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { waterDao.deleteById(water.id) }
+            refreshDayReview()
+        }
     }
 
     fun captureMeal(bitmap: Bitmap) {
@@ -949,6 +953,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
                     }
                 }
+                if (waterMlToRecord.isNotEmpty()) refreshDayReview()
                 val usedCupFallback = waterItems.any { it.volumeMl == null }
                 val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
                     "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
@@ -973,7 +978,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (foodEntries.isEmpty() && unmatchedNames.isEmpty()) {
                     // 只识别到水：直接入账，回到饮食页；没有容量时提示用饮水卡
                     scanImages.delete(savedImage)
-                    _mealNotice.value = waterNoticeText ?: "没有识别到可记录的食物或饮水，请重拍"
+                    showMessage(
+                        waterNoticeText ?: "没有识别到可记录的食物或饮水，请重拍",
+                        if (waterNoticeText != null) AppMessageTone.SUCCESS else AppMessageTone.WARNING,
+                        4000L
+                    )
                     _mealDraft.value = null
                     _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
                     return@launch
@@ -989,7 +998,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     mealTime = now
                 )
                 _mealSearchResults.value = emptyList()
-                if (waterNoticeText != null) _mealNotice.value = waterNoticeText
+                if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
                 _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
@@ -1263,7 +1272,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 f.absolutePath
             }.getOrElse {
                 withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(application, "图片读取失败：${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+                    showMessage("图片读取失败：${it.message}", AppMessageTone.ERROR)
                 }
                 null
             }

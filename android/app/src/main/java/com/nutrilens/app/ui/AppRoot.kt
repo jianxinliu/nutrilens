@@ -92,7 +92,7 @@ fun AppRoot(vm: MainViewModel) {
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
-    val mealNotice by vm.mealNotice.collectAsStateWithLifecycle()
+    val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
     val mealTarget by vm.mealTarget.collectAsStateWithLifecycle()
     val mealTargetIsPersonalized by vm.mealTargetIsPersonalized.collectAsStateWithLifecycle()
@@ -157,7 +157,12 @@ fun AppRoot(vm: MainViewModel) {
         ui.screen == Screen.CONSULT || ui.screen == Screen.SETTINGS)
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            androidx.compose.foundation.layout.Column {
+                SnackbarHost(snackbar)
+                com.nutrilens.app.ui.components.AppMessageHost(message = appMessage, onDismiss = vm::dismissMessage)
+            }
+        },
         bottomBar = {
             if (showBar) {
                 val tabs = listOf(
@@ -207,8 +212,6 @@ fun AppRoot(vm: MainViewModel) {
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     waterToday = waterToday,
                     onDeleteWater = vm::deleteWater,
-                    waterNotice = mealNotice,
-                    onDismissWaterNotice = vm::dismissMealNotice
                 )
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
                 Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, onBack = { vm.back() })

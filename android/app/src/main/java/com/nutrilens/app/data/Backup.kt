@@ -31,7 +31,7 @@ object Backup {
 
     internal fun readArchiveBytes(input: InputStream, limit: Long = MAX_ARCHIVE_BYTES): ByteArray = input.readBounded(limit)
 
-    data class Stats(val history: Int = 0, val memories: Int = 0, val meals: Int = 0, val images: Int = 0, val consults: Int = 0)
+    data class Stats(val history: Int = 0, val memories: Int = 0, val meals: Int = 0, val images: Int = 0, val consults: Int = 0, val water: Int = 0)
 
     suspend fun export(
         context: Context,
@@ -39,6 +39,7 @@ object Backup {
         memoryDao: MemoryDao,
         mealDao: MealDao,
         consultDao: ConsultSessionDao,
+        waterDao: WaterDao,
         settings: SettingsRepository,
         includeApiKey: Boolean,
         since: Long = 0L
@@ -48,6 +49,7 @@ object Backup {
         val memories = memoryDao.allActive().filter { maxOf(it.firstSeenAt, it.lastSeenAt) > since }
         val meals = mealDao.observeAll().first().filter { it.createdAt > since }
         val consults = consultDao.observeAll().first().filter { it.updatedAt > since }
+        val water = waterDao.observeAll().first().filter { it.at > since }
         val cfg = settings.aiSettingsFlow.first()
 
         val historyArr = JSONArray()
@@ -101,6 +103,13 @@ object Backup {
                 put("updatedAt", c.updatedAt)
             })
         }
+        val waterArr = JSONArray()
+        water.forEach { w ->
+            waterArr.put(JSONObject().apply {
+                put("at", w.at)
+                put("ml", w.ml)
+            })
+        }
         val settingsObj = JSONObject().apply {
             put("provider", cfg.provider)
             put("baseUrl", cfg.baseUrl)
@@ -126,6 +135,7 @@ object Backup {
             put("history", historyArr)
             put("meals", mealArr)
             put("consults", consultArr)
+            put("water", waterArr)
             put("memories", memoryArr)
             put("settings", settingsObj)
         }
@@ -161,6 +171,7 @@ object Backup {
                     n = (o.optJSONArray("history")?.length() ?: 0) +
                         (o.optJSONArray("meals")?.length() ?: 0) +
                         (o.optJSONArray("consults")?.length() ?: 0) +
+                        (o.optJSONArray("water")?.length() ?: 0) +
                         (o.optJSONArray("memories")?.length() ?: 0)
                 } else if (!e.isDirectory) {
                     val limit = if (e.name.startsWith("images/")) MAX_IMAGE_BYTES else MAX_ENTRY_BYTES
@@ -180,6 +191,7 @@ object Backup {
         memoryDao: MemoryDao,
         mealDao: MealDao,
         consultDao: ConsultSessionDao,
+        waterDao: WaterDao,
         settings: SettingsRepository
     ): Stats {
         require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件超过 ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB 限制" }
@@ -278,6 +290,18 @@ object Backup {
                 }
             }
         }
+        var waterCount = 0
+        obj.optJSONArray("water")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val ml = o.optInt("ml", 0)
+                if (ml <= 0) continue
+                runCatching {
+                    waterDao.insert(WaterEntity(at = o.optLong("at", System.currentTimeMillis()), ml = ml))
+                    waterCount++
+                }
+            }
+        }
         var memoryCount = 0
         obj.optJSONArray("memories")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -323,7 +347,7 @@ object Backup {
             s.optString("themeMode").takeIf { it.isNotBlank() }?.let { settings.setThemeMode(it) }
             s.optString("fontSize").takeIf { it.isNotBlank() }?.let { settings.setFontSize(it) }
         }
-        return Stats(historyCount, memoryCount, mealCount, imageCount, consultCount)
+        return Stats(historyCount, memoryCount, mealCount, imageCount, consultCount, waterCount)
     }
 }
 

@@ -12,6 +12,7 @@ import com.nutrilens.app.data.MealDao
 import com.nutrilens.app.data.MemoryRepository
 import com.nutrilens.app.data.ScanImageStore
 import com.nutrilens.app.data.SettingsRepository
+import com.nutrilens.app.data.WaterDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +29,7 @@ class NutriLensApp : Application() {
     val memoryDao: MemoryDao by lazy { database.memoryDao() }
     val mealDao: MealDao by lazy { database.mealDao() }
     val consultDao: ConsultSessionDao by lazy { database.consultDao() }
+    val waterDao: WaterDao by lazy { database.waterDao() }
     val memoryRepository: MemoryRepository by lazy { MemoryRepository(memoryDao) }
     val settings: SettingsRepository by lazy { SettingsRepository(this) }
     val scanImages: ScanImageStore by lazy { ScanImageStore(this) }

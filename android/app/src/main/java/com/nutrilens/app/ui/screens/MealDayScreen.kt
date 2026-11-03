@@ -71,7 +71,13 @@ fun MealDayScreen(
     onOpenMeal: (MealEntity) -> Unit,
     onDeleteMeal: (MealEntity) -> Unit,
     avoidMemos: List<String> = emptyList(),
-    weeklyMeals: List<MealEntity> = emptyList()
+    weeklyMeals: List<MealEntity> = emptyList(),
+    waterTodayMl: Int = 0,
+    waterCupMl: Int = 250,
+    waterGoalMl: Int = 2000,
+    onAddWater: () -> Unit = {},
+    onUndoWater: () -> Unit = {},
+    onSetWaterCup: (Int) -> Unit = {}
 ) {
     val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
     val targetKcal = target.kcal
@@ -85,6 +91,7 @@ fun MealDayScreen(
     val weekMaxKcal = weekBuckets.maxOfOrNull { it.kcal } ?: 0.0
     val grouped = meals.sortedBy { it.eatenAt }.groupBy { it.mealType }
     var selectedMeal by remember { mutableStateOf<MealEntity?>(null) }
+    var showCupDialog by remember { mutableStateOf(false) }
 
     selectedMeal?.let { meal ->
         AlertDialog(
@@ -148,6 +155,29 @@ fun MealDayScreen(
                     meal.imagePath?.let { com.nutrilens.app.ui.ScanImagePreview(path = it, modifier = Modifier.fillMaxWidth().height(180.dp)) }
                 }
             }
+        )
+    }
+
+    if (showCupDialog) {
+        AlertDialog(
+            onDismissRequest = { showCupDialog = false },
+            title = { Text("杯子容量") },
+            text = {
+                Column {
+                    Text("选择你常用的杯子容量，之后每次「+1 杯」就按这个记，不再反复问。")
+                    Spacer(Modifier.height(Spacing.sm))
+                    listOf(200, 250, 300, 350, 500).chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            row.forEach { ml ->
+                                androidx.compose.material3.TextButton(onClick = { onSetWaterCup(ml); showCupDialog = false }) {
+                                    Text(if (ml == waterCupMl) "✓ $ml ml" else "$ml ml")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { showCupDialog = false }) { Text("完成") } }
         )
     }
 
@@ -220,6 +250,43 @@ fun MealDayScreen(
         }
 
         Spacer(Modifier.height(Spacing.md))
+        Spacer(Modifier.height(Spacing.md))
+        // 饮水：轻量记录，只按天累计毫升数，水不参与热量统计
+        AppCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("饮水", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            waterTodayMl.toString(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            " ml / $waterGoalMl ml",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = { showCupDialog = true }) { Text("杯子 ${waterCupMl}ml") }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            LinearProgressIndicator(
+                progress = { (waterTodayMl.toFloat() / waterGoalMl.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                PrimaryButton(text = "+1 杯", onClick = onAddWater, modifier = Modifier.weight(1f), icon = Icons.Filled.Add)
+                if (waterTodayMl > 0) {
+                    SecondaryButton(text = "撤销", onClick = onUndoWater, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
         SecondaryButton(text = "拍照记录一餐", onClick = onAddMeal, modifier = Modifier.fillMaxWidth(), icon = Icons.Filled.Add)
 
         // 二、今天吃了什么：主内容，紧跟概览

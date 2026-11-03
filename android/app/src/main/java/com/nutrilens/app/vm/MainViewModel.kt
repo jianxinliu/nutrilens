@@ -23,6 +23,7 @@ import com.nutrilens.app.ai.ReviewedFood
 import com.nutrilens.app.data.MealReviewStore
 import com.nutrilens.app.data.StoredReview
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.engine.DailyNutritionTarget
 import com.nutrilens.engine.DailyNutritionTargets
 import com.nutrilens.engine.MealFood
@@ -196,6 +197,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.flatMapLatest { (start, end) -> mealDao.observeBetween(start, end) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val waterCupMl: StateFlow<Int> =
+        settings.waterCupMlFlow.stateIn(viewModelScope, SharingStarted.Eagerly, WaterStats.DEFAULT_CUP_ML)
+
+    val waterToday: StateFlow<List<WaterEntity>> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(todayRange())
+            kotlinx.coroutines.delay(60_000)
+        }
+    }.flatMapLatest { (start, end) -> waterDao.observeBetween(start, end) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 记一杯水，容量用用户保存的常用杯量。 */
+    fun addWaterCup() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { waterDao.insert(WaterEntity(at = System.currentTimeMillis(), ml = waterCupMl.value)) }
+        }
+    }
+
+    /** 撤销最近一杯水。 */
+    fun undoLastWater() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { waterDao.latest()?.let { waterDao.deleteById(it.id) } }
+        }
+    }
+
+    fun setWaterCupMl(ml: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { settings.setWaterCupMl(ml.coerceIn(100, 1000)) }
+        }
+    }
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
@@ -284,6 +316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 咨询历史：仅 GENERAL（健康咨询）话题持久化。 */
     private val consultDao = application.consultDao
+    private val waterDao = application.waterDao
     private val consultMutex = kotlinx.coroutines.sync.Mutex()
     private var consultSessionId: Long? = null
     private val _currentConsultId = MutableStateFlow<Long?>(null)
@@ -465,7 +498,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, mealDao, consultDao, settings, includeApiKey, since
+                    application, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
                 )
                 val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
                 if (incremental && root == 0) {
@@ -524,7 +557,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("无法读取所选文件")
                 val bytes = input.use { com.nutrilens.app.data.Backup.readArchiveBytes(it) }
                 val st = com.nutrilens.app.data.Backup.import(
-                    application, bytes, historyDao, memoryDao, mealDao, consultDao, settings
+                    application, bytes, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
                 )
                 "已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
             }.getOrElse { "导入失败：${it.message}" }
@@ -1462,7 +1495,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { memoryRepo.digest() }.getOrDefault("")
             } else ""
             val todayMeals = runCatching { mealDao.observeBetween(todayRange().first, todayRange().second).first() }.getOrDefault(emptyList())
-            val mealDigest = runCatching { MealDigest.digest(todayMeals, mealTarget.value) }.getOrDefault("")
+            val todayWaterMl = runCatching {
+                val (ws, we) = todayRange()
+                WaterStats.totalMl(waterDao.observeBetween(ws, we).first())
+            }.getOrDefault(0)
+            val mealDigest = runCatching { MealDigest.digest(todayMeals, mealTarget.value, todayWaterMl) }.getOrDefault("")
             val consultDigest = runCatching { com.nutrilens.app.ai.ConsultDigest.list(consultDao.observeAll().first()) }.getOrDefault("")
             payload += AiMessage(
                 "system",

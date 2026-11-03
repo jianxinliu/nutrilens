@@ -116,6 +116,13 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_FONT_SIZE] = v }
     }
 
+    /** 饮水：用户常用杯子容量（毫升），记住后不再反复询问。 */
+    val waterCupMlFlow: Flow<Int> = context.dataStore.data.map { it[KEY_WATER_CUP_ML] ?: 250 }
+
+    suspend fun setWaterCupMl(v: Int) {
+        context.dataStore.edit { it[KEY_WATER_CUP_ML] = v }
+    }
+
     /** 上次成功备份的时间（0 = 从未备份）。 */
     val lastBackupAtFlow: Flow<Long> = context.dataStore.data.map { it[KEY_LAST_BACKUP] ?: 0L }
 
@@ -132,6 +139,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     companion object {
+        private val KEY_WATER_CUP_ML = intPreferencesKey("water_cup_ml")
         private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_at")
         private val KEY_BACKUP_PROMPTED_AT = longPreferencesKey("backup_prompted_at")
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")

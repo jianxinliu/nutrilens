@@ -103,12 +103,14 @@ fun HomeScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             QuickAction(
                 title = "健康咨询",
+                subtitle = "随时问营养问题",
                 icon = Icons.Filled.Forum,
                 onClick = onConsult,
                 modifier = Modifier.weight(1f)
             )
             QuickAction(
                 title = "添加剂百科",
+                subtitle = "查添加剂作用",
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 onClick = onOpenAdditives,
                 modifier = Modifier.weight(1f)
@@ -197,19 +199,36 @@ private fun ScanCta(onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuickAction(title: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AppCard(modifier = modifier, onClick = onClick) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(Radius.smShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+private fun QuickAction(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppCard(modifier = modifier, onClick = onClick, contentPadding = Spacing.md) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(Radius.smShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(Spacing.sm + 2.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        Spacer(Modifier.height(Spacing.sm))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

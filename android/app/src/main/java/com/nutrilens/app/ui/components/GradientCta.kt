@@ -34,8 +34,7 @@ fun GradientCta(
     subtitle: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    actionLabel: String = "开始"
+    modifier: Modifier = Modifier
 ) {
     val brush = Brush.linearGradient(
         listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
@@ -58,18 +57,6 @@ fun GradientCta(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
             )
-            Spacer(Modifier.height(Spacing.md))
-            Row(
-                Modifier
-                    .clip(Radius.pillShape)
-                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f))
-                    .padding(horizontal = Spacing.md, vertical = Spacing.xs + 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(Spacing.xs + 2.dp))
-                Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
-            }
         }
         Box(
             Modifier

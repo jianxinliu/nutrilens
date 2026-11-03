@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -102,6 +105,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     val controller = remember { CameraCaptureController() }
+    val shots = remember { mutableStateListOf<android.graphics.Bitmap>() }
     // 关闭相机或离开页面时解绑，确保预览不再后台取流
     LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }
     // 30 秒无操作自动关相机省电；任何触摸都会重新计时
@@ -123,7 +127,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) { decodePicked(context, uri) }
                 if (bmp != null) {
-                    vm.processLabelBitmap(bmp)
+                    shots.add(bmp)
                 } else vm.showMessage("无法读取该图片", com.nutrilens.app.vm.AppMessageTone.ERROR)
             }
         }
@@ -189,6 +193,48 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(horizontal = 24.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (shots.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shots.forEachIndexed { index, bmp ->
+                            Box {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "第 ${index + 1} 张",
+                                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))
+                                )
+                                Text(
+                                    "×",
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.55f))
+                                        .clickable(enabled = !ui.processing) { shots.removeAt(index) }
+                                        .padding(horizontal = 5.dp),
+                                    color = Color.White,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                    Text("共 ${shots.size} 张", color = Color.White, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        val list = shots.toList()
+                        shots.clear()
+                        vm.processLabelBitmaps(list)
+                    },
+                    enabled = !ui.processing,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.92f), contentColor = Color.Black)
+                ) { Text(if (ui.processing) "正在识别" else "完成，开始识别（${shots.size} 张）") }
+                Spacer(Modifier.height(12.dp))
+            }
             if (cameraOn && hasPermission) {
                 Text(
                     text = "把包装上的营养成分表、配料表一起拍进框，字小就靠近或放大，点屏幕对焦",
@@ -213,7 +259,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                     ShutterButton(enabled = !ui.processing) {
                         controller.capture(
                             onCaptured = { bmp ->
-                                vm.processLabelBitmap(bmp)
+                                shots.add(bmp)
                             },
                             onError = { err -> vm.showMessage(err, com.nutrilens.app.vm.AppMessageTone.ERROR) }
                         )

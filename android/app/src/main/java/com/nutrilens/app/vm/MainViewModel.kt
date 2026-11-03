@@ -287,6 +287,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         bitmap: Bitmap,
         purpose: String,
         recheckIssues: List<String> = emptyList()
+    ): VisionLabel? = aiRecognize(listOf(bitmap), purpose, recheckIssues)
+
+    private suspend fun aiRecognize(
+        bitmaps: List<Bitmap>,
+        purpose: String,
+        recheckIssues: List<String> = emptyList()
     ): VisionLabel? {
         val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull() ?: return null
         if (!cfg.canRecognize) return null
@@ -295,11 +301,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t0 = System.currentTimeMillis()
         val res = if (recheck) {
             // 复核时开低强度思考，让模型逐行比对；失败不影响第一次的结果
-            AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.recheckText(recheckIssues),
+            AiClient.recognize(cfg, bitmaps, LabelVision.SYSTEM_PROMPT, LabelVision.recheckText(recheckIssues),
                 LabelVision.RECHECK_TIMEOUT_MS, purpose,
                 thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF)
         } else {
-            AiClient.recognize(cfg, bitmap, LabelVision.SYSTEM_PROMPT, LabelVision.USER_TEXT, LabelVision.TIMEOUT_MS, purpose)
+            AiClient.recognize(cfg, bitmaps, LabelVision.SYSTEM_PROMPT, LabelVision.USER_TEXT, LabelVision.TIMEOUT_MS, purpose)
         }
         aiLastMs = System.currentTimeMillis() - t0
         val label = res.getOrNull()?.let { LabelVision.parse(it) }
@@ -971,8 +977,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun captureMeal(bitmap: Bitmap, extraText: String = "") {
-        if (_mealRecognizing.value) return
+    fun captureMeal(bitmap: Bitmap, extraText: String = "") = captureMeal(listOf(bitmap), extraText)
+
+    fun captureMeal(bitmaps: List<Bitmap>, extraText: String = "") {
+        if (bitmaps.isEmpty() || _mealRecognizing.value) return
         _mealRecognizing.value = true
         _ui.update { it.copy(processing = true, statusText = "正在识别餐食…", error = null) }
         viewModelScope.launch {
@@ -984,13 +992,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val userText = if (supplement.isEmpty()) MealVision.USER_TEXT else
                     "识别图片中可见的餐食。用户补充说明：\n$supplement\n\n请结合图片与补充说明，按约定 JSON 输出。"
                 val result = AiClient.recognize(
-                    cfg, bitmap, MealVision.SYSTEM_PROMPT, userText,
+                    cfg, bitmaps, MealVision.SYSTEM_PROMPT, userText,
                     timeoutMs = 25_000, purpose = com.nutrilens.app.ai.AiPurpose.RECOGNIZE_MEAL,
                     thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF
                 ).getOrElse { throw IllegalStateException("餐食识别失败：${it.message ?: "请求错误"}") }
                 val parsed = MealVision.parse(result) ?: throw IllegalStateException("识别结果无法解析，请重拍或从本地库手动添加")
                 if (parsed.items.isEmpty()) throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物或饮水，请重拍或手动添加" })
-                savedImage = withContext(Dispatchers.IO) { scanImages.saveForMeal(bitmap) }
+                savedImage = withContext(Dispatchers.IO) { scanImages.saveForMeal(bitmaps.first()) }
                 val now = System.currentTimeMillis()
                 // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
                 val waterItems = parsed.items.filter { WaterIntake.isWaterName(it.name, it.stdName) }
@@ -1719,7 +1727,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 识别单帧位图 → 解析 → 分析（AI 看图识别；未配置或不支持看图时提示去设置）。 */
     /** 一次拍照，同时识别营养成分、配料、厂家与执行标准，并生成综合解读。 */
-    fun processLabelBitmap(bitmap: Bitmap) {
+    fun processLabelBitmap(bitmap: Bitmap) = processLabelBitmaps(listOf(bitmap))
+
+    /** 支持多张照片（同一包装的不同角度/面），一次请求合并识别。 */
+    fun processLabelBitmaps(bitmaps: List<Bitmap>) {
+        if (bitmaps.isEmpty()) return
         _ui.update { it.copy(processing = true, statusText = "正在识别食品标签…", error = null) }
         viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
@@ -1729,7 +1741,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
-                    var vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT)
+                    var vision = aiRecognize(bitmaps, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT)
                         ?: throw IllegalStateException(
                             "没能识别出标签。" + (aiLastError.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "") +
                                 "请重拍或换一张更清晰的照片。"
@@ -1738,7 +1750,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     var nutrition = nutritionText.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
                     if (nutrition != null && nutrition.hasSevereIssue) {
                         val issues = nutrition.labelIssues.filter { it.severe }.map { it.message }
-                        val v2 = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT, issues)
+                        val v2 = aiRecognize(bitmaps, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT, issues)
                         val t2 = v2?.takeIf { it.hasNutrition }?.nutritionText().orEmpty()
                         val a2 = t2.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
                         if (a2 != null && a2.labelIssues.count { it.severe } < nutrition.labelIssues.count { it.severe }) {
@@ -1761,7 +1773,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         shelfLife = vision.shelfLife,
                         storage = vision.storage
                     )
-                    val imagePath = withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) }
+                    val imagePath = withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmaps.first()) }
                     val record = com.nutrilens.app.ai.ProductRecord(info, nutritionText, ingredientText)
                     Triple(record, nutrition, ingredients) to imagePath
                 }

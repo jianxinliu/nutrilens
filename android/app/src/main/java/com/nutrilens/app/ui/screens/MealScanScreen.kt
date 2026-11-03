@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +76,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     var showManualInput by remember { mutableStateOf(false) }
     var manualText by remember { mutableStateOf("") }
     var supplement by remember { mutableStateOf("") }
+    val shots = remember { mutableStateListOf<Bitmap>() }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasPermission = granted
@@ -89,7 +94,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             scope.launch {
                 val bitmap = withContext(Dispatchers.IO) { decodeMealImage(context, uri) }
                 if (bitmap == null) vm.showMessage("无法读取该图片", com.nutrilens.app.vm.AppMessageTone.ERROR)
-                else vm.captureMeal(bitmap, supplement)
+                else shots.add(bitmap)
             }
         }
     }
@@ -115,6 +120,37 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
+            if (shots.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        shots.forEachIndexed { index, bmp ->
+                            Box {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "第 ${index + 1} 张",
+                                    modifier = Modifier.size(52.dp).clip(Radius.smShape)
+                                )
+                                Text(
+                                    "×",
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
+                                        .clickable(enabled = !recognizing) { shots.removeAt(index) }
+                                        .padding(horizontal = 5.dp),
+                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = { shots.clear() }, enabled = !recognizing) { Text("清空") }
+                }
+            }
             OutlinedTextField(
                 value = supplement,
                 onValueChange = { supplement = it },
@@ -127,14 +163,24 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             Text("拍清食物或饮品，可补充文字；确认页可调整种类和份量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             PrimaryButton(
-                text = if (recognizing) "正在识别" else "拍照识别",
-                onClick = {
-                    controller.capture(
-                        onCaptured = { bmp -> vm.captureMeal(bmp, supplement) },
-                        onError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR) }
-                    )
+                text = when {
+                    recognizing -> "正在识别"
+                    shots.isEmpty() -> "拍一张（可拍多张）"
+                    else -> "完成，开始识别（${shots.size} 张）"
                 },
-                enabled = cameraOn && hasPermission && !recognizing,
+                onClick = {
+                    if (shots.isEmpty()) {
+                        controller.capture(
+                            onCaptured = { bmp -> shots.add(bmp) },
+                            onError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR) }
+                        )
+                    } else {
+                        val list = shots.toList()
+                        shots.clear()
+                        vm.captureMeal(list, supplement)
+                    }
+                },
+                enabled = !recognizing && (shots.isNotEmpty() || (cameraOn && hasPermission)),
                 icon = Icons.Filled.CameraAlt
             )
             SecondaryButton(

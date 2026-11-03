@@ -279,20 +279,36 @@ object AiClient {
         timeoutMs: Int,
         purpose: String,
         thinking: String = AiSettings.THINKING_OFF
+    ): Result<String> = recognize(settings, listOf(bitmap), systemPrompt, userText, timeoutMs, purpose, thinking)
+
+    /**
+     * 多图版本：一次请求可携带多张照片（同一件东西的不同角度/面），
+     * 由模型合并成一份结果。其余行为与单图一致。
+     */
+    suspend fun recognize(
+        settings: AiSettings,
+        bitmaps: List<Bitmap>,
+        systemPrompt: String,
+        userText: String,
+        timeoutMs: Int,
+        purpose: String,
+        thinking: String = AiSettings.THINKING_OFF
     ): Result<String> = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         var usage = AiUsage(requests = 1)
         runCatching {
-            val image = encodeBitmap(bitmap, RECOGNIZE_IMAGE_SIDE)
+            require(bitmaps.isNotEmpty()) { "没有可识别的图片" }
+            val images = bitmaps.map { encodeBitmap(it, RECOGNIZE_IMAGE_SIDE) }
             // 系统提示词放最前且不变，多次识别可以命中前缀缓存；图片和变化的文字放在 user 消息里
             val payload = basePayload(settings.copy(thinking = thinking, temperature = 0.0), 4000).apply {
                 put("stream", false)
                 put("response_format", JSONObject().put("type", "json_object"))
                 put("messages", JSONArray()
                     .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", JSONArray()
-                        .put(imagePart(image))
-                        .put(JSONObject().put("type", "text").put("text", userText)))))
+                    .put(JSONObject().put("role", "user").put("content", JSONArray().apply {
+                        images.forEach { put(imagePart(it)) }
+                        put(JSONObject().put("type", "text").put("text", userText))
+                    })))
             }
             val body = post(settings, "/chat/completions", payload, readTimeoutMs = timeoutMs, connectTimeoutMs = minOf(timeoutMs, 8_000))
             usage = parseUsage(JSONObject(body).optJSONObject("usage"))

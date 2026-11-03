@@ -330,33 +330,42 @@ private fun AiAdvisorContent(
             return@Column
         }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            state = listState,
-            contentPadding = PaddingValues(horizontal = Spacing.screenH, vertical = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
-        ) {
-            item {
+        if (ai.messages.none { !it.hidden } && !ai.loading && ai.error == null) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.screenH),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
-                    "看懂食品、营养和饮食习惯。仅供参考，不能替代医生或营养师。",
-                    style = MaterialTheme.typography.labelMedium,
+                    "需要我帮你做些什么？",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    "食品、营养、饮食习惯都可以问",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            if (showProfileIntro && ai.messages.none { !it.hidden } && !ai.loading) {
-                item(key = "profile-intro") {
+                if (showProfileIntro) {
+                    Spacer(Modifier.height(Spacing.xl))
                     ProfileIntroCard(onSave = onSaveProfileIntro, onDismiss = onDismissProfileIntro)
                 }
-            }
-            if (ai.messages.none { !it.hidden } && !ai.loading && starters.isNotEmpty()) {
-                item {
-                    Text(
-                        "试试这样问",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (starters.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.xl))
+                    StarterPrompts(starters, onSend)
                 }
             }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                state = listState,
+                contentPadding = PaddingValues(horizontal = Spacing.screenH, vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
+            ) {
             items(items) { item ->
                 when (item) {
                     is ChatItem.User -> UserBubble(item.text)
@@ -399,8 +408,9 @@ private fun AiAdvisorContent(
                     com.nutrilens.app.ui.AskQuestionCard(ask, onSubmit = onSubmitAsk, onSkip = onSkipAsk)
                 }
             }
-            if (!ai.loading && ai.error == null && ai.pendingAsk == null && cards.isNotEmpty()) {
-                item(key = cards.joinToString("|")) { FollowUpCards(cards, onSendMany) }
+                if (!ai.loading && ai.error == null && ai.pendingAsk == null && cards.isNotEmpty()) {
+                    item(key = cards.joinToString("|")) { FollowUpCards(cards, onSendMany) }
+                }
             }
         }
 
@@ -466,6 +476,29 @@ private fun AiAdvisorContent(
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", tint = fg, modifier = Modifier.size(20.dp))
                 }
             }
+        }
+    }
+}
+
+/** 空态推荐问题：点一下直接发送，居中排布。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StarterPrompts(starters: List<String>, onSend: (String) -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        starters.forEach { q ->
+            FilterChip(
+                selected = false,
+                onClick = { onSend(q) },
+                label = { Text(q, style = MaterialTheme.typography.labelMedium) },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
         }
     }
 }

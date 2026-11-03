@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.engine.MealLog
+import com.nutrilens.engine.MealFood
 import com.nutrilens.engine.PortionTier
 import com.nutrilens.app.ui.ScanImagePreview
 import com.nutrilens.app.ui.components.AppCard
@@ -41,7 +42,7 @@ import com.nutrilens.app.vm.AllergyAdvisor
 import com.nutrilens.app.vm.MainViewModel
 
 @Composable
-fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(), onBack: () -> Unit) {
+fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(), frequentFoods: List<MealFood> = emptyList(), onBack: () -> Unit) {
     val draft by vm.mealDraft.collectAsStateWithLifecycle()
     val searchResults by vm.mealSearchResults.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -101,14 +102,43 @@ fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(),
                         }
                     }
                     Spacer(Modifier.height(Spacing.sm))
+                    val staple = entry.food.category == "主食面点"
                     SegmentedControl(
-                        options = PortionTier.entries.map { tier -> when (tier) { PortionTier.SMALL -> "少"; PortionTier.MEDIUM -> "适中"; PortionTier.LARGE -> "多" } },
+                        options = PortionTier.entries.map { tier ->
+                            if (staple) when (tier) { PortionTier.SMALL -> "半碗"; PortionTier.MEDIUM -> "一碗"; PortionTier.LARGE -> "一碗半" }
+                            else when (tier) { PortionTier.SMALL -> "少"; PortionTier.MEDIUM -> "适中"; PortionTier.LARGE -> "多" }
+                        },
                         selectedIndex = PortionTier.entries.indexOf(entry.tier).coerceAtLeast(0),
                         onSelect = { selected -> vm.setMealFoodTier(index, PortionTier.entries[selected]) }
+                    )
+                    Text(
+                        "约 ${(entry.food.baseGrams * entry.tier.factor).toInt()} 克",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (entry.confidence < 0.65) {
                         Spacer(Modifier.height(Spacing.sm))
                         Text("识别把握较低，请核对名称和份量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+
+            val draftIds = current.foods.map { it.food.id }.toSet()
+            val quickFoods = frequentFoods.filter { it.id !in draftIds }.take(6)
+            if (quickFoods.isNotEmpty()) {
+                AppCard {
+                    SectionHeader(title = "常吃", subtitle = "根据你的历史记录快速添加")
+                    quickFoods.forEach { food ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(food.name, style = MaterialTheme.typography.bodyLarge)
+                                Text("每份约 ${MealLog.nutritionFor(food, PortionTier.MEDIUM).kcal.toInt()} 千卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { vm.addMealFood(food) }) { Text("添加") }
+                        }
                     }
                 }
             }

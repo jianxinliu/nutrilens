@@ -98,6 +98,7 @@ fun AppRoot(vm: MainViewModel) {
     val mealTarget by vm.mealTarget.collectAsStateWithLifecycle()
     val mealTargetIsPersonalized by vm.mealTargetIsPersonalized.collectAsStateWithLifecycle()
     val avoidMemos by vm.avoidMemos.collectAsStateWithLifecycle()
+    val frequentFoods by vm.frequentFoods.collectAsStateWithLifecycle()
     val mealReviews by vm.mealReviews.collectAsStateWithLifecycle()
     val mealReviewLoading by vm.mealReviewLoading.collectAsStateWithLifecycle()
     val mealReviewError by vm.mealReviewError.collectAsStateWithLifecycle()
@@ -202,7 +203,7 @@ fun AppRoot(vm: MainViewModel) {
                     avoidMemos = avoidMemos
                 )
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
-                Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, onBack = { vm.back() })
+                Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, onBack = { vm.back() })
                 Screen.HOME -> HomeScreen(
                     history = history,
                     onScan = { vm.navigate(Screen.SCAN) },

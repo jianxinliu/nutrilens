@@ -350,6 +350,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.map { it.content }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** 历史「常吃」食物，按出现频次取前若干个，供确认页快速添加。 */
+    val frequentFoods: StateFlow<List<MealFood>> = mealDao.observeAll().map { meals ->
+        MealFrequentFoods.top(meals.map { it.itemsJson })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val _mealReviews = MutableStateFlow<Map<Long, StoredReview>>(emptyMap())
     val mealReviews: StateFlow<Map<Long, StoredReview>> = _mealReviews.asStateFlow()
     private val _mealReviewLoading = MutableStateFlow<Set<Long>>(emptySet())

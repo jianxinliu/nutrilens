@@ -130,4 +130,19 @@ class MealVisionTest {
         assertNull(MealVision.parse("今天午饭吃了米饭和青菜"))
         assertNull(MealVision.parse("""{"items":[}"""))
     }
+
+    @Test
+    fun parsesBottledWaterVolume() {
+        val text = """{"items":[{"name":"矿泉水","std_name":"矿泉水","portion_tier":"medium","confidence":0.9,"ingredients":[],"evidence":"瓶身印有500ml","volume_ml":500}],"notes":""}"""
+        val r = MealVision.parse(text)!!
+        assertEquals(500, r.items[0].volumeMl)
+    }
+
+    @Test
+    fun volumeIsOptionalAndOutOfRangeIgnored() {
+        val noVol = MealVision.parse("""{"items":[{"name":"米饭","std_name":"米饭","portion_tier":"medium","confidence":0.9,"ingredients":[],"evidence":""}],"notes":""}""")!!
+        assertEquals(null, noVol.items[0].volumeMl)
+        val bad = MealVision.parse("""{"items":[{"name":"矿泉水","std_name":"矿泉水","portion_tier":"medium","confidence":0.9,"ingredients":[],"evidence":"","volume_ml":99999}],"notes":""}""")!!
+        assertEquals(null, bad.items[0].volumeMl)
+    }
 }

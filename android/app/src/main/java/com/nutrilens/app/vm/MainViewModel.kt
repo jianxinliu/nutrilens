@@ -931,7 +931,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val parsed = MealVision.parse(result) ?: throw IllegalStateException("识别结果无法解析，请重拍或从本地库手动添加")
                 if (parsed.items.isEmpty()) throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物，请重拍或手动添加" })
                 savedImage = withContext(Dispatchers.IO) { scanImages.saveForMeal(bitmap) }
-                val matches = parsed.items.map { item ->
+                val now = System.currentTimeMillis()
+                // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
+                val waterItems = parsed.items.filter { WaterIntake.isWaterName(it.name, it.stdName) }
+                // 有印刷容量就按容量记；看不清容量时退回用户记住的杯子容量（默认 250ml），不打断用户
+                val waterMlToRecord = waterItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
+                if (waterMlToRecord.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
+                    }
+                }
+                val visionFoods = parsed.items.filterNot { WaterIntake.isWaterName(it.name, it.stdName) }
+                val matches = visionFoods.map { item ->
                     val match = MealLog.matchFoods(item.stdName).firstOrNull()
                         ?: MealLog.matchFoods(item.name).firstOrNull()
                     item to match
@@ -947,7 +958,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                val now = System.currentTimeMillis()
+                val unmatchedNames = matches.filter { it.second == null }.map { it.first.name }
+                if (foodEntries.isEmpty() && unmatchedNames.isEmpty()) {
+                    // 只识别到水：直接入账，回到饮食页；没有容量时提示用饮水卡
+                    scanImages.delete(savedImage)
+                    val totalMl = waterMlToRecord.sum()
+                    val hint = if (totalMl > 0) "已记录饮水 $totalMl ml"
+                    else "没有识别到可记录的食物或饮水，请重拍"
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(application, hint, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    _mealDraft.value = null
+                    _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
+                    return@launch
+                }
                 val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
                 val type = when (calendar.get(java.util.Calendar.HOUR_OF_DAY)) { in 5..10 -> "早餐"; in 11..14 -> "午餐"; in 17..21 -> "晚餐"; else -> "加餐" }
                 _mealDraft.value = MealDraft(
@@ -955,7 +979,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     foods = foodEntries,
                     mealType = type,
                     rawJson = result,
-                    unmatchedNames = matches.filter { it.second == null }.map { it.first.name },
+                    unmatchedNames = unmatchedNames,
                     mealTime = now
                 )
                 _mealSearchResults.value = emptyList()

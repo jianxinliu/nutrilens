@@ -7,7 +7,9 @@ data class MealFoodItem(
     val portionTier: String,
     val confidence: Double,
     val ingredients: List<String>,
-    val evidence: String = ""
+    val evidence: String = "",
+    /** 仅瓶装水/瓶装饮料可见容量时填写（毫升），其余为 null。 */
+    val volumeMl: Int? = null
 )
 
 /** Structured meal-photo recognition output. Nutrition values are intentionally absent. */
@@ -23,7 +25,7 @@ object MealVision {
 
     private val PORTION_TIERS = setOf("small", "medium", "large")
     private val ROOT_KEYS = setOf("items", "notes")
-    private val ITEM_KEYS = setOf("name", "std_name", "portion_tier", "confidence", "ingredients", "evidence")
+    private val ITEM_KEYS = setOf("name", "std_name", "portion_tier", "confidence", "ingredients", "evidence", "volume_ml")
 
     val SYSTEM_PROMPT = """
 你是餐食照片识别器。只识别图片中可见的食物和可观察到的份量线索，不评价饮食、不提供营养建议。
@@ -37,7 +39,8 @@ object MealVision {
       "portion_tier": "medium",
       "confidence": 0.92,
       "ingredients": ["大米"],
-      "evidence": "白色颗粒状主食，盛于饭碗中"
+      "evidence": "白色颗粒状主食，盛于饭碗中",
+      "volume_ml": null
     }
   ],
   "notes": ""
@@ -50,6 +53,7 @@ object MealVision {
 - confidence 必须是 0 到 1 之间的数字，表示对该食物识别的把握，不是份量或营养估计。
 - ingredients 仅列出图片或菜品外观能支持的食材线索；无法判断时使用空数组，不要臆测隐藏配料。
 - evidence 简短描述支持识别或份量档位的可见线索；notes 只说明整张图片的识别限制，没有则为空字符串。
+- 若识别对象是瓶装水或瓶装饮料，且瓶身印刷的容量清晰可读（如 500ml、1.5L），把毫升数填入 volume_ml（整数，L 换算成 ml）；看不清或不是瓶装液体就填 null。不要臆测容量。
 - 不要输出任何营养数值、热量、能量、蛋白质、脂肪、碳水、糖、纤维、钠或其他营养素数据；不要新增数值字段。营养计算由应用的数据层完成。
 - 图片中没有可辨认食物时输出 {"items": [], "notes": "没有识别到可辨认的食物"}。
 """.trimIndent()
@@ -79,7 +83,8 @@ object MealVision {
         if (rawIngredients.any { it !is String }) return null
         val ingredients = rawIngredients.map { (it as String).trim() }.filter(String::isNotEmpty)
         val evidence = item["evidence"] as? String ?: return null
-        return MealFoodItem(name, stdName, portionTier, confidence, ingredients, evidence.trim())
+        val volumeMl = (item["volume_ml"] as? Number)?.toInt()?.takeIf { it in 50..5000 }
+        return MealFoodItem(name, stdName, portionTier, confidence, ingredients, evidence.trim(), volumeMl)
     }
 
     /** Extracts the first complete JSON object, matching the existing vision parser convention. */

@@ -20,8 +20,8 @@ android {
         applicationId = "com.nutrilens.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.3.4"
+        versionCode = 11
+        versionName = "1.3.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // 仅保留真机主流 ABI（arm64-v8a），去掉 x86/x86_64 与 armeabi 以减小体积

@@ -123,8 +123,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) { decodePicked(context, uri) }
                 if (bmp != null) {
-                    if (ui.scanMode == ScanMode.INGREDIENTS) vm.processIngredientBitmap(bmp)
-                    else vm.processBitmap(bmp)
+                    vm.processLabelBitmap(bmp)
                 } else vm.showMessage("无法读取该图片", com.nutrilens.app.vm.AppMessageTone.ERROR)
             }
         }
@@ -192,9 +191,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         ) {
             if (cameraOn && hasPermission) {
                 Text(
-                    text = if (ui.scanMode == ScanMode.INGREDIENTS)
-                        "配料表尽量填满框，字小就靠近或放大，点屏幕对焦"
-                    else "表格尽量填满框，字小就靠近或放大，点屏幕对焦",
+                    text = "把包装上的营养成分表、配料表一起拍进框，字小就靠近或放大，点屏幕对焦",
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -216,20 +213,14 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                     ShutterButton(enabled = !ui.processing) {
                         controller.capture(
                             onCaptured = { bmp ->
-                                if (ui.scanMode == ScanMode.INGREDIENTS) vm.processIngredientBitmap(bmp)
-                                else vm.processBitmap(bmp)
+                                vm.processLabelBitmap(bmp)
                             },
                             onError = { err -> vm.showMessage(err, com.nutrilens.app.vm.AppMessageTone.ERROR) }
                         )
                     }
                     Spacer(Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(20.dp))
             }
-            ModeTabs(
-                nutritionSelected = ui.scanMode == ScanMode.NUTRITION,
-                onSelect = { vm.setScanMode(it) }
-            )
         }
     }
 }
@@ -298,7 +289,7 @@ private fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMode
             }
         }
         Text(
-            text = if (mode == ScanMode.INGREDIENTS) "配料表放在框内" else "营养成分表放在框内",
+            text = "营养成分表 / 配料表放在框内",
             color = Color.White.copy(alpha = 0.85f),
             fontSize = 12.sp,
             modifier = Modifier

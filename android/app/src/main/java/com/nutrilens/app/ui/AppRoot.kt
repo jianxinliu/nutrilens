@@ -56,6 +56,7 @@ import com.nutrilens.app.ui.screens.HomeScreen
 import com.nutrilens.app.ui.screens.IngredientResultScreen
 import com.nutrilens.app.ui.screens.ManualEntryScreen
 import com.nutrilens.app.ui.screens.MealConfirmScreen
+import com.nutrilens.app.ui.screens.ProductResultScreen
 import com.nutrilens.app.ui.screens.MealDayScreen
 import com.nutrilens.app.ui.screens.MealScanScreen
 import com.nutrilens.app.ui.screens.MemoryScreen
@@ -90,6 +91,13 @@ fun AppRoot(vm: MainViewModel) {
     val consultImage by vm.consultImage.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
+    val productInfo by vm.productInfo.collectAsStateWithLifecycle()
+    val productNutrition by vm.productNutrition.collectAsStateWithLifecycle()
+    val productIngredients by vm.productIngredients.collectAsStateWithLifecycle()
+    val productImage by vm.productImage.collectAsStateWithLifecycle()
+    val productReview by vm.productReview.collectAsStateWithLifecycle()
+    val productReviewLoading by vm.productReviewLoading.collectAsStateWithLifecycle()
+    val productReviewError by vm.productReviewError.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
@@ -294,6 +302,19 @@ fun AppRoot(vm: MainViewModel) {
                     onSubmit = if (ui.scanMode == ScanMode.INGREDIENTS) vm::processIngredientText else vm::processText,
                     onBack = { vm.navigate(Screen.HOME) },
                     scanMode = ui.scanMode
+                )
+                Screen.PRODUCT_RESULT -> ProductResultScreen(
+                    product = productInfo,
+                    nutrition = productNutrition,
+                    ingredients = productIngredients,
+                    imagePath = productImage,
+                    review = productReview,
+                    reviewLoading = productReviewLoading,
+                    reviewError = productReviewError,
+                    onRetryReview = vm::reviewProduct,
+                    onBack = { vm.navigate(Screen.HOME) },
+                    onOpenAi = vm::openAiAdvisor,
+                    aiConfigured = aiCfg.isConfigured
                 )
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
                     analysis = ingredientResult,

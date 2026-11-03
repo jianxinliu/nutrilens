@@ -29,5 +29,6 @@ data class HistoryEntity(
     companion object {
         const val KIND_NUTRITION = "nutrition"
         const val KIND_INGREDIENTS = "ingredients"
+        const val KIND_PRODUCT = "product"
     }
 }

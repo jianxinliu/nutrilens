@@ -61,6 +61,38 @@ object MealVision {
 - 图片中没有可辨认食物时输出 {"items": [], "notes": "没有识别到可辨认的食物"}。
 """.trimIndent()
 
+    /** 纯文字记录餐食时使用：用户用文字描述，不涉及图片。JSON 结构与解析规则与照片识别一致。 */
+    val TEXT_SYSTEM_PROMPT = """
+你是餐食记录助手。用户会用文字描述刚吃或喝的东西，请据此拆分食物项并估算日常份量档位，不评价饮食、不提供营养建议。
+
+只输出一个 JSON 对象，不要 Markdown 或外层包装，严格使用以下结构：
+{
+  "items": [
+    {
+      "name": "白米饭",
+      "std_name": "米饭",
+      "portion_tier": "medium",
+      "confidence": 0.9,
+      "ingredients": ["大米"],
+      "evidence": "用户描述中提到米饭",
+      "volume_ml": null
+    }
+  ],
+  "notes": ""
+}
+
+规则：
+- 根对象必须包含 items 数组和 notes 字符串；每项必须包含 name、std_name、portion_tier、confidence、ingredients、evidence。
+- 从用户描述中拆分出每一样食物或饮品；name 用常用名称，std_name 用便于匹配食物库的标准名称。
+- portion_tier 只能是 small、medium、large 三者之一；用户没说明份量时按日常一份填 medium，并在 evidence 注明「按日常一份估计」。
+- confidence 是 0 到 1 之间的数字，表示对名称识别的把握。
+- ingredients 写用户提到或该菜品常识性的主要食材，不确定时用空数组。
+- evidence 简短写明依据，来源为用户描述。
+- 水或饮品同样输出；能读到容量（如「一瓶 500ml 水」「一杯水」）就填 volume_ml（毫升，50–5000），否则 null。
+- 不要输出任何营养数值、热量、能量、蛋白质、脂肪、碳水、糖、纤维、钠或其他营养素数据；不要新增数值字段。
+- 描述里没有可识别的食物或饮品时输出 {"items": [], "notes": "没有识别到可描述的食物"}。
+""".trimIndent()
+
     /** Returns null for invalid JSON or an invalid root; malformed food entries are excluded. */
     fun parse(text: String): MealVisionResult? {
         if (text.isBlank()) return null

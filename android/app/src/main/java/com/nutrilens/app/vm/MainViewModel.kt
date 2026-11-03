@@ -61,7 +61,7 @@ enum class Screen {
     HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
     SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
-    AI_SETTINGS, APPEARANCE
+    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT
 }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
@@ -259,6 +259,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val resultSource: StateFlow<RecognitionSource?> = _resultSource.asStateFlow()
     private val _ingredientSource = MutableStateFlow<RecognitionSource?>(null)
     val ingredientSource: StateFlow<RecognitionSource?> = _ingredientSource.asStateFlow()
+
+    // ---- 食品标签综合识别（一次拍照同时取营养、配料、厂家与标准）----
+    private val _productInfo = MutableStateFlow(com.nutrilens.app.ai.ProductInfo())
+    val productInfo: StateFlow<com.nutrilens.app.ai.ProductInfo> = _productInfo.asStateFlow()
+    private val _productNutrition = MutableStateFlow<AnalysisResult?>(null)
+    val productNutrition: StateFlow<AnalysisResult?> = _productNutrition.asStateFlow()
+    private val _productIngredients = MutableStateFlow<IngredientAnalysis?>(null)
+    val productIngredients: StateFlow<IngredientAnalysis?> = _productIngredients.asStateFlow()
+    private val _productImage = MutableStateFlow<String?>(null)
+    val productImage: StateFlow<String?> = _productImage.asStateFlow()
+    private val _productReview = MutableStateFlow<String?>(null)
+    val productReview: StateFlow<String?> = _productReview.asStateFlow()
+    private val _productReviewLoading = MutableStateFlow(false)
+    val productReviewLoading: StateFlow<Boolean> = _productReviewLoading.asStateFlow()
+    private val _productReviewError = MutableStateFlow<String?>(null)
+    val productReviewError: StateFlow<String?> = _productReviewError.asStateFlow()
+    private var currentProductRecord: com.nutrilens.app.ai.ProductRecord? = null
 
     /** 最近一次 AI 识别耗时（仅在识别协程内读写）。 */
     @Volatile private var aiLastMs: Long = 0
@@ -1034,7 +1051,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 scanImages.delete(savedImage)
-                _ui.update { it.copy(processing = false, error = t.message ?: "餐食识别失败，请重试") }
+                val message = t.message ?: "餐食识别失败，请重试"
+                showMessage(message, AppMessageTone.ERROR, 4000L)
+                _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = message) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1057,7 +1076,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val userText = "用户用文字描述了这一餐：\n$description\n\n" +
                     "请据此按约定 JSON 输出可识别的食物与份量档位；份量按日常一份估算，拿不准时用 medium。"
                 val result = AiClient.completeText(
-                    cfg, MealVision.SYSTEM_PROMPT, userText,
+                    cfg, MealVision.TEXT_SYSTEM_PROMPT, userText,
                     maxTokens = 1500, timeoutMs = 25_000,
                     purpose = com.nutrilens.app.ai.AiPurpose.RECOGNIZE_MEAL,
                     thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF
@@ -1123,7 +1142,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                _ui.update { it.copy(processing = false, error = t.message ?: "餐食识别失败，请重试") }
+                val message = t.message ?: "餐食识别失败，请重试"
+                showMessage(message, AppMessageTone.ERROR, 4000L)
+                _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = message) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1697,6 +1718,136 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 识别单帧位图 → 解析 → 分析（AI 看图识别；未配置或不支持看图时提示去设置）。 */
+    /** 一次拍照，同时识别营养成分、配料、厂家与执行标准，并生成综合解读。 */
+    fun processLabelBitmap(bitmap: Bitmap) {
+        _ui.update { it.copy(processing = true, statusText = "正在识别食品标签…", error = null) }
+        viewModelScope.launch {
+            val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
+            if (cfg == null || !cfg.canRecognize) {
+                _ui.update { it.copy(processing = false, error = AI_REQUIRED_HINT) }
+                return@launch
+            }
+            val outcome = withContext(Dispatchers.Default) {
+                runCatching {
+                    var vision = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT)
+                        ?: throw IllegalStateException(
+                            "没能识别出标签。" + (aiLastError.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "") +
+                                "请重拍或换一张更清晰的照片。"
+                        )
+                    var nutritionText = vision.takeIf { it.hasNutrition }?.nutritionText().orEmpty()
+                    var nutrition = nutritionText.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
+                    if (nutrition != null && nutrition.hasSevereIssue) {
+                        val issues = nutrition.labelIssues.filter { it.severe }.map { it.message }
+                        val v2 = aiRecognize(bitmap, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT, issues)
+                        val t2 = v2?.takeIf { it.hasNutrition }?.nutritionText().orEmpty()
+                        val a2 = t2.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
+                        if (a2 != null && a2.labelIssues.count { it.severe } < nutrition.labelIssues.count { it.severe }) {
+                            vision = v2!!
+                            nutritionText = t2
+                            nutrition = a2
+                        }
+                    }
+                    val ingredientText = vision.takeIf { it.hasIngredients }?.ingredientsRaw.orEmpty()
+                    val ingredients = ingredientText.takeIf { it.isNotBlank() }
+                        ?.let { com.nutrilens.engine.IngredientParser.parse(it) }?.takeIf { it.ok }
+                    if (nutrition == null && ingredients == null) {
+                        throw IllegalStateException("没有识别到营养成分表或配料表，请对准包装背面重拍。")
+                    }
+                    val info = com.nutrilens.app.ai.ProductInfo(
+                        name = vision.productName,
+                        manufacturer = vision.manufacturer,
+                        standardCode = vision.standardCode,
+                        netContent = vision.netContent,
+                        shelfLife = vision.shelfLife,
+                        storage = vision.storage
+                    )
+                    val imagePath = withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmap) }
+                    val record = com.nutrilens.app.ai.ProductRecord(info, nutritionText, ingredientText)
+                    Triple(record, nutrition, ingredients) to imagePath
+                }
+            }
+            outcome.onSuccess { (payload, imagePath) ->
+                val (record, nutrition, ingredients) = payload
+                _productInfo.value = record.product
+                _productNutrition.value = nutrition
+                _productIngredients.value = ingredients
+                _productImage.value = imagePath
+                currentProductRecord = record
+                _productReview.value = null
+                _productReviewError.value = null
+                persistProduct(record, nutrition, ingredients, imagePath)
+                computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
+                _ui.update { it.copy(processing = false, screen = Screen.PRODUCT_RESULT, error = null, debugText = null) }
+                reviewProduct()
+            }.onFailure { t ->
+                _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
+            }
+        }
+    }
+
+    /** 生成「这款值不值得买」的综合解读。 */
+    fun reviewProduct() {
+        val record = currentProductRecord ?: return
+        _productReviewLoading.value = true
+        _productReviewError.value = null
+        _productReview.value = null
+        viewModelScope.launch {
+            val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
+            if (cfg == null || !cfg.isConfigured) {
+                _productReviewError.value = "请先在「我的 → AI 设置」配置模型"
+                _productReviewLoading.value = false
+                return@launch
+            }
+            val res = AiClient.completeText(
+                cfg,
+                com.nutrilens.app.ai.ProductReview.SYSTEM_PROMPT,
+                com.nutrilens.app.ai.ProductReview.userText(
+                    record.product, _productNutrition.value, _productIngredients.value,
+                    record.nutritionText, record.ingredientsRaw
+                ),
+                com.nutrilens.app.ai.ProductReview.MAX_TOKENS,
+                com.nutrilens.app.ai.ProductReview.TIMEOUT_MS,
+                com.nutrilens.app.ai.AiPurpose.REVIEW_PRODUCT
+            )
+            res.onSuccess { _productReview.value = it.trim() }
+                .onFailure { _productReviewError.value = it.message ?: "解读失败，可重试" }
+            _productReviewLoading.value = false
+        }
+    }
+
+    private fun persistProduct(
+        record: com.nutrilens.app.ai.ProductRecord,
+        nutrition: AnalysisResult?,
+        ingredients: IngredientAnalysis?,
+        imagePath: String?
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val per100 = nutrition?.per100 ?: emptyMap()
+            val title = record.product.name.takeIf { it.isNotBlank() }?.take(30) ?: "食品标签"
+            val subtitle = buildList {
+                if (nutrition != null) add("营养 ${nutrition.nutrientRows.size} 项")
+                if (ingredients != null) add("配料 ${ingredients.items.size} 项 · 添加剂 ${ingredients.additives.size} 种")
+                if (record.product.standardCode.isNotBlank()) add("标准 ${record.product.standardCode}")
+            }.joinToString(" · ")
+            historyDao.insert(
+                HistoryEntity(
+                    createdAt = System.currentTimeMillis(),
+                    title = title,
+                    rawText = record.encode(),
+                    verdictLevel = nutrition?.verdict?.level ?: ingredients?.verdictLevel ?: "info",
+                    verdictTitle = nutrition?.verdict?.title ?: ingredients?.verdictTitle ?: "食品标签",
+                    verdictSummary = nutrition?.verdict?.summary ?: ingredients?.verdictSummary ?: "",
+                    energyKJ = (per100["energy"] ?: 0.0).toInt(),
+                    sodiumMg = (per100["sodium"] ?: 0.0).toInt(),
+                    sugarG = per100["sugar"] ?: 0.0,
+                    imagePath = imagePath,
+                    kind = HistoryEntity.KIND_PRODUCT,
+                    subtitle = subtitle
+                )
+            )
+        }
+    }
+
     fun processBitmap(bitmap: Bitmap) {
         _ui.update { it.copy(processing = true, statusText = "正在识别标签…", error = null) }
         viewModelScope.launch {
@@ -1859,6 +2010,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openHistory(item: HistoryEntity) {
+        if (item.kind == HistoryEntity.KIND_PRODUCT) {
+            val record = com.nutrilens.app.ai.ProductRecord.decode(item.rawText) ?: return
+            viewModelScope.launch {
+                val nutrition = withContext(Dispatchers.Default) {
+                    record.nutritionText.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
+                }
+                val ingredients = withContext(Dispatchers.Default) {
+                    record.ingredientsRaw.takeIf { it.isNotBlank() }?.let { com.nutrilens.engine.IngredientParser.parse(it) }?.takeIf { it.ok }
+                }
+                _productInfo.value = record.product
+                _productNutrition.value = nutrition
+                _productIngredients.value = ingredients
+                _productImage.value = item.imagePath
+                currentProductRecord = record
+                _productReview.value = null
+                _productReviewError.value = null
+                _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
+                reviewProduct()
+            }
+            return
+        }
         if (item.isIngredients) {
             viewModelScope.launch {
                 val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(item.rawText) }

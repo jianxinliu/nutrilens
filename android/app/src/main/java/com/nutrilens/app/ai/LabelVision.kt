@@ -13,7 +13,17 @@ data class VisionLabel(
     val suspects: List<Pair<String, String>>,
     val notes: String,
     /** 包装上的产品名（含品牌），看不到时为空。 */
-    val productName: String = ""
+    val productName: String = "",
+    /** 生产厂家 / 委托方 / 经销商，看不到时为空。 */
+    val manufacturer: String = "",
+    /** 执行标准号，如 GB/T 20980、GB 7100，看不到时为空。 */
+    val standardCode: String = "",
+    /** 净含量，如 100g、250ml。 */
+    val netContent: String = "",
+    /** 保质期，如 12 个月。 */
+    val shelfLife: String = "",
+    /** 贮存条件，如 常温阴凉干燥处。 */
+    val storage: String = ""
 ) {
     fun nutritionText(): String = AiLabelText.nutritionText(basis, rows)
     fun ingredientText(): String = AiLabelText.ingredientText(ingredientsRaw)
@@ -54,6 +64,11 @@ object LabelVision {
 只输出一个 JSON 对象，不要 Markdown，不要外层包装，结构固定如下：
 {
   "product_name": "桃山皮凤梨味月饼",
+  "manufacturer": "某某食品有限公司",
+  "standard_code": "GB/T 20980",
+  "net_content": "60g",
+  "shelf_life": "90天",
+  "storage": "常温阴凉干燥处",
   "has_nutrition": true,
   "basis": "每100克",
   "nutrition": [
@@ -71,6 +86,14 @@ object LabelVision {
 - 优先取「产品名称」「品名」「食品名称」后面的文字；没有这类字段时，取包装上明显的商品名。
 - 不要带净含量、规格、口味编号之外的宣传语；「营养成分表」「配料」「配料表」不是产品名。
 - 图片里只拍到表格、看不到产品名时填 ""，不要猜。
+
+## 产品与厂家信息
+- manufacturer：生产厂家/生产者/委托方/受托方/经销商名称，照抄；有多家取「生产者」或「生产商」那家。没有就填 ""。
+- standard_code：执行标准/产品标准代号，如「GB/T 20980」「GB 7100」「Q/XXX 0001S」，照抄字母数字；没有就填 ""。
+- net_content：净含量/规格，如「100g」「250mL」；没有就填 ""。
+- shelf_life：保质期，如「12个月」「90天」；没有就填 ""。
+- storage：贮存条件，如「常温阴凉干燥处」「冷藏 0-4℃」；没有就填 ""。
+- 这些字段常在包装背面底部或侧面，字小也要尽力看清；看不清就填 ""，不要猜。
 
 ## 营养成分表规则
 - basis：照抄表头的计量基准，如「每100克」「每100毫升」「每份(30克)」。如果表里同时有「每100克」和「每份」两列，只取每100克/每100毫升那一列。
@@ -137,7 +160,12 @@ object LabelVision {
             ingredientsRaw = raw,
             suspects = suspects,
             notes = obj.optString("notes").trim(),
-            productName = cleanProductName(obj.optString("product_name"))
+            productName = cleanProductName(obj.optString("product_name")),
+            manufacturer = obj.optString("manufacturer").trim().takeIf { it != "null" }.orEmpty(),
+            standardCode = obj.optString("standard_code").trim().takeIf { it != "null" }.orEmpty(),
+            netContent = obj.optString("net_content").trim().takeIf { it != "null" }.orEmpty(),
+            shelfLife = obj.optString("shelf_life").trim().takeIf { it != "null" }.orEmpty(),
+            storage = obj.optString("storage").trim().takeIf { it != "null" }.orEmpty()
         )
     }
 

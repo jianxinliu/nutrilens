@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.4`（versionCode 10）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.5`（versionCode 11）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -43,6 +43,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 4. 识别流水线
 
+- **一次拍照、一次 AI 识别**：不再让用户选「营养成分表 / 配料表」，模型自行判断照片里有什么，一次返回营养表、配料表、产品名、生产厂家、执行标准、净含量、保质期、贮存条件；本地再分别跑营养规则与配料/添加剂规则，并生成「值不值得买」的综合解读（`ai/ProductRecord.kt`、`ai/ProductReview.kt`、`ui/screens/ProductResultScreen.kt`，历史记录 kind=`product`）。
 - **只有 AI 看图识别，不再内置本地 OCR**（2026-11-02 按用户要求移除，APK 从约 30MB 降到约 10MB）。拍照后把整张标签交给支持看图的模型（`LabelVision`，输出 JSON：产品名、营养行、配料原文、疑似错字），解析与校验仍在本地 `:engine` 里做。
 - 未配置模型、或所选模型不支持看图时，识别入口直接提示去设置配置，不做任何降级识别。
 - 数值自洽校验（`LabelCheck`）：能量 vs 宏量、子项 ≤ 母项、NRV%。出现严重矛盾时用低思考强度让 AI 复核一次，取严重问题更少的结果。

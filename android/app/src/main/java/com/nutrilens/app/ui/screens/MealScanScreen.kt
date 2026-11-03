@@ -3,8 +3,8 @@ package com.nutrilens.app.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,17 +19,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,25 +49,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.camera.CameraCaptureController
 import com.nutrilens.app.camera.CameraScanner
-import com.nutrilens.app.ui.components.AppTopBar
-import com.nutrilens.app.ui.components.PrimaryButton
-import com.nutrilens.app.ui.components.SecondaryButton
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.MainViewModel
+import com.nutrilens.app.vm.ScanMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * 记录一餐：与「扫描标签」共用同一套相机模板（全屏取景 + 取景框、顶部关闭/相册、底部变焦/补光/快门），
+ * 「补充说明」「文字记录」只作为附加的小胶囊，不改变主拍摄结构，保证两个拍照界面观感一致。
+ */
 @Composable
 fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -76,6 +84,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     var showManualInput by remember { mutableStateOf(false) }
     var manualText by remember { mutableStateOf("") }
     var supplement by remember { mutableStateOf("") }
+    var editingNote by remember { mutableStateOf(false) }
     val shots = remember { mutableStateListOf<Bitmap>() }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -86,9 +95,17 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         if (hasPermission) cameraOn = true else permissionLauncher.launch(Manifest.permission.CAMERA)
     }
-    LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }
+    LaunchedEffect(cameraOn) {
+        if (cameraOn) {
+            // 餐食取景框比标签更方一些，框内即送识别区域。
+            controller.frame = RectF(0.08f, 0.20f, 0.92f, 0.62f)
+        } else {
+            controller.release()
+        }
+    }
     DisposableEffect(Unit) { onDispose { controller.release() } }
 
+    // 相册选图与拍照一致，直接进入识别与确认流程（确认页可调整种类和份量）。
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null && !recognizing) {
             scope.launch {
@@ -99,113 +116,160 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AppTopBar(title = "记录吃喝", subtitle = "拍摄、选择照片或手动输入", onBack = onBack)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.screenH)) {
-            if (cameraOn && hasPermission) {
-                CameraScanner(
-                    controller = controller,
-                    modifier = Modifier.fillMaxSize().clip(Radius.xlShape),
-                    onCameraError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR, 4000L) }
-                )
-            } else {
-                CameraPermissionPanel(
-                    onStart = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onManualInput = { showManualInput = true }
-                )
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (cameraOn && hasPermission) {
+            CameraScanner(
+                controller = controller,
+                modifier = Modifier.fillMaxSize(),
+                onCameraError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR, 4000L) }
+            )
+        } else {
+            MealCameraOffPanel(
+                onStart = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onManualInput = { showManualInput = true }
+            )
+        }
+
+        if (cameraOn && hasPermission) {
+            ScanFrameOverlay(controller, ScanMode.NUTRITION, hint = "把食物或饮品放进框内，拍清一些")
+        }
+
+        // 顶部工具栏：左「关闭」返回，右「相册」，与扫描标签页一致。
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(top = 30.dp, start = 20.dp, end = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RoundIconButton(onClick = onBack) {
+                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            RoundIconButton(
+                enabled = !recognizing,
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            ) {
+                Icon(Icons.Filled.PhotoLibrary, contentDescription = "从相册选择", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            if (shots.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        shots.forEachIndexed { index, bmp ->
-                            Box {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "第 ${index + 1} 张",
-                                    modifier = Modifier.size(52.dp).clip(Radius.smShape)
-                                )
-                                Text(
-                                    "×",
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
-                                        .clickable(enabled = !recognizing) { shots.removeAt(index) }
-                                        .padding(horizontal = 5.dp),
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
+
+        // 底部控制区：补充说明 → 变焦/补光 → 快门（左右等宽占位保证居中）。
+        if (cameraOn && hasPermission) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (shots.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            shots.forEachIndexed { index, bmp ->
+                                Box {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "第 ${index + 1} 张",
+                                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))
+                                    )
+                                    Text(
+                                        "×",
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.55f))
+                                            .clickable(enabled = !recognizing) { shots.removeAt(index) }
+                                            .padding(horizontal = 5.dp),
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                }
                             }
                         }
+                        Text("共 ${shots.size} 张", color = Color.White, fontSize = 12.sp)
+                        Text("清空", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                            modifier = Modifier.clickable(enabled = !recognizing) { shots.clear() })
                     }
-                    TextButton(onClick = { shots.clear() }, enabled = !recognizing) { Text("清空") }
+                    Spacer(Modifier.height(10.dp))
                 }
-            }
-            OutlinedTextField(
-                value = supplement,
-                onValueChange = { supplement = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("补充说明（可选）") },
-                placeholder = { Text("比如：这碗少油、两人份") },
-                minLines = 1,
-                maxLines = 3,
-                enabled = !recognizing
-            )
-            Text("拍清食物或饮品，可补充文字；确认页可调整种类和份量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PrimaryButton(
-                text = when {
-                    recognizing -> "正在识别"
-                    shots.isEmpty() -> "拍一张（可拍多张）"
-                    else -> "完成，开始识别（${shots.size} 张）"
-                },
-                onClick = {
-                    if (shots.isEmpty()) {
+                if (editingNote || supplement.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = supplement,
+                        onValueChange = { supplement = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("补充说明（可选）") },
+                        placeholder = { Text("比如：这碗少油、两人份") },
+                        minLines = 1,
+                        maxLines = 2,
+                        enabled = !recognizing,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedContainerColor = Color(0x33000000),
+                            unfocusedContainerColor = Color(0x33000000),
+                            cursorColor = Color.White,
+                            focusedBorderColor = Color.White,
+                            unfocusedBorderColor = Color(0x66FFFFFF),
+                            focusedLabelColor = Color.White,
+                            unfocusedLabelColor = Color(0xCCFFFFFF),
+                            focusedPlaceholderColor = Color(0x99FFFFFF),
+                            unfocusedPlaceholderColor = Color(0x99FFFFFF)
+                        )
+                    )
+                } else {
+                    MealPillButton(label = "＋ 补充说明（可选）", onClick = { editingNote = true })
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ZoomSelector(controller)
+                    if (controller.hasTorch) {
+                        Spacer(Modifier.width(12.dp))
+                        TorchButton(on = controller.torchOn) { controller.toggleTorch() }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                if (shots.isNotEmpty()) {
+                    Button(
+                        onClick = {
+                            val list = shots.toList()
+                            shots.clear()
+                            vm.captureMeal(list, supplement)
+                        },
+                        enabled = !recognizing,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.92f), contentColor = Color.Black)
+                    ) { Text(if (recognizing) "正在识别" else "完成，开始识别（${shots.size} 张）") }
+                    Spacer(Modifier.height(12.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        MealPillButton(label = "文字记录", onClick = { showManualInput = true }, enabled = !recognizing)
+                    }
+                    ShutterButton(enabled = !recognizing) {
                         controller.capture(
                             onCaptured = { bmp -> shots.add(bmp) },
                             onError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR) }
                         )
-                    } else {
-                        val list = shots.toList()
-                        shots.clear()
-                        vm.captureMeal(list, supplement)
                     }
-                },
-                enabled = !recognizing && (shots.isNotEmpty() || (cameraOn && hasPermission)),
-                icon = Icons.Filled.CameraAlt
-            )
-            SecondaryButton(
-                text = "从相册选择",
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                enabled = !recognizing,
-                icon = Icons.Filled.PhotoLibrary
-            )
-            Text(
-                text = "不用照片，只用文字记录",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(Radius.mdShape)
-                    .clickable(enabled = !recognizing) { showManualInput = true }
-                    .padding(vertical = Spacing.sm),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center
-            )
+                    Box(Modifier.weight(1f))
+                }
+            }
         }
     }
 
     if (showManualInput) {
         AlertDialog(
-            onDismissRequest = { showManualInput = false },
+            onDismissRequest = { if (!recognizing) showManualInput = false },
             title = { Text("只用文字记录这一餐") },
             text = {
                 Column {
@@ -221,7 +285,8 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("例如：一碗米饭、番茄炒蛋、一杯牛奶") },
                         minLines = 3,
-                        maxLines = 6
+                        maxLines = 6,
+                        enabled = !recognizing
                     )
                 }
             },
@@ -229,41 +294,70 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 TextButton(
                     onClick = {
                         val text = manualText.trim()
-                        if (text.isNotEmpty()) {
-                            showManualInput = false
-                            manualText = ""
-                            vm.recognizeMealText(text)
-                        }
+                        if (text.isNotEmpty()) vm.recognizeMealText(text)
                     },
                     enabled = manualText.isNotBlank() && !recognizing
-                ) { Text("开始识别") }
+                ) { Text(if (recognizing) "识别中…" else "开始识别") }
             },
             dismissButton = {
-                TextButton(onClick = { showManualInput = false }) { Text("取消") }
+                TextButton(onClick = { showManualInput = false }, enabled = !recognizing) { Text("取消") }
             }
         )
     }
 }
 
+/** 胶囊按钮：半透明底 + 白字，用于相机页的附加操作。 */
 @Composable
-private fun CameraPermissionPanel(onStart: () -> Unit, onPick: () -> Unit, onManualInput: () -> Unit) {
+private fun MealPillButton(label: String, onClick: () -> Unit, enabled: Boolean = true, emphasized: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (emphasized) MaterialTheme.colorScheme.primary else Color(0x66000000))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun MealCameraOffPanel(onStart: () -> Unit, onPick: () -> Unit, onManualInput: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().clip(Radius.xlShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(Spacing.xl),
+        Modifier.fillMaxSize().background(Color(0xFF0B0F0E)).padding(Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
+        Box(
+            modifier = Modifier.size(96.dp).clip(CircleShape).background(Color(0xFF134E4A)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
         }
-        Spacer(Modifier.height(Spacing.lg))
-        Text("准备记录这餐", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(Spacing.xs))
-        Text("允许相机权限，或从相册选取餐食照片。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(Spacing.xl))
-        PrimaryButton(text = "开启相机", onClick = onStart)
-        Spacer(Modifier.height(Spacing.sm))
-        Text("从相册选择", modifier = Modifier.clip(Radius.mdShape).clickable(onClick = onPick).padding(Spacing.md), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        Text("不用照片，只用文字记录", modifier = Modifier.clip(Radius.mdShape).clickable(onClick = onManualInput).padding(Spacing.md), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(18.dp))
+        Text("相机未开启", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "开启后对准食物拍照记录；也可以从相册选一张，或只用文字描述这一餐。",
+            color = Color.White.copy(alpha = 0.75f),
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
+        MealPillButton(label = "开启相机", onClick = onStart, emphasized = true)
+        Spacer(Modifier.height(10.dp))
+        MealPillButton(label = "从相册选择", onClick = onPick)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "不用照片，只用文字记录",
+            modifier = Modifier
+                .clip(Radius.mdShape)
+                .clickable(onClick = onManualInput)
+                .padding(Spacing.md),
+            color = Color.White.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.labelLarge
+        )
     }
 }
 

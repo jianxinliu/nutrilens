@@ -1100,7 +1100,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val description = text.trim()
         if (description.isEmpty() || _mealRecognizing.value) return
         _mealRecognizing.value = true
-        _ui.update { it.copy(processing = true, statusText = "正在识别餐食…", error = null) }
+        // 纯文字记录不弹全屏等待层：进度由输入弹窗内的按钮状态提示，避免长时间遮住页面。
+        _ui.update { it.copy(error = null) }
         viewModelScope.launch {
             try {
                 val cfg = settings.aiSettingsFlow.first()
@@ -1754,8 +1755,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun processLabelBitmap(bitmap: Bitmap) = processLabelBitmaps(listOf(bitmap))
 
     /** 支持多张照片（同一包装的不同角度/面），一次请求合并识别。 */
-    fun processLabelBitmaps(bitmaps: List<Bitmap>) {
+    fun processLabelBitmaps(bitmaps: List<Bitmap>, fine: Boolean = false) {
         if (bitmaps.isEmpty()) return
+        // 精细模式：整图 + 每张按长边切两块重叠图，一起发给模型（最多 6 张，避免过大）。
+        val inputs = if (fine) (bitmaps + bitmaps.flatMap { FineRecognition.crops(it) }).take(6) else bitmaps
         _ui.update { it.copy(processing = true, statusText = "正在识别食品标签…", error = null) }
         viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
@@ -1765,7 +1768,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val outcome = withContext(Dispatchers.Default) {
                 runCatching {
-                    var vision = aiRecognize(bitmaps, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT)
+                    var vision = aiRecognize(inputs, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT)
                         ?: throw IllegalStateException(
                             "没能识别出标签。" + (aiLastError.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "") +
                                 "请重拍或换一张更清晰的照片。"
@@ -1774,7 +1777,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     var nutrition = nutritionText.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
                     if (nutrition != null && nutrition.hasSevereIssue) {
                         val issues = nutrition.labelIssues.filter { it.severe }.map { it.message }
-                        val v2 = aiRecognize(bitmaps, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT, issues)
+                        val v2 = aiRecognize(inputs, com.nutrilens.app.ai.AiPurpose.RECOGNIZE_PRODUCT, issues)
                         val t2 = v2?.takeIf { it.hasNutrition }?.nutritionText().orEmpty()
                         val a2 = t2.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
                         if (a2 != null && a2.labelIssues.count { it.severe } < nutrition.labelIssues.count { it.severe }) {

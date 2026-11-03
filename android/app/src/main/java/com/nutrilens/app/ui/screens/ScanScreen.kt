@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Close
@@ -233,6 +234,14 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                     enabled = !ui.processing,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.92f), contentColor = Color.Black)
                 ) { Text(if (ui.processing) "正在识别" else "完成，开始识别（${shots.size} 张）") }
+                TextButton(
+                    onClick = {
+                        val list = shots.toList()
+                        shots.clear()
+                        vm.processLabelBitmaps(list, fine = true)
+                    },
+                    enabled = !ui.processing
+                ) { Text("精细识别（更准，稍慢）", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp) }
                 Spacer(Modifier.height(12.dp))
             }
             if (cameraOn && hasPermission) {
@@ -303,7 +312,7 @@ private fun decodePicked(context: android.content.Context, uri: Uri): android.gr
  * 同时画点按对焦的指示圈。
  */
 @Composable
-private fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMode) {
+internal fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMode, hint: String = "营养成分表 / 配料表放在框内") {
     val f = controller.frame
     val focusAlpha = remember { Animatable(0f) }
     LaunchedEffect(controller.focusTick) {
@@ -335,7 +344,7 @@ private fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMode
             }
         }
         Text(
-            text = "营养成分表 / 配料表放在框内",
+            text = hint,
             color = Color.White.copy(alpha = 0.85f),
             fontSize = 12.sp,
             modifier = Modifier
@@ -348,7 +357,7 @@ private fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMode
 
 /** 变焦档位（原生相机式胶囊）。 */
 @Composable
-private fun ZoomSelector(controller: CameraCaptureController) {
+internal fun ZoomSelector(controller: CameraCaptureController) {
     val steps = listOf(1f, 2f, 3f).filter { it <= controller.maxZoom + 0.01f }
     Row(
         modifier = Modifier
@@ -370,7 +379,7 @@ private fun ZoomSelector(controller: CameraCaptureController) {
 
 /** 补光灯开关（圆形图标按钮）。 */
 @Composable
-private fun TorchButton(on: Boolean, onClick: () -> Unit) {
+internal fun TorchButton(on: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(44.dp)
@@ -390,7 +399,7 @@ private fun TorchButton(on: Boolean, onClick: () -> Unit) {
 
 /** 圆形图标按钮（顶部工具栏）。 */
 @Composable
-private fun RoundIconButton(enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun RoundIconButton(enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .size(46.dp)
@@ -403,7 +412,7 @@ private fun RoundIconButton(enabled: Boolean = true, onClick: () -> Unit, conten
 
 /** 快门按钮：外圈白环 + 内圈品牌色圆点。 */
 @Composable
-private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
+internal fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(78.dp)

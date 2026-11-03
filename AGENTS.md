@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.5`（versionCode 11）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.16`（versionCode 22）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。

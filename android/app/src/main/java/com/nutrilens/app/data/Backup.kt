@@ -31,21 +31,23 @@ object Backup {
 
     internal fun readArchiveBytes(input: InputStream, limit: Long = MAX_ARCHIVE_BYTES): ByteArray = input.readBounded(limit)
 
-    data class Stats(val history: Int = 0, val memories: Int = 0, val meals: Int = 0, val images: Int = 0)
+    data class Stats(val history: Int = 0, val memories: Int = 0, val meals: Int = 0, val images: Int = 0, val consults: Int = 0)
 
     suspend fun export(
         context: Context,
         historyDao: HistoryDao,
         memoryDao: MemoryDao,
         mealDao: MealDao,
+        consultDao: ConsultSessionDao,
         settings: SettingsRepository,
         includeApiKey: Boolean,
         since: Long = 0L
     ): ByteArray {
-        // since > 0 时只导出该时间点之后新增的记录、餐食与记忆（增量备份）
+        // since > 0 时只导出该时间点之后新增的记录、餐食、咨询与记忆（增量备份）
         val history = historyDao.observeAll().first().filter { it.createdAt > since }
         val memories = memoryDao.allActive().filter { maxOf(it.firstSeenAt, it.lastSeenAt) > since }
         val meals = mealDao.observeAll().first().filter { it.createdAt > since }
+        val consults = consultDao.observeAll().first().filter { it.updatedAt > since }
         val cfg = settings.aiSettingsFlow.first()
 
         val historyArr = JSONArray()
@@ -90,6 +92,15 @@ object Backup {
             } else null
             mealArr.put(JSONObject(MealBackupCodec.encode(meal, imageName)))
         }
+        val consultArr = JSONArray()
+        consults.forEach { c ->
+            consultArr.put(JSONObject().apply {
+                put("title", c.title)
+                put("messagesJson", c.messagesJson)
+                put("createdAt", c.createdAt)
+                put("updatedAt", c.updatedAt)
+            })
+        }
         val settingsObj = JSONObject().apply {
             put("provider", cfg.provider)
             put("baseUrl", cfg.baseUrl)
@@ -114,6 +125,7 @@ object Backup {
             put("since", since)
             put("history", historyArr)
             put("meals", mealArr)
+            put("consults", consultArr)
             put("memories", memoryArr)
             put("settings", settingsObj)
         }
@@ -148,6 +160,7 @@ object Backup {
                     val o = JSONObject(String(data, Charsets.UTF_8))
                     n = (o.optJSONArray("history")?.length() ?: 0) +
                         (o.optJSONArray("meals")?.length() ?: 0) +
+                        (o.optJSONArray("consults")?.length() ?: 0) +
                         (o.optJSONArray("memories")?.length() ?: 0)
                 } else if (!e.isDirectory) {
                     val limit = if (e.name.startsWith("images/")) MAX_IMAGE_BYTES else MAX_ENTRY_BYTES
@@ -166,6 +179,7 @@ object Backup {
         historyDao: HistoryDao,
         memoryDao: MemoryDao,
         mealDao: MealDao,
+        consultDao: ConsultSessionDao,
         settings: SettingsRepository
     ): Stats {
         require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件超过 ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB 限制" }
@@ -245,6 +259,25 @@ object Backup {
                 mealCount++
             }
         }
+        var consultCount = 0
+        obj.optJSONArray("consults")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val json = o.optString("messagesJson")
+                if (json.isBlank()) continue
+                runCatching {
+                    consultDao.insert(
+                        ConsultSessionEntity(
+                            title = o.optString("title").ifBlank { "历史对话" },
+                            messagesJson = json,
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                    consultCount++
+                }
+            }
+        }
         var memoryCount = 0
         obj.optJSONArray("memories")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -290,7 +323,7 @@ object Backup {
             s.optString("themeMode").takeIf { it.isNotBlank() }?.let { settings.setThemeMode(it) }
             s.optString("fontSize").takeIf { it.isNotBlank() }?.let { settings.setFontSize(it) }
         }
-        return Stats(historyCount, memoryCount, mealCount, imageCount)
+        return Stats(historyCount, memoryCount, mealCount, imageCount, consultCount)
     }
 }
 

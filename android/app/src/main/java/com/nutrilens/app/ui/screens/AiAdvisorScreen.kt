@@ -34,21 +34,30 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.AiChatState
 import com.nutrilens.app.ai.AiMessage
 import com.nutrilens.app.ai.AiSource
+import com.nutrilens.app.data.ConsultSessionEntity
+import kotlinx.coroutines.launch
 import com.nutrilens.app.ui.ProfileIntroCard
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
@@ -135,6 +146,7 @@ private fun buildItems(messages: List<AiMessage>, live: Boolean, hasStream: Bool
     return out
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAdvisorScreen(
     ai: AiChatState,
@@ -163,7 +175,80 @@ fun AiAdvisorScreen(
     showThinking: Boolean = false,
     showProfileIntro: Boolean = false,
     onSaveProfileIntro: (Map<String, String>) -> Unit = {},
-    onDismissProfileIntro: () -> Unit = {}
+    onDismissProfileIntro: () -> Unit = {},
+    consultSessions: List<ConsultSessionEntity> = emptyList(),
+    currentConsultId: Long? = null,
+    onNewConsult: () -> Unit = {},
+    onOpenConsult: (Long) -> Unit = {},
+    onDeleteConsult: (Long) -> Unit = {},
+    showConsultHistory: Boolean = false
+) {
+    if (!showConsultHistory) {
+        AiAdvisorContent(
+            ai, configured, providerLabel, title, capabilities, onBack, onSend, consultImage,
+            onAttachImage, onClearImage, onRetry, onStop, onOpenSettings, onClear, onSendMany,
+            showBack, starters, placeholder, pendingMemories, onConfirmMemory, onUndoMemory,
+            onSubmitAsk, onSkipAsk, showThinking, showProfileIntro, onSaveProfileIntro, onDismissProfileIntro
+        )
+        return
+    }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                ConsultHistorySheet(
+                    sessions = consultSessions,
+                    currentId = currentConsultId,
+                    onNew = { onNewConsult(); scope.launch { drawerState.close() } },
+                    onOpen = { id -> onOpenConsult(id); scope.launch { drawerState.close() } },
+                    onDelete = onDeleteConsult
+                )
+            }
+        }
+    ) {
+        AiAdvisorContent(
+            ai, configured, providerLabel, title, capabilities, onBack, onSend, consultImage,
+            onAttachImage, onClearImage, onRetry, onStop, onOpenSettings, onClear, onSendMany,
+            showBack, starters, placeholder, pendingMemories, onConfirmMemory, onUndoMemory,
+            onSubmitAsk, onSkipAsk, showThinking, showProfileIntro, onSaveProfileIntro, onDismissProfileIntro,
+            showHistory = true, onOpenHistory = { scope.launch { drawerState.open() } }
+        )
+    }
+}
+
+@Composable
+private fun AiAdvisorContent(
+    ai: AiChatState,
+    configured: Boolean,
+    providerLabel: String,
+    title: String = "AI 健康顾问",
+    capabilities: String = "",
+    onBack: () -> Unit,
+    onSend: (String) -> Unit,
+    consultImage: String? = null,
+    onAttachImage: (android.net.Uri) -> Unit = {},
+    onClearImage: () -> Unit = {},
+    onRetry: () -> Unit,
+    onStop: () -> Unit = {},
+    onOpenSettings: () -> Unit,
+    onClear: () -> Unit,
+    onSendMany: (List<String>) -> Unit = { qs -> qs.forEach(onSend) },
+    showBack: Boolean = true,
+    starters: List<String> = emptyList(),
+    placeholder: String = "继续追问…",
+    pendingMemories: List<com.nutrilens.app.vm.PendingMemory> = emptyList(),
+    onConfirmMemory: (String) -> Unit = {},
+    onUndoMemory: (String) -> Unit = {},
+    onSubmitAsk: (Map<String, String>) -> Unit = {},
+    onSkipAsk: () -> Unit = {},
+    showThinking: Boolean = false,
+    showProfileIntro: Boolean = false,
+    onSaveProfileIntro: (Map<String, String>) -> Unit = {},
+    onDismissProfileIntro: () -> Unit = {},
+    showHistory: Boolean = false,
+    onOpenHistory: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     // 最新一次回答的追问卡片；没有对话时用开场卡片
@@ -187,6 +272,11 @@ fun AiAdvisorScreen(
             } else null,
             onBack = if (showBack) onBack else null,
             actions = {
+                if (showHistory) {
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(Icons.Filled.Menu, contentDescription = "咨询记录")
+                    }
+                }
                 if (ai.messages.isNotEmpty()) {
                     TextButton(onClick = onClear) { Text("清空", style = MaterialTheme.typography.labelMedium) }
                 }
@@ -857,4 +947,110 @@ private fun rememberClipboardImageToolbar(onImagePasted: (Uri) -> Unit): android
             }
         }
     }
+}
+
+/** 侧边栏：历史咨询会话，按「今天/昨天/近 7 天/更早」分组。 */
+@Composable
+private fun ConsultHistorySheet(
+    sessions: List<ConsultSessionEntity>,
+    currentId: Long?,
+    onNew: () -> Unit,
+    onOpen: (Long) -> Unit,
+    onDelete: (Long) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("咨询记录", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = onNew) {
+                Icon(Icons.Filled.Add, contentDescription = "新对话")
+            }
+        }
+        if (sessions.isEmpty()) {
+            Text(
+                "还没有历史对话",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+            )
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxWidth()) {
+            for ((label, list) in groupConsultSessions(sessions)) {
+                item(key = "hdr-$label") {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)
+                    )
+                }
+                items(list, key = { it.id }) { s ->
+                    val selected = s.id == currentId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
+                            .clickable { onOpen(s.id) }
+                            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            s.title.ifBlank { "新对话" },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onDelete(s.id) }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = "删除对话",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun groupConsultSessions(
+    sessions: List<ConsultSessionEntity>
+): List<Pair<String, List<ConsultSessionEntity>>> {
+    val todayStart = consultDayStart(0)
+    val yesterdayStart = consultDayStart(-1)
+    val weekStart = consultDayStart(-6)
+    val today = mutableListOf<ConsultSessionEntity>()
+    val yesterday = mutableListOf<ConsultSessionEntity>()
+    val week = mutableListOf<ConsultSessionEntity>()
+    val older = mutableListOf<ConsultSessionEntity>()
+    for (s in sessions) {
+        when {
+            s.updatedAt >= todayStart -> today += s
+            s.updatedAt >= yesterdayStart -> yesterday += s
+            s.updatedAt >= weekStart -> week += s
+            else -> older += s
+        }
+    }
+    return listOf(
+        "今天" to today, "昨天" to yesterday, "近 7 天" to week, "更早" to older
+    ).filter { it.second.isNotEmpty() }
+}
+
+private fun consultDayStart(offsetDays: Int): Long {
+    val c = java.util.Calendar.getInstance()
+    c.add(java.util.Calendar.DAY_OF_MONTH, offsetDays)
+    c.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    c.set(java.util.Calendar.MINUTE, 0)
+    c.set(java.util.Calendar.SECOND, 0)
+    c.set(java.util.Calendar.MILLISECOND, 0)
+    return c.timeInMillis
 }

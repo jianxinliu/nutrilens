@@ -66,6 +66,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 回答表达：平实中立、少堆单位，必要时用日常类比（两块方糖、一碗米饭）帮助理解；不要 Markdown 表格。语气不是写死的，设置里可选「回答风格/人格」：平实中立（默认）/亲切耐心/严谨专业/简洁直接，由 `AgentPrompt.styleRule()` 注入。
 - 思考过程默认**不展示**（`AiSettings.showThinking = false`），思考本身照常进行（`thinking` 默认 low）；用户可在设置里打开「显示思考过程」。
 - 咨询支持附图：输入框左侧图片按钮走系统相册，VM 复制到 `cacheDir/consult/` 后随下一条消息作为 `imagePath` 发送。
+- 咨询历史（2026-11-03 新增）：GENERAL 话题下的对话按会话持久化到 Room 表 `consult_session`（`ai/ConsultChatCodec.kt` 只存 role/content/图片路径/cards/sources，hidden 消息不落盘；`persistConsult()` 用 Mutex 串行，标题取首问前 24 字，新会话在第一次发问时创建）。咨询页右上角菜单打开侧边栏 `ConsultHistorySheet`，按 今天/昨天/近7天/更早 分组，可新建/切换/删除会话。
+- 咨询摘要给模型引用：`ai/ConsultDigest.kt` 把会话压成一行摘要（编号/时间/标题），`launchAi` 首次注入 system 消息（≤8 条）；模型可用工具 `list_consults` 看列表、`get_consult` 拉某段问答要点（`AgentTools`，读 `ConsultDigest.detail` 的问答对），全程本地计算。
 - 营养判定只看**绝对含量 + 食材性质**，不拿供能比当好坏依据（供能比只作结构参考，永远不给 WARN/BAD）：
   - 天然食材识别（`Analyzer.naturalFoods()`，从配料原文匹配坚果籽类/乳制品/可可制品/蛋类/肉蛋水产/豆类/谷物薯类/果蔬）：这类食物能量、脂肪、饱和脂肪偏高属正常，降级为 info 并说明原因（坚果、黑巧、全脂奶不该被冤枉）。
   - 加工油脂（配料含植脂末/代可可脂/起酥油/人造奶油/氢化）才给 warn。
@@ -77,7 +79,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 6. 数据与存储
 
 - 不再使用 `fallbackToDestructiveMigration()`：迁移漏写会直接抛异常而不是静默清库（2026-11-02 按用户要求移除）。
-- Room `AppDatabase` 当前 **version 6**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- Room `AppDatabase` 当前 **version 7**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
 - 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录及确认后的估算）。
 - 图片：`filesDir/scans/scan_<ts>.jpg`（标签历史 JPEG 92）；`filesDir/meals/meal_<ts>.jpg`（餐食记录）。删除餐食记录时同步删餐食图片。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
@@ -85,9 +87,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 6.1 备份与恢复（2026-11-02 新增）
 
-- 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把标签记录、餐食记录、记忆、标签/餐食照片、AI/外观设置打包成 zip（`backup.json` + `images/`），通过系统文件选择器保存到用户指定位置；导入为「追加」语义，不删除现有数据，重复导入会产生重复记录。
+- 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把标签记录、餐食记录、咨询会话、记忆、标签/餐食照片、AI/外观设置打包成 zip（`backup.json` + `images/`），通过系统文件选择器保存到用户指定位置；导入为「追加」语义，不删除现有数据，重复导入会产生重复记录。
 - **API Key 默认不写入备份**（备份文件可能被转发或存云盘）；导入时若备份里没有 Key，保留本机已配置的 Key。为防止本机凭证被发送到备份指定的服务端，导入不会更改当前 `baseUrl`，备份内的 API Key 也只在服务地址一致时恢复。
-- 增量备份：`Backup.export(..., since)` 打包 `since` 之后新增的标签/餐食记录，并包含自上次备份以来新建或更新的活动记忆（按 `max(firstSeenAt,lastSeenAt)` 判断）；界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统文件选择器建出空文件。上次备份时间存 `last_backup_at`。
+- 增量备份：`Backup.export(..., since)` 打包 `since` 之后新增的标签/餐食记录，咨询会话（按 `updatedAt` 判断）并包含自上次备份以来新建或更新的活动记忆（按 `max(firstSeenAt,lastSeenAt)` 判断）；界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统文件选择器建出空文件。上次备份时间存 `last_backup_at`。
 - 导入限制：归档文件最多 50 MB、单个图片条目最多 48 MB、其他解压条目最多 20 MB、最多 2000 个条目、解压总量最多 64 MB；超限时拒绝导入并提示原因。
 - 每周提醒：`maybePromptBackup()` 在应用回到前台时检查标签、餐食和活动记忆；距上次备份（或最近一条记录）超过 7 天且 7 天内没提醒过（`backup_prompted_at`）就 Toast 提示去导出增量备份。
 - 卸载提醒：Android 无法拦截或监听自身被卸载（卸载前应用收不到任何回调），因此做不到「卸载前弹窗」。替代做法是在「我的」页固定提示「卸载或换机前请先导出备份」，并提供一键导出入口。

@@ -19,7 +19,9 @@ class AgentTools(
     private val historyDao: HistoryDao,
     private val memoryRepo: com.nutrilens.app.data.MemoryRepository? = null,
     /** 模型想记住一条用户信息时回调给界面，由界面请用户确认（5 秒内可撤销）。 */
-    private val onMemoryCandidate: ((category: String, content: String) -> Unit)? = null
+    private val onMemoryCandidate: ((category: String, content: String) -> Unit)? = null,
+    /** 咨询历史（只读，用于 list_consults / get_consult）。 */
+    private val consultDao: com.nutrilens.app.data.ConsultSessionDao? = null
 ) {
 
     val specs: JSONArray = JSONArray()
@@ -38,8 +40,12 @@ class AgentTools(
                 .put("content", prop("string", "一句话，例如「高血压，需要少盐」")), required = "category"))
         .put(fn("list_memories", "列出用户当前所有有效的记忆条目。需要确认自己知道什么、或要更新旧记忆前先查。",
             JSONObject()))
+        .put(fn("list_consults", "列出用户最近的健康咨询对话历史（编号、时间、标题、首句提问）。用户提到以前问过/聊过什么时使用；要具体内容再用 get_consult。",
+            JSONObject().put("limit", prop("integer", "返回条数，默认 8，最多 20"))))
+        .put(fn("get_consult", "读取某次咨询对话的详情摘要（问答要点）。先用 list_consults 拿到编号。",
+            JSONObject().put("id", prop("integer", "对话编号")), required = "id"))
 
-    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories")
+    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories", "list_consults", "get_consult")
 
     suspend fun run(name: String, argsJson: String): String {
         val a = runCatching { JSONObject(argsJson) }.getOrElse { JSONObject() }
@@ -50,6 +56,8 @@ class AgentTools(
             "nutrient_reference" -> nutrientRef(a.optString("name"))
             "save_memory" -> saveMemory(a.optString("category"), a.optString("content"))
             "list_memories" -> listMemories()
+            "list_consults" -> listConsults(a.optInt("limit", 8).coerceIn(1, 20))
+            "get_consult" -> getConsult(a.optLong("id", -1))
             else -> "未知工具：$name"
         }
     }
@@ -64,6 +72,28 @@ class AgentTools(
         val hook = onMemoryCandidate ?: return "当前没有可用的记忆存储。"
         hook(cat, text.take(80))
         return "已提请用户确认（5 秒内可撤销），确认后这条记忆才会生效。"
+    }
+
+    private suspend fun listConsults(limit: Int): String {
+        val dao = consultDao ?: return "当前没有可用的咨询记录。"
+        val all = dao.observeAll().first()
+        if (all.isEmpty()) return "用户还没有历史咨询对话。"
+        val fmt = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
+        return buildString {
+            appendLine("共 ${all.size} 个咨询对话，最近 ${minOf(limit, all.size)} 个（详情用 get_consult）：")
+            all.take(limit).forEach { s ->
+                val msgs = com.nutrilens.app.ai.ConsultChatCodec.decode(s.messagesJson)
+                appendLine("#${s.id} ${fmt.format(Date(s.updatedAt))} ${s.title}｜首问：${com.nutrilens.app.ai.ConsultDigest.firstQuestion(msgs)}")
+            }
+        }.trim()
+    }
+
+    private suspend fun getConsult(id: Long): String {
+        val dao = consultDao ?: return "当前没有可用的咨询记录。"
+        val s = dao.observeAll().first().firstOrNull { it.id == id } ?: return "找不到编号为 $id 的咨询对话。"
+        val msgs = com.nutrilens.app.ai.ConsultChatCodec.decode(s.messagesJson)
+        val detail = com.nutrilens.app.ai.ConsultDigest.detail(msgs)
+        return "【咨询 #${s.id}｜${s.title}】\n" + detail.ifBlank { "（没有可读内容）" }
     }
 
     private suspend fun listMemories(): String {

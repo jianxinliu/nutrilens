@@ -27,7 +27,19 @@ internal object MealDigest {
         if (target.kcal > 0) sb.append("（目标 ").append(target.kcal.toInt()).append(" 千卡，约 ").append(pct).append("%）")
         sb.append("；蛋白质 ").append(protein.toInt()).append("g、脂肪 ").append(fat.toInt())
             .append("g、碳水 ").append(carb.toInt()).append("g、钠 ").append(sodium.toInt()).append("mg。")
-        if (names.isNotEmpty()) sb.append("主要食物：").append(names.joinToString("、")).append("。")
+        if (meals.size > 1) {
+            // 多餐时给出分餐明细，方便模型按餐对比/画图；单餐时用主要食物即可
+            val perMeal = meals.sortedBy { it.eatenAt }.joinToString("；") { m ->
+                val foods = MealItemsCodec.decode(m.itemsJson).foods.map { it.food.name }.take(4)
+                buildString {
+                    append(m.mealType).append(" ").append((m.kcalMid ?: 0.0).toInt()).append(" 千卡")
+                    if (foods.isNotEmpty()) append("（").append(foods.joinToString("、")).append("）")
+                }
+            }
+            sb.append("分餐：").append(perMeal).append("。")
+        } else if (names.isNotEmpty()) {
+            sb.append("主要食物：").append(names.joinToString("、")).append("。")
+        }
         return sb.toString()
     }
 }

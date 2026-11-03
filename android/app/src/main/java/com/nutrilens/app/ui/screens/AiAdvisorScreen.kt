@@ -73,6 +73,7 @@ import com.nutrilens.app.ui.ProfileIntroCard
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.ChartBlock
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.theme.Radius
@@ -449,7 +450,7 @@ private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
         }
         if (a.content.isNotBlank()) {
             Spacer(Modifier.height(Spacing.sm))
-            SelectionContainer { MarkdownText(a.content) }
+            RichAnswer(a.content)
         }
         if (a.sources.isNotEmpty() && !a.live) {
             Spacer(Modifier.height(Spacing.sm))
@@ -596,6 +597,40 @@ private fun SourceList(sources: List<AiSource>) {
 }
 
 // ------------------------------------------------------------------ 简易 Markdown
+
+private val CHART_FENCE = Regex("<chart>\\s*([\\s\\S]*?)</chart>")
+
+/** 正文：把 ```chart 代码块渲染成图表，其余按 Markdown 文本渲染。 */
+@Composable
+private fun RichAnswer(text: String) {
+    // 不能先 stripHtml，否则 <chart> 标签会被当成 HTML 去掉；文本段交给 MarkdownText 各自清理
+    val cleaned = remember(text) { text }
+    // 流式输出时 chart 块可能还没闭合，先藏起来，等写完再画
+    val open = cleaned.indexOf("<chart")
+    val visible = if (open >= 0 && !CHART_FENCE.containsMatchIn(cleaned.substring(open))) {
+        cleaned.substring(0, open)
+    } else cleaned
+    val parts = remember(visible) {
+        val out = mutableListOf<Pair<Boolean, String>>()
+        var last = 0
+        for (m in CHART_FENCE.findAll(visible)) {
+            if (m.range.first > last) out += false to visible.substring(last, m.range.first)
+            out += true to m.groupValues[1]
+            last = m.range.last + 1
+        }
+        if (last < visible.length) out += false to visible.substring(last)
+        out
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        parts.forEach { (isChart, body) ->
+            if (isChart) {
+                ChartBlock(body.trim())
+            } else if (body.isNotBlank()) {
+                SelectionContainer { MarkdownText(body) }
+            }
+        }
+    }
+}
 
 @Composable
 private fun MarkdownText(md: String) {

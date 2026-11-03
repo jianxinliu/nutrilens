@@ -212,7 +212,10 @@ fun AppRoot(vm: MainViewModel) {
                     onConsult = { vm.navigate(Screen.CONSULT) },
                     onOpenHistory = { vm.navigate(Screen.HISTORY) },
                     onOpenAdditives = vm::openAdditiveLibrary,
-                    onOpenRecord = vm::openHistory
+                    onOpenRecord = vm::openHistory,
+                    mealsToday = mealsToday,
+                    mealTarget = mealTarget,
+                    onOpenMeal = { vm.navigate(Screen.MEAL) }
                 )
                 Screen.SETTINGS -> ProfileScreen(
                     memoryCount = memories.size,

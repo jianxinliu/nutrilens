@@ -95,7 +95,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 7. UI
 
 - Compose + Material3，`AppRoot` 管 `Screen` 枚举导航（HOME/HISTORY/CONSULT/SETTINGS/SCAN/RESULT/MANUAL/ABOUT/AI/INGREDIENT_RESULT/ADDITIVES/USAGE/MEMORY/AI_SETTINGS/APPEARANCE），`MainViewModel.back()` 统一处理系统返回键（`BackHandler`）。
-- 信息架构（2026-11-02 重构，餐食记录后）：底部 5 tab = 首页 / 记录 / 饮食 / 咨询 / 我的。首页 `HomeScreen` 聚合包装食品拍照识别大按钮、健康咨询/添加剂百科快捷入口、最近记录；「饮食」`MealDayScreen` 提供当日餐食拍照、确认、时间线；设置收进「我的」`ProfileScreen` 枢纽，拆成 AI 设置 `AiSettingsScreen`、外观 `AppearanceScreen`、我的记忆、AI 用量、关于等子页；添加剂库不再占 tab，从首页工具与配料结果进入。
+- 信息架构（2026-11-02 重构，餐食记录后）：底部 5 tab = 首页 / 记录 / 饮食 / 咨询 / 我的。首页 `HomeScreen` 聚合包装食品拍照识别大按钮、健康咨询/添加剂百科快捷入口、「今日饮食」摘要卡（能量进度 + 餐数 + 本地规则提示，点击进「饮食」tab）、最近记录；「饮食」`MealDayScreen` 提供当日餐食拍照、确认、时间线；设置收进「我的」`ProfileScreen` 枢纽，拆成 AI 设置 `AiSettingsScreen`、外观 `AppearanceScreen`、我的记忆、AI 用量、关于等子页；添加剂库不再占 tab，从首页工具与配料结果进入。
 - 拍照入口为首页「拍照识别」按钮，进入扫描页后自动开启相机（`ScanScreen` 内 `LaunchedEffect` 自动开/申请权限），无需再点一次开启按钮。
 - 设计系统（`ui/theme/`）：`Color.kt` 令牌色板（主色 BrandGreen700=#0E7C6B，语义色 success/warning/danger/info + 深色暗色面板）、`Type.kt` 自定义完整字阶、`Dimens.kt` 间距 Spacing / 圆角 Radius / 尺寸 Sizes、`Theme.kt` `NutriLensTheme(themeMode, fontSize)` 支持跟随系统/浅色/深色与四档字号。共享组件在 `ui/components/Components.kt`（AppCard / StatusBadge / SegmentedControl / AppTopBar / SettingRow / EmptyState 等）。新页面一律用这些令牌与组件，不再直接写死颜色/圆角/间距；禁止再用旧色常量（Teal700/Muted/BgColor/Surf/CardBorder 等，已作废弃别名保留）。设计规范见 `docs/UI_REDESIGN.md`。
 - 中文界面；文案简洁、有主次（小字 eyebrow + 主标题 + 副文案，避免长段落堆砌）。
@@ -156,6 +156,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 跳过提醒：普通问题跳过最多提醒 3 次（`MAX_ASK_NUDGES`），回答末尾一句话带过；`important=true` 的问题（年龄、性别、过敏、疾病等关键信息）最多提醒 5 次（`MAX_IMPORTANT_NUDGES`），要求放在正文之前单独一行、语气可以坚定。提醒由 `skippedNote()` 注入 system 消息实现。
 
 ## 13. 拍照记餐（2026-11-03 已实现核心闭环）
+
+- 咨询回答支持简单图表：模型可在正文用 `<chart>{json}</chart>` 输出柱状/进度/占比环，界面 `ui/components/ChartBlock.kt` 解析并用 Compose 绘制（`bars`/`progress`/`donut`，可带 title/unit/color）；解析失败显示「图表暂时无法显示」。格式说明在 `AgentPrompt` 的「简单图表（可选）」段，数据须来自已知记录或工具结果，一次最多 1 个图表。`RichAnswer` 先按 `<chart>` 切分再渲染，避免标签被当成 HTML 清掉。
+- 首页「今日饮食」摘要卡读取当天 `mealsToday` 与 `mealTarget`，用 `MealDayStats` 生成提示（钠偏高/蔬菜偏少/蛋白质偏少），点击跳到饮食 tab。
 
 - 底部「饮食」页完成当天闭环：相机/相册 → `MealVision` 只识别食物名称、标准名候选、份量档位、置信度、配料与依据（提示词明确禁止生成营养数值）→ 用户确认/移除/搜索本地库 → `MealLog` 按份量计算 → Room `meal` 表保存 → 当日时间线与总能量显示。
 - 本地食物库为手工整理的 332 条食材/菜品（13 个分类：家常菜、主食面点、早餐、汤羹、肉蛋水产、蔬菜菌菇、水果、豆制品乳品、坚果零食、饮品、快餐外卖等），每 100g 估算值与中份参考量仅用于粗略记录；数值为估算，未逐条核对《中国食物成分表》等权威来源。照片无法精确推算克数，低置信或库外项需用户确认。页面注明个人资料不完整时使用通用成人参考目标，结果仅供参考、不构成医疗或营养建议。

@@ -48,6 +48,16 @@ class MealDigestTest {
     }
 
     @Test
+    fun multipleMealsIncludePerMealBreakdown() {
+        val breakfast = meal(290.0, 10.0, 5.0, 40.0, 300.0).copy(mealType = "早餐", eatenAt = 1_700_000_000_000)
+        val lunch = meal(1428.0, 50.0, 80.0, 120.0, 3000.0).copy(mealType = "午餐", eatenAt = 1_700_003_600_000)
+        val text = MealDigest.digest(listOf(breakfast, lunch), target)
+        assertTrue(text.contains("分餐："))
+        assertTrue(text.contains("早餐 290 千卡"))
+        assertTrue(text.contains("午餐 1428 千卡"))
+    }
+
+    @Test
     fun includesDistinctFoodNamesFromItems() {
         val food = MealLog.foods.first()
         val itemsJson = MealItemsCodec.encode(

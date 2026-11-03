@@ -113,6 +113,8 @@ fun AppRoot(vm: MainViewModel) {
     val resultSource by vm.resultSource.collectAsStateWithLifecycle()
     val ingredientSource by vm.ingredientSource.collectAsStateWithLifecycle()
     val ai by vm.ai.collectAsStateWithLifecycle()
+    val consultSessions by vm.consultSessions.collectAsStateWithLifecycle()
+    val currentConsultId by vm.currentConsultId.collectAsStateWithLifecycle()
     val aiTopic by vm.aiTopic.collectAsStateWithLifecycle()
     val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
     val aiUsage by vm.aiUsage.collectAsStateWithLifecycle()
@@ -364,7 +366,13 @@ fun AppRoot(vm: MainViewModel) {
                     onSkipAsk = vm::skipAsk,
                     showProfileIntro = showProfileIntro,
                     onSaveProfileIntro = vm::saveProfileIntro,
-                    onDismissProfileIntro = vm::dismissProfileIntro
+                    onDismissProfileIntro = vm::dismissProfileIntro,
+                    consultSessions = consultSessions,
+                    currentConsultId = currentConsultId,
+                    onNewConsult = vm::newConsult,
+                    onOpenConsult = vm::openConsultSession,
+                    onDeleteConsult = vm::deleteConsultSession,
+                    showConsultHistory = true
                 )
             }
         }

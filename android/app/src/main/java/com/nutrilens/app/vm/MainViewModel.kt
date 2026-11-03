@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class Screen {
@@ -279,9 +280,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AiChatState())
 
+    /** 咨询历史：仅 GENERAL（健康咨询）话题持久化。 */
+    private val consultDao = application.consultDao
+    private val consultMutex = kotlinx.coroutines.sync.Mutex()
+    private var consultSessionId: Long? = null
+    private val _currentConsultId = MutableStateFlow<Long?>(null)
+    val currentConsultId: StateFlow<Long?> = _currentConsultId.asStateFlow()
+    val consultSessions: StateFlow<List<com.nutrilens.app.data.ConsultSessionEntity>> =
+        consultDao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** App 提供给模型的本地工具（扫描记录、添加剂库、营养素参考值、记忆）。 */
     private val agentTools by lazy {
-        com.nutrilens.app.ai.AgentTools(historyDao, memoryRepo) { category, content -> offerMemory(category, content) }
+        com.nutrilens.app.ai.AgentTools(
+            historyDao = historyDao,
+            memoryRepo = memoryRepo,
+            onMemoryCandidate = { category, content -> offerMemory(category, content) },
+            consultDao = consultDao
+        )
     }
 
     /** 配料表原文（与营养标签原文分开，避免两种 AI 上下文串台）。 */
@@ -448,13 +463,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, mealDao, settings, includeApiKey, since
+                    application, historyDao, memoryDao, mealDao, consultDao, settings, includeApiKey, since
                 )
                 val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
                 if (incremental && root == 0) {
                     // 系统文件选择器已经建了一个空文件，这里删掉，避免留下空备份
                     runCatching { application.contentResolver.delete(uri, null, null) }
-                    return@runCatching "没有新增的记录或记忆，无需备份"
+                    return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
                 }
                 application.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                     ?: throw IllegalStateException("无法写入所选文件")
@@ -507,9 +522,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("无法读取所选文件")
                 val bytes = input.use { com.nutrilens.app.data.Backup.readArchiveBytes(it) }
                 val st = com.nutrilens.app.data.Backup.import(
-                    application, bytes, historyDao, memoryDao, mealDao, settings
+                    application, bytes, historyDao, memoryDao, mealDao, consultDao, settings
                 )
-                "已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
+                "已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
             }.getOrElse { "导入失败：${it.message}" }
             withContext(Dispatchers.Main) {
                 android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
@@ -1180,6 +1195,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = _aiTopic.value
         aiJobs.remove(t)?.cancel()
         chatFlow(t).value = AiChatState()
+        // 清空即开始一段新对话：旧会话已随每条消息落盘，这里只断开当前会话。
+        if (t == AiTopic.GENERAL) {
+            consultSessionId = null
+            _currentConsultId.value = null
+        }
+    }
+
+    /** 开始一段新的咨询对话。 */
+    fun newConsult() {
+        aiJobs.remove(AiTopic.GENERAL)?.cancel()
+        _aiTopic.value = AiTopic.GENERAL
+        _generalAi.value = AiChatState()
+        consultSessionId = null
+        _currentConsultId.value = null
+        _ui.update { it.copy(screen = Screen.CONSULT) }
+    }
+
+    /** 打开历史会话。 */
+    fun openConsultSession(id: Long) {
+        aiJobs.remove(AiTopic.GENERAL)?.cancel()
+        viewModelScope.launch {
+            val s = runCatching { consultDao.findById(id) }.getOrNull() ?: return@launch
+            _aiTopic.value = AiTopic.GENERAL
+            _generalAi.value = AiChatState(messages = com.nutrilens.app.ai.ConsultChatCodec.decode(s.messagesJson))
+            consultSessionId = s.id
+            _currentConsultId.value = s.id
+            _ui.update { it.copy(screen = Screen.CONSULT) }
+        }
+    }
+
+    /** 删除历史会话；若删除的是当前会话则清空对话区。 */
+    fun deleteConsultSession(id: Long) {
+        viewModelScope.launch {
+            runCatching { consultDao.deleteById(id) }
+            if (consultSessionId == id) {
+                consultSessionId = null
+                _currentConsultId.value = null
+                _generalAi.value = AiChatState()
+            }
+        }
+    }
+
+    /** 把当前咨询对话写入/更新到会话表。串行化，避免并发写入插出重复会话。 */
+    private fun persistConsult() {
+        val messages = _generalAi.value.messages
+        if (messages.isEmpty()) return
+        val json = com.nutrilens.app.ai.ConsultChatCodec.encode(messages)
+        val now = System.currentTimeMillis()
+        viewModelScope.launch(Dispatchers.IO) {
+            consultMutex.withLock {
+                runCatching {
+                    val id = consultSessionId
+                    if (id == null) {
+                        val newId = consultDao.insert(
+                            com.nutrilens.app.data.ConsultSessionEntity(
+                                title = consultTitle(messages), messagesJson = json,
+                                createdAt = now, updatedAt = now
+                            )
+                        )
+                        consultSessionId = newId
+                        _currentConsultId.value = newId
+                    } else {
+                        val cur = consultDao.findById(id) ?: return@runCatching
+                        consultDao.update(cur.copy(messagesJson = json, updatedAt = now))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun consultTitle(messages: List<AiMessage>): String {
+        val first = messages.firstOrNull { it.role == "user" && !it.hidden && it.content.isNotBlank() }
+            ?.content.orEmpty()
+        return first.replace(Regex("\\s+"), " ").trim().take(24).ifBlank { "新对话" }
     }
 
     private fun purposeOf(t: AiTopic): String = when (t) {
@@ -1253,6 +1342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun launchAi(t: AiTopic, replayOverride: List<com.nutrilens.app.ai.AiMessage>? = null) {
         val chat = chatFlow(t)
         aiJobs.remove(t)?.cancel()
+        if (t == AiTopic.GENERAL) persistConsult()
         aiJobs[t] = viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrDefault(AiSettings())
             if (!cfg.isConfigured) {
@@ -1269,6 +1359,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         s.copy(loading = false, error = null, streaming = emptyList(),
                             messages = s.messages + out.messages, pendingAsk = out.ask)
                     }
+                    if (t == AiTopic.GENERAL) persistConsult()
                 }.onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) return@onFailure
                     chat.update { s -> s.copy(loading = false, streaming = emptyList(), error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置") }
@@ -1301,6 +1392,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else ""
             val todayMeals = runCatching { mealDao.observeBetween(todayRange().first, todayRange().second).first() }.getOrDefault(emptyList())
             val mealDigest = runCatching { MealDigest.digest(todayMeals, mealTarget.value) }.getOrDefault("")
+            val consultDigest = runCatching { com.nutrilens.app.ai.ConsultDigest.list(consultDao.observeAll().first()) }.getOrDefault("")
             payload += AiMessage(
                 "system",
                 listOfNotNull(
@@ -1308,6 +1400,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
                     mealDigest.takeIf { it.isNotBlank() }
                         ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食汇总，热量为粗略估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
+                    consultDigest.takeIf { it.isNotBlank() }
+                        ?.let { "【历史咨询】\n$it\n（用户过去在「健康咨询」里问过的对话列表。回答与过往相关时可用 get_consult 工具拉取某段问答要点；不要编造列表之外的内容。）" },
                     skippedNote(t).takeIf { it.isNotBlank() },
                     ctx,
                     today
@@ -1322,6 +1416,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     s.copy(loading = false, error = null, streaming = emptyList(),
                         messages = s.messages + out.messages, pendingAsk = out.ask)
                 }
+                if (t == AiTopic.GENERAL) persistConsult()
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@onFailure
                 chat.update { s ->

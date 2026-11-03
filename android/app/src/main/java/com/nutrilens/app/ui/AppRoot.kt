@@ -206,6 +206,7 @@ fun AppRoot(vm: MainViewModel) {
                     weeklyMeals = mealsLast7Days,
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     waterToday = waterToday,
+                    onDeleteWater = vm::deleteWater,
                     waterNotice = mealNotice,
                     onDismissWaterNotice = vm::dismissMealNotice
                 )

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LocalDrink
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -78,6 +80,7 @@ fun MealDayScreen(
     weeklyMeals: List<MealEntity> = emptyList(),
     waterTodayMl: Int = 0,
     waterToday: List<WaterEntity> = emptyList(),
+    onDeleteWater: (WaterEntity) -> Unit = {},
     waterNotice: String? = null,
     onDismissWaterNotice: () -> Unit = {}
 ) {
@@ -257,7 +260,13 @@ fun MealDayScreen(
         }
 
         Spacer(Modifier.height(Spacing.md))
-        SecondaryButton(text = "拍照记录一餐", onClick = onAddMeal, modifier = Modifier.fillMaxWidth(), icon = Icons.Filled.Add)
+        PrimaryButton(text = "拍照记录", onClick = onAddMeal, modifier = Modifier.fillMaxWidth(), icon = Icons.Filled.PhotoCamera)
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            "吃的、喝的、水果零食都能记；AI 会识别出内容和份量。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         // 二、今天吃了什么：主内容，紧跟概览
         Spacer(Modifier.height(Spacing.xl))
@@ -274,13 +283,13 @@ fun MealDayScreen(
             AppCard {
                 EmptyState(
                     icon = Icons.Filled.Restaurant,
-                    title = "今天还没有餐食记录",
-                    subtitle = "拍一张照片，认识今天的饮食",
-                    action = { PrimaryButton(text = "添加第一餐", onClick = onAddMeal) }
+                    title = "今天还没有记录",
+                    subtitle = "拍一张，记下吃了或喝了什么",
+                    action = { PrimaryButton(text = "拍一张", onClick = onAddMeal) }
                 )
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 timelineTypes.forEach { type ->
                     Text(
                         type,
@@ -294,7 +303,7 @@ fun MealDayScreen(
                             (waterByType[type]?.map { it.at to (it as Any) } ?: emptyList())
                     entries.sortedBy { it.first }.forEach { (_, item) ->
                         when (item) {
-                            is WaterEntity -> WaterTimelineRow(item)
+                            is WaterEntity -> WaterTimelineRow(item, onDelete = { onDeleteWater(item) })
                             is MealEntity -> MealTimelineCard(
                                 meal = item,
                                 review = mealReviews[item.id],
@@ -384,24 +393,24 @@ private fun mealTypeFor(ts: Long): String {
 }
 
 @Composable
-private fun WaterTimelineRow(water: WaterEntity) {
-    AppCard {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-        ) {
+private fun WaterTimelineRow(water: WaterEntity, onDelete: () -> Unit) {
+    AppCard(contentPadding = Spacing.sm) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.LocalDrink,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(end = Spacing.sm)
+                modifier = Modifier.size(18.dp).padding(end = Spacing.xs)
             )
-            Text("饮水 ${water.ml} ml", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text("饮水 ${water.ml} ml", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(
                 SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(water.at)),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.DeleteOutline, contentDescription = "删除饮水", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+            }
         }
     }
 }
@@ -414,23 +423,25 @@ private fun MealTimelineCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    AppCard(onClick = onClick) {
+    AppCard(onClick = onClick, contentPadding = Spacing.sm) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = Spacing.sm, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(meal.eatenAt)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(meal.eatenAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                Text(mealTitle(meal), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-                Text("${meal.kcalMid?.toInt() ?: 0} 千卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(mealTitle(meal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(" · ${meal.kcalMid?.toInt() ?: 0} 千卡", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (reviewLoading || review != null) {
                     Text(if (reviewLoading) "AI 点评生成中" else "已生成 AI 点评", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.DeleteOutline, contentDescription = "删除餐食", tint = MaterialTheme.colorScheme.error)
+            IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Filled.DeleteOutline, contentDescription = "删除餐食", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
             }
         }
     }

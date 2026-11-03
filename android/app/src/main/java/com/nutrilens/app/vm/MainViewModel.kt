@@ -918,6 +918,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissMealNotice() { _mealNotice.value = null }
 
+    fun deleteWater(water: WaterEntity) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { waterDao.deleteById(water.id) } }
+    }
+
     fun captureMeal(bitmap: Bitmap) {
         if (_mealRecognizing.value) return
         _mealRecognizing.value = true

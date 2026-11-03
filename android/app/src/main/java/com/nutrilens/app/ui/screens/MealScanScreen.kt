@@ -89,7 +89,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AppTopBar(title = "记录一餐", subtitle = "拍摄或选择餐食照片", onBack = onBack)
+        AppTopBar(title = "记录吃喝", subtitle = "拍摄或选择照片", onBack = onBack)
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.screenH)) {
             if (cameraOn && hasPermission) {
                 CameraScanner(
@@ -108,7 +108,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Text("尽量拍清整盘食物；确认页可调整食物和份量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("拍清食物或饮品；确认页可调整种类和份量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             PrimaryButton(
                 text = if (recognizing) "正在识别" else "拍照识别",
                 onClick = {

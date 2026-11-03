@@ -270,7 +270,7 @@ private fun AiAdvisorContent(
         AppTopBar(
             title = title,
             subtitle = if (configured) {
-                if (capabilities.isBlank()) providerLabel else "$providerLabel · $capabilities"
+                providerLabel
             } else null,
             onBack = if (showBack) onBack else null,
             actions = {
@@ -337,22 +337,11 @@ private fun AiAdvisorContent(
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
         ) {
             item {
-                AppCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                    border = false
-                ) {
-                    Text(
-                        "先结论，再细聊：我能帮你看食品、营养和饮食习惯；必要时会核对权威来源。",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(Spacing.xs))
-                    Text(
-                        "AI 生成内容仅供参考，不能替代医生或注册营养师。请核对参考来源。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    "看懂食品、营养和饮食习惯。仅供参考，不能替代医生或营养师。",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (showProfileIntro && ai.messages.none { !it.hidden } && !ai.loading) {
                 item(key = "profile-intro") {
@@ -361,15 +350,11 @@ private fun AiAdvisorContent(
             }
             if (ai.messages.none { !it.hidden } && !ai.loading && starters.isNotEmpty()) {
                 item {
-                    Column(Modifier.padding(top = Spacing.md, bottom = Spacing.xs)) {
-                        Text("先看你最关心的几类问题", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                        Spacer(Modifier.height(Spacing.sm))
-                        Text(
-                            "饮食、营养、食品添加剂都可以问。我会优先给出结论，再按你的需求展开。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        "试试这样问",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             items(items) { item ->
@@ -494,7 +479,7 @@ private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Uni
     var selected by remember(cards) { mutableStateOf(listOf<String>()) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
-            if (selected.isEmpty()) "想了解更多？可多选" else "已选 ${selected.size} 个角度",
+            if (selected.isEmpty()) "可多选" else "已选 ${selected.size} 个",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

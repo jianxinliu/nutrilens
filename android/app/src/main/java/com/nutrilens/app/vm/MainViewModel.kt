@@ -977,6 +977,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 进入拍照识别前先确认 AI 已配置且支持看图，避免拍完才发现不能识别。 */
+    fun openScan() {
+        viewModelScope.launch {
+            if (!aiReadyForVision()) {
+                showMessage(AI_REQUIRED_HINT, AppMessageTone.WARNING, 5000L)
+                return@launch
+            }
+            navigate(Screen.SCAN)
+        }
+    }
+
+    fun openMealScan() {
+        viewModelScope.launch {
+            if (!aiReadyForVision()) {
+                showMessage(AI_REQUIRED_HINT, AppMessageTone.WARNING, 5000L)
+                return@launch
+            }
+            navigate(Screen.MEAL_SCAN)
+        }
+    }
+
+    private suspend fun aiReadyForVision(): Boolean =
+        runCatching { settings.aiSettingsFlow.first().canRecognize }.getOrDefault(false)
+
     fun captureMeal(bitmap: Bitmap, extraText: String = "") = captureMeal(listOf(bitmap), extraText)
 
     fun captureMeal(bitmaps: List<Bitmap>, extraText: String = "") {

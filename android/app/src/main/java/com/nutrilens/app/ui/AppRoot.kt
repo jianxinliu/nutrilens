@@ -211,7 +211,7 @@ fun AppRoot(vm: MainViewModel) {
                     mealReviewError = mealReviewError,
                     onRetryDayReview = vm::retryDayReview,
                     onReviewMeal = vm::refreshMealReview,
-                    onAddMeal = { vm.navigate(Screen.MEAL_SCAN) },
+                    onAddMeal = { vm.openMealScan() },
                     onEditMeal = vm::editMeal,
                     onOpenMeal = vm::refreshMealReview,
                     onDeleteMeal = vm::deleteMeal,
@@ -225,7 +225,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, onBack = { vm.back() })
                 Screen.HOME -> HomeScreen(
                     history = history,
-                    onScan = { vm.navigate(Screen.SCAN) },
+                    onScan = { vm.openScan() },
                     onConsult = { vm.navigate(Screen.CONSULT) },
                     onOpenHistory = { vm.navigate(Screen.HISTORY) },
                     onOpenAdditives = vm::openAdditiveLibrary,
@@ -295,7 +295,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpen = vm::openHistory,
                     onDelete = vm::deleteHistory,
                     onClear = vm::clearHistory,
-                    onScan = { vm.navigate(Screen.SCAN) },
+                    onScan = { vm.openScan() },
                     onAskSession = if (aiCfg.isConfigured) vm::askAboutSession else null
                 )
                 Screen.MANUAL -> ManualEntryScreen(

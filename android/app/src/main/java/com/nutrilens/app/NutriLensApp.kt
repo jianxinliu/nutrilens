@@ -2,6 +2,7 @@ package com.nutrilens.app
 
 import android.app.Application
 import com.nutrilens.app.ai.AiClient
+import com.nutrilens.app.data.AiProviders
 import com.nutrilens.app.data.AiUsageDao
 import com.nutrilens.app.data.AiUsageEntity
 import com.nutrilens.app.data.AppDatabase
@@ -15,6 +16,7 @@ import com.nutrilens.app.data.SettingsRepository
 import com.nutrilens.app.data.WaterDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -38,6 +40,7 @@ class NutriLensApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        seedDebugDevKey()
         // 每次 AI 调用结束都记一条 token / 费用
         AiClient.usageListener = { r ->
             appScope.launch {
@@ -50,6 +53,28 @@ class NutriLensApp : Application() {
                             completionTokens = r.usage.completionTokens, reasoningTokens = r.usage.reasoningTokens,
                             searchCalls = r.usage.searchCalls, fetchCalls = r.usage.fetchCalls,
                             costYuan = r.costYuan, elapsedMs = r.elapsedMs, ok = r.ok, note = r.note
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /** Debug 包内置开发用 Key：未配置时自动填好 DeepSeek，省去手动输入。 */
+    private fun seedDebugDevKey() {
+        if (!BuildConfig.DEBUG) return
+        val key = BuildConfig.DEV_AI_KEY
+        if (key.isBlank()) return
+        appScope.launch {
+            runCatching {
+                val cur = settings.aiSettingsFlow.first()
+                if (cur.provider != AiProviders.DEEPSEEK || cur.apiKey.isBlank()) {
+                    settings.setAiSettings(
+                        cur.copy(
+                            provider = AiProviders.DEEPSEEK,
+                            baseUrl = "https://api.deepseek.com/v1",
+                            model = "deepseek-flash",
+                            apiKey = key
                         )
                     )
                 }

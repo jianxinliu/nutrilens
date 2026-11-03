@@ -78,7 +78,7 @@ fun ProductResultScreen(
         }
 
         // 一、产品信息
-        if (!product.isEmpty()) {
+        if (listOf(product.manufacturer, product.standardCode, product.netContent, product.shelfLife, product.storage).any { it.isNotBlank() }) {
             AppCard {
                 SectionHeader(title = "产品信息")
                 Spacer(Modifier.height(Spacing.xs))
@@ -178,7 +178,7 @@ fun ProductResultScreen(
         AppCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
             when {
                 reviewLoading -> Text("正在综合分析…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                review != null -> Text(review, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                review != null -> Text(review.replace("**", "").trim(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 reviewError != null -> Text(reviewError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 else -> Text("根据营养、配料、标准与厂家信息给出简短判断", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }

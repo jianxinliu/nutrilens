@@ -7,6 +7,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val devPropsFile = rootProject.file("dev.properties")
+val devProps = Properties().apply {
+    if (devPropsFile.exists()) devPropsFile.inputStream().use { load(it) }
+}
+
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
@@ -20,8 +25,8 @@ android {
         applicationId = "com.nutrilens.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.3.5"
+        versionCode = 12
+        versionName = "1.3.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // 仅保留真机主流 ABI（arm64-v8a），去掉 x86/x86_64 与 armeabi 以减小体积
@@ -48,6 +53,9 @@ android {
             versionNameSuffix = "-debug"
             // 桌面名称也区分，避免和日常使用的正式包混淆
             resValue("string", "app_name", "食鉴测试版")
+            // 仅 Debug 包内置开发用 Key（来自本地 dev.properties，不进仓库）
+            val devKey = devProps.getProperty("devAiKey", "")
+            buildConfigField("String", "DEV_AI_KEY", "\"${devKey}\"")
         }
         release {
             isMinifyEnabled = true
@@ -69,6 +77,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

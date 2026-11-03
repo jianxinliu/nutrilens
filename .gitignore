@@ -26,3 +26,4 @@ android/keystore/
 
 # Kotlin 编译中间产物（engine 模块的 bin/）
 android/engine/bin/
+android/dev.properties

@@ -342,6 +342,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         DailyNutritionTargets.fromText(mealProfileText(list)) != null
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** 过敏 / 忌口记忆原文，供确认页做本地高亮提醒（不联网）。 */
+    val avoidMemos: StateFlow<List<String>> = memories.map { list ->
+        list.filter {
+            it.status == MemoryEntity.STATUS_ACTIVE &&
+                (it.category == com.nutrilens.engine.MemoryCategory.ALLERGY || it.category == com.nutrilens.engine.MemoryCategory.DIET)
+        }.map { it.content }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val _mealReviews = MutableStateFlow<Map<Long, StoredReview>>(emptyMap())
     val mealReviews: StateFlow<Map<Long, StoredReview>> = _mealReviews.asStateFlow()
     private val _mealReviewLoading = MutableStateFlow<Set<Long>>(emptySet())

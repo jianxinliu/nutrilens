@@ -37,10 +37,11 @@ import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SegmentedControl
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.vm.AllergyAdvisor
 import com.nutrilens.app.vm.MainViewModel
 
 @Composable
-fun MealConfirmScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(), onBack: () -> Unit) {
     val draft by vm.mealDraft.collectAsStateWithLifecycle()
     val searchResults by vm.mealSearchResults.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -80,11 +81,20 @@ fun MealConfirmScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             )
             current.foods.forEachIndexed { index, entry ->
+                val avoidReason = AllergyAdvisor.hitReason(entry.food.name, entry.food.category, avoidMemos)
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(entry.food.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                entry.food.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (avoidReason != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
                             Text("约 ${MealLog.nutritionFor(entry.food, entry.tier).kcal.toInt()} 千卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (avoidReason != null) {
+                                Text("⚠ $avoidReason", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
                         }
                         IconButton(onClick = { vm.removeMealFood(index) }) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = "移除${entry.food.name}", tint = MaterialTheme.colorScheme.error)

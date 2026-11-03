@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.engine.DailyNutritionTarget
+import com.nutrilens.engine.MealLog
 import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.data.StoredReview
 import com.nutrilens.app.ui.components.AppCard
@@ -41,6 +42,7 @@ import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.vm.AllergyAdvisor
 import com.nutrilens.app.vm.MealDayStats
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -62,7 +64,8 @@ fun MealDayScreen(
     onAddMeal: () -> Unit,
     onEditMeal: (MealEntity) -> Unit,
     onOpenMeal: (MealEntity) -> Unit,
-    onDeleteMeal: (MealEntity) -> Unit
+    onDeleteMeal: (MealEntity) -> Unit,
+    avoidMemos: List<String> = emptyList()
 ) {
     val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
     val targetKcal = target.kcal
@@ -101,6 +104,23 @@ fun MealDayScreen(
                     }.getOrDefault(emptyList())
                     if (names.isNotEmpty()) Text("食物：${names.joinToString("、")}")
                     else Text("未保存可展示的食物项。")
+                    val avoidHits = runCatching {
+                        val root = com.nutrilens.app.ai.MiniJson.parse(meal.itemsJson) as? Map<*, *> ?: emptyMap<Any?, Any?>()
+                        val items = (root["items"] as? List<*>).orEmpty()
+                        items.mapNotNull { raw ->
+                            val item = raw as? Map<*, *> ?: return@mapNotNull null
+                            val name = item["name"] as? String ?: return@mapNotNull null
+                            val category = (item["foodId"] as? String)?.let { MealLog.resolveFood(it)?.category } ?: ""
+                            AllergyAdvisor.hitReason(name, category, avoidMemos)?.let { "$name（$it）" }
+                        }
+                    }.getOrDefault(emptyList())
+                    if (avoidHits.isNotEmpty()) {
+                        Text(
+                            "⚠ 忌口/过敏：${avoidHits.joinToString("、")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     mealReviews[meal.id]?.let { review ->
                         Text("AI 餐后点评", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(review.text, style = MaterialTheme.typography.bodyMedium)

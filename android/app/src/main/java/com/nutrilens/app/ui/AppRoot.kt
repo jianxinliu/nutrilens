@@ -243,6 +243,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenUsage = { vm.navigate(Screen.USAGE) },
                     onOpenAbout = { vm.navigate(Screen.ABOUT) },
                     onExportBackup = vm::exportBackup,
+                    onExportBackupDefault = vm::exportBackupDefault,
                     onPrepareExport = vm::prepareExport,
                     onImportBackup = vm::importBackup,
                     lastBackupAt = lastBackupAt

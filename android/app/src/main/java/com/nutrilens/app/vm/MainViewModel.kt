@@ -518,6 +518,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 导出备份到默认位置（系统「下载/NutriLens」），不弹系统文件选择器。
+     * 想自选位置时走 [exportBackup]（另存为）。
+     */
+    fun exportBackupDefault(includeApiKey: Boolean, incremental: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
+                val bytes = com.nutrilens.app.data.Backup.export(
+                    application, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                )
+                val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
+                if (incremental && root == 0) {
+                    return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
+                }
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.CHINA)
+                    .format(java.util.Date())
+                val fileName = if (incremental) "nutrilens-增量-$stamp.zip" else "nutrilens-backup-$stamp.zip"
+                val path = com.nutrilens.app.data.Backup.writeToDownloads(application, bytes, fileName)
+                settings.setLastBackupAt(System.currentTimeMillis())
+                if (incremental) "已导出增量备份（$root 条新增）到 $path" else "已导出完整备份到 $path"
+            }.getOrElse { "导出失败：${it.message}" }
+            withContext(Dispatchers.Main) {
+                showMessage(msg, if (msg.startsWith("导出失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 5000L)
+            }
+        }
+    }
+
     /** 回到前台时检查：距上次备份超过 7 天则提醒一次（每周最多一次）。 */
     fun maybePromptBackup() {
         viewModelScope.launch {

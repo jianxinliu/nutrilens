@@ -90,7 +90,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 6.1 备份与恢复（2026-11-02 新增）
 
-- 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把标签记录、餐食记录、咨询会话、饮水记录、记忆、标签/餐食照片、AI/外观设置打包成 zip（`backup.json` + `images/`），通过系统文件选择器保存到用户指定位置；导入为「追加」语义，不删除现有数据，重复导入会产生重复记录。
+- 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把标签记录、餐食记录、咨询会话、饮水记录、记忆、标签/餐食照片、AI/外观设置打包成 zip（`backup.json` + `images/`）。**默认直接保存到系统「下载/NutriLens」**（Android 10+ 用 MediaStore，无需存储权限；更早版本退回应用专属外部目录），不弹位置选择；需要自选位置时点「另存为…」（系统文件选择器）。导入为「追加」语义，不删除现有数据，重复导入会产生重复记录。
 - **API Key 默认不写入备份**（备份文件可能被转发或存云盘）；导入时若备份里没有 Key，保留本机已配置的 Key。为防止本机凭证被发送到备份指定的服务端，导入不会更改当前 `baseUrl`，备份内的 API Key 也只在服务地址一致时恢复。
 - 增量备份：`Backup.export(..., since)` 打包 `since` 之后新增的标签/餐食记录，咨询会话（按 `updatedAt` 判断）、饮水记录（按 `at` 判断）并包含自上次备份以来新建或更新的活动记忆（按 `max(firstSeenAt,lastSeenAt)` 判断）；界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统文件选择器建出空文件。上次备份时间存 `last_backup_at`。
 - 导入限制：归档文件最多 50 MB、单个图片条目最多 48 MB、其他解压条目最多 20 MB、最多 2000 个条目、解压总量最多 64 MB；超限时拒绝导入并提示原因。

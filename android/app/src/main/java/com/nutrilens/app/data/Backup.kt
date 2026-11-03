@@ -1,6 +1,11 @@
 package com.nutrilens.app.data
 
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -30,6 +35,39 @@ object Backup {
     private const val MAX_ENTRIES = 2_000
 
     internal fun readArchiveBytes(input: InputStream, limit: Long = MAX_ARCHIVE_BYTES): ByteArray = input.readBounded(limit)
+
+    /**
+     * 写入系统「下载」目录下的 NutriLens 子目录，返回给用户看的相对路径。
+     * Android 10 及以上用 MediaStore，无需存储权限；更早版本退回应用专属外部目录（同样无需权限）。
+     */
+    fun writeToDownloads(context: Context, bytes: ByteArray, fileName: String): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NutriLens")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("无法在下载目录创建备份文件")
+            try {
+                resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("无法写入下载目录的备份文件")
+            } catch (t: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw t
+            }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            return "下载/NutriLens/$fileName"
+        }
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "NutriLens").apply { mkdirs() }
+        val file = File(dir, fileName)
+        file.writeBytes(bytes)
+        return file.absolutePath
+    }
 
     data class Stats(val history: Int = 0, val memories: Int = 0, val meals: Int = 0, val images: Int = 0, val consults: Int = 0, val water: Int = 0)
 

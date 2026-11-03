@@ -58,6 +58,7 @@ fun ProfileScreen(
     onOpenUsage: () -> Unit,
     onOpenAbout: () -> Unit,
     onExportBackup: (android.net.Uri, Boolean, Boolean) -> Unit,
+    onExportBackupDefault: (Boolean, Boolean) -> Unit,
     onPrepareExport: (Boolean, () -> Unit) -> Unit,
     onImportBackup: (android.net.Uri) -> Unit,
     lastBackupAt: Long = 0L
@@ -134,7 +135,7 @@ fun ProfileScreen(
                 title = "导出备份",
                 subtitle = if (lastBackupAt > 0)
                     "上次备份：${java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(lastBackupAt))} · 支持增量"
-                else "记录、记忆、照片与设置打包成 zip，存到你选的位置",
+                else "记录、记忆、照片与设置打包成 zip，默认存到「下载/NutriLens」，也可另存到其他位置",
                 icon = Icons.Filled.CloudUpload,
                 onClick = { showExportDialog = true },
                 showChevron = false
@@ -187,22 +188,17 @@ fun ProfileScreen(
             title = { Text("导出备份") },
             text = {
                 Text(
-                    if (lastBackupAt > 0)
-                        "增量备份只包含上次备份之后新增的记录和记忆，文件更小、更快。\n\n不含 API Key；卸载会清空本地数据。"
-                    else "会打包全部记录、记忆、标签照片和 AI/外观设置（不含 API Key）。\n\n之后可以按增量方式备份，只导出新增内容。"
+                    (if (lastBackupAt > 0)
+                        "增量备份只包含上次备份之后新增的记录和记忆，文件更小、更快。\n\n"
+                    else "会打包全部记录、记忆、标签照片和 AI/外观设置（不含 API Key），之后可改为增量备份。\n\n") +
+                        "默认保存到系统「下载/NutriLens」文件夹，不需要选择位置；如需存到别处，点「另存为…」。"
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     showExportDialog = false
                     val inc = lastBackupAt > 0
-                    onPrepareExport(inc) {
-                        pendingIncremental = inc
-                        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.CHINA).format(java.util.Date())
-                        exportLauncher.launch(
-                            if (inc) "nutrilens-增量-$stamp.zip" else com.nutrilens.app.data.Backup.DEFAULT_FILE_NAME
-                        )
-                    }
+                    onPrepareExport(inc) { onExportBackupDefault(false, inc) }
                 }) { Text(if (lastBackupAt > 0) "仅导出新增" else "全量导出") }
             },
             dismissButton = {
@@ -210,10 +206,14 @@ fun ProfileScreen(
                     if (lastBackupAt > 0) {
                         TextButton(onClick = {
                             showExportDialog = false
-                            pendingIncremental = false
-                            exportLauncher.launch(com.nutrilens.app.data.Backup.DEFAULT_FILE_NAME)
+                            onExportBackupDefault(false, false)
                         }) { Text("全量导出") }
                     }
+                    TextButton(onClick = {
+                        showExportDialog = false
+                        pendingIncremental = false
+                        exportLauncher.launch(com.nutrilens.app.data.Backup.DEFAULT_FILE_NAME)
+                    }) { Text("另存为…") }
                     TextButton(onClick = { showExportDialog = false }) { Text("取消") }
                 }
             }

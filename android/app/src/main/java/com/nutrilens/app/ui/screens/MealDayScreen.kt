@@ -47,7 +47,6 @@ import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.GradientCta
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.StatusTone
-import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.AllergyAdvisor
@@ -191,13 +190,13 @@ fun MealDayScreen(
                 EmptyState(
                     icon = Icons.Filled.Restaurant,
                     title = "今天还没有记录",
-                    subtitle = "拍一张餐食或饮品照片，确认后保存。"
+                    subtitle = "拍照或描述，确认食物和份量后保存。"
                 )
             }
             Spacer(Modifier.height(Spacing.md))
             GradientCta(
-                title = "拍照记录",
-                subtitle = "吃的、喝的、水果零食都能记",
+                title = "记录第一餐",
+                subtitle = "拍照、描述或从相册选，吃的喝的都能记",
                 icon = Icons.Filled.PhotoCamera,
                 onClick = onAddMeal
             )
@@ -276,8 +275,8 @@ fun MealDayScreen(
 
             Spacer(Modifier.height(Spacing.md))
             GradientCta(
-                title = "拍照记录",
-                subtitle = "吃的、喝的、水果零食都能记",
+                title = "记录一餐",
+                subtitle = "拍照、描述或从相册选，AI 会识别内容和份量",
                 icon = Icons.Filled.PhotoCamera,
                 onClick = onAddMeal
             )

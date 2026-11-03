@@ -954,7 +954,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun captureMeal(bitmap: Bitmap) {
+    fun captureMeal(bitmap: Bitmap, extraText: String = "") {
         if (_mealRecognizing.value) return
         _mealRecognizing.value = true
         _ui.update { it.copy(processing = true, statusText = "正在识别餐食…", error = null) }
@@ -963,8 +963,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val cfg = settings.aiSettingsFlow.first()
                 if (!cfg.canRecognize) throw IllegalStateException(AI_REQUIRED_HINT)
+                val supplement = extraText.trim()
+                val userText = if (supplement.isEmpty()) MealVision.USER_TEXT else
+                    "识别图片中可见的餐食。用户补充说明：\n$supplement\n\n请结合图片与补充说明，按约定 JSON 输出。"
                 val result = AiClient.recognize(
-                    cfg, bitmap, MealVision.SYSTEM_PROMPT, MealVision.USER_TEXT,
+                    cfg, bitmap, MealVision.SYSTEM_PROMPT, userText,
                     timeoutMs = 25_000, purpose = com.nutrilens.app.ai.AiPurpose.RECOGNIZE_MEAL,
                     thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF
                 ).getOrElse { throw IllegalStateException("餐食识别失败：${it.message ?: "请求错误"}") }
@@ -1031,6 +1034,95 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 scanImages.delete(savedImage)
+                _ui.update { it.copy(processing = false, error = t.message ?: "餐食识别失败，请重试") }
+            } finally {
+                _mealRecognizing.value = false
+            }
+        }
+    }
+
+    /**
+     * 用手动文字记录一餐：把用户描述交给模型按 MealVision 的 JSON 约定解析，
+     * 再复用与拍照识别相同的匹配、饮水判定与确认流程。图片路径为空。
+     */
+    fun recognizeMealText(text: String) {
+        val description = text.trim()
+        if (description.isEmpty() || _mealRecognizing.value) return
+        _mealRecognizing.value = true
+        _ui.update { it.copy(processing = true, statusText = "正在识别餐食…", error = null) }
+        viewModelScope.launch {
+            try {
+                val cfg = settings.aiSettingsFlow.first()
+                if (!cfg.canRecognize) throw IllegalStateException(AI_REQUIRED_HINT)
+                val userText = "用户用文字描述了这一餐：\n$description\n\n" +
+                    "请据此按约定 JSON 输出可识别的食物与份量档位；份量按日常一份估算，拿不准时用 medium。"
+                val result = AiClient.completeText(
+                    cfg, MealVision.SYSTEM_PROMPT, userText,
+                    maxTokens = 1500, timeoutMs = 25_000,
+                    purpose = com.nutrilens.app.ai.AiPurpose.RECOGNIZE_MEAL,
+                    thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF
+                ).getOrElse { throw IllegalStateException("餐食识别失败：${it.message ?: "请求错误"}") }
+                val parsed = MealVision.parse(result)
+                    ?: throw IllegalStateException("识别结果无法解析，请换种说法或从本地库手动添加")
+                if (parsed.items.isEmpty()) {
+                    throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物，请补充食物名称或从本地库手动添加" })
+                }
+                val now = System.currentTimeMillis()
+                // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
+                val waterItems = parsed.items.filter { WaterIntake.isWaterName(it.name, it.stdName) }
+                val waterMlToRecord = waterItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
+                if (waterMlToRecord.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
+                    }
+                    refreshDayReview()
+                }
+                val usedCupFallback = waterItems.any { it.volumeMl == null }
+                val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
+                    "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
+                val visionFoods = parsed.items.filterNot { WaterIntake.isWaterName(it.name, it.stdName) }
+                val matches = visionFoods.map { item ->
+                    val match = MealLog.matchFoods(item.stdName).firstOrNull()
+                        ?: MealLog.matchFoods(item.name).firstOrNull()
+                    item to match
+                }
+                val foodEntries = matches.mapNotNull { (item, match) ->
+                    match?.let {
+                        MealFoodEntry(
+                            it.food,
+                            runCatching { PortionTier.valueOf(item.portionTier.uppercase()) }
+                                .getOrDefault(PortionTier.MEDIUM),
+                            item.confidence,
+                            item.evidence
+                        )
+                    }
+                }
+                val unmatchedNames = matches.filter { it.second == null }.map { it.first.name }
+                if (foodEntries.isEmpty() && unmatchedNames.isEmpty()) {
+                    showMessage(
+                        waterNoticeText ?: "没有识别到可记录的食物或饮水，请补充食物名称",
+                        if (waterNoticeText != null) AppMessageTone.SUCCESS else AppMessageTone.WARNING,
+                        4000L
+                    )
+                    _mealDraft.value = null
+                    _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
+                    return@launch
+                }
+                val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
+                val type = when (calendar.get(java.util.Calendar.HOUR_OF_DAY)) { in 5..10 -> "早餐"; in 11..14 -> "午餐"; in 17..21 -> "晚餐"; else -> "加餐" }
+                _mealDraft.value = MealDraft(
+                    imagePath = null,
+                    foods = foodEntries,
+                    mealType = type,
+                    rawJson = result,
+                    unmatchedNames = unmatchedNames,
+                    mealTime = now
+                )
+                _mealSearchResults.value = emptyList()
+                if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
+                _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 _ui.update { it.copy(processing = false, error = t.message ?: "餐食识别失败，请重试") }
             } finally {
                 _mealRecognizing.value = false

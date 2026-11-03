@@ -287,6 +287,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpen = vm::openHistory,
                     onDelete = vm::deleteHistory,
                     onClear = vm::clearHistory,
+                    onScan = { vm.navigate(Screen.SCAN) },
                     onAskSession = if (aiCfg.isConfigured) vm::askAboutSession else null
                 )
                 Screen.MANUAL -> ManualEntryScreen(

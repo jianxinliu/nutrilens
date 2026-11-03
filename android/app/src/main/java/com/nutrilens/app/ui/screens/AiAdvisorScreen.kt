@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -575,9 +577,9 @@ private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
             Spacer(Modifier.height(Spacing.xs))
             ThinkingBlock(a.reasoning, expandedWhileLive = a.live && a.content.isBlank())
         }
-        a.steps.forEach { step ->
-            Spacer(Modifier.height(Spacing.xxs))
-            SearchStep(step)
+        if (a.steps.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.xs))
+            StepsSummary(a.steps, live = a.live)
         }
         if (a.content.isNotBlank()) {
             Spacer(Modifier.height(Spacing.sm))
@@ -619,6 +621,54 @@ private fun ThinkingBlock(text: String, expandedWhileLive: Boolean) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = Spacing.md, top = Spacing.xs)
             )
+        }
+    }
+}
+
+@Composable
+private fun StepsSummary(steps: List<AiMessage>, live: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val searches = steps.count { it.toolName == "web_search" || it.toolName == "fetch_url" }
+    val others = steps.size - searches
+    val summary = buildString {
+        if (others > 0) append("查记录等 $others 项")
+        if (searches > 0) {
+            if (isNotEmpty()) append(" · ")
+            append("联网检索 $searches 次")
+        }
+        if (isEmpty()) append("工具 ${steps.size} 次")
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .clickable { open = !open }
+            .padding(vertical = Spacing.xxs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.AutoMirrored.Filled.List,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(Spacing.xs))
+            Text(
+                if (live) "正在查阅资料…" else summary,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(Spacing.xxs))
+            Icon(
+                if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        if (open) {
+            steps.forEach { step ->
+                Spacer(Modifier.height(Spacing.xxs))
+                SearchStep(step)
+            }
         }
     }
 }

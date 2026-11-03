@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +45,7 @@ import com.nutrilens.app.ui.ScanThumbnail
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.severityTone
 import com.nutrilens.app.ui.theme.Radius
@@ -59,6 +61,7 @@ fun HistoryScreen(
     onOpen: (HistoryEntity) -> Unit,
     onDelete: (HistoryEntity) -> Unit,
     onClear: () -> Unit,
+    onScan: () -> Unit,
     onAskSession: ((List<HistoryEntity>) -> Unit)? = null
 ) {
     var showConfirm by remember { mutableStateOf(false) }
@@ -75,7 +78,9 @@ fun HistoryScreen(
             subtitle = if (items.isEmpty()) null else "共 ${items.size} 条",
             actions = {
                 if (items.isNotEmpty()) {
-                    TextButton(onClick = { showConfirm = true }) { Text("清空") }
+                    TextButton(onClick = { showConfirm = true }) {
+                        Text("清空", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         )
@@ -84,8 +89,16 @@ fun HistoryScreen(
             EmptyState(
                 icon = Icons.AutoMirrored.Filled.ReceiptLong,
                 title = "还没有记录",
-                subtitle = "扫描一个食品标签后，结果会保存到这里",
-                modifier = Modifier.fillMaxSize().padding(top = Spacing.xxxl)
+                subtitle = "扫描一个食品标签后，结果会保存到这里，方便随时回看。",
+                modifier = Modifier.fillMaxSize().padding(top = Spacing.xxxl),
+                action = {
+                    PrimaryButton(
+                        text = "去拍照识别",
+                        onClick = onScan,
+                        icon = Icons.Filled.PhotoCamera,
+                        modifier = Modifier.width(200.dp)
+                    )
+                }
             )
         } else {
             LazyColumn(

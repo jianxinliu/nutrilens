@@ -76,12 +76,9 @@ private data class TabItem(val screen: Screen, val label: String, val icon: Imag
 
 /** 健康咨询的开场卡片（可多选）。 */
 private val CONSULT_STARTERS = listOf(
-    "我最近扫的食品哪个最健康？",
-    "一天吃多少糖算超标？",
-    "减脂期零食怎么选？",
-    "代糖饮料真的无害吗？",
-    "怎么看营养成分表？",
-    "高血压要注意哪些食品？"
+    "帮我看看最近扫的食品哪个更健康？",
+    "减脂期晚餐怎么搭配比较好？",
+    "高血压要避开哪些食品？"
 )
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

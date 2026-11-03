@@ -2,6 +2,7 @@ package com.nutrilens.app.vm
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nutrilens.app.NutriLensApp
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -667,6 +669,71 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _memoryAlerts.value = list
+    }
+
+    init {
+        // 新用户第一次进入时播入几条示例识别记录，方便直接点开看看效果（只播一次）。
+        viewModelScope.launch { seedSampleRecordsIfNeeded() }
+    }
+
+    /**
+     * 播入示例识别记录：仅在「从未播过且当前没有任何历史记录」时执行，
+     * 播完即写标记，之后用户删掉也不会重复出现；图片用内置示例标签图。
+     */
+    private suspend fun seedSampleRecordsIfNeeded() {
+        val marker = java.io.File(application.filesDir, "sample_records_seeded")
+        if (marker.exists()) return
+        val existing = runCatching { historyDao.observeAll().first() }.getOrDefault(emptyList())
+        if (existing.isNotEmpty()) {
+            runCatching { marker.createNewFile() }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val offsets = longArrayOf(35 * 60_000L, 3 * 3_600_000L, 26 * 3_600_000L)
+        LabelSamples.all.forEachIndexed { i, sample ->
+            val imagePath = withContext(Dispatchers.IO) {
+                runCatching {
+                    application.assets.open("samples/${sample.asset}").use { BitmapFactory.decodeStream(it) }
+                        ?.let { scanImages.saveForHistory(it) }
+                }.getOrNull()
+            }
+            val createdAt = now - offsets.getOrElse(i) { (i + 1) * 3_600_000L }
+            if (sample.ingredient) {
+                val a = IngredientParser.parse(sample.text)
+                historyDao.insert(
+                    HistoryEntity(
+                        createdAt = createdAt,
+                        title = sample.title,
+                        rawText = sample.text,
+                        verdictLevel = a.insights.level,
+                        verdictTitle = a.insights.title,
+                        verdictSummary = a.insights.summary,
+                        energyKJ = 0, sodiumMg = 0, sugarG = 0.0,
+                        imagePath = imagePath,
+                        kind = HistoryEntity.KIND_INGREDIENTS,
+                        subtitle = "配料 ${a.items.size} 项 · 添加剂 ${a.additives.size} 种"
+                    )
+                )
+            } else {
+                val a = analyzeText(sample.text)
+                historyDao.insert(
+                    HistoryEntity(
+                        createdAt = createdAt,
+                        title = sample.title,
+                        rawText = sample.text,
+                        verdictLevel = a.verdict.level,
+                        verdictTitle = a.verdict.title,
+                        verdictSummary = a.verdict.summary,
+                        energyKJ = (a.per100["energy"] ?: 0.0).roundToInt(),
+                        sodiumMg = (a.per100["sodium"] ?: 0.0).roundToInt(),
+                        sugarG = a.per100["sugar"] ?: 0.0,
+                        imagePath = imagePath,
+                        kind = HistoryEntity.KIND_NUTRITION
+                    )
+                )
+            }
+        }
+        runCatching { marker.createNewFile() }
     }
 
     fun navigate(screen: Screen) {

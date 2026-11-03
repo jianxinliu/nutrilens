@@ -157,6 +157,14 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 分步作答：一个问题时平铺，多个问题改成一步一题（进度 N/M + 上一个/下一个，末步提交）。
 - 跳过提醒：普通问题跳过最多提醒 3 次（`MAX_ASK_NUDGES`），回答末尾一句话带过；`important=true` 的问题（年龄、性别、过敏、疾病等关键信息）最多提醒 5 次（`MAX_IMPORTANT_NUDGES`），要求放在正文之前单独一行、语气可以坚定。提醒由 `skippedNote()` 注入 system 消息实现。
 
+## 12.1 新用户预置示例（2026-11-03）
+
+- 首次打开且 `history` 为空时，`MainViewModel.seedSampleRecordsIfNeeded()` 用 assets 里 3 张自绘标签图（`android/app/src/main/assets/samples/label_nuts.jpg`、`label_milk.jpg`、`ingredient_chips.jpg`，由 `vm/LabelSamples.kt` 描述文本）播入 3 条 `HistoryEntity`：每日坚果（营养成分表）、全脂纯牛奶（营养成分表）、香辣味薯片（配料表）。
+- 记录内容不是写死的结论：营养两类走 `Analyzer.analyzeText` 生成 verdict 与每 100g 数值，配料一类走 `IngredientParser.parse` 生成 insights 与「配料 N 项 · 添加剂 M 种」副标题；图片用 `scanImages.saveForHistory` 存到 `filesDir/scans`。
+- 只播一次：标记文件 `filesDir/sample_records_seeded`；若已有历史记录也会写标记并跳过。因此老用户不会被打扰，用户清空记录后也不会再补。
+- 咨询页开场问题（`AppRoot.CONSULT_STARTERS`）同步为 3 条更具体的提问。
+- 设备验证提示：读设备库必须同时拉 `databases/nutrilens.db` + `-wal` + `-shm`，否则 WAL 未 checkpoint 会读到 0 条。
+
 ## 13. 拍照记餐（2026-11-03 已实现核心闭环）
 
 - 咨询回答支持简单图表：模型可在正文用 `<chart>{json}</chart>` 输出柱状/进度/占比环，界面 `ui/components/ChartBlock.kt` 解析并用 Compose 绘制（`bars`/`progress`/`donut`/`line` 折线趋势/`stacked` 堆叠构成，可带 title/unit/color）；解析失败显示「图表暂时无法显示」。格式说明在 `AgentPrompt` 的「简单图表（可选）」段，数据须来自已知记录或工具结果，一次最多 1 个图表。`RichAnswer` 统一分词渲染 `<chart>/<table>/<sources>/<badge>`：小对比表（≤4 列 ≤8 行）、可折叠的参考来源（点击系统浏览器打开，只收 http(s)）、结论徽章（success/info/warn/danger），解析与限额见 `ui/components/RichBlocks.kt`（有单测）。

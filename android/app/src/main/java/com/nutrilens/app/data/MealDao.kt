@@ -3,6 +3,7 @@ package com.nutrilens.app.data
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -19,6 +20,9 @@ interface MealDao {
 
     @Insert
     suspend fun insert(entity: MealEntity): Long
+
+    @Update
+    suspend fun update(entity: MealEntity)
 
     @Query("DELETE FROM meal WHERE id = :id")
     suspend fun deleteById(id: Long)

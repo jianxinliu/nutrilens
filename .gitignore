@@ -20,3 +20,6 @@ dist/*.apk
 android/keystore.properties
 android/keystore/
 *.jks
+
+# Gradle wrapper 的 jar 必须进仓库（全局忽略 *.jar 会误伤，导致 ./gradlew 无法启动）
+!android/gradle/wrapper/gradle-wrapper.jar

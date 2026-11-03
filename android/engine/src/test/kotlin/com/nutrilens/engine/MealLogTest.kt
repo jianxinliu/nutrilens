@@ -56,7 +56,8 @@ class MealLogTest {
     @Test
     fun curatedCatalogHasAbout150UniqueFoodsAndCompleteNutrition() {
         val foods = MealFoodsData.foods
-        assertTrue(foods.size >= 140 && foods.size <= 170, "catalog size=${foods.size}")
+        // 目录会持续扩充，这里只保证规模下限与唯一性，不锁死具体条数。
+        assertTrue(foods.size >= 140, "catalog size=${foods.size}")
         assertEquals(foods.size, foods.map { it.id }.distinct().size)
         assertTrue(foods.all { it.baseGrams > 0 && it.per100g.kcal >= 0 })
     }

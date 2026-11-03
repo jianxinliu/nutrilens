@@ -46,7 +46,11 @@ fun MealConfirmScreen(vm: MainViewModel, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
-        AppTopBar(title = "确认餐食", subtitle = "检查食物与份量", onBack = onBack)
+        AppTopBar(
+            title = if (draft?.editingMealId != null) "编辑餐食" else "确认餐食",
+            subtitle = if (draft?.editingMealId != null) "修改份量或食物后保存" else "检查食物与份量",
+            onBack = onBack
+        )
         val current = draft
         if (current == null) {
             AppCard(modifier = Modifier.padding(horizontal = Spacing.screenH)) {
@@ -135,7 +139,7 @@ fun MealConfirmScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Text("数值根据确认的食物和份量估算。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             PrimaryButton(
-                text = "保存到今日记录",
+                text = if (current.editingMealId != null) "保存修改" else "保存到今日记录",
                 onClick = vm::saveMeal,
                 enabled = current.foods.isNotEmpty() || current.unmatchedNames.isNotEmpty()
             )

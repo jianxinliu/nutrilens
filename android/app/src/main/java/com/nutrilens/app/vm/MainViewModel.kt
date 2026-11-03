@@ -76,7 +76,9 @@ data class MealDraft(
     val mealType: String,
     val rawJson: String,
     val unmatchedNames: List<String> = emptyList(),
-    val mealTime: Long = System.currentTimeMillis()
+    val mealTime: Long = System.currentTimeMillis(),
+    /** 非空表示正在编辑一条已保存的记录（保存时更新而不是新增）。 */
+    val editingMealId: Long? = null
 )
 
 /** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
@@ -857,20 +859,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(error = "部分食物未能匹配本地库，请重新添加") }
                 return@launch
             }
+            val editingId = draft.editingMealId
             val entity = MealEntity(
+                id = editingId ?: 0L,
                 eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
                 itemsJson = mealItemsJson(draft), kcalMid = total.nutrition.kcal,
                 proteinG = total.nutrition.protein, fatG = total.nutrition.fat, carbG = total.nutrition.carbs,
                 fiberG = total.nutrition.fiber, sodiumMg = total.nutrition.sodium,
-                source = "ai_confirmed_local_nutrition", createdAt = System.currentTimeMillis()
+                source = "ai_confirmed_local_nutrition",
+                createdAt = editingId?.let { id -> runCatching { mealDao.findById(id)?.createdAt }.getOrNull() }
+                    ?: System.currentTimeMillis()
             )
-            runCatching { mealDao.insert(entity) }.onSuccess { mealId ->
+            val saveResult = if (editingId != null) {
+                runCatching { mealDao.update(entity) }.map { editingId }
+            } else {
+                runCatching { mealDao.insert(entity) }
+            }
+            saveResult.onSuccess { mealId ->
                 _mealDraft.value = null
                 _mealSearchResults.value = emptyList()
-                _ui.update { it.copy(screen = Screen.MEAL, error = "已保存餐食记录") }
+                _ui.update { it.copy(screen = Screen.MEAL, error = if (editingId != null) "已更新餐食记录" else "已保存餐食记录") }
                 mealDao.findById(mealId)?.let(::refreshMealReview)
                 refreshDayReview()
-            }.onFailure { t -> _ui.update { it.copy(error = "保存餐食失败：${t.message ?: "未知错误"}") } }
+            }.onFailure { t -> _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") } }
         }
     }
 
@@ -897,12 +908,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 打开一条已保存记录的确认页进行编辑：改份量、增删食物后重新计算并覆盖保存。 */
+    fun editMeal(meal: MealEntity) {
+        val root = runCatching { com.nutrilens.app.ai.MiniJson.parse(meal.itemsJson) as? Map<*, *> }.getOrNull()
+        val items = (root?.get("items") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val entries = items.mapNotNull { m ->
+            val foodId = m["foodId"] as? String ?: return@mapNotNull null
+            val food = MealLog.resolveFood(foodId) ?: return@mapNotNull null
+            val tier = runCatching { PortionTier.valueOf((m["tier"] as? String ?: "").uppercase()) }
+                .getOrDefault(PortionTier.MEDIUM)
+            val confidence = (m["confidence"] as? Number)?.toDouble() ?: 1.0
+            MealFoodEntry(food, tier, confidence, m["evidence"] as? String ?: "")
+        }
+        val unmatched = (root?.get("unmatchedNames") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+        _mealDraft.value = MealDraft(
+            imagePath = meal.imagePath,
+            foods = entries,
+            mealType = meal.mealType,
+            rawJson = "",
+            unmatchedNames = unmatched,
+            mealTime = meal.eatenAt,
+            editingMealId = meal.id
+        )
+        _mealSearchResults.value = emptyList()
+        _ui.update { it.copy(screen = Screen.MEAL_CONFIRM, error = null) }
+    }
+
     /** 系统返回键：子页面回到上一级；返回 false 表示已在首页，交给系统退出。 */
     fun back(): Boolean {
         val target = when (_ui.value.screen) {
             Screen.HOME -> return false
             Screen.MEAL -> Screen.HOME
-            Screen.MEAL_CONFIRM -> Screen.MEAL_SCAN
+            Screen.MEAL_CONFIRM -> if (_mealDraft.value?.editingMealId != null) Screen.MEAL else Screen.MEAL_SCAN
             Screen.MEAL_SCAN -> Screen.MEAL
             Screen.AI -> when (_aiTopic.value) {
                 AiTopic.INGREDIENTS -> Screen.INGREDIENT_RESULT

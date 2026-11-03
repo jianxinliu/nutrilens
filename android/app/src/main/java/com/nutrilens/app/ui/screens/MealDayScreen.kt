@@ -59,6 +59,7 @@ fun MealDayScreen(
     onRetryDayReview: () -> Unit,
     onReviewMeal: (MealEntity) -> Unit,
     onAddMeal: () -> Unit,
+    onEditMeal: (MealEntity) -> Unit,
     onOpenMeal: (MealEntity) -> Unit,
     onDeleteMeal: (MealEntity) -> Unit
 ) {
@@ -71,6 +72,9 @@ fun MealDayScreen(
     selectedMeal?.let { meal ->
         AlertDialog(
             onDismissRequest = { selectedMeal = null },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { selectedMeal = null; onEditMeal(meal) }) { Text("编辑这一餐") }
+            },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { selectedMeal = null }) { Text("关闭") } },
             title = { Text("${meal.mealType} · ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(meal.eatenAt))}") },
             text = {

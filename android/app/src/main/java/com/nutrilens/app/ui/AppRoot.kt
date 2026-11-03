@@ -195,11 +195,12 @@ fun AppRoot(vm: MainViewModel) {
                     onRetryDayReview = vm::retryDayReview,
                     onReviewMeal = vm::refreshMealReview,
                     onAddMeal = { vm.navigate(Screen.MEAL_SCAN) },
+                    onEditMeal = vm::editMeal,
                     onOpenMeal = vm::refreshMealReview,
                     onDeleteMeal = vm::deleteMeal
                 )
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
-                Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL_SCAN) })
+                Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, onBack = { vm.back() })
                 Screen.HOME -> HomeScreen(
                     history = history,
                     onScan = { vm.navigate(Screen.SCAN) },

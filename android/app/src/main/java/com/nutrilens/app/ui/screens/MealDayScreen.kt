@@ -41,6 +41,7 @@ import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.vm.MealDayStats
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,6 +67,7 @@ fun MealDayScreen(
     val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
     val targetKcal = target.kcal
     val progress = if (targetKcal > 0) (consumed / targetKcal).toFloat().coerceIn(0f, 1f) else 0f
+    val stats = MealDayStats.compute(meals)
     val grouped = meals.sortedBy { it.eatenAt }.groupBy { it.mealType }
     var selectedMeal by remember { mutableStateOf<MealEntity?>(null) }
 
@@ -80,6 +82,15 @@ fun MealDayScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text("估算 ${meal.kcalMid?.toInt() ?: 0} 千卡 · 蛋白质 ${meal.proteinG?.toInt() ?: 0}g · 脂肪 ${meal.fatG?.toInt() ?: 0}g · 碳水 ${meal.carbG?.toInt() ?: 0}g")
+                    val pKcal = (meal.proteinG ?: 0.0) * 4; val fKcal = (meal.fatG ?: 0.0) * 9; val cKcal = (meal.carbG ?: 0.0) * 4
+                    val macroKcal = pKcal + fKcal + cKcal
+                    if (macroKcal > 0.5) {
+                        Text(
+                            "供能比 蛋白 ${(pKcal / macroKcal * 100).toInt()}% · 脂肪 ${(fKcal / macroKcal * 100).toInt()}% · 碳水 ${(cKcal / macroKcal * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     val names = runCatching {
                         val root = com.nutrilens.app.ai.MiniJson.parse(meal.itemsJson) as? Map<*, *> ?: emptyMap<Any?, Any?>()
                         val recognized = (root["items"] as? List<*>)?.mapNotNull { raw ->
@@ -136,6 +147,16 @@ fun MealDayScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        Spacer(Modifier.height(Spacing.md))
+        AppCard {
+            Text("营养达成", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(Spacing.xs))
+            AttainmentBar("蛋白质", stats.proteinG, target.proteinGrams, "g", lowIsBetter = false)
+            AttainmentBar("蔬菜", stats.vegGrams, MealDayStats.VEGETABLE_GUIDELINE_G, "g", lowIsBetter = false)
+            AttainmentBar("钠", stats.sodiumMg, MealDayStats.SODIUM_LIMIT_MG, "mg", lowIsBetter = true)
+            Spacer(Modifier.height(Spacing.xxs))
+            Text("蔬菜按 300g/天、钠按 2000mg/天参考；均为粗略估算。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(Spacing.md))
         AppCard {
@@ -220,8 +241,28 @@ private fun MealTimelineCard(
     }
 }
 
+@Composable
+private fun AttainmentBar(label: String, current: Double, target: Double, unit: String, lowIsBetter: Boolean) {
+    val ratio = if (target > 0) (current / target).toFloat() else 0f
+    val over = ratio > 1f
+    val barColor = if (lowIsBetter && over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Column(Modifier.padding(vertical = Spacing.xxs)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text("${current.toInt()}$unit / ${target.toInt()}$unit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(Spacing.xxs))
+        LinearProgressIndicator(
+            progress = { ratio.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+            color = barColor,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+}
+
 private fun mealTitle(meal: MealEntity): String {
-    val count = Regex("\\\"name\\\"\\s*:").findAll(meal.itemsJson).count()
+    val count = com.nutrilens.app.vm.MealItemsCodec.decode(meal.itemsJson).foods.size
     return if (count > 0) "$count 项食物" else when (meal.mealType) {
         "早餐" -> "早餐记录"
         "午餐" -> "午餐记录"

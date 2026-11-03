@@ -43,6 +43,16 @@ class ChartSpecParserTest {
     }
 
     @Test
+    fun parsesLineAndStacked() {
+        val line = ChartSpecParser.parse("""{"kind":"line","unit":"千卡","data":[{"label":"周一","value":1800},{"label":"周二","value":2100}]}""")
+        assertEquals("line", line!!.kind)
+        assertEquals(2, line.points.size)
+        val stacked = ChartSpecParser.parse("""{"kind":"stacked","data":[{"label":"蛋白","value":80},{"label":"脂肪","value":180},{"label":"碳水","value":900}]}""")
+        assertEquals("stacked", stacked!!.kind)
+        assertEquals(3, stacked.points.size)
+    }
+
+    @Test
     fun rejectsUnknownKind() {
         assertNull(ChartSpecParser.parse("""{"kind":"scatter","data":[{"label":"a","value":1}]}"""))
     }

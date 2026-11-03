@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -54,12 +57,14 @@ internal data class ChartSpec(
 
 internal object ChartSpecParser {
 
-    private val KINDS = setOf("bars", "progress", "donut")
+    private val KINDS = setOf("bars", "progress", "donut", "line", "stacked")
 
     private fun normalizeKind(raw: String): String? = when (raw.trim().lowercase()) {
         "bars", "bar", "column", "columns", "柱状", "柱状图" -> "bars"
         "progress", "进度", "进度条" -> "progress"
         "donut", "pie", "ring", "占比", "环形", "饼图" -> "donut"
+        "line", "trend", "折线", "趋势", "趋势图" -> "line"
+        "stacked", "stack", "stackedbar", "堆叠", "堆叠条", "构成" -> "stacked"
         else -> null
     }
 
@@ -112,6 +117,8 @@ fun ChartBlock(json: String, modifier: Modifier = Modifier) {
         when (spec.kind) {
             "bars" -> BarsChart(spec)
             "progress" -> ProgressChart(spec)
+            "line" -> LineChart(spec)
+            "stacked" -> StackedChart(spec)
             else -> DonutChart(spec)
         }
     }
@@ -213,6 +220,84 @@ private fun DonutChart(spec: ChartSpec) {
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
+                    Text(
+                        "${fmt(point.value)}${spec.unit} · ${(point.value / total * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun LineChart(spec: ChartSpec) {
+    val values = spec.points.map { it.value }
+    val minV = values.min()
+    val maxV = values.max()
+    val span = (maxV - minV).takeIf { it > 0 } ?: 1.0
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+            val pad = 10.dp.toPx()
+            drawLine(gridColor, Offset(0f, size.height - pad), Offset(size.width, size.height - pad), strokeWidth = 1.dp.toPx())
+            val n = values.size
+            val stepX = if (n > 1) (size.width - 2 * pad) / (n - 1) else 0f
+            val points = values.mapIndexed { i, v ->
+                Offset(
+                    pad + stepX * i,
+                    pad + (size.height - 2 * pad) * (1 - ((v - minV) / span)).toFloat()
+                )
+            }
+            val path = Path().apply {
+                moveTo(points.first().x, points.first().y)
+                points.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(path, lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+            points.forEach { drawCircle(lineColor, radius = 3.dp.toPx(), center = it) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            spec.points.forEach {
+                Text(it.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        if (spec.unit.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text("单位：${spec.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun StackedChart(spec: ChartSpec) {
+    val total = spec.points.sumOf { it.value }.takeIf { it > 0 } ?: return
+    val colors = spec.points.mapIndexed { index, point -> pointColor(point.colorKey, index) }
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(18.dp)
+                .clip(RoundedCornerShape(6.dp))
+        ) {
+            spec.points.forEachIndexed { index, point ->
+                Box(
+                    Modifier
+                        .weight((point.value / total).toFloat().coerceAtLeast(0.001f))
+                        .fillMaxHeight()
+                        .background(colors[index])
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            spec.points.forEachIndexed { index, point ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors[index]))
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(point.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                     Text(
                         "${fmt(point.value)}${spec.unit} · ${(point.value / total * 100).toInt()}%",
                         style = MaterialTheme.typography.labelSmall,

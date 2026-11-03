@@ -157,7 +157,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 13. 拍照记餐（2026-11-03 已实现核心闭环）
 
-- 咨询回答支持简单图表：模型可在正文用 `<chart>{json}</chart>` 输出柱状/进度/占比环，界面 `ui/components/ChartBlock.kt` 解析并用 Compose 绘制（`bars`/`progress`/`donut`，可带 title/unit/color）；解析失败显示「图表暂时无法显示」。格式说明在 `AgentPrompt` 的「简单图表（可选）」段，数据须来自已知记录或工具结果，一次最多 1 个图表。`RichAnswer` 先按 `<chart>` 切分再渲染，避免标签被当成 HTML 清掉。
+- 咨询回答支持简单图表：模型可在正文用 `<chart>{json}</chart>` 输出柱状/进度/占比环，界面 `ui/components/ChartBlock.kt` 解析并用 Compose 绘制（`bars`/`progress`/`donut`/`line` 折线趋势/`stacked` 堆叠构成，可带 title/unit/color）；解析失败显示「图表暂时无法显示」。格式说明在 `AgentPrompt` 的「简单图表（可选）」段，数据须来自已知记录或工具结果，一次最多 1 个图表。`RichAnswer` 先按 `<chart>` 切分再渲染，避免标签被当成 HTML 清掉。
 - 首页「今日饮食」摘要卡读取当天 `mealsToday` 与 `mealTarget`，用 `MealDayStats` 生成提示（钠偏高/蔬菜偏少/蛋白质偏少），点击跳到饮食 tab。
 
 - 底部「饮食」页完成当天闭环：相机/相册 → `MealVision` 只识别食物名称、标准名候选、份量档位、置信度、配料与依据（提示词明确禁止生成营养数值）→ 用户确认/移除/搜索本地库 → `MealLog` 按份量计算 → Room `meal` 表保存 → 当日时间线与总能量显示。

@@ -84,25 +84,11 @@ object Backup {
             })
         }
         meals.forEach { meal ->
-            mealArr.put(JSONObject().apply {
-                put("eatenAt", meal.eatenAt)
-                put("mealType", meal.mealType)
-                put("itemsJson", meal.itemsJson)
-                meal.kcalMid?.let { put("kcalMid", it) }
-                meal.proteinG?.let { put("proteinG", it) }
-                meal.fatG?.let { put("fatG", it) }
-                meal.carbG?.let { put("carbG", it) }
-                meal.fiberG?.let { put("fiberG", it) }
-                meal.sodiumMg?.let { put("sodiumMg", it) }
-                put("source", meal.source)
-                put("createdAt", meal.createdAt)
-                val path = meal.imagePath
-                if (path != null && File(path).isFile) {
-                    val name = File(path).name
-                    put("image", name)
-                    imageEntries[name] = File(path)
-                }
-            })
+            val path = meal.imagePath
+            val imageName = if (path != null && File(path).isFile) {
+                File(path).name.also { imageEntries[it] = File(path) }
+            } else null
+            mealArr.put(JSONObject(MealBackupCodec.encode(meal, imageName)))
         }
         val settingsObj = JSONObject().apply {
             put("provider", cfg.provider)
@@ -254,22 +240,8 @@ object Backup {
                 val o = arr.optJSONObject(i) ?: continue
                 val restored = restoreImage(o.optString("image").takeIf { it.isNotBlank() }, "meals")
                 if (restored != null) imageCount++
-                mealDao.insert(
-                    MealEntity(
-                        eatenAt = o.optLong("eatenAt", o.optLong("createdAt", System.currentTimeMillis())),
-                        mealType = o.optString("mealType", "加餐").takeIf { it in setOf("早餐", "午餐", "晚餐", "加餐") } ?: "加餐",
-                        imagePath = restored,
-                        itemsJson = o.optString("itemsJson", "{\"items\":[]}"),
-                        kcalMid = o.optNullableDouble("kcalMid"),
-                        proteinG = o.optNullableDouble("proteinG"),
-                        fatG = o.optNullableDouble("fatG"),
-                        carbG = o.optNullableDouble("carbG"),
-                        fiberG = o.optNullableDouble("fiberG"),
-                        sodiumMg = o.optNullableDouble("sodiumMg"),
-                        source = o.optString("source", "backup"),
-                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
-                    )
-                )
+                val meal = runCatching { MealBackupCodec.decode(o.toString(), restored) }.getOrNull() ?: continue
+                mealDao.insert(meal)
                 mealCount++
             }
         }

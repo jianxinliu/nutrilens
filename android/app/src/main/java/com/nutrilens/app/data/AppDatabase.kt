@@ -61,13 +61,7 @@ abstract class AppDatabase : RoomDatabase() {
         /** v6：新增 meal（餐食记录）。列定义必须与 MealEntity 一致。 */
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `meal` (" +
-                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `eatenAt` INTEGER NOT NULL, " +
-                        "`mealType` TEXT NOT NULL, `imagePath` TEXT, `itemsJson` TEXT NOT NULL, " +
-                        "`kcalMid` REAL, `proteinG` REAL, `fatG` REAL, `carbG` REAL, `fiberG` REAL, " +
-                        "`sodiumMg` REAL, `source` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
-                )
+                db.execSQL(MIGRATION_5_6_SQL)
             }
         }
 

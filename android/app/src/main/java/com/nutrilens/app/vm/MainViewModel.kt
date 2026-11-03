@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
@@ -173,17 +174,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val mealRecognizing: StateFlow<Boolean> = _mealRecognizing.asStateFlow()
     private val _mealSearchResults = MutableStateFlow<List<MealFoodMatch>>(emptyList())
     val mealSearchResults: StateFlow<List<MealFoodMatch>> = _mealSearchResults.asStateFlow()
+    private fun todayRange(): Pair<Long, Long> {
+        val start = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val end = (start.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, 1) }
+        return start.timeInMillis to end.timeInMillis
+    }
+
+    // 每分钟重算「今天」的区间（跨天时自动切换），区间内直接用 Room 的实时 Flow，
+    // 保存/编辑/删除餐食后当天汇总立即刷新，不必等下一次轮询。
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val mealsToday: StateFlow<List<MealEntity>> = kotlinx.coroutines.flow.flow {
         while (true) {
-            val now = java.util.Calendar.getInstance()
-            now.set(java.util.Calendar.HOUR_OF_DAY, 0); now.set(java.util.Calendar.MINUTE, 0)
-            now.set(java.util.Calendar.SECOND, 0); now.set(java.util.Calendar.MILLISECOND, 0)
-            val start = now.timeInMillis
-            val end = now.clone().let { (it as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis }
-            emit(mealDao.observeBetween(start, end).first())
+            emit(todayRange())
             kotlinx.coroutines.delay(60_000)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.flatMapLatest { (start, end) -> mealDao.observeBetween(start, end) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 

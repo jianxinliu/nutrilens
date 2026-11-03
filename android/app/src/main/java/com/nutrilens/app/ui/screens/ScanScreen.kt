@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -109,7 +110,6 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     val controller = remember { CameraCaptureController() }
     val shots = remember { mutableStateListOf<android.graphics.Bitmap>() }
-    var showEnhance by remember { mutableStateOf(false) }
     // 关闭相机或离开页面时解绑，确保预览不再后台取流
     LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }
     // 30 秒无操作自动关相机省电；任何触摸都会重新计时
@@ -229,46 +229,39 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0x66000000))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ToolChip(label = "精细识别", selected = false, enabled = !ui.processing) {
-                        val list = shots.toList()
-                        shots.clear()
-                        vm.processLabelBitmaps(list, fine = true)
-                    }
-                    ToolChip(label = "增强", selected = false, enabled = !ui.processing) { showEnhance = true }
-                }
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        val list = shots.toList()
-                        shots.clear()
-                        vm.processLabelBitmaps(list)
-                    },
-                    enabled = !ui.processing,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.92f), contentColor = Color.Black)
-                ) { Text(if (ui.processing) "正在识别" else "完成，开始识别（${shots.size} 张）") }
-                Spacer(Modifier.height(10.dp))
-                if (showEnhance) {
-                    EnhancePreviewDialog(
-                        original = shots.first(),
-                        onApply = {
-                            for (i in shots.indices) shots[i] = com.nutrilens.app.vm.ImageEnhance.enhance(shots[i])
-                            showEnhance = false
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val list = shots.toList()
+                            shots.clear()
+                            vm.processLabelBitmaps(list, fine = true)
                         },
-                        onDismiss = { showEnhance = false }
-                    )
+                        enabled = !ui.processing,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White.copy(alpha = 0.18f),
+                            contentColor = Color.White
+                        )
+                    ) { Text("精细识别", fontSize = 14.sp) }
+                    Button(
+                        onClick = {
+                            val list = shots.toList()
+                            shots.clear()
+                            vm.processLabelBitmaps(list)
+                        },
+                        enabled = !ui.processing,
+                        modifier = Modifier.weight(1.6f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.92f), contentColor = Color.Black)
+                    ) { Text(if (ui.processing) "正在识别" else "完成，开始识别（${shots.size} 张）", fontSize = 14.sp) }
                 }
+                Spacer(Modifier.height(10.dp))
             }
             if (cameraOn && hasPermission) {
                 Text(
-                    text = "把包装上的营养成分表、配料表一起拍进框，字小就靠近或放大，点屏幕对焦",
+                    text = "把营养成分表和配料表拍进框，字小就放大或靠近",
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -281,9 +274,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                         TorchButton(on = controller.torchOn) { controller.toggleTorch() }
                     }
                     Spacer(Modifier.width(8.dp))
-                    ToolChip(label = "增强", selected = controller.enhanceLive) {
-                        controller.enhanceLive = !controller.enhanceLive
-                    }
+                    IconToggleButton(on = controller.enhanceLive) { controller.enhanceLive = !controller.enhanceLive }
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(
@@ -594,4 +585,25 @@ private fun EnhancePreviewDialog(
         confirmButton = { TextButton(onClick = onApply) { Text("使用增强图识别") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
+}
+
+
+/** 增强开关：图标按钮，开启时高亮，避免和文字按钮混在一起。 */
+@Composable
+internal fun IconToggleButton(on: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (on) Color(0xFFFFD54F) else Color(0x40000000))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Filled.Tune,
+            contentDescription = if (on) "关闭增强" else "开启增强",
+            tint = if (on) Color.Black else Color.White,
+            modifier = Modifier.size(20.dp)
+        )
+    }
 }

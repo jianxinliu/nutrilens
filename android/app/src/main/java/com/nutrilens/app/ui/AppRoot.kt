@@ -182,7 +182,6 @@ fun AppRoot(vm: MainViewModel) {
                     TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
                 )
                 Column {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     tabs.forEach { tab ->
                         NavigationBarItem(

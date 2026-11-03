@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [HistoryEntity::class, AiUsageEntity::class, MemoryEntity::class, MealEntity::class, ConsultSessionEntity::class, WaterEntity::class], version = 8, exportSchema = false)
+@Database(entities = [HistoryEntity::class, AiUsageEntity::class, MemoryEntity::class, MealEntity::class, ConsultSessionEntity::class, WaterEntity::class], version = 9, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun historyDao(): HistoryDao
@@ -30,6 +30,13 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE history ADD COLUMN kind TEXT NOT NULL DEFAULT 'nutrition'")
                 db.execSQL("ALTER TABLE history ADD COLUMN subtitle TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** v9：history 增加 isSample，用于把新用户预置示例与真实记录区分。 */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE history ADD COLUMN isSample INTEGER NOT NULL DEFAULT 0")
             }
         }
 
@@ -98,7 +105,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "nutrilens.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
             }
     }
 }

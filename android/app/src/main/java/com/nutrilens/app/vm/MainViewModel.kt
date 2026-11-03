@@ -378,6 +378,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val history: StateFlow<List<HistoryEntity>> =
         historyDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 展示用历史：用户有真实记录时隐藏新用户预置示例；没有真实记录时才展示示例。 */
+    val historyForDisplay: StateFlow<List<HistoryEntity>> =
+        history.map { list ->
+            val real = list.filter { !it.isSample }
+            if (real.isEmpty()) list else real
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     // ---------------- 外观（主题 / 字体） ----------------
 
     /** 主题模式：system / light / dark */
@@ -773,7 +780,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // 新用户第一次进入时播入几条示例识别记录，方便直接点开看看效果（只播一次）。
-        viewModelScope.launch { seedSampleRecordsIfNeeded() }
+        viewModelScope.launch { seedSampleRecordsIfNeeded(); markLegacySamples() }
     }
 
     /**
@@ -811,11 +818,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     sugarG = sample.sugarG,
                     imagePath = imagePath,
                     kind = if (sample.ingredient) HistoryEntity.KIND_INGREDIENTS else HistoryEntity.KIND_NUTRITION,
-                    subtitle = sample.subtitle
+                    subtitle = sample.subtitle,
+                    isSample = true
                 )
             )
         }
         runCatching { marker.createNewFile() }
+    }
+
+    /** 旧版本播入的示例记录没有标记，按「标题+原文完全一致」补打 isSample，避免占据首页最近记录。 */
+    private suspend fun markLegacySamples() {
+        runCatching {
+            val all = historyDao.observeAll().first()
+            if (all.none { !it.isSample }) return
+            LabelSamples.all.forEach { sample ->
+                historyDao.markSample(sample.title, sample.text)
+            }
+        }
     }
 
     fun navigate(screen: Screen) {

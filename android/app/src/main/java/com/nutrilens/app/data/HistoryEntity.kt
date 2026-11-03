@@ -22,7 +22,9 @@ data class HistoryEntity(
     /** 记录类型：nutrition（营养成分表）或 ingredients（配料表）。 */
     @ColumnInfo(defaultValue = KIND_NUTRITION) val kind: String = KIND_NUTRITION,
     /** 列表里的摘要行（配料表记录用，如「配料 6 项 · 添加剂 0 种」）。 */
-    @ColumnInfo(defaultValue = "") val subtitle: String = ""
+    @ColumnInfo(defaultValue = "") val subtitle: String = "",
+    /** 是否为新用户预置的示例记录（有真实记录后列表不再展示）。 */
+    @ColumnInfo(defaultValue = "0") val isSample: Boolean = false
 ) {
     val isIngredients: Boolean get() = kind == KIND_INGREDIENTS
 

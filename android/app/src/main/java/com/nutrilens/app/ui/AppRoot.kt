@@ -100,6 +100,7 @@ fun AppRoot(vm: MainViewModel) {
     val productReviewLoading by vm.productReviewLoading.collectAsStateWithLifecycle()
     val productReviewError by vm.productReviewError.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
+    val historyForDisplay by vm.historyForDisplay.collectAsStateWithLifecycle()
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
@@ -227,7 +228,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
                 Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, onBack = { vm.back() })
                 Screen.HOME -> HomeScreen(
-                    history = history,
+                    history = historyForDisplay,
                     onScan = { vm.openScan() },
                     onConsult = { vm.navigate(Screen.CONSULT) },
                     onOpenHistory = { vm.navigate(Screen.HISTORY) },
@@ -294,7 +295,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
                 )
                 Screen.HISTORY -> HistoryScreen(
-                    items = history,
+                    items = historyForDisplay,
                     onOpen = vm::openHistory,
                     onDelete = vm::deleteHistory,
                     onClear = vm::clearHistory,

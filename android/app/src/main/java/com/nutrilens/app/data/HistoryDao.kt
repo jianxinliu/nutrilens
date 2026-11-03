@@ -22,4 +22,8 @@ interface HistoryDao {
 
     @Query("DELETE FROM history")
     suspend fun clearAll()
+
+    /** 把历史遗留的示例记录补打标记（仅匹配标题与原文完全一致的旧数据）。 */
+    @Query("UPDATE history SET isSample = 1 WHERE isSample = 0 AND title = :title AND rawText = :rawText")
+    suspend fun markSample(title: String, rawText: String)
 }

@@ -1299,11 +1299,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val memoryDigest = if (memoryEnabled.value) {
                 runCatching { memoryRepo.digest() }.getOrDefault("")
             } else ""
+            val todayMeals = runCatching { mealDao.observeBetween(todayRange().first, todayRange().second).first() }.getOrDefault(emptyList())
+            val mealDigest = runCatching { MealDigest.digest(todayMeals, mealTarget.value) }.getOrDefault("")
             payload += AiMessage(
                 "system",
                 listOfNotNull(
                     AdvisorCapabilities.note(cfg, hasImage).trim(),
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
+                    mealDigest.takeIf { it.isNotBlank() }
+                        ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食汇总，热量为粗略估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
                     skippedNote(t).takeIf { it.isNotBlank() },
                     ctx,
                     today

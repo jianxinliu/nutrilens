@@ -355,6 +355,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         MealFrequentFoods.top(meals.map { it.itemsJson })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** 近 7 天（含今天）的餐食记录，用于周视图与本地洞察。 */
+    val mealsLast7Days: StateFlow<List<MealEntity>> = mealDao.observeAll().map { all ->
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        cal.add(java.util.Calendar.DAY_OF_MONTH, -6)
+        val start = cal.timeInMillis
+        all.filter { it.eatenAt >= start }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val _mealReviews = MutableStateFlow<Map<Long, StoredReview>>(emptyMap())
     val mealReviews: StateFlow<Map<Long, StoredReview>> = _mealReviews.asStateFlow()
     private val _mealReviewLoading = MutableStateFlow<Set<Long>>(emptySet())

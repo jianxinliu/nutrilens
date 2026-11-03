@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Restaurant
@@ -44,6 +46,7 @@ import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.AllergyAdvisor
 import com.nutrilens.app.vm.MealDayStats
+import com.nutrilens.app.vm.MealWeekStats
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,12 +68,19 @@ fun MealDayScreen(
     onEditMeal: (MealEntity) -> Unit,
     onOpenMeal: (MealEntity) -> Unit,
     onDeleteMeal: (MealEntity) -> Unit,
-    avoidMemos: List<String> = emptyList()
+    avoidMemos: List<String> = emptyList(),
+    weeklyMeals: List<MealEntity> = emptyList()
 ) {
     val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
     val targetKcal = target.kcal
     val progress = if (targetKcal > 0) (consumed / targetKcal).toFloat().coerceIn(0f, 1f) else 0f
     val stats = MealDayStats.compute(meals)
+    val weekBuckets = MealWeekStats.last7Days(
+        weeklyMeals.map { it.eatenAt to Triple(it.kcalMid ?: 0.0, it.proteinG ?: 0.0, it.sodiumMg ?: 0.0) },
+        System.currentTimeMillis()
+    )
+    val weekInsights = MealWeekStats.insights(weekBuckets, target)
+    val weekMaxKcal = weekBuckets.maxOfOrNull { it.kcal } ?: 0.0
     val grouped = meals.sortedBy { it.eatenAt }.groupBy { it.mealType }
     var selectedMeal by remember { mutableStateOf<MealEntity?>(null) }
 
@@ -177,6 +187,43 @@ fun MealDayScreen(
             AttainmentBar("钠", stats.sodiumMg, MealDayStats.SODIUM_LIMIT_MG, "mg", lowIsBetter = true)
             Spacer(Modifier.height(Spacing.xxs))
             Text("蔬菜按 300g/天、钠按 2000mg/天参考；均为粗略估算。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(Spacing.md))
+        AppCard {
+            Text("近 7 天", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(Spacing.sm))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.Bottom) {
+                weekBuckets.forEach { bucket ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val barHeight = if (weekMaxKcal > 0) (bucket.kcal / weekMaxKcal * 56).toInt() else 0
+                        Box(Modifier.height(56.dp), contentAlignment = Alignment.BottomCenter) {
+                            Box(
+                                Modifier
+                                    .width(18.dp)
+                                    .height(barHeight.coerceAtLeast(if (bucket.mealCount > 0) 4 else 0).dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(if (bucket.mealCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.xxs))
+                        Text(bucket.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            weekInsights.forEach { insight ->
+                Text(
+                    "· ${insight.text}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (insight.tone) {
+                        MealWeekStats.Tone.WARN -> MaterialTheme.colorScheme.error
+                        MealWeekStats.Tone.GOOD -> MaterialTheme.colorScheme.primary
+                        MealWeekStats.Tone.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            Spacer(Modifier.height(Spacing.xxs))
+            Text("近 7 天基于已记录餐食的本地统计，仅供参考。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(Spacing.md))
         AppCard {

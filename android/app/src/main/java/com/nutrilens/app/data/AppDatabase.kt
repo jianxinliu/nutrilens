@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [HistoryEntity::class, AiUsageEntity::class, MemoryEntity::class, MealEntity::class, ConsultSessionEntity::class, WaterEntity::class], version = 9, exportSchema = false)
+@Database(entities = [HistoryEntity::class, AiUsageEntity::class, MemoryEntity::class, MealEntity::class, ConsultSessionEntity::class, WaterEntity::class, CustomFoodEntity::class], version = 10, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun historyDao(): HistoryDao
@@ -16,6 +16,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun mealDao(): MealDao
     abstract fun consultDao(): ConsultSessionDao
     abstract fun waterDao(): WaterDao
+    abstract fun customFoodDao(): CustomFoodDao
 
     companion object {
         /** v2：history 增加 imagePath（原图路径），保留已有记录。 */
@@ -86,6 +87,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v10：新增 custom_food（AI 查证补充的食物，单独存放，不污染内置目录）。 */
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `custom_food` (" +
+                        "`id` TEXT NOT NULL, `normalizedName` TEXT NOT NULL, `name` TEXT NOT NULL, `aliasesJson` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, `baseGrams` REAL NOT NULL, `kcal` REAL NOT NULL, `proteinG` REAL NOT NULL, " +
+                        "`fatG` REAL NOT NULL, `carbsG` REAL NOT NULL, `fiberG` REAL NOT NULL, `sodiumMg` REAL NOT NULL, " +
+                        "`source` TEXT NOT NULL, `confidence` REAL NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_food_normalizedName` ON `custom_food` (`normalizedName`)")
+            }
+        }
+
         private val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -105,7 +120,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "nutrilens.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
             }
     }
 }

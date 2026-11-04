@@ -58,8 +58,15 @@ object MealLog {
 
     fun resolveFood(id: String): MealFood? = byId[id]
 
+    /** Resolve against a merged catalog (built-in + user/AI added foods). */
+    fun resolveFood(id: String, foods: List<MealFood>): MealFood? = foods.firstOrNull { it.id == id }
+
     /** Exact name/alias matches rank first, followed by prefix and contained-name matches. */
-    fun matchFoods(query: String, limit: Int = 10): List<MealFoodMatch> {
+    fun matchFoods(query: String, limit: Int = 10): List<MealFoodMatch> =
+        matchFoods(query, limit, foods)
+
+    /** Match against a merged catalog (built-in + user/AI added foods). */
+    fun matchFoods(query: String, limit: Int = 10, foods: List<MealFood>): List<MealFoodMatch> {
         if (query.isBlank() || limit <= 0) return emptyList()
         val q = normalize(query)
         return foods.mapNotNull { food ->

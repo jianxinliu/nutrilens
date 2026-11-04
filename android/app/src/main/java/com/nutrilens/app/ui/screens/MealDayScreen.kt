@@ -135,7 +135,7 @@ fun MealDayScreen(
                         items.mapNotNull { raw ->
                             val item = raw as? Map<*, *> ?: return@mapNotNull null
                             val name = item["name"] as? String ?: return@mapNotNull null
-                            val category = (item["foodId"] as? String)?.let { MealLog.resolveFood(it)?.category } ?: ""
+                            val category = (item["foodId"] as? String)?.let { com.nutrilens.app.vm.MealCatalog.resolve(it)?.category } ?: ""
                             AllergyAdvisor.hitReason(name, category, avoidMemos)?.let { "$name（$it）" }
                         }
                     }.getOrDefault(emptyList())

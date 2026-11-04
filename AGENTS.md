@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.16`（versionCode 22）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.17`（versionCode 23）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -66,7 +66,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
   - 思考深度（`reasoning_effort`）同一会话里保持稳定，切换会导致缓存失效。
   - 看图的图片只在首轮用户消息里带，后续轮次不要重复传。
 - 回答风格（用户明确要求）：先结论，2–5 句、150 字以内；可展开的内容不要写进正文，做成追问卡片；每次回答末尾一行 `<cards>["…"]</cards>`，3–5 张，至少 1 张是对正文要点的展开；用户可多选卡片一起问。
-- 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`nutrient_reference`（NRV）。
+- 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`nutrient_reference`（NRV）、`save_memory`/`list_memories`、`list_consults`/`get_consult`。
+- **按用途裁剪工具（2026-11-04）**：`AgentTools.namesFor(purpose)` 决定该用途可用的工具，`AiClient.converse` 用 `specsFor(purpose)` 只把需要的工具定义放进请求，减少无关工具占用的输入 token；`handles(purpose, name)` 才执行。映射：营养咨询=nutrient_reference/list_scans/get_scan/save_memory/list_memories；配料咨询=lookup_additive/get_scan/save_memory/list_memories；通用咨询=咨询历史+扫描+添加剂+营养素+记忆；`ask_user_question` 仅咨询类用途附加。未列出的用途回退全量，保证不退化。
 - 资料只认权威：提示词要求引用梅奥诊所、默沙东诊疗手册、WHO、NHS、CDC、FDA、EFSA 及国内卫健委/中国营养学会，搜索时用 `site:` 限定，不采信自媒体/电商/论坛；渲染层 `stripHtml()` 会清掉模型偶尔带出的 `<table>` 等 HTML。
 - 回答表达：平实中立、少堆单位，必要时用日常类比（两块方糖、一碗米饭）帮助理解；不要 Markdown 表格。语气不是写死的，设置里可选「回答风格/人格」：平实中立（默认）/亲切耐心/严谨专业/简洁直接，由 `AgentPrompt.styleRule()` 注入。
 - 思考过程默认**不展示**（`AiSettings.showThinking = false`），思考本身照常进行（`thinking` 默认 low）；用户可在设置里打开「显示思考过程」。
@@ -84,7 +85,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 6. 数据与存储
 
 - 不再使用 `fallbackToDestructiveMigration()`：迁移漏写会直接抛异常而不是静默清库（2026-11-02 按用户要求移除）。
-- Room `AppDatabase` 当前 **version 9**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- Room `AppDatabase` 当前 **version 10**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）；9→10 建 `custom_food` 表（AI 查证补充的食物，字段含 `normalizedName` 唯一索引与每 100g 营养）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
 - 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录及确认后的估算）。
 - 图片：`filesDir/scans/scan_<ts>.jpg`（标签历史 JPEG 92）；`filesDir/meals/meal_<ts>.jpg`（餐食记录）。删除餐食记录时同步删餐食图片。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
@@ -189,4 +190,5 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 忌口/过敏提醒：确认页与详情读取用户记忆中的「过敏与不耐受 / 饮食限制与口味」条目，命中食物名（或素食记忆命中肉蛋水产类）时标红提示，纯本地规则不联网；实现见 `vm/AllergyAdvisor.kt`（有单测，宁可少报避免误报）。
 - 常吃快选与份量语义：确认页「常吃」区按历史记录出现频次给出可一键添加的食物（`vm/MealFrequentFoods.kt` 纯函数，有单测）；份量档位对主食面点显示「半碗/一碗/一碗半」，其他食物显示「少/适中/多」，并在档位下标注约多少克。
 - 周视图与本地洞察：饮食页「近 7 天」展示每日能量柱状与本地规则提示（记录天数、平均能量/蛋白质是否偏离目标、钠偏高天数），纯本地计算不联网；实现见 `vm/MealWeekStats.kt`（有单测）。
-- 暂未实现：参照物提示、多图、条码、餐食摘要写入记忆。研究与方案仍见 `docs/MEAL_LOG_RESEARCH.md`。
+- 本地库没有的食物（2026-11-04）：识别结果里未匹配到内置/补充库的食物，确认页会自动让模型查证（`ai/FoodLookup.kt`，用途 `AiPurpose.LOOKUP_FOOD`，该用途只挂联网检索工具，不挂本地工具），把每 100g 营养估算写入 `custom_food` 表并自动加入当前草稿（份额取中份，用户可改），随后从「未匹配」列表移除。写入前按规范化名称去重；「我的 → AI 补充的食物」可查看/删除，删除后不再命中。查证失败或未配置 AI 时保留在未匹配列表，可手动搜索添加。运行期总目录用 `vm/MealCatalog.kt`（内置 + custom_food 内存并集），让统计/解码等纯函数也能解析补充食物。
+- 暂未实现：参照物提示、多图（已支持，见 §4）、条码、餐食摘要写入记忆。研究与方案仍见 `docs/MEAL_LOG_RESEARCH.md`。

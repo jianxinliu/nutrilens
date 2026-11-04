@@ -37,7 +37,7 @@ internal object MealItemsCodec {
         val foods = items.mapNotNull { m ->
             // 库中已删除或改名的食物直接跳过，避免回填出空条目。
             val foodId = m["foodId"] as? String ?: return@mapNotNull null
-            val food = MealLog.resolveFood(foodId) ?: return@mapNotNull null
+            val food = MealCatalog.resolve(foodId) ?: return@mapNotNull null
             val tier = runCatching { PortionTier.valueOf((m["tier"] as? String ?: "").uppercase()) }
                 .getOrDefault(PortionTier.MEDIUM)
             val confidence = (m["confidence"] as? Number)?.toDouble() ?: 1.0

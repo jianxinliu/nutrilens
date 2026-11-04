@@ -24,7 +24,7 @@ class AgentTools(
     private val consultDao: com.nutrilens.app.data.ConsultSessionDao? = null
 ) {
 
-    val specs: JSONArray = JSONArray()
+    private val allSpecs: JSONArray = JSONArray()
         .put(fn("list_scans", "列出用户最近的食品扫描记录（营养成分表/配料表），含编号、日期、名称、本地评级和关键数值。用户问到自己吃过/扫过的东西、要比较几款食品、或想整体看饮食时使用。",
             JSONObject().put("limit", prop("integer", "返回条数，默认 10，最多 30"))
                 .put("kind", prop("string", "nutrition | ingredients | all，默认 all"))))
@@ -45,7 +45,31 @@ class AgentTools(
         .put(fn("get_consult", "读取某次咨询对话的详情摘要（问答要点）。先用 list_consults 拿到编号。",
             JSONObject().put("id", prop("integer", "对话编号")), required = "id"))
 
+    /** 全量工具名（兼容旧调用方）。 */
     val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories", "list_consults", "get_consult")
+
+    /**
+     * 不同用途只暴露真正可能用到的工具，减少工具定义占用的输入 token。
+     * 未列出的用途回退为全量，保证行为不退化。
+     */
+    fun namesFor(purpose: String): Set<String> = when (purpose) {
+        AiPurpose.CONSULT_NUTRITION -> setOf("nutrient_reference", "list_scans", "get_scan", "save_memory", "list_memories")
+        AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "get_scan", "save_memory", "list_memories")
+        AiPurpose.CONSULT_GENERAL -> setOf("list_consults", "get_consult", "list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories")
+        else -> names
+    }
+
+    fun specsFor(purpose: String): JSONArray {
+        val allow = namesFor(purpose)
+        return JSONArray().apply {
+            for (i in 0 until allSpecs.length()) {
+                val spec = allSpecs.getJSONObject(i)
+                if (spec.getJSONObject("function").getString("name") in allow) put(spec)
+            }
+        }
+    }
+
+    fun handles(purpose: String, name: String): Boolean = name in namesFor(purpose)
 
     suspend fun run(name: String, argsJson: String): String {
         val a = runCatching { JSONObject(argsJson) }.getOrElse { JSONObject() }

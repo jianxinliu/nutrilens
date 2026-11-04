@@ -343,12 +343,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 咨询历史：仅 GENERAL（健康咨询）话题持久化。 */
     private val consultDao = application.consultDao
     private val waterDao = application.waterDao
+    private val customFoodDao = application.customFoodDao
     private val consultMutex = kotlinx.coroutines.sync.Mutex()
     private var consultSessionId: Long? = null
     private val _currentConsultId = MutableStateFlow<Long?>(null)
     val currentConsultId: StateFlow<Long?> = _currentConsultId.asStateFlow()
     val consultSessions: StateFlow<List<com.nutrilens.app.data.ConsultSessionEntity>> =
         consultDao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** AI 查证补充的食物（custom_food 表），与内置目录合并后参与匹配/计算。 */
+    val customFoods: StateFlow<List<MealFood>> = customFoodDao.observeAll()
+        .map { list -> list.map(CustomFoods::toMealFood) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _foodLookupLoading = MutableStateFlow<Set<String>>(emptySet())
+    val foodLookupLoading: StateFlow<Set<String>> = _foodLookupLoading.asStateFlow()
+    private val _foodLookupError = MutableStateFlow<String?>(null)
+    val foodLookupError: StateFlow<String?> = _foodLookupError.asStateFlow()
+
+    init {
+        // 让纯函数式的编解码/统计也能解析到补充食物。
+        viewModelScope.launch { customFoods.collect { MealCatalog.setExtras(it) } }
+    }
 
     /** App 提供给模型的本地工具（扫描记录、添加剂库、营养素参考值、记忆）。 */
     private val agentTools by lazy {
@@ -989,6 +1004,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _appMessage.value = AppMessage(++messageSeq, text, tone, durationMs)
     }
 
+    /** 识别到本地库没有的食物时，自动让 AI 查证并写入本地库，随后加进当前草稿。最多处理 3 项，控制调用成本。 */
+    fun lookupUnmatchedFoods(names: List<String>) {
+        names.filter { it.isNotBlank() }.distinct().take(3).forEach(::lookupUnmatchedFood)
+    }
+
+    private fun lookupUnmatchedFood(name: String) {
+        if (name in _foodLookupLoading.value) return
+        _foodLookupLoading.update { it + name }
+        viewModelScope.launch {
+            try {
+                val cfg = settings.aiSettingsFlow.first()
+                if (!cfg.isConfigured) {
+                    _foodLookupError.value = "未配置 AI，无法自动补全，可手动搜索添加"
+                    return@launch
+                }
+                val history = listOf(
+                    com.nutrilens.app.ai.AiMessage(role = "system", content = com.nutrilens.app.ai.FoodLookup.SYSTEM_PROMPT),
+                    com.nutrilens.app.ai.AiMessage(role = "user", content = com.nutrilens.app.ai.FoodLookup.userText(name))
+                )
+                val out = AiClient.converse(cfg.copy(webSearch = true), history, com.nutrilens.app.ai.AiPurpose.LOOKUP_FOOD, null) {}
+                    .getOrElse { throw IllegalStateException(it.message ?: "查证失败") }
+                val text = out.messages.lastOrNull { it.role == "assistant" && it.toolCalls.isEmpty() }?.content.orEmpty()
+                val found = com.nutrilens.app.ai.FoodLookup.parse(text).firstOrNull()
+                if (found == null) {
+                    _foodLookupError.value = "没查到「$name」的营养信息，可手动搜索补充"
+                    return@launch
+                }
+                val food = MealFood(
+                    id = CustomFoods.idFor(found.name),
+                    name = found.name,
+                    aliases = (listOf(name) + found.aliases).distinct(),
+                    category = found.category,
+                    baseGrams = found.baseGrams,
+                    per100g = found.nutrition
+                )
+                withContext(Dispatchers.IO) {
+                    if (customFoodDao.findByNormalizedName(CustomFoods.normalizeName(food.name)) == null) {
+                        customFoodDao.insert(CustomFoods.toEntity(food, found.confidence.coerceIn(0.0, 1.0)))
+                    }
+                }
+                _mealDraft.update { d ->
+                    if (d == null) d else d.copy(
+                        foods = d.foods + MealFoodEntry(food, PortionTier.MEDIUM, found.confidence, "AI 估算（自动补全）"),
+                        unmatchedNames = d.unmatchedNames.filterNot { it == name }
+                    )
+                }
+                _foodLookupError.value = null
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _foodLookupError.value = "「$name」查证失败：${t.message ?: "网络错误"}"
+            } finally {
+                _foodLookupLoading.update { it - name }
+            }
+        }
+    }
+
+    /** 删除 AI 补充的食物（同时从本地库移除，之后可重新查证）。 */
+    fun deleteCustomFood(id: String) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { customFoodDao.deleteById(id) } }
+    }
+
     fun deleteWater(water: WaterEntity) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { waterDao.deleteById(water.id) }
@@ -1057,9 +1133,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
                     "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
                 val visionFoods = parsed.items.filterNot { WaterIntake.isWaterName(it.name, it.stdName) }
+                val catalog = MealCatalog.foods()
                 val matches = visionFoods.map { item ->
-                    val match = MealLog.matchFoods(item.stdName).firstOrNull()
-                        ?: MealLog.matchFoods(item.name).firstOrNull()
+                    val match = MealLog.matchFoods(item.stdName, 10, catalog).firstOrNull()
+                        ?: MealLog.matchFoods(item.name, 10, catalog).firstOrNull()
                     item to match
                 }
                 val foodEntries = matches.mapNotNull { (item, match) ->
@@ -1097,6 +1174,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     mealTime = now
                 )
                 _mealSearchResults.value = emptyList()
+                if (unmatchedNames.isNotEmpty()) lookupUnmatchedFoods(unmatchedNames)
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
                 _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
             } catch (t: Throwable) {
@@ -1152,9 +1230,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
                     "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
                 val visionFoods = parsed.items.filterNot { WaterIntake.isWaterName(it.name, it.stdName) }
+                val catalog = MealCatalog.foods()
                 val matches = visionFoods.map { item ->
-                    val match = MealLog.matchFoods(item.stdName).firstOrNull()
-                        ?: MealLog.matchFoods(item.name).firstOrNull()
+                    val match = MealLog.matchFoods(item.stdName, 10, catalog).firstOrNull()
+                        ?: MealLog.matchFoods(item.name, 10, catalog).firstOrNull()
                     item to match
                 }
                 val foodEntries = matches.mapNotNull { (item, match) ->
@@ -1190,6 +1269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     mealTime = now
                 )
                 _mealSearchResults.value = emptyList()
+                if (unmatchedNames.isNotEmpty()) lookupUnmatchedFoods(unmatchedNames)
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
                 _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
             } catch (t: Throwable) {
@@ -1221,7 +1301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setMealSearch(query: String) {
-        _mealSearchResults.value = MealLog.matchFoods(query).map { it }
+        _mealSearchResults.value = MealLog.matchFoods(query, 10, MealCatalog.foods())
     }
 
     fun setMealType(type: String) {

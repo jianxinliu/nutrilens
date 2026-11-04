@@ -109,8 +109,8 @@ object AiClient {
             // 工具列表在一次对话里保持不变（工具定义也在缓存前缀里）
             val toolSpecs: JSONArray? = JSONArray().apply {
                 if (settings.canUseWebSearch) for (i in 0 until TOOLS.length()) put(TOOLS.get(i))
-                localTools?.specs?.let { s -> for (i in 0 until s.length()) put(s.get(i)) }
-                if (localTools != null) put(org.json.JSONObject(AskQuestions.SPEC))
+                localTools?.specsFor(purpose)?.let { s -> for (i in 0 until s.length()) put(s.get(i)) }
+                if (localTools != null && purpose.startsWith("consult_")) put(org.json.JSONObject(AskQuestions.SPEC))
             }.takeIf { it.length() > 0 }
             val useTools = toolSpecs != null
             var round = 0
@@ -166,7 +166,7 @@ object AiClient {
                             toolQuery = describeCall(call)
                         )
                         onProgress(produced + pending)
-                        val result = if (localTools != null && call.name in localTools.names) {
+                        val result = if (localTools != null && localTools.handles(purpose, call.name)) {
                             val out = runCatching { localTools.run(call.name, call.arguments) }
                                 .getOrElse { "$TOOL_FAILED${it.message ?: it.javaClass.simpleName}" }
                             pending.copy(content = out)

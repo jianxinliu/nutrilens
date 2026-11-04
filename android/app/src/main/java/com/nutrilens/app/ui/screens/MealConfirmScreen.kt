@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.engine.MealLog
 import com.nutrilens.engine.MealFood
@@ -42,7 +46,7 @@ import com.nutrilens.app.vm.AllergyAdvisor
 import com.nutrilens.app.vm.MainViewModel
 
 @Composable
-fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(), frequentFoods: List<MealFood> = emptyList(), onBack: () -> Unit) {
+fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(), frequentFoods: List<MealFood> = emptyList(), lookupLoading: Set<String> = emptySet(), lookupError: String? = null, onBack: () -> Unit) {
     val draft by vm.mealDraft.collectAsStateWithLifecycle()
     val searchResults by vm.mealSearchResults.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -62,13 +66,30 @@ fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(),
         }
         Column(Modifier.padding(horizontal = Spacing.screenH), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             current.imagePath?.let { ScanImagePreview(path = it) }
-            if (current.unmatchedNames.isNotEmpty()) {
+            if (current.unmatchedNames.isNotEmpty() || lookupLoading.isNotEmpty()) {
                 AppCard {
-                    Text(
-                        "这些识别项未匹配到本地食物库，请搜索并添加：${current.unmatchedNames.joinToString("、")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    if (lookupLoading.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(Spacing.sm))
+                            Text(
+                                "正在查证：${lookupLoading.joinToString("、")}…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (current.unmatchedNames.isNotEmpty()) Spacer(Modifier.height(Spacing.xs))
+                    }
+                    if (current.unmatchedNames.isNotEmpty()) {
+                        Text(
+                            "以下识别项本地库没有，AI 未查到或还在补充，可手动搜索添加：${current.unmatchedNames.joinToString("、")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    lookupError?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             SectionHeader(

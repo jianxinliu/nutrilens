@@ -17,6 +17,12 @@ internal object ConsultStarters {
     private val GOAL_WORDS = listOf("减脂", "减肥", "增重", "增肌", "控糖", "血糖", "备孕", "孕期")
     private val HEALTH_WORDS = listOf("高血压", "高血脂", "痛风", "过敏", "乳糖", "素食", "糖尿病", "肾病")
 
+    /** 扫描记录里常见的非食品标题，不能套进「适合经常吃吗」。 */
+    private val NON_FOOD_TITLES = listOf(
+        "营养成分表", "配料表", "食品标签", "识别结果", "标签", "未知", "未识别",
+        "nutrition", "ingredient", "label"
+    )
+
     fun build(
         scanTitles: List<String>,
         mealCount: Int,
@@ -28,7 +34,7 @@ internal object ConsultStarters {
         val slot = slotOf(now)
         val out = LinkedHashSet<String>()
 
-        scanTitles.firstOrNull { it.isNotBlank() }?.let { title ->
+        scanTitles.firstOrNull { isFoodTitle(it) }?.let { title ->
             out += "「${title.take(14)}」适合经常吃吗？"
         }
         if (mealCount > 0) {
@@ -50,6 +56,14 @@ internal object ConsultStarters {
         }
 
         return (out.toList() + timeQuestions(slot) + DEFAULT).distinct().take(3)
+    }
+
+    /** 真食品名才可套进「适合经常吃吗」；纯标签类标题会生成怪句。 */
+    internal fun isFoodTitle(title: String): Boolean {
+        val t = title.trim()
+        if (t.length < 2) return false
+        val lower = t.lowercase()
+        return NON_FOOD_TITLES.none { lower == it.lowercase() || lower.startsWith(it.lowercase()) }
     }
 
     /** 当前时段：一天里不同时间，用户打开咨询页想问的事不一样。 */

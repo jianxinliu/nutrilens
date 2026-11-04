@@ -38,6 +38,7 @@ import com.nutrilens.app.data.MemoryEntity
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.Analyzer
 import com.nutrilens.engine.IngredientAnalysis
+import com.nutrilens.engine.FoodStandardLibrary
 import com.nutrilens.engine.IngredientParser
 import com.nutrilens.engine.LabelParser
 import kotlinx.coroutines.Dispatchers
@@ -368,6 +369,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _foodLookupError = MutableStateFlow<String?>(null)
     val foodLookupError: StateFlow<String?> = _foodLookupError.asStateFlow()
 
+    /** 百科/结果页触发的标准查证：query → 是否进行中。 */
+    private val _standardLookupLoading = MutableStateFlow(false)
+    val standardLookupLoading: StateFlow<Boolean> = _standardLookupLoading.asStateFlow()
+    private val _standardLookupHint = MutableStateFlow<String?>(null)
+    val standardLookupHint: StateFlow<String?> = _standardLookupHint.asStateFlow()
+    /** 自定义标准入库后递增，驱动百科页 remember 刷新。 */
+    private val _standardExtrasVersion = MutableStateFlow(0)
+    val standardExtrasVersion: StateFlow<Int> = _standardExtrasVersion.asStateFlow()
+    private var lastStandardLookupQuery: String? = null
+
     init {
         // 让纯函数式的编解码/统计也能解析到补充食物。
         viewModelScope.launch { customFoods.collect { MealCatalog.setExtras(it) } }
@@ -375,6 +386,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             customStandardDao.observeAll().collect { rows ->
                 com.nutrilens.engine.FoodStandardLibrary.setExtras(rows.map { it.toStandard() })
+                _standardExtrasVersion.value = _standardExtrasVersion.value + 1
             }
         }
     }
@@ -442,17 +454,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val memories: StateFlow<List<MemoryEntity>> =
         memoryRepo.memories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 咨询页开场问题：按最近扫描/饮食/记忆/咨询生成，数据不足时回落到通用问题。 */
-    val consultStarters: StateFlow<List<String>> by lazy {
-        kotlinx.coroutines.flow.combine(historyForDisplay, mealsToday, memories, consultSessions) { h, meals, mems, consults ->
-            ConsultStarters.build(
-                scanTitles = h.map { it.title },
-                mealCount = meals.size,
-                mealKcal = meals.mapNotNull { it.kcalMid }.sum(),
-                memoryTexts = mems.filter { it.status == com.nutrilens.app.data.MemoryEntity.STATUS_ACTIVE }.map { it.content },
-                recentConsultTitle = consults.firstOrNull()?.title
-            )
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, ConsultStarters.DEFAULT)
+    /** 咨询页开场问题：由 AI 根据最近使用上下文总结；失败时回落本地时段问题。 */
+    private val _consultStarters = MutableStateFlow(ConsultStarters.DEFAULT)
+    val consultStarters: StateFlow<List<String>> = _consultStarters.asStateFlow()
+    private var startersJob: Job? = null
+    private var lastStartersFingerprint: String? = null
+
+    /** 打开咨询空态或数据变化时刷新开场问题（去抖，相同上下文不重复请求）。 */
+    fun refreshConsultStarters(force: Boolean = false) {
+        startersJob?.cancel()
+        startersJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(if (force) 0 else 400)
+            val h = historyForDisplay.value
+            val meals = mealsToday.value
+            val mems = memories.value.filter { it.status == MemoryEntity.STATUS_ACTIVE }
+            val consults = consultSessions.value
+            val scanTitles = h.map { it.title }.filter { ConsultStarters.isFoodTitle(it) }.take(5)
+            val mealCount = meals.size
+            val mealKcal = meals.mapNotNull { it.kcalMid }.sum().toInt()
+            val memoryTexts = mems.map { it.content }.take(4)
+            val recentTitle = consults.firstOrNull()?.title
+            val slot = ConsultStarters.slotOf(System.currentTimeMillis())
+            val fingerprint = listOf(scanTitles.joinToString(), mealCount, mealKcal, memoryTexts.joinToString(), recentTitle, slot).joinToString("|")
+            if (!force && fingerprint == lastStartersFingerprint && _consultStarters.value !== ConsultStarters.DEFAULT) return@launch
+            // 先放本地回落，避免空态空白
+            val fallback = ConsultStarters.build(scanTitles, mealCount, mealKcal.toDouble(), memoryTexts, recentTitle)
+            if (_consultStarters.value == ConsultStarters.DEFAULT || force) _consultStarters.value = fallback
+            val cfg = settings.aiSettingsFlow.first()
+            if (!cfg.isConfigured) {
+                _consultStarters.value = fallback
+                lastStartersFingerprint = fingerprint
+                return@launch
+            }
+            val text = AiClient.completeText(
+                cfg.copy(temperature = 0.3),
+                com.nutrilens.app.ai.ConsultStarterAi.SYSTEM_PROMPT,
+                com.nutrilens.app.ai.ConsultStarterAi.userText(scanTitles, mealCount, mealKcal, memoryTexts, recentTitle, slot),
+                com.nutrilens.app.ai.ConsultStarterAi.MAX_TOKENS,
+                com.nutrilens.app.ai.ConsultStarterAi.TIMEOUT_MS,
+                com.nutrilens.app.ai.AiPurpose.CONSULT_STARTERS
+            ).getOrNull()
+            val generated = com.nutrilens.app.ai.ConsultStarterAi.parse(text)
+            _consultStarters.value = if (generated.size >= 3) generated else fallback
+            lastStartersFingerprint = fingerprint
+        }
     }
 
     /** 仅从用户个人资料与目标记忆提取完整画像；否则使用通用成人参考值。 */
@@ -892,7 +937,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun navigate(screen: Screen) {
-        if (screen == Screen.CONSULT) _aiTopic.value = AiTopic.GENERAL
+        if (screen == Screen.CONSULT) {
+            _aiTopic.value = AiTopic.GENERAL
+            // 底部「咨询」tab 走 navigate，不经过 openConsult；空态时同样要刷新开场问题
+            if (_generalAi.value.messages.isEmpty()) refreshConsultStarters()
+        }
         _ui.update { it.copy(screen = screen, error = null) }
         if (screen == Screen.MEAL) refreshDayReview()
     }
@@ -1487,7 +1536,76 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openFoodStandards(code: String? = null) {
         standardReturn = if (code != null) _ui.value.screen else Screen.HOME
         _standardCode.value = code
+        _standardLookupHint.value = null
         _ui.update { it.copy(screen = Screen.FOOD_STANDARDS, error = null) }
+        // 结果页点进来的标准号本地没有时，自动联网补一条，避免只显示「没有」
+        if (!code.isNullOrBlank() && FoodStandardLibrary.byCode(code) == null) {
+            lookupMissingStandard(code)
+        }
+    }
+
+    /** 百科空搜或结果页缺标准时：AI 联网核对后写入 custom_standard。 */
+    fun lookupMissingStandard(query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        if (_standardLookupLoading.value && lastStandardLookupQuery == q) return
+        lastStandardLookupQuery = q
+        _standardLookupLoading.value = true
+        _standardLookupHint.value = "正在联网查「$q」…"
+        viewModelScope.launch {
+            try {
+                val cfg = settings.aiSettingsFlow.first()
+                if (!cfg.isConfigured) {
+                    _standardLookupHint.value = "未配置 AI，无法自动补充标准"
+                    return@launch
+                }
+                val history = listOf(
+                    com.nutrilens.app.ai.AiMessage(role = "system", content = com.nutrilens.app.ai.StandardLookup.SYSTEM_PROMPT),
+                    com.nutrilens.app.ai.AiMessage(role = "user", content = com.nutrilens.app.ai.StandardLookup.userText(q))
+                )
+                val out = AiClient.converse(
+                    cfg.copy(webSearch = true, temperature = 0.0),
+                    history,
+                    com.nutrilens.app.ai.AiPurpose.LOOKUP_STANDARD,
+                    null
+                ) {}.getOrElse { throw IllegalStateException(it.message ?: "查证失败") }
+                val text = out.messages.lastOrNull { it.role == "assistant" && it.toolCalls.isEmpty() }?.content.orEmpty()
+                val found = com.nutrilens.app.ai.StandardLookup.parse(text)
+                if (found.isEmpty()) {
+                    _standardLookupHint.value = "没查到「$q」对应的公开标准，可换关键词或去咨询里问"
+                    return@launch
+                }
+                withContext(Dispatchers.IO) {
+                    found.forEach { s ->
+                        customStandardDao.insert(
+                            com.nutrilens.app.data.CustomStandardEntity(
+                                code = s.code,
+                                year = s.year,
+                                title = s.title,
+                                category = s.category,
+                                kind = s.kind,
+                                scope = s.scope,
+                                keyPointsJson = com.nutrilens.app.data.CustomStandards.encodeList(s.keyPoints),
+                                grades = s.grades,
+                                howToPick = s.howToPick,
+                                relatedJson = com.nutrilens.app.data.CustomStandards.encodeList(s.related),
+                                sourcesJson = com.nutrilens.app.data.CustomStandards.encodeList(s.sources),
+                                createdAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                }
+                val first = found.first()
+                _standardCode.value = first.code
+                _standardLookupHint.value = "已补充 ${found.joinToString("、") { it.code + " " + it.title }}"
+                showMessage("已写入标准库：${first.code} ${first.title}", AppMessageTone.SUCCESS)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _standardLookupHint.value = "查证失败：${t.message ?: "网络错误"}"
+            } finally {
+                _standardLookupLoading.value = false
+            }
+        }
     }
 
     fun dismissError() {
@@ -1593,6 +1711,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openConsult() {
         _aiTopic.value = AiTopic.GENERAL
         _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
+        if (_generalAi.value.messages.isEmpty()) refreshConsultStarters()
     }
 
     /** AI 页返回到对应的结果页。 */
@@ -1746,6 +1865,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         consultSessionId = null
         _currentConsultId.value = null
         _ui.update { it.copy(screen = Screen.CONSULT) }
+        refreshConsultStarters(force = true)
     }
 
     /** 打开历史会话。 */

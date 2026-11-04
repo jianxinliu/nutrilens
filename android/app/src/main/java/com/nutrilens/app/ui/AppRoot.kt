@@ -91,6 +91,9 @@ fun AppRoot(vm: MainViewModel) {
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val standardCode by vm.standardCode.collectAsStateWithLifecycle()
+    val standardLookupLoading by vm.standardLookupLoading.collectAsStateWithLifecycle()
+    val standardLookupHint by vm.standardLookupHint.collectAsStateWithLifecycle()
+    val standardExtrasVersion by vm.standardExtrasVersion.collectAsStateWithLifecycle()
     val productInfo by vm.productInfo.collectAsStateWithLifecycle()
     val productNutrition by vm.productNutrition.collectAsStateWithLifecycle()
     val productIngredients by vm.productIngredients.collectAsStateWithLifecycle()
@@ -335,7 +338,8 @@ fun AppRoot(vm: MainViewModel) {
                     reviewError = productReviewError,
                     onRetryReview = vm::reviewProduct,
                     onBack = { vm.navigate(Screen.HOME) },
-                    onOpenAi = vm::openAiAdvisor,
+                    // 必须走 openProductConsult：把当前产品/营养/配料带进咨询，避免 AI 说「没有识别结果」
+                    onOpenAi = vm::openProductConsult,
                     aiConfigured = aiCfg.isConfigured,
                     onOpenStandard = { code -> vm.openFoodStandards(code) },
                     sourceLabel = productSourceLabel
@@ -357,7 +361,11 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.FOOD_STANDARDS -> FoodStandardScreen(
                     onBack = { vm.back() },
-                    initialCode = standardCode
+                    initialCode = standardCode,
+                    extrasVersion = standardExtrasVersion,
+                    lookupLoading = standardLookupLoading,
+                    lookupHint = standardLookupHint,
+                    onLookupMissing = vm::lookupMissingStandard
                 )
                 Screen.ABOUT -> AboutScreen(onBack = { vm.navigate(Screen.SETTINGS) })
                 Screen.MEMORY -> MemoryScreen(

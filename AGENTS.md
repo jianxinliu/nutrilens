@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.26`（versionCode 32）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.27`（versionCode 33）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -148,7 +148,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 11. 相机与功耗（2026-11-02）
 
-- 扫描页相机**默认自动开启**：拍照入口是首页「拍照识别」按钮，进入即申请权限并开启相机（`ScanScreen` 内 `LaunchedEffect(Unit)`）。权限被拒时显示「相机未开启」面板与「开启相机拍照」按钮兜底。界面按原生相机排布：顶部左侧关闭(X)、右侧相册（扫条码模式隐藏），底部变焦(1x/2x/3x)+补光、居中大快门（扫条码模式隐藏）、模式文字标签（拍照识别 / 扫条码）。
+- 扫描页相机**默认自动开启**：拍照入口是首页「拍照识别」按钮，进入即申请权限并开启相机（`ScanScreen` 内 `LaunchedEffect(Unit)`）。权限被拒时显示「相机未开启」面板与「开启相机拍照」按钮兜底。界面按原生相机排布：顶部左侧关闭(X)、右侧相册，底部变焦(1x/2x/3x)+补光、居中大快门；「扫条码」模式 UI 已实现但默认隐藏（`SHOW_BARCODE_TAB=false`）。
 - **30 秒无操作自动关相机**（`ScanScreen` 里 `idleTick` + `LaunchedEffect(cameraOn, idleTick)`），命中后 Toast 提示并回到「相机未开启」面板。
 - `CameraCaptureController.release()` 必须 `provider.unbindAll()`：只把 `camera` 置空不会停止预览取流，用例绑在 Activity 生命周期上，离开页面会继续出帧（实测相机 HAL 28% CPU + 传感器 16%，手机发烫）。
 
@@ -162,7 +162,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 实现：`ai/AskQuestion.kt`（`AskQuestion`/`AskRequest`/`AskQuestions.parse|answerJson|SPEC`，内置 `MiniJson` 极简解析，单测不依赖 org.json）、`AiClient.converse` 返回 `ConverseResult(messages, ask)` 并在遇到该工具时中断等待、`vm/MainViewModel.submitAskAnswers/skipAsk`（用 `launchAi(t, replayOverride)` 续跑）、`ui/AskQuestionCard.kt`、`ui/screens/AiAdvisorScreen.kt` 渲染 `ai.pendingAsk`。
 - 输入框始终保留：用户可以直接打字作答。组件只是输入方式，最终都转成文字给模型：选项答案走 `answerText`（「问：…\n答：…」），打字答案走 `freeAnswerText`，两者对模型没有区别，不做额外说明。
 - 作答后会话里留一行工具记录，**问题与答案都要有**（`AskQuestions.summary`/`typedSummary`，如「问答：减脂节奏=温和减脂 · 活动量=久坐为主」「问答：目标、活动量 → 已跳过」），与读取记忆等工具一致。
-- 咨询页开场问题（空态三张卡片）由 `vm/ConsultStarters.kt` 本地生成：最近扫描的食品名、当天餐食热量、记忆里的目标/健康状况、最近一次咨询标题；数据不足时按当前时段（早餐/上午/午餐/下午/晚餐/晚上/深夜）给三类问题，再回落通用三条。餐食提示也随时段变化（早上提示午餐、中午提示晚餐）。不额外调用模型。
+- 咨询页开场问题（空态三张卡片，1.3.27）：优先由 `ai/ConsultStarterAi.kt` 根据最近扫描（过滤「营养成分表」等非食品标题）、当天餐食、记忆、最近咨询与当前时段总结生成；失败或未配置 AI 时回落 `vm/ConsultStarters.kt` 本地模板。打开咨询空态 / 新建会话时触发 `refreshConsultStarters`。
 - 回答语言：设置里可选「跟随系统（默认）/中文/English」(`AiSettings.language`、`KEY_AI_LANGUAGE`)，由 `AgentPrompt.languageRule()` 注入；回答正文与追问卡片用同一种语言。
 - 注意：模型同一轮可能同时调用其他工具，必须先执行其余工具，再为提问工具保留未回传状态，否则 DeepSeek 返回 HTTP 400（assistant tool_calls 必须被每条 tool_call_id 的 tool 消息应答）。
 - 分步作答：一个问题时平铺，多个问题改成一步一题（进度 N/M + 上一个/下一个，末步提交）。
@@ -197,7 +197,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 明确重量与碗量估算（2026-11-04）：手动/拍照记录时，描述里出现「5g / 200ml / 一小包 25 克」等数字+单位，`MealVision` 会换算成克填进 `grams`；只说「小半碗 / 一个鸡蛋」时按常识估算克数。`MealFoodEntry.grams` 优先于份量档位（`MealLog.nutritionFor(food, portion, grams)`），确认页显示实际克数；用户改档位即清空克数覆盖。`itemsJson` 同时写 `grams`（有效克数）与 `gramsOverride`（仅覆盖时非空），旧记录兼容。
 - 周视图与本地洞察：饮食页「近 7 天」展示每日能量柱状与本地规则提示（记录天数、平均能量/蛋白质是否偏离目标、钠偏高天数），点开进入 `MealWeekScreen` 按天展开当天餐食；常吃组合由 `vm/MealCombos.kt` 按「餐次+食物集合」聚合（≥2 次才显示）；均纯本地计算不联网（有单测）。
 - 本地库没有的食物（2026-11-04）：识别结果里未匹配到内置/补充库的食物，确认页会自动让模型查证（`ai/FoodLookup.kt`，用途 `AiPurpose.LOOKUP_FOOD`，该用途只挂联网检索工具，不挂本地工具），把每 100g 营养估算写入 `custom_food` 表并自动加入当前草稿（份额取中份，用户可改），随后从「未匹配」列表移除。写入前按规范化名称去重；补充食物直接并入本地库参与搜索与匹配（不单列管理入口），全部存于 `custom_food` 表。查证失败或未配置 AI 时保留在未匹配列表，可手动搜索添加。运行期总目录用 `vm/MealCatalog.kt`（内置 + custom_food 内存并集），让统计/解码等纯函数也能解析补充食物。
-- 条码扫描（1.3.26）：拍照识别页底部切「扫条码」→ CameraX ImageAnalysis + ML Kit（EAN-13/8、UPC-A/E、Code128）限频识别 → `OpenFoodFacts.lookup` 转成 `ProductRecord` → 同一 `PRODUCT_RESULT` 页（副标题「条码 · Open Food Facts · {code}」）；钠 g→mg、仅有盐时按 ×400 估钠；中文名/配料优先；查不到或信息不完整提示改拍照。依赖 `com.google.mlkit:barcode-scanning:17.3.0`；`ai/OpenFoodFacts.kt` 有单测。国内商品覆盖不均，拍照仍是兜底。
+- 条码扫描（1.3.26 实现，1.3.27 起入口默认隐藏）：底层仍是拍照识别页切「扫条码」→ CameraX ImageAnalysis + ML Kit（EAN-13/8、UPC-A/E、Code128）→ `OpenFoodFacts.lookup` → 同一 `PRODUCT_RESULT` 页；`ScanScreen.SHOW_BARCODE_TAB=false` 暂不展示入口（国内商品在公开库覆盖不足），有国内数据源后再放开。依赖 `com.google.mlkit:barcode-scanning:17.3.0`。
 - 暂未实现：参照物提示、餐食摘要写入记忆。多图已支持（见 §4）；周视图与常吃组合已实现（1.3.25）。研究与方案仍见 `docs/MEAL_LOG_RESEARCH.md`。
 
 ## 14. 食品标准百科（2026-11-04）
@@ -205,7 +205,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 数据在 engine：`FoodStandards.kt`（`data class FoodStandard` + `object FoodStandardLibrary`：`normalize`/`extractCodes`/`byCode`/`matchLabel`/`search`/`enterpriseNote`）与 `FoodStandardsData.kt` 汇总四个分组文件（General/Condiment/Staple/Drink），去重后共 52 条（分组间有交叉引用，`FoodStandardsData.all` 按标准号去重）。
 - `CODE_REGEX` 必须声明在 `entries` 之前：数据去重会调用 `normalize()`，顺序反了会在类初始化时空指针（2026-11-04 踩过）。
 - 内容口径：讲区别和怎么挑，不打分、不评价品牌；年份或条款没核实的写进 `pending`，界面显示「待核对」。版本号按公开目录核对过（截至 2026-09 的食品伙伴网目录）；标准全文（条款与限值）目前拿不到，页面顶部已注明「条款与限值按公开资料整理，以标准原文为准」。`keyPoints` 要写具体限值或条件（如「蛋白质 ≥2.9 g/100g」「亚硝酸盐残留 ≤30 mg/kg」），不要只写「应符合标准要求」这类空话。
-- AI 自动补充：`custom_standard` 表存 AI 联网核对后的细分标准（如 GB/T 19266 五常大米），启动时并入 `FoodStandardLibrary.setExtras`，界面标「AI 补充」；模型用工具 `save_standard` 写入（校验标准号格式，同号覆盖）。用户问到自己城市/品类的地方标准、或库里没有的更新版本时，让模型联网确认后写入，而不是写死在内置数据里。
+- AI 自动补充（1.3.27）：`custom_standard` 表存 AI 联网核对后的细分标准（如 GB/T 19266 五常大米），启动时并入 `FoodStandardLibrary.setExtras`，`standardExtrasVersion` 递增驱动百科页刷新，界面标「AI 补充」。入口：①百科空搜自动触发 `lookupMissingStandard`（`ai/StandardLookup.kt`，用途 `LOOKUP_STANDARD`）；②结果页点未知标准号进百科时自动查；③咨询里模型用工具 `save_standard` 写入（校验标准号，同号覆盖）。限值不确定写 `pending`，不编造。
 - 识别核对：产品标注执行标准时，`ProductReview` 会要求模型对照【标准要点】判断类型与指标是否相符；明显不符时只提示「可能不符，建议核实」，不断言违法或造假。
 - **待办（2026-11-04 暂缓）标准条款与限值逐条核对**：52 条的版本号、现行状态已对照公开目录核对；条款数值尚未核对。阻塞原因：①`openstd.samr.gov.cn` 不收录食品安全国家标准；②食品伙伴网只有元数据，正文需登录/下载，预览页请求超时；③联网搜索工具 `web_search` 返回 HTTP 401（endpoint `https://api.deepseek.com/anthropic/v1/messages`），无法换源检索。后续可选路径：走标准出版社或伙伴网会员拿到全文后逐条替换 `keyPoints` 里的限值并清掉 `pending`；在此之前页面保留「条款与限值按公开资料整理，以标准原文为准」的说明，不要把未核实数值表述为已核实。
 - 入口：首页「食品标准百科」；扫描结果页执行标准号可点击（`MainViewModel.openFoodStandards(code)`，返回到来源页）；AI 工具 `lookup_standard`；`ProductReview.userText` 注入匹配到的【标准要点】。

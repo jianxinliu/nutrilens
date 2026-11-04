@@ -88,15 +88,33 @@ fun ProductResultScreen(
                 SectionHeader(title = "产品信息")
                 Spacer(Modifier.height(Spacing.xs))
                 InfoRow("生产厂家", product.manufacturer)
-                InfoRow("执行标准", product.standardCode)
                 if (product.standardCode.isNotBlank()) {
                     val codes = standards.map { it.code }.ifEmpty { FoodStandardLibrary.extractCodes(product.standardCode).take(3) }
-                    Row(Modifier.fillMaxWidth().padding(start = 72.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        codes.forEach { code ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "执行标准",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(72.dp)
+                        )
+                        Text(
+                            product.standardCode,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(Spacing.xs))
+                        codes.take(2).forEach { code ->
                             val known = FoodStandardLibrary.byCode(code)
-                            TextButton(onClick = { onOpenStandard(code) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                            TextButton(
+                                onClick = { onOpenStandard(code) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) {
                                 Text(
-                                    if (known != null) "查看 ${known.code} ›" else "查 $code ›",
+                                    if (known != null) "查看 ›" else "补充 ›",
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }

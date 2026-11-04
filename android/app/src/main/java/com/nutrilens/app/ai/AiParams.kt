@@ -14,7 +14,8 @@ object AiParams {
         AiPurpose.RECOGNIZE_INGREDIENTS,
         AiPurpose.RECOGNIZE_MEAL,
         AiPurpose.RECOGNIZE_PRODUCT,
-        AiPurpose.LOOKUP_FOOD
+        AiPurpose.LOOKUP_FOOD,
+        AiPurpose.LOOKUP_STANDARD
     )
 
     /** 写作类但要求克制、不编造，温度压低。 */
@@ -22,7 +23,8 @@ object AiParams {
         AiPurpose.REVIEW_MEAL,
         AiPurpose.REVIEW_DAY,
         AiPurpose.REVIEW_PRODUCT,
-        AiPurpose.CONSULT_TITLE
+        AiPurpose.CONSULT_TITLE,
+        AiPurpose.CONSULT_STARTERS
     )
 
     /** 解读标签、咨询，需要一点表达变化，但不该天马行空。 */

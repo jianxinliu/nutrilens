@@ -83,6 +83,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 公开条码库国内覆盖不足，入口默认关闭；底层扫码/查询代码保留，有国内源后再打开。 */
+private const val SHOW_BARCODE_TAB = false
+
 @Composable
 fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -104,6 +107,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     // 入口已从「首页拍照按钮」进入，用户点进来即是要拍照：进入后直接开启相机，无需再点一次按钮。
     LaunchedEffect(Unit) {
+        if (!SHOW_BARCODE_TAB && ui.scanMode == ScanMode.BARCODE) vm.setScanMode(ScanMode.NUTRITION)
         if (hasPermission) cameraOn = true
         else permLauncher.launch(Manifest.permission.CAMERA)
     }
@@ -327,17 +331,20 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 } else {
                     Spacer(Modifier.height(8.dp))
                 }
-                ModeTabs(
-                    selected = ui.scanMode,
-                    enabled = !ui.processing,
-                    onSelect = { mode ->
-                        if (mode == ScanMode.BARCODE) {
-                            shots.clear()
-                            controller.enhanceLive = false
+                // 公开条码库国内覆盖不足，入口先藏起；底层 ML Kit / OFF 仍保留，有国内源后再开。
+                if (SHOW_BARCODE_TAB) {
+                    ModeTabs(
+                        selected = ui.scanMode,
+                        enabled = !ui.processing,
+                        onSelect = { mode ->
+                            if (mode == ScanMode.BARCODE) {
+                                shots.clear()
+                                controller.enhanceLive = false
+                            }
+                            vm.setScanMode(mode)
                         }
-                        vm.setScanMode(mode)
-                    }
-                )
+                    )
+                }
             }
         }
     }

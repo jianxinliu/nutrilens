@@ -40,6 +40,16 @@ class ConsultStartersTest {
     }
 
     @Test
+    fun skipsNonFoodScanTitles() {
+        val list = ConsultStarters.build(
+            listOf("营养成分表", "配料表", "每日坚果混合装"),
+            0, 0.0, emptyList(), null, at(8)
+        )
+        assertTrue(list.none { it.contains("营养成分表") || it.contains("配料表") })
+        assertTrue(list.any { it.contains("每日坚果") })
+    }
+
+    @Test
     fun usesGoalAndHealthMemories() {
         val list = ConsultStarters.build(emptyList(), 1, 500.0, listOf("目标：减脂", "高血压，需要少盐"), null)
         assertTrue(list.any { it.contains("减脂") })

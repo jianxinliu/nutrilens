@@ -66,10 +66,13 @@ object AiPurpose {
     const val RECOGNIZE_MEAL = "recognize_meal"
     const val RECOGNIZE_PRODUCT = "recognize_product"
     const val LOOKUP_FOOD = "lookup_food"
+    const val LOOKUP_STANDARD = "lookup_standard"
     const val REVIEW_PRODUCT = "review_product"
 
     /** 用一句话概括这段咨询，作为历史列表标题。 */
     const val CONSULT_TITLE = "consult_title"
+    /** 咨询页空态三个开场问题。 */
+    const val CONSULT_STARTERS = "consult_starters"
     const val REVIEW_MEAL = "review_meal"
     const val REVIEW_DAY = "review_day"
     const val CONSULT_NUTRITION = "consult_nutrition"
@@ -83,7 +86,9 @@ object AiPurpose {
         RECOGNIZE_MEAL -> "识别餐食"
         RECOGNIZE_PRODUCT -> "识别食品标签"
         LOOKUP_FOOD -> "查证食物营养"
+        LOOKUP_STANDARD -> "查证食品标准"
         REVIEW_PRODUCT -> "食品综合解读"
+        CONSULT_STARTERS -> "咨询开场问题"
         REVIEW_MEAL -> "单餐饮食点评"
         REVIEW_DAY -> "当日饮食总结"
         CONSULT_NUTRITION -> "营养解读 / 追问"

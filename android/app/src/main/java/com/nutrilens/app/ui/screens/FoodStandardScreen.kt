@@ -53,16 +53,25 @@ private fun kindTone(kind: String): StatusTone = when {
 /**
  * 食品标准百科：按标准号、名称或品类查询。
  * [initialCode] 非空时（从扫描结果点进来）直接展开对应条目。
+ * 本地搜不到时可 [onLookupMissing] 联网补充；[lookupLoading]/[lookupHint] 显示进度。
  */
 @Composable
-fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
-    val initial = remember(initialCode) { initialCode?.let { FoodStandardLibrary.byCode(it) } }
+fun FoodStandardScreen(
+    onBack: () -> Unit,
+    initialCode: String? = null,
+    extrasVersion: Int = 0,
+    lookupLoading: Boolean = false,
+    lookupHint: String? = null,
+    onLookupMissing: ((String) -> Unit)? = null
+) {
+    val initial = remember(initialCode, extrasVersion) { initialCode?.let { FoodStandardLibrary.byCode(it) } }
     var query by remember(initialCode) { mutableStateOf(initial?.code ?: "") }
-    var expandedCode by remember(initialCode) { mutableStateOf(initial?.code) }
+    var expandedCode by remember(initialCode, extrasVersion) { mutableStateOf(initial?.code ?: FoodStandardLibrary.byCode(initialCode.orEmpty())?.code) }
     var category by remember(initialCode) {
         mutableStateOf(initial?.let { FoodStandardLibrary.browseCategory(it) } ?: "全部")
     }
-    val sections = remember(query, category) {
+    // 补充入库后 extrasVersion 变化，重新搜
+    val sections = remember(query, category, extrasVersion) {
         if (query.isBlank()) {
             FoodStandardLibrary.browseCategories.drop(1)
                 .filter { category == "全部" || it == category }
@@ -76,6 +85,24 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
     }
     val results = sections.flatMap { it.second }
     val enterprise = remember(initialCode) { initialCode?.let { FoodStandardLibrary.enterpriseNote(it) } }
+    // 从结果页点进来且库里刚补上时，自动展开
+    androidx.compose.runtime.LaunchedEffect(extrasVersion, initialCode) {
+        if (!initialCode.isNullOrBlank()) {
+            FoodStandardLibrary.byCode(initialCode)?.code?.let { expandedCode = it; query = it }
+        }
+    }
+    // 空搜自动联网补：同一关键词只自动触发一次；换词可再查
+    var autoTriedFor by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(query, results.size, lookupLoading) {
+        val q = query.trim()
+        if (onLookupMissing != null && q.length >= 2 && results.isEmpty() && !lookupLoading && autoTriedFor != q) {
+            kotlinx.coroutines.delay(600)
+            if (query.trim() == q && FoodStandardLibrary.search(q, limit = 1).isEmpty()) {
+                autoTriedFor = q
+                onLookupMissing(q)
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         AppTopBar(title = "食品标准百科", onBack = onBack)
@@ -152,7 +179,40 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (results.isEmpty()) {
+            if (lookupHint != null || lookupLoading) {
+                item {
+                    Text(
+                        lookupHint ?: "正在联网查询…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (results.isEmpty() && query.isNotBlank() && !lookupLoading) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Text(
+                            "本地没有「${query.trim()}」。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (onLookupMissing != null) {
+                            Text(
+                                "用 AI 联网补充 ›",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clickable { onLookupMissing(query.trim()) }
+                            )
+                        } else {
+                            Text(
+                                "换个关键词，或点「全部」看看。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else if (results.isEmpty() && query.isBlank()) {
                 item {
                     Text(
                         "没有匹配的标准。换个关键词，或点「全部」看看。",

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -65,33 +67,35 @@ fun FoodStandardScreen(
     onLookupMissing: ((String) -> Unit)? = null
 ) {
     val initial = remember(initialCode, extrasVersion) { initialCode?.let { FoodStandardLibrary.byCode(it) } }
-    var query by remember(initialCode) { mutableStateOf(initial?.code ?: "") }
-    var expandedCode by remember(initialCode, extrasVersion) { mutableStateOf(initial?.code ?: FoodStandardLibrary.byCode(initialCode.orEmpty())?.code) }
+    // 未知标准号也要填进搜索框，避免补库时下面还铺整库无关条目
+    var query by remember(initialCode) { mutableStateOf(initial?.code ?: initialCode.orEmpty()) }
+    var expandedCode by remember(initialCode, extrasVersion) {
+        mutableStateOf(initial?.code ?: FoodStandardLibrary.byCode(initialCode.orEmpty())?.code)
+    }
     var category by remember(initialCode) {
         mutableStateOf(initial?.let { FoodStandardLibrary.browseCategory(it) } ?: "全部")
     }
-    // 补充入库后 extrasVersion 变化，重新搜
-    val sections = remember(query, category, extrasVersion) {
-        if (query.isBlank()) {
+    val searching = query.isNotBlank() || lookupLoading
+    val sections = remember(query, category, extrasVersion, lookupLoading) {
+        if (!searching) {
             FoodStandardLibrary.browseCategories.drop(1)
                 .filter { category == "全部" || it == category }
                 .map { it to FoodStandardLibrary.byCategory(it) }
                 .filter { it.second.isNotEmpty() }
         } else {
+            val q = query.trim()
             val base = FoodStandardLibrary.byCategory(category)
-            val hits = FoodStandardLibrary.search(query.trim(), limit = 200).filter { it in base }
+            val hits = if (q.isBlank()) emptyList() else FoodStandardLibrary.search(q, limit = 200).filter { it in base }
             listOf("搜索结果" to hits)
         }
     }
     val results = sections.flatMap { it.second }
     val enterprise = remember(initialCode) { initialCode?.let { FoodStandardLibrary.enterpriseNote(it) } }
-    // 从结果页点进来且库里刚补上时，自动展开
     androidx.compose.runtime.LaunchedEffect(extrasVersion, initialCode) {
         if (!initialCode.isNullOrBlank()) {
             FoodStandardLibrary.byCode(initialCode)?.code?.let { expandedCode = it; query = it }
         }
     }
-    // 空搜自动联网补：同一关键词只自动触发一次；换词可再查
     var autoTriedFor by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(query, results.size, lookupLoading) {
         val q = query.trim()
@@ -130,65 +134,80 @@ fun FoodStandardScreen(
         )
         Spacer(Modifier.height(Spacing.md))
 
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.screenH),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            items(FoodStandardLibrary.browseCategories) { cat ->
-                FilterChip(
-                    selected = category == cat,
-                    onClick = { category = cat; expandedCode = null },
-                    label = { Text(cat) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+        // 搜索/补库时不展示品类筛选，避免误以为还在浏览整库
+        if (!searching) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.screenH),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                items(FoodStandardLibrary.browseCategories) { cat ->
+                    FilterChip(
+                        selected = category == cat,
+                        onClick = { category = cat; expandedCode = null },
+                        label = { Text(cat) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     )
-                )
+                }
             }
+            Spacer(Modifier.height(Spacing.sm))
         }
-        Spacer(Modifier.height(Spacing.sm))
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.screenH),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            item {
-                AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
-                    Text(
-                        enterprise
-                            ?: "先按品类找，再对照包装上的标准号。GB 是强制性国家标准，GB/T 是推荐性国家标准；同一类食品常有多个标准或等级，选购时看清写的是哪一个。\n\n版本号已对照公开目录核对（截至 2026-09）；条款与限值未取得标准全文，按公开资料整理，具体以标准原文为准。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+            if (!searching) {
+                item {
+                    AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                        Text(
+                            enterprise ?: "对照包装上的标准号查看要求。GB 强制，GB/T 推荐；条款以标准原文为准。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
-            if (initialCode != null && initial == null && enterprise == null) {
+
+            if (lookupLoading || lookupHint != null) {
+                item {
+                    AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            if (lookupLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                            Text(
+                                lookupHint ?: "正在联网查询…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!lookupLoading) {
                 item {
                     Text(
-                        "库里暂时没有「$initialCode」，可以按品类找同类标准，或在咨询里问 AI。",
-                        style = MaterialTheme.typography.bodySmall,
+                        if (searching) "匹配 ${results.size} 条" else "共 ${results.size} 条",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            item {
-                Text(
-                    "共 ${results.size} 条",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (lookupHint != null || lookupLoading) {
-                item {
-                    Text(
-                        lookupHint ?: "正在联网查询…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            if (results.isEmpty() && query.isNotBlank() && !lookupLoading) {
+
+            if (lookupLoading && results.isEmpty()) {
+                // 补库中：只显示 Loading，不铺整库、不显示空态按钮
+            } else if (results.isEmpty() && query.isNotBlank()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text(
@@ -205,14 +224,14 @@ fun FoodStandardScreen(
                             )
                         } else {
                             Text(
-                                "换个关键词，或点「全部」看看。",
+                                "换个关键词，或清空后再按品类浏览。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-            } else if (results.isEmpty() && query.isBlank()) {
+            } else if (results.isEmpty() && query.isBlank() && !lookupLoading) {
                 item {
                     Text(
                         "没有匹配的标准。换个关键词，或点「全部」看看。",
@@ -221,24 +240,27 @@ fun FoodStandardScreen(
                     )
                 }
             }
-            sections.forEach { (title, list) ->
-                if (query.isBlank()) {
-                    item(key = "header-$title") {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(top = Spacing.sm)
+
+            if (!(lookupLoading && results.isEmpty())) {
+                sections.forEach { (title, list) ->
+                    if (!searching) {
+                        item(key = "header-$title") {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(top = Spacing.sm)
+                            )
+                        }
+                    }
+                    items(list, key = { it.code }) { std ->
+                        StandardRow(
+                            std = std,
+                            expanded = expandedCode == std.code,
+                            onClick = { expandedCode = if (expandedCode == std.code) null else std.code },
+                            onOpenRelated = { code -> query = code; expandedCode = FoodStandardLibrary.byCode(code)?.code }
                         )
                     }
-                }
-                items(list, key = { it.code }) { std ->
-                    StandardRow(
-                        std = std,
-                        expanded = expandedCode == std.code,
-                        onClick = { expandedCode = if (expandedCode == std.code) null else std.code },
-                        onOpenRelated = { code -> query = code; expandedCode = FoodStandardLibrary.byCode(code)?.code }
-                    )
                 }
             }
             item { Spacer(Modifier.height(Spacing.xl)) }

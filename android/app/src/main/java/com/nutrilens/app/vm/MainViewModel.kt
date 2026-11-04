@@ -62,7 +62,7 @@ enum class Screen {
     HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
     SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
-    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS
+    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK
 }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
@@ -488,6 +488,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val start = cal.timeInMillis
         all.filter { it.eatenAt >= start }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** 近 7 天按天聚合（含当天餐食），供周视图展开；本地计算，不联网。 */
+    val mealWeekDays: StateFlow<List<MealWeekStats.DayDetail>> = mealsLast7Days.map { all ->
+        MealWeekStats.byDay(all, System.currentTimeMillis())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 常吃组合：出现两次以上的同餐次食物集合，供一键重记。 */
+    val mealCombos: StateFlow<List<MealCombos.Combo>> = mealDao.observeAll().map { all ->
+        MealCombos.find(all)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
 
     private val _mealReviews = MutableStateFlow<Map<Long, StoredReview>>(emptyMap())
     val mealReviews: StateFlow<Map<Long, StoredReview>> = _mealReviews.asStateFlow()
@@ -1404,6 +1415,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 打开一条已保存记录的确认页进行编辑：改份量、增删食物后重新计算并覆盖保存。 */
+    /** 用一条常吃组合开一份新草稿（不改动历史记录），直接进确认页。 */
+    fun applyMealCombo(combo: MealCombos.Combo) {
+        if (combo.foods.isEmpty()) return
+        _mealDraft.value = MealDraft(
+            imagePath = null,
+            foods = combo.foods,
+            mealType = combo.mealType,
+            rawJson = "",
+            mealTime = System.currentTimeMillis()
+        )
+        _mealSearchResults.value = emptyList()
+        _ui.update { it.copy(screen = Screen.MEAL_CONFIRM, error = null) }
+    }
+
     fun editMeal(meal: MealEntity) {
         val decoded = MealItemsCodec.decode(meal.itemsJson)
         _mealDraft.value = MealDraft(
@@ -1424,6 +1449,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val target = when (_ui.value.screen) {
             Screen.HOME -> return false
             Screen.MEAL -> Screen.HOME
+            Screen.MEAL_WEEK -> Screen.MEAL
             Screen.MEAL_CONFIRM -> if (_mealDraft.value?.editingMealId != null) Screen.MEAL else Screen.MEAL_SCAN
             Screen.MEAL_SCAN -> Screen.MEAL
             Screen.AI -> when (_aiTopic.value) {

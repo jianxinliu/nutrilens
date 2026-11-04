@@ -10,7 +10,7 @@ import java.util.Locale
  * 近 7 天饮食汇总与本地规则洞察。纯本地计算，不调用模型。
  * 只做描述性提示（记录天数、能量与蛋白质是否偏离目标、钠偏高天数），不做诊断。
  */
-internal object MealWeekStats {
+object MealWeekStats {
 
     data class DayBucket(
         val dateKey: String,
@@ -19,6 +19,16 @@ internal object MealWeekStats {
         val proteinG: Double,
         val sodiumMg: Double,
         val mealCount: Int
+    )
+
+    /** 某一天的汇总 + 当天记录，供周视图展开。 */
+    data class DayDetail(
+        val dateKey: String,
+        val label: String,
+        val kcal: Double,
+        val proteinG: Double,
+        val sodiumMg: Double,
+        val meals: List<com.nutrilens.app.data.MealEntity>
     )
 
     data class Insight(val text: String, val tone: Tone)
@@ -32,6 +42,26 @@ internal object MealWeekStats {
 
     private fun dayKey(ts: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ts))
     private fun label(ts: Long): String = SimpleDateFormat("MM/dd", Locale.US).format(Date(ts))
+
+    /** 近 7 天（含今天）每天一条，带上当天记录，按时间升序。 */
+    fun byDay(meals: List<com.nutrilens.app.data.MealEntity>, now: Long): List<DayDetail> {
+        val grouped = meals.groupBy { dayKey(it.eatenAt) }
+        val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(now) }
+        cal.add(Calendar.DAY_OF_MONTH, -6)
+        return (0 until 7).map {
+            val ts = cal.timeInMillis
+            val key = dayKey(ts)
+            val list = grouped[key].orEmpty().sortedBy { it.eatenAt }
+            DayDetail(
+                dateKey = key,
+                label = label(ts),
+                kcal = list.mapNotNull { it.kcalMid }.sum(),
+                proteinG = list.mapNotNull { it.proteinG }.sum(),
+                sodiumMg = list.mapNotNull { it.sodiumMg }.sum(),
+                meals = list
+            ).also { cal.add(Calendar.DAY_OF_MONTH, 1) }
+        }
+    }
 
     /** 近 7 天（含今天）按天聚合，按时间升序。 */
     fun last7Days(

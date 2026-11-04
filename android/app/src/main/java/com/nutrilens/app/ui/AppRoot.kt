@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.ui.screens.AboutScreen
 import com.nutrilens.app.ui.screens.AdditiveLibraryScreen
+import com.nutrilens.app.ui.screens.MealWeekScreen
 import com.nutrilens.app.ui.screens.FoodStandardScreen
 import com.nutrilens.app.ui.screens.AiAdvisorScreen
 import com.nutrilens.app.ui.screens.AiSettingsScreen
@@ -110,6 +111,8 @@ fun AppRoot(vm: MainViewModel) {
     val foodLookupLoading by vm.foodLookupLoading.collectAsStateWithLifecycle()
     val foodLookupError by vm.foodLookupError.collectAsStateWithLifecycle()
     val mealsLast7Days by vm.mealsLast7Days.collectAsStateWithLifecycle()
+    val mealWeekDays by vm.mealWeekDays.collectAsStateWithLifecycle()
+    val mealCombos by vm.mealCombos.collectAsStateWithLifecycle()
     val mealReviews by vm.mealReviews.collectAsStateWithLifecycle()
     val mealReviewLoading by vm.mealReviewLoading.collectAsStateWithLifecycle()
     val mealReviewError by vm.mealReviewError.collectAsStateWithLifecycle()
@@ -225,6 +228,18 @@ fun AppRoot(vm: MainViewModel) {
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     waterToday = waterToday,
                     onDeleteWater = vm::deleteWater,
+                    combos = mealCombos,
+                    onApplyCombo = vm::applyMealCombo,
+                    onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
+                )
+                Screen.MEAL_WEEK -> MealWeekScreen(
+                    days = mealWeekDays,
+                    target = mealTarget,
+                    targetIsPersonalized = mealTargetIsPersonalized,
+                    onBack = { vm.back() },
+                    onOpenMeal = vm::refreshMealReview,
+                    onEditMeal = vm::editMeal,
+                    onDeleteMeal = vm::deleteMeal,
                 )
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
                 Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, lookupLoading = foodLookupLoading, lookupError = foodLookupError, onBack = { vm.back() })

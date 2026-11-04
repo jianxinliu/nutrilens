@@ -80,7 +80,10 @@ fun MealDayScreen(
     weeklyMeals: List<MealEntity> = emptyList(),
     waterTodayMl: Int = 0,
     waterToday: List<WaterEntity> = emptyList(),
-    onDeleteWater: (WaterEntity) -> Unit = {}
+    onDeleteWater: (WaterEntity) -> Unit = {},
+    combos: List<com.nutrilens.app.vm.MealCombos.Combo> = emptyList(),
+    onApplyCombo: (com.nutrilens.app.vm.MealCombos.Combo) -> Unit = {},
+    onOpenWeek: () -> Unit = {}
 ) {
     val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
     val targetKcal = target.kcal
@@ -281,6 +284,30 @@ fun MealDayScreen(
                 onClick = onAddMeal
             )
 
+            // 常吃组合：一键重记，省去每次重新挑食物
+            if (combos.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.lg))
+                SectionHeader(title = "常吃组合", subtitle = "点一下就按上次的样子再记一次")
+                Spacer(Modifier.height(Spacing.sm))
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    combos.forEach { combo ->
+                        AppCard(contentPadding = Spacing.sm, onClick = { onApplyCombo(combo) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(combo.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                    Text(
+                                        "${combo.mealType} · 记录过 ${combo.count} 次",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text("再记一次", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+
             // 二、今天吃了什么：主内容，紧跟概览
             Spacer(Modifier.height(Spacing.xl))
             SectionHeader(
@@ -349,7 +376,7 @@ fun MealDayScreen(
             Spacer(Modifier.height(Spacing.xl))
             SectionHeader(title = "近 7 天趋势", subtitle = "本地统计")
             Spacer(Modifier.height(Spacing.sm))
-            AppCard {
+            AppCard(onClick = onOpenWeek) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.Bottom) {
                     weekBuckets.forEach { bucket ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -381,7 +408,7 @@ fun MealDayScreen(
                     )
                 }
                 Spacer(Modifier.height(Spacing.xxs))
-                Text("近 7 天基于已记录餐食的本地统计，仅供参考。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("近 7 天基于已记录餐食的本地统计，仅供参考。点开看每天。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

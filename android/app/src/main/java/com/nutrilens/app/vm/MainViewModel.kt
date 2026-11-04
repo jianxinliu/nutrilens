@@ -1060,11 +1060,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 删除 AI 补充的食物（同时从本地库移除，之后可重新查证）。 */
-    fun deleteCustomFood(id: String) {
-        viewModelScope.launch { withContext(Dispatchers.IO) { customFoodDao.deleteById(id) } }
-    }
-
     fun deleteWater(water: WaterEntity) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { waterDao.deleteById(water.id) }

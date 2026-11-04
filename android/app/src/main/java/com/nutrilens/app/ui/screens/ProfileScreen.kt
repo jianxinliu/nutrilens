@@ -17,8 +17,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -55,9 +53,6 @@ fun ProfileScreen(
     themeMode: String,
     fontSize: String,
     onOpenMemory: () -> Unit,
-    customFoodCount: Int = 0,
-    customFoods: List<com.nutrilens.engine.MealFood> = emptyList(),
-    onDeleteCustomFood: (String) -> Unit = {},
     onSetMemoryEnabled: (Boolean) -> Unit,
     onMarkConsentAsked: () -> Unit,
     onOpenAiSettings: () -> Unit,
@@ -71,7 +66,6 @@ fun ProfileScreen(
     lastBackupAt: Long = 0L
 ) {
     var showMemoryConsent by remember { mutableStateOf(false) }
-    var showCustomFoods by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var pendingIncremental by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -115,12 +109,6 @@ fun ProfileScreen(
                         }
                     )
                 }
-            )
-            SettingRow(
-                title = "AI 补充的食物",
-                subtitle = if (customFoodCount > 0) "本地库没有、由 AI 查证补充 $customFoodCount 条 · 点此查看删除" else "识别到新食物时会自动查证并加入本地库",
-                icon = Icons.Filled.AutoAwesome,
-                onClick = { showCustomFoods = true }
             )
         }
 
@@ -253,31 +241,4 @@ fun ProfileScreen(
         )
     }
 
-    if (showCustomFoods) {
-        AlertDialog(
-            onDismissRequest = { showCustomFoods = false },
-            title = { Text("AI 补充的食物") },
-            text = {
-                if (customFoods.isEmpty()) {
-                    Text("还没有 AI 补充的食物。", style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(customFoods) { f ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(f.name, style = MaterialTheme.typography.bodyMedium)
-                                    Text("每100g 约 ${f.per100g.kcal.toInt()} 千卡 · ${f.category}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                TextButton(onClick = { onDeleteCustomFood(f.id) }) { Text("删除") }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showCustomFoods = false }) { Text("关闭") } }
-        )
-    }
 }

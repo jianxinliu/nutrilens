@@ -110,7 +110,6 @@ fun AppRoot(vm: MainViewModel) {
     val frequentFoods by vm.frequentFoods.collectAsStateWithLifecycle()
     val foodLookupLoading by vm.foodLookupLoading.collectAsStateWithLifecycle()
     val foodLookupError by vm.foodLookupError.collectAsStateWithLifecycle()
-    val customFoods by vm.customFoods.collectAsStateWithLifecycle()
     val mealsLast7Days by vm.mealsLast7Days.collectAsStateWithLifecycle()
     val mealReviews by vm.mealReviews.collectAsStateWithLifecycle()
     val mealReviewLoading by vm.mealReviewLoading.collectAsStateWithLifecycle()
@@ -251,9 +250,6 @@ fun AppRoot(vm: MainViewModel) {
                     themeMode = themeMode,
                     fontSize = fontSize,
                     onOpenMemory = { vm.navigate(Screen.MEMORY) },
-                    customFoodCount = customFoods.size,
-                    customFoods = customFoods,
-                    onDeleteCustomFood = vm::deleteCustomFood,
                     onSetMemoryEnabled = vm::setMemoryEnabled,
                     onMarkConsentAsked = vm::markMemoryConsentAsked,
                     onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) },

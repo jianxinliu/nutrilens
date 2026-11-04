@@ -102,4 +102,13 @@ class MealProfileTest {
         assertNull(DailyNutritionTargets.fromText("女，35岁，减脂"))
         assertNotNull(DailyNutritionTargets.fromText("女性，35岁，身高165cm，体重60kg，久坐，维持体重"))
     }
+
+    @Test
+    fun `total accepts foods outside the bundled catalog`() {
+        val custom = MealFood("ai_x1", "测试补充食物", emptyList(), "其他", 200.0, FoodNutrition(150.0, 5.0, 3.0, 28.0, 1.0, 200.0))
+        val total = MealLog.total(listOf(MealItem("ai_x1", PortionTier.MEDIUM)), MealLog.foods + custom)
+        assertTrue(total.unknownFoodIds.isEmpty())
+        assertEquals(300.0, total.nutrition.kcal, 0.001)
+        assertEquals(1, total.itemCount)
+    }
 }

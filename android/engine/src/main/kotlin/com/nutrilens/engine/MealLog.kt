@@ -87,12 +87,16 @@ object MealLog {
         food.per100g * (food.baseGrams * portion.factor / 100.0)
 
     /** Unknown ids are reported and excluded from totals; callers can present them for correction. */
-    fun total(items: List<MealItem>): MealNutritionTotal {
+    fun total(items: List<MealItem>): MealNutritionTotal = total(items, foods)
+
+    /** 目录可传入（内置 + 运行期补充库的并集），未知 id 报告并跳过。 */
+    fun total(items: List<MealItem>, catalog: List<MealFood>): MealNutritionTotal {
+        val byId = catalog.associateBy { it.id }
         var nutrition = FoodNutrition.ZERO
         val unknown = ArrayList<String>()
         var counted = 0
         for (item in items) {
-            val food = resolveFood(item.foodId)
+            val food = byId[item.foodId]
             if (food == null) unknown += item.foodId
             else {
                 nutrition += nutritionFor(food, item.portion)

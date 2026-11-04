@@ -1312,7 +1312,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             val items = draft.foods.map { MealItem(it.food.id, it.tier) }
-            val total = MealLog.total(items)
+            val total = MealLog.total(items, MealCatalog.foods())
             if (total.unknownFoodIds.isNotEmpty()) {
                 _ui.update { it.copy(error = "部分食物未能匹配本地库，请重新添加") }
                 return@launch

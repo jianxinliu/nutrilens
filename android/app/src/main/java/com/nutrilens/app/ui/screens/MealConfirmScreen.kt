@@ -1,5 +1,6 @@
 package com.nutrilens.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
@@ -94,15 +96,21 @@ fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(),
                     }
                 }
             }
+            val mealTypes = listOf("早餐", "午餐", "晚餐", "加餐")
+            AppCard {
+                Text("记为哪一餐", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(Spacing.xxs))
+                Text("点选后会归入当天对应餐次", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Spacing.sm))
+                SegmentedControl(
+                    options = mealTypes,
+                    selectedIndex = mealTypes.indexOf(current.mealType).coerceAtLeast(0),
+                    onSelect = { vm.setMealType(mealTypes[it]) }
+                )
+            }
             SectionHeader(
                 title = "食物",
-                subtitle = "${current.mealType} · 份量为粗略估计，可按实际情况调整",
-                trailing = {
-                    TextButton(onClick = {
-                        val types = listOf("早餐", "午餐", "晚餐", "加餐")
-                        vm.setMealType(types[(types.indexOf(current.mealType) + 1).mod(types.size)])
-                    }) { Text("切换") }
-                }
+                subtitle = "份量为粗略估计，可按实际情况调整"
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -136,25 +144,40 @@ fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(),
             }
             current.foods.forEachIndexed { index, entry ->
                 val avoidReason = AllergyAdvisor.hitReason(entry.food.name, entry.food.category, avoidMemos)
-                AppCard {
+                val kcal = MealLog.nutritionFor(entry.food, entry.tier).kcal.toInt()
+                val grams = (entry.grams ?: (entry.food.baseGrams * entry.tier.factor)).toInt()
+                AppCard(contentPadding = Spacing.md) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 entry.food.name,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (avoidReason != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                color = if (avoidReason != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
                             )
-                            Text("约 ${MealLog.nutritionFor(entry.food, entry.tier).kcal.toInt()} 千卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "约 $kcal 千卡 · $grams 克",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             if (avoidReason != null) {
-                                Text("⚠ $avoidReason", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Text("⚠ $avoidReason", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
-                        IconButton(onClick = { vm.removeMealFood(index) }) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = "移除${entry.food.name}", tint = MaterialTheme.colorScheme.error)
+                        IconButton(
+                            onClick = { vm.removeMealFood(index) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = "移除${entry.food.name}",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
-                    Spacer(Modifier.height(Spacing.sm))
+                    Spacer(Modifier.height(Spacing.xs))
                     val staple = entry.food.category == "主食面点"
                     SegmentedControl(
                         options = PortionTier.entries.map { tier ->
@@ -164,33 +187,54 @@ fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(),
                         selectedIndex = PortionTier.entries.indexOf(entry.tier).coerceAtLeast(0),
                         onSelect = { selected -> vm.setMealFoodTier(index, PortionTier.entries[selected]) }
                     )
-                    Text(
-                        "约 ${(entry.grams ?: (entry.food.baseGrams * entry.tier.factor)).toInt()} 克",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     if (entry.confidence < 0.65) {
-                        Spacer(Modifier.height(Spacing.sm))
-                        Text("识别把握较低，请核对名称和份量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text("识别把握较低，请核对名称和份量。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
 
             val draftIds = current.foods.map { it.food.id }.toSet()
-            val quickFoods = frequentFoods.filter { it.id !in draftIds }.take(6)
+            val quickFoods = frequentFoods.filter { it.id !in draftIds }.take(12)
             if (quickFoods.isNotEmpty()) {
+                var frequentExpanded by remember { mutableStateOf(false) }
                 AppCard {
-                    SectionHeader(title = "常吃", subtitle = "根据你的历史记录快速添加")
-                    quickFoods.forEach { food ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        Modifier.fillMaxWidth().clickable { frequentExpanded = !frequentExpanded },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("常吃", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (frequentExpanded) "点添加即可" else "${quickFoods.size} 项 · 点开选用",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(if (frequentExpanded) "收起" else "展开", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (frequentExpanded) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 160.dp)
+                                .verticalScroll(rememberScrollState())
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(food.name, style = MaterialTheme.typography.bodyLarge)
-                                Text("每份约 ${MealLog.nutritionFor(food, PortionTier.MEDIUM).kcal.toInt()} 千卡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            quickFoods.forEach { food ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(food.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text(
+                                        "${MealLog.nutritionFor(food, PortionTier.MEDIUM).kcal.toInt()} 千卡",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(onClick = { vm.addMealFood(food) }) { Text("添加") }
+                                }
                             }
-                            TextButton(onClick = { vm.addMealFood(food) }) { Text("添加") }
                         }
                     }
                 }

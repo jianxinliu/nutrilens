@@ -65,7 +65,7 @@ enum class Screen {
     AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK
 }
 
-enum class ScanMode { NUTRITION, INGREDIENTS }
+enum class ScanMode { NUTRITION, INGREDIENTS, BARCODE }
 
 enum class AiTopic { NUTRITION, INGREDIENTS, GENERAL }
 
@@ -278,7 +278,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val productReviewLoading: StateFlow<Boolean> = _productReviewLoading.asStateFlow()
     private val _productReviewError = MutableStateFlow<String?>(null)
     val productReviewError: StateFlow<String?> = _productReviewError.asStateFlow()
+    private val _productSourceLabel = MutableStateFlow("由 AI 看图识别")
+    val productSourceLabel: StateFlow<String> = _productSourceLabel.asStateFlow()
     private var currentProductRecord: com.nutrilens.app.ai.ProductRecord? = null
+    /** 正在查询的条码；用于忽略过期回调、避免连扫重复请求。 */
+    @Volatile private var barcodeLookupInFlight: String? = null
 
     /** 最近一次 AI 识别耗时（仅在识别协程内读写）。 */
     @Volatile private var aiLastMs: Long = 0
@@ -1111,7 +1115,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 showMessage(AI_REQUIRED_HINT, AppMessageTone.WARNING, 5000L)
                 return@launch
             }
-            navigate(Screen.SCAN)
+            // 每次进入默认拍照识别；扫条码由页内切换
+            _ui.update { it.copy(screen = Screen.SCAN, scanMode = ScanMode.NUTRITION, error = null) }
         }
     }
 
@@ -2064,6 +2069,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productNutrition.value = nutrition
                 _productIngredients.value = ingredients
                 _productImage.value = imagePath
+                _productSourceLabel.value = "由 AI 看图识别"
                 currentProductRecord = record
                 _productReview.value = null
                 _productReviewError.value = null
@@ -2073,6 +2079,83 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 reviewProduct()
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
+            }
+        }
+    }
+
+    /**
+     * 扫到包装条码后查 Open Food Facts，转成与拍照识别相同的结果页；
+     * 查不到就提示可改拍照识别。
+     */
+    fun lookupBarcode(rawCode: String) {
+        val code = rawCode.filter { it.isDigit() }
+        if (code.length !in 8..14) {
+            showMessage("条码无效，请重试", AppMessageTone.ERROR)
+            return
+        }
+        if (_ui.value.processing) return
+        if (barcodeLookupInFlight == code) return
+        barcodeLookupInFlight = code
+        _ui.update { it.copy(processing = true, statusText = "正在查询条码 $code…", error = null) }
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) { com.nutrilens.app.ai.OpenFoodFacts.lookup(code) }
+            when (outcome) {
+                is com.nutrilens.app.ai.OpenFoodFacts.Outcome.Found -> {
+                    val lookup = outcome.result
+                    val record = lookup.record
+                    val nutrition = record.nutritionText.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
+                    val ingredients = record.ingredientsRaw.takeIf { it.isNotBlank() }
+                        ?.let { com.nutrilens.engine.IngredientParser.parse(it) }?.takeIf { it.ok }
+                    if (nutrition == null && ingredients == null && record.product.isEmpty()) {
+                        barcodeLookupInFlight = null
+                        _ui.update {
+                            it.copy(
+                                processing = false,
+                                error = "条码 $code 在商品库里信息不完整，请改用拍照识别包装上的营养成分表。"
+                            )
+                        }
+                        return@launch
+                    }
+                    _productInfo.value = record.product
+                    _productNutrition.value = nutrition
+                    _productIngredients.value = ingredients
+                    _productImage.value = null
+                    _productSourceLabel.value = lookup.sourceLabel + " · $code"
+                    currentProductRecord = record
+                    _productReview.value = null
+                    _productReviewError.value = null
+                    persistProduct(record, nutrition, ingredients, imagePath = null)
+                    computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
+                    barcodeLookupInFlight = null
+                    _ui.update {
+                        it.copy(
+                            processing = false,
+                            screen = Screen.PRODUCT_RESULT,
+                            scanMode = ScanMode.NUTRITION,
+                            error = null,
+                            debugText = null
+                        )
+                    }
+                    reviewProduct()
+                }
+                is com.nutrilens.app.ai.OpenFoodFacts.Outcome.NotFound -> {
+                    barcodeLookupInFlight = null
+                    _ui.update {
+                        it.copy(
+                            processing = false,
+                            error = "条码 $code 在公开商品库中未找到。可切换回拍照，对准营养成分表识别。"
+                        )
+                    }
+                }
+                is com.nutrilens.app.ai.OpenFoodFacts.Outcome.Failed -> {
+                    barcodeLookupInFlight = null
+                    _ui.update {
+                        it.copy(
+                            processing = false,
+                            error = "条码查询失败：${outcome.message}。可切换回拍照识别。"
+                        )
+                    }
+                }
             }
         }
     }

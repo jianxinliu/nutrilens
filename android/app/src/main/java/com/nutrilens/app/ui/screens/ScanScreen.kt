@@ -150,6 +150,21 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
     ) {
+        val barcodeMode = ui.scanMode == ScanMode.BARCODE
+        // 进入/退出扫码模式时同步相机分析开关；离开页面由 controller.release 清掉。
+        LaunchedEffect(barcodeMode, cameraOn) {
+            controller.barcodeEnabled = barcodeMode && cameraOn && hasPermission
+            controller.onBarcodeDetected = if (barcodeMode) {
+                { code -> vm.lookupBarcode(code) }
+            } else null
+            // 扫条码时用更扁的取景框，对准包装条码带
+            controller.frame = if (barcodeMode) {
+                android.graphics.RectF(0.08f, 0.32f, 0.92f, 0.48f)
+            } else {
+                android.graphics.RectF(0.05f, 0.17f, 0.95f, 0.54f)
+            }
+        }
+
         if (cameraOn && hasPermission) {
             CameraScanner(
                 controller = controller,
@@ -166,7 +181,11 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
 
         if (cameraOn && hasPermission) {
-            ScanFrameOverlay(controller, ui.scanMode)
+            ScanFrameOverlay(
+                controller,
+                ui.scanMode,
+                hint = if (barcodeMode) "把包装条码放进框内，对准后自动查询" else "营养成分表 / 配料表放在框内"
+            )
         }
 
         // 顶部工具栏：左「关闭」返回首页，右「相册」；贴近原生相机。
@@ -181,11 +200,13 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.weight(1f))
-            RoundIconButton(
-                enabled = !ui.processing,
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            ) {
-                Icon(Icons.Filled.PhotoLibrary, contentDescription = "从相册选择", tint = Color.White, modifier = Modifier.size(22.dp))
+            if (!barcodeMode) {
+                RoundIconButton(
+                    enabled = !ui.processing,
+                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                ) {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = "从相册选择", tint = Color.White, modifier = Modifier.size(22.dp))
+                }
             }
         }
 
@@ -197,7 +218,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(horizontal = 24.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (shots.isNotEmpty()) {
+            if (!barcodeMode && shots.isNotEmpty()) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -261,7 +282,12 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             if (cameraOn && hasPermission) {
                 Text(
-                    text = "把营养成分表和配料表拍进框，字小就放大或靠近",
+                    text = if (barcodeMode) {
+                        if (ui.processing) ui.statusText.ifBlank { "正在查询条码…" }
+                        else "对准条码即可，查不到再切回拍照"
+                    } else {
+                        "把营养成分表和配料表拍进框，字小就放大或靠近"
+                    },
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -273,25 +299,45 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         TorchButton(on = controller.torchOn) { controller.toggleTorch() }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    IconToggleButton(on = controller.enhanceLive) { controller.enhanceLive = !controller.enhanceLive }
+                    if (!barcodeMode) {
+                        Spacer(Modifier.width(8.dp))
+                        IconToggleButton(on = controller.enhanceLive) {
+                            controller.enhanceLive = !controller.enhanceLive
+                        }
+                    }
                 }
                 Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    ShutterButton(enabled = !ui.processing) {
-                        controller.capture(
-                            onCaptured = { bmp ->
-                                shots.add(bmp)
-                            },
-                            onError = { err -> vm.showMessage(err, com.nutrilens.app.vm.AppMessageTone.ERROR) }
-                        )
+                if (!barcodeMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        ShutterButton(enabled = !ui.processing) {
+                            controller.capture(
+                                onCaptured = { bmp ->
+                                    shots.add(bmp)
+                                },
+                                onError = { err -> vm.showMessage(err, com.nutrilens.app.vm.AppMessageTone.ERROR) }
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
                     }
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(16.dp))
+                } else {
+                    Spacer(Modifier.height(8.dp))
                 }
+                ModeTabs(
+                    selected = ui.scanMode,
+                    enabled = !ui.processing,
+                    onSelect = { mode ->
+                        if (mode == ScanMode.BARCODE) {
+                            shots.clear()
+                            controller.enhanceLive = false
+                        }
+                        vm.setScanMode(mode)
+                    }
+                )
             }
         }
     }
@@ -447,25 +493,25 @@ internal fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 模式切换（原生相机式文字标签 + 下划线指示）。 */
+/** 模式切换：拍照识别 / 扫条码。配料表已并入一次拍照，不再单独入口。 */
 @Composable
-private fun ModeTabs(nutritionSelected: Boolean, onSelect: (ScanMode) -> Unit) {
+private fun ModeTabs(selected: ScanMode, enabled: Boolean = true, onSelect: (ScanMode) -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(28.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ModeTab("营养成分表", nutritionSelected) { onSelect(ScanMode.NUTRITION) }
-        ModeTab("配料表", !nutritionSelected) { onSelect(ScanMode.INGREDIENTS) }
+        ModeTab("拍照识别", selected != ScanMode.BARCODE, enabled) { onSelect(ScanMode.NUTRITION) }
+        ModeTab("扫条码", selected == ScanMode.BARCODE, enabled) { onSelect(ScanMode.BARCODE) }
     }
 }
 
 @Composable
-private fun ModeTab(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ModeTab(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Text(

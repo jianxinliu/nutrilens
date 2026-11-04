@@ -1,6 +1,7 @@
 package com.nutrilens.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Restaurant
@@ -284,24 +288,54 @@ fun MealDayScreen(
                 onClick = onAddMeal
             )
 
-            // 常吃组合：一键重记，省去每次重新挑食物
+            // 常吃组合：默认折叠；展开后固定高度内可滑，避免占满饮食页
             if (combos.isNotEmpty()) {
+                var combosExpanded by remember { mutableStateOf(false) }
                 Spacer(Modifier.height(Spacing.lg))
-                SectionHeader(title = "常吃组合", subtitle = "点一下就按上次的样子再记一次")
-                Spacer(Modifier.height(Spacing.sm))
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    combos.forEach { combo ->
-                        AppCard(contentPadding = Spacing.sm, onClick = { onApplyCombo(combo) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(combo.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                    Text(
-                                        "${combo.mealType} · 记录过 ${combo.count} 次",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { combosExpanded = !combosExpanded }
+                        .padding(vertical = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("常吃组合", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                        Text(
+                            if (combosExpanded) "点一项再记一次" else "${combos.size} 组 · 点开选用",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        if (combosExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (combosExpanded) "收起" else "展开",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (combosExpanded) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        combos.forEach { combo ->
+                            AppCard(contentPadding = Spacing.sm, onClick = { onApplyCombo(combo) }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(combo.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                        Text(
+                                            "${combo.mealType} · ${combo.count} 次",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text("再记", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 }
-                                Text("再记一次", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }

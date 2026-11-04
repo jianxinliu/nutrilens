@@ -33,6 +33,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -88,11 +90,76 @@ class CameraCaptureController {
             _enhanceLive.value = value
             if (!value) liveFrame = null
         }
+    /** 扫条码模式：ImageAnalysis 帧交给 ML Kit，识别到有效条码后回调一次。 */
+    private val _barcodeEnabled = mutableStateOf(false)
+    var barcodeEnabled: Boolean
+        get() = _barcodeEnabled.value
+        set(value) {
+            _barcodeEnabled.value = value
+            if (!value) {
+                lastBarcodeValue = null
+                lastBarcodeEmitAt = 0L
+            }
+        }
+    var onBarcodeDetected: ((String) -> Unit)? = null
     /** 最近一帧增强后的预览图（供界面叠加显示）。 */
     var liveFrame by mutableStateOf<Bitmap?>(null)
         private set
     internal var analysis: ImageAnalysis? = null
     @Volatile private var lastLiveAt = 0L
+    @Volatile private var lastBarcodeScanAt = 0L
+    @Volatile private var lastBarcodeEmitAt = 0L
+    @Volatile private var lastBarcodeValue: String? = null
+    internal val barcodeScanner by lazy {
+        val options = com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_13 or
+            com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_8 or
+            com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_A or
+            com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_E or
+            com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODE_128
+        com.google.mlkit.vision.barcode.BarcodeScanning.getClient(
+            com.google.mlkit.vision.barcode.BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(options)
+                .build()
+        )
+    }
+
+    internal fun shouldScanBarcode(now: Long = System.currentTimeMillis()): Boolean {
+        if (!barcodeEnabled) return false
+        if (now - lastBarcodeScanAt < 280L) return false
+        lastBarcodeScanAt = now
+        return true
+    }
+
+    internal fun maybeEmitBarcode(raw: String?) {
+        val code = raw?.filter { it.isDigit() }.orEmpty()
+        if (code.length !in 8..14) return
+        val now = System.currentTimeMillis()
+        // 同一码 2.5 秒内只报一次，避免连续帧重复触发查询
+        if (code == lastBarcodeValue && now - lastBarcodeEmitAt < 2500L) return
+        lastBarcodeValue = code
+        lastBarcodeEmitAt = now
+        onBarcodeDetected?.invoke(code)
+    }
+
+    /** 将 ImageProxy 转为正向、可选缩放的 Bitmap；调用方负责 recycle。 */
+    internal fun proxyToBitmap(proxy: ImageProxy, maxSide: Int): Bitmap {
+        val raw = proxy.toBitmap()
+        val deg = proxy.imageInfo.rotationDegrees
+        val upright = if (deg != 0) {
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(deg.toFloat()) }, true).also {
+                if (it !== raw) raw.recycle()
+            }
+        } else raw
+        val longSide = maxOf(upright.width, upright.height)
+        if (longSide <= maxSide) return upright
+        val s = maxSide.toFloat() / longSide
+        return Bitmap.createScaledBitmap(
+            upright,
+            (upright.width * s).toInt().coerceAtLeast(1),
+            (upright.height * s).toInt().coerceAtLeast(1),
+            true
+        ).also { if (it !== upright) upright.recycle() }
+    }
 
     /** 取景框在预览视图中的位置（0~1 归一化），拍照后据此裁剪。 */
     var frame: RectF = RectF(0.05f, 0.17f, 0.95f, 0.54f)
@@ -131,6 +198,8 @@ class CameraCaptureController {
         analysis?.clearAnalyzer()
         analysis = null
         liveFrame = null
+        barcodeEnabled = false
+        onBarcodeDetected = null
         runCatching { provider?.unbindAll() }
         provider = null
         camera = null
@@ -269,22 +338,49 @@ fun CameraScanner(
                             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                             .build()
                         analysis.setAnalyzer(controller.liveExecutor) { proxy ->
+                            val wantBarcode = controller.shouldScanBarcode()
+                            val wantEnhance = controller.enhanceLive &&
+                                System.currentTimeMillis() - controller.lastLiveAtMillis() >= 110L
+                            if (!wantBarcode && !wantEnhance) {
+                                proxy.close()
+                                return@setAnalyzer
+                            }
                             try {
-                                if (!controller.enhanceLive) return@setAnalyzer
-                                val now = System.currentTimeMillis()
-                                if (now - controller.lastLiveAtMillis() < 110L) return@setAnalyzer
-                                controller.markLiveAt(now)
-                                val raw = proxy.toBitmap()
-                                val deg = proxy.imageInfo.rotationDegrees
-                                val bmp = if (deg != 0) Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(deg.toFloat()) }, true).also { raw.recycle() } else raw
-                                val longSide = maxOf(bmp.width, bmp.height)
-                                val scaled = if (longSide > 720) {
-                                    val s = 720f / longSide
-                                    Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt().coerceAtLeast(1), (bmp.height * s).toInt().coerceAtLeast(1), true)
-                                } else bmp
-                                val enhanced = com.nutrilens.app.vm.ImageEnhance.enhance(scaled)
-                                controller.publishLiveFrame(enhanced)
-                                if (scaled !== bmp) bmp.recycle()
+                                if (wantBarcode) {
+                                    val bmp = controller.proxyToBitmap(proxy, maxSide = 1280)
+                                    try {
+                                        val bars = Tasks.await(
+                                            controller.barcodeScanner.process(InputImage.fromBitmap(bmp, 0)),
+                                            450,
+                                            TimeUnit.MILLISECONDS
+                                        )
+                                        val best = bars.firstOrNull {
+                                            it.rawValue.orEmpty().filter { ch -> ch.isDigit() }.length in 8..14
+                                        }?.rawValue
+                                        controller.maybeEmitBarcode(best)
+                                    } catch (_: Throwable) {
+                                        // 单帧识别失败忽略
+                                    } finally {
+                                        if (!wantEnhance) bmp.recycle()
+                                        else {
+                                            controller.markLiveAt(System.currentTimeMillis())
+                                            val small = if (maxOf(bmp.width, bmp.height) > 720) {
+                                                val s = 720f / maxOf(bmp.width, bmp.height)
+                                                Bitmap.createScaledBitmap(
+                                                    bmp,
+                                                    (bmp.width * s).toInt().coerceAtLeast(1),
+                                                    (bmp.height * s).toInt().coerceAtLeast(1),
+                                                    true
+                                                ).also { if (it !== bmp) bmp.recycle() }
+                                            } else bmp
+                                            controller.publishLiveFrame(com.nutrilens.app.vm.ImageEnhance.enhance(small))
+                                        }
+                                    }
+                                } else if (wantEnhance) {
+                                    controller.markLiveAt(System.currentTimeMillis())
+                                    val bmp = controller.proxyToBitmap(proxy, maxSide = 720)
+                                    controller.publishLiveFrame(com.nutrilens.app.vm.ImageEnhance.enhance(bmp))
+                                }
                             } catch (_: Throwable) {
                                 // 预览帧转换失败时忽略，下一次再试
                             } finally {

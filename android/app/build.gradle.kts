@@ -27,8 +27,8 @@ android {
         buildConfigField("String", "DEV_AI_KEY", "\"\"")
         minSdk = 24
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.3.25"
+        versionCode = 32
+        versionName = "1.3.26"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // 仅保留真机主流 ABI（arm64-v8a），去掉 x86/x86_64 与 armeabi 以减小体积
@@ -118,6 +118,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+
+    // ML Kit 条码扫描（EAN/UPC/Code128 等）
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     // 持久化：Room（历史记录）+ DataStore（设置）
     implementation("androidx.room:room-runtime:2.6.1")

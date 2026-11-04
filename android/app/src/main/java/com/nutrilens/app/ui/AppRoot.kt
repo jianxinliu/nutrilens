@@ -98,6 +98,7 @@ fun AppRoot(vm: MainViewModel) {
     val productReview by vm.productReview.collectAsStateWithLifecycle()
     val productReviewLoading by vm.productReviewLoading.collectAsStateWithLifecycle()
     val productReviewError by vm.productReviewError.collectAsStateWithLifecycle()
+    val productSourceLabel by vm.productSourceLabel.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val historyForDisplay by vm.historyForDisplay.collectAsStateWithLifecycle()
     val consultStarters by vm.consultStarters.collectAsStateWithLifecycle()
@@ -336,7 +337,8 @@ fun AppRoot(vm: MainViewModel) {
                     onBack = { vm.navigate(Screen.HOME) },
                     onOpenAi = vm::openAiAdvisor,
                     aiConfigured = aiCfg.isConfigured,
-                    onOpenStandard = { code -> vm.openFoodStandards(code) }
+                    onOpenStandard = { code -> vm.openFoodStandards(code) },
+                    sourceLabel = productSourceLabel
                 )
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
                     analysis = ingredientResult,

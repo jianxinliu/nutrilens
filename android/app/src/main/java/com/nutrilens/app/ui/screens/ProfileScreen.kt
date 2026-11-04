@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.nutrilens.app.BuildConfig
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.SectionHeader
@@ -170,7 +171,7 @@ fun ProfileScreen(
             AppDivider()
             SettingRow(
                 title = "关于食鉴",
-                subtitle = "依据、隐私与免责声明",
+                subtitle = "版本 ${BuildConfig.VERSION_NAME}",
                 icon = Icons.Filled.Info,
                 onClick = onOpenAbout
             )

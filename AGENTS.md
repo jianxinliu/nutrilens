@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.25`（versionCode 31）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.26`（versionCode 32）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -148,7 +148,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 11. 相机与功耗（2026-11-02）
 
-- 扫描页相机**默认自动开启**：拍照入口是首页「拍照识别」按钮，进入即申请权限并开启相机（`ScanScreen` 内 `LaunchedEffect(Unit)`）。权限被拒时显示「相机未开启」面板与「开启相机拍照」按钮兜底。界面按原生相机排布：顶部左侧关闭(X)、右侧相册，底部变焦(1x/2x/3x)+补光、居中大快门、模式文字标签（营养成分表/配料表）。
+- 扫描页相机**默认自动开启**：拍照入口是首页「拍照识别」按钮，进入即申请权限并开启相机（`ScanScreen` 内 `LaunchedEffect(Unit)`）。权限被拒时显示「相机未开启」面板与「开启相机拍照」按钮兜底。界面按原生相机排布：顶部左侧关闭(X)、右侧相册（扫条码模式隐藏），底部变焦(1x/2x/3x)+补光、居中大快门（扫条码模式隐藏）、模式文字标签（拍照识别 / 扫条码）。
 - **30 秒无操作自动关相机**（`ScanScreen` 里 `idleTick` + `LaunchedEffect(cameraOn, idleTick)`），命中后 Toast 提示并回到「相机未开启」面板。
 - `CameraCaptureController.release()` 必须 `provider.unbindAll()`：只把 `camera` 置空不会停止预览取流，用例绑在 Activity 生命周期上，离开页面会继续出帧（实测相机 HAL 28% CPU + 传感器 16%，手机发烫）。
 
@@ -197,7 +197,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 明确重量与碗量估算（2026-11-04）：手动/拍照记录时，描述里出现「5g / 200ml / 一小包 25 克」等数字+单位，`MealVision` 会换算成克填进 `grams`；只说「小半碗 / 一个鸡蛋」时按常识估算克数。`MealFoodEntry.grams` 优先于份量档位（`MealLog.nutritionFor(food, portion, grams)`），确认页显示实际克数；用户改档位即清空克数覆盖。`itemsJson` 同时写 `grams`（有效克数）与 `gramsOverride`（仅覆盖时非空），旧记录兼容。
 - 周视图与本地洞察：饮食页「近 7 天」展示每日能量柱状与本地规则提示（记录天数、平均能量/蛋白质是否偏离目标、钠偏高天数），点开进入 `MealWeekScreen` 按天展开当天餐食；常吃组合由 `vm/MealCombos.kt` 按「餐次+食物集合」聚合（≥2 次才显示）；均纯本地计算不联网（有单测）。
 - 本地库没有的食物（2026-11-04）：识别结果里未匹配到内置/补充库的食物，确认页会自动让模型查证（`ai/FoodLookup.kt`，用途 `AiPurpose.LOOKUP_FOOD`，该用途只挂联网检索工具，不挂本地工具），把每 100g 营养估算写入 `custom_food` 表并自动加入当前草稿（份额取中份，用户可改），随后从「未匹配」列表移除。写入前按规范化名称去重；补充食物直接并入本地库参与搜索与匹配（不单列管理入口），全部存于 `custom_food` 表。查证失败或未配置 AI 时保留在未匹配列表，可手动搜索添加。运行期总目录用 `vm/MealCatalog.kt`（内置 + custom_food 内存并集），让统计/解码等纯函数也能解析补充食物。
-- 暂未实现：参照物提示、条码扫描查包装食品、餐食摘要写入记忆。多图已支持（见 §4）；周视图与常吃组合已实现（1.3.25）。研究与方案仍见 `docs/MEAL_LOG_RESEARCH.md`。
+- 条码扫描（1.3.26）：拍照识别页底部切「扫条码」→ CameraX ImageAnalysis + ML Kit（EAN-13/8、UPC-A/E、Code128）限频识别 → `OpenFoodFacts.lookup` 转成 `ProductRecord` → 同一 `PRODUCT_RESULT` 页（副标题「条码 · Open Food Facts · {code}」）；钠 g→mg、仅有盐时按 ×400 估钠；中文名/配料优先；查不到或信息不完整提示改拍照。依赖 `com.google.mlkit:barcode-scanning:17.3.0`；`ai/OpenFoodFacts.kt` 有单测。国内商品覆盖不均，拍照仍是兜底。
+- 暂未实现：参照物提示、餐食摘要写入记忆。多图已支持（见 §4）；周视图与常吃组合已实现（1.3.25）。研究与方案仍见 `docs/MEAL_LOG_RESEARCH.md`。
 
 ## 14. 食品标准百科（2026-11-04）
 

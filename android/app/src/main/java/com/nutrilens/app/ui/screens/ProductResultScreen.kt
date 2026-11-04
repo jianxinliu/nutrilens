@@ -56,7 +56,8 @@ fun ProductResultScreen(
     onBack: () -> Unit,
     onOpenAi: () -> Unit = {},
     aiConfigured: Boolean = true,
-    onOpenStandard: (String) -> Unit = {}
+    onOpenStandard: (String) -> Unit = {},
+    sourceLabel: String = "由 AI 看图识别"
 ) {
     val standards = remember(product.standardCode) { FoodStandardLibrary.matchLabel(product.standardCode) }
     Column(
@@ -69,7 +70,7 @@ fun ProductResultScreen(
         Spacer(Modifier.height(Spacing.sm))
         AppTopBar(
             title = product.name.ifBlank { "识别结果" },
-            subtitle = "由 AI 看图识别",
+            subtitle = sourceLabel,
             onBack = onBack
         )
         Spacer(Modifier.height(Spacing.md))

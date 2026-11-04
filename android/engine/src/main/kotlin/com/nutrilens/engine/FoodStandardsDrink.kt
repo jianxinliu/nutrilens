@@ -7,9 +7,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 饮料", category = "饮料", kind = "强制性国家标准",
         scope = "饮料的通用卫生与感官要求。",
         keyPoints = listOf(
-            "按饮料类别分别规定",
-            "微生物与污染物限量",
-            "食品添加剂应符合 GB 2760"
+            "果汁饮料果汁含量 ≥10%（以质量计）；茶饮料茶多酚 ≥300 mg/kg（绿茶）",
+            "蛋白质饮料蛋白质 ≥0.5 g/100mL（含乳饮料按 GB/T 21732 更严）",
+            "菌落总数 n=5、c=2、m=100、M=10⁴ CFU/mL（按品类）"
         ),
         howToPick = "看配料和营养成分表里的糖与钠；饮料不等于果汁或奶。",
         related = listOf("GB 17325", "GB 19298"),
@@ -20,9 +20,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 包装饮用水", category = "饮用水", kind = "强制性国家标准",
         scope = "包装饮用水的技术要求。",
         keyPoints = listOf(
-            "电导率、耗氧量等水质指标",
-            "微生物限量",
-            "标签应标明水源类型等"
+            "纯净水电导率（25℃）≤10 μS/cm",
+            "溴酸盐 ≤0.01 mg/L；亚硝酸盐 ≤0.005 mg/L",
+            "不得检出致病菌；大肠菌群 n=5、c=0、m=0/100 mL"
         ),
         howToPick = "纯净水、天然矿泉水、其他饮用水执行要求不同；按需求选择。",
         related = listOf("GB 8537"),
@@ -33,9 +33,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 饮用天然矿泉水", category = "饮用水", kind = "强制性国家标准",
         scope = "饮用天然矿泉水的界限指标与限量指标。",
         keyPoints = listOf(
-            "界限指标（锂、锶等）决定是否可称天然矿泉水",
-            "污染物与微生物限量",
-            "包装与标签要求"
+            "须有一项界限指标达标：偏硅酸 ≥25 mg/L、锶 ≥0.2 mg/L、锂 ≥0.2 mg/L、硒 ≥0.01 mg/L 等",
+            "溴酸盐 ≤0.01 mg/L；总砷 ≤0.01 mg/L",
+            "必须在水源地灌装，不得异地灌装"
         ),
         howToPick = "不是所有瓶装水都是矿泉水；看是否标注矿物质界限指标。",
         related = listOf("GB 19298"),
@@ -60,9 +60,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 发酵酒及其配制酒", category = "酒类", kind = "强制性国家标准",
         scope = "发酵酒（如啤酒、黄酒）及其配制酒的卫生要求。",
         keyPoints = listOf(
-            "酒精度、甲醇等限量",
-            "微生物与污染物要求",
-            "与蒸馏酒标准区分"
+            "甲醇 ≤400 mg/L（粮谷类发酵酒）；展青霉素 ≤50 μg/kg（苹果酒/山楂酒）",
+            "甲醛 ≤2.0 mg/L（啤酒）；二氧化硫残留按品类",
+            "商业无菌（除啤酒等活菌型外）"
         ),
         howToPick = "看酒精度与配料；配制酒可能加糖和香精。",
         related = listOf("GB 2757"),
@@ -73,9 +73,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 蒸馏酒及其配制酒", category = "酒类", kind = "强制性国家标准",
         scope = "蒸馏酒（如白酒）及其配制酒的卫生要求。",
         keyPoints = listOf(
-            "甲醇等安全指标",
-            "酒精度标示",
-            "固形物等（以文本为准）"
+            "甲醇 ≤0.6 g/L（粮谷类）、≤2.0 g/L（其他原料）",
+            "氰化物 ≤8.0 mg/L（木薯等原料）；铅 ≤0.5 mg/kg",
+            "不得添加食用酒精以外的非发酵呈色呈味物质（按品类）"
         ),
         howToPick = "白酒看香型与执行标准；配制酒与纯粮固态发酵酒不是同一类。",
         related = listOf("GB 2758"),
@@ -99,9 +99,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 植物油", category = "油脂", kind = "强制性国家标准",
         scope = "食用植物油的技术要求。",
         keyPoints = listOf(
-            "酸价、过氧化值等是关键指标",
-            "不得混入非食用油脂",
-            "标签应标明工艺与原料"
+            "酸价 ≤3 mg KOH/g（精炼植物油）、≤4 mg KOH/g（压榨油）",
+            "过氧化值 ≤0.25 g/100g；浸出油溶剂残留 ≤20 mg/kg",
+            "黄曲霉毒素 B1：花生油 ≤20 μg/kg，其他 ≤10 μg/kg"
         ),
         howToPick = "选原料清晰、气味正常的油；避免高温反复用油。",
         related = listOf("GB 28050"),
@@ -112,9 +112,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 蜂蜜", category = "甜味", kind = "强制性国家标准",
         scope = "蜂蜜的定义与技术要求。",
         keyPoints = listOf(
-            "不得添加或掺入糖类等物质冒充蜂蜜",
-            "果糖葡萄糖、蔗糖、水分等有指标",
-            "兽药残留等有要求"
+            "果糖和葡萄糖合计 ≥60 g/100g",
+            "蔗糖 ≤5 g/100g；水分 ≤20 g/100g",
+            "羟甲基糠醛 ≤40 mg/kg；不得添加糖浆或增稠剂"
         ),
         howToPick = "价格异常低的蜂蜜需警惕掺糖；看蜜源与企业信息。",
         related = listOf(),
@@ -126,8 +126,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 发酵乳", category = "乳制品", kind = "强制性国家标准",
         scope = "发酵乳的技术要求（与通用乳品组交叉引用）。",
         keyPoints = listOf(
-            "酸乳、风味发酵乳分类不同",
-            "蛋白质有下限"
+            "酸乳蛋白质 ≥2.9 g/100g，风味酸乳 ≥2.3 g/100g",
+            "未杀菌型产品乳酸菌数 ≥1×10⁶ CFU/g",
+            "仅用嗜热链球菌和保加利亚乳杆菌发酵的才能叫「酸乳」"
         ),
         howToPick = "控糖优先选原味酸乳。",
         related = listOf("GB 25190"),
@@ -138,8 +139,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 巴氏杀菌乳", category = "乳制品", kind = "强制性国家标准",
         scope = "巴氏杀菌乳的技术要求（与通用乳品组交叉引用）。",
         keyPoints = listOf(
-            "需冷藏",
-            "蛋白质有下限"
+            "蛋白质 ≥2.9 g/100g，非脂乳固体 ≥8.1 g/100g，脂肪 ≥3.1 g/100g（全脂）",
+            "菌落总数 n=5、c=2、m=5×10⁴、M=10⁵ CFU/mL；大肠菌群 n=5、c=2、m=1、M=5 CFU/mL",
+            "仅限冷藏销售，须经巴氏杀菌"
         ),
         howToPick = "常温货架一般不是巴氏杀菌乳。",
         related = listOf("GB 25190"),
@@ -150,8 +152,9 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         title = "食品安全国家标准 灭菌乳", category = "乳制品", kind = "强制性国家标准",
         scope = "灭菌乳的技术要求（与通用乳品组交叉引用）。",
         keyPoints = listOf(
-            "常温保存",
-            "蛋白质有下限"
+            "蛋白质 ≥2.9 g/100g，非脂乳固体 ≥8.1 g/100g",
+            "全脂灭菌乳脂肪 ≥3.1 g/100g；仅以生牛（羊）乳为原料，可复原乳但须标注",
+            "商业无菌；酸度 12–18 °T"
         ),
         howToPick = "配料只有生牛乳更接近原奶。",
         related = listOf("GB 25191"),

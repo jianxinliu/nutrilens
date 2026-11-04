@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.22`（versionCode 28）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.23`（versionCode 29）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -68,9 +68,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
   - 思考深度（`reasoning_effort`）同一会话里保持稳定，切换会导致缓存失效。
   - 看图的图片只在首轮用户消息里带，后续轮次不要重复传。
 - 回答风格（用户明确要求）：先结论，2–5 句、150 字以内；可展开的内容不要写进正文，做成追问卡片；每次回答末尾一行 `<cards>["…"]</cards>`，3–5 张，至少 1 张是对正文要点的展开；用户可多选卡片一起问。
-- 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`lookup_standard`（本地食品标准库）、`nutrient_reference`（NRV）、`save_memory`/`list_memories`/`update_memory`/`delete_memory`、`list_consults`/`get_consult`。记忆以条目 id 为准，模型可先 `list_memories` 再改/删，不必新建重复条目。
+- 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`lookup_standard`（本地食品标准库）、`save_standard`（把 AI 核对后的标准写入本地库）、`nutrient_reference`（NRV）、`save_memory`/`list_memories`/`update_memory`/`delete_memory`、`list_consults`/`get_consult`。记忆以条目 id 为准，模型可先 `list_memories` 再改/删，不必新建重复条目。
 - **按用途区分温度**（2026-11-04）：`ai/AiParams.kt` 给定各用途的 temperature——识别/查证 0.0、点评与标题 0.2、标签解读在 0.2–0.4 之间夹取、通用咨询 0.5–1.0，其余沿用设置值。新增用途时先在此决定温度，不要在调用处写死。
-- **按用途裁剪工具（2026-11-04）**：`AgentTools.namesFor(purpose)` 决定该用途可用的工具，`AiClient.converse` 用 `specsFor(purpose)` 只把需要的工具定义放进请求，减少无关工具占用的输入 token；`handles(purpose, name)` 才执行。映射：营养咨询=nutrient_reference/list_scans/get_scan/save_memory/list_memories；配料咨询=lookup_additive/lookup_standard/get_scan/save_memory/list_memories；通用咨询=咨询历史+扫描+添加剂+食品标准+营养素+记忆；`ask_user_question` 仅咨询类用途附加。未列出的用途回退全量，保证不退化。
+- **按用途裁剪工具（2026-11-04）**：`AgentTools.namesFor(purpose)` 决定该用途可用的工具，`AiClient.converse` 用 `specsFor(purpose)` 只把需要的工具定义放进请求，减少无关工具占用的输入 token；`handles(purpose, name)` 才执行。映射：营养咨询=nutrient_reference/list_scans/get_scan/save_memory/list_memories；配料咨询=lookup_additive/lookup_standard/save_standard/get_scan/save_memory/list_memories；通用咨询=咨询历史+扫描+添加剂+食品标准+save_standard+营养素+记忆；`ask_user_question` 仅咨询类用途附加。未列出的用途回退全量，保证不退化。
 - 资料只认权威：提示词要求引用梅奥诊所、默沙东诊疗手册、WHO、NHS、CDC、FDA、EFSA 及国内卫健委/中国营养学会，搜索时用 `site:` 限定，不采信自媒体/电商/论坛；渲染层 `stripHtml()` 会清掉模型偶尔带出的 `<table>` 等 HTML。
 - 回答表达：平实中立、少堆单位，必要时用日常类比（两块方糖、一碗米饭）帮助理解；不要 Markdown 表格。语气不是写死的，设置里可选「回答风格/人格」：平实中立（默认）/亲切耐心/严谨专业/简洁直接，由 `AgentPrompt.styleRule()` 注入。
 - 思考过程默认**不展示**（`AiSettings.showThinking = false`），思考本身照常进行（`thinking` 默认 low）；用户可在设置里打开「显示思考过程」。
@@ -88,7 +88,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 6. 数据与存储
 
 - 不再使用 `fallbackToDestructiveMigration()`：迁移漏写会直接抛异常而不是静默清库（2026-11-02 按用户要求移除）。
-- Room `AppDatabase` 当前 **version 11**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）；9→10 建 `custom_food` 表（AI 查证补充的食物，字段含 `normalizedName` 唯一索引与每 100g 营养）；10→11 给 `consult_session` 加 `pinned`（置顶）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- Room `AppDatabase` 当前 **version 12**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）；9→10 建 `custom_food` 表（AI 查证补充的食物，字段含 `normalizedName` 唯一索引与每 100g 营养）；10→11 给 `consult_session` 加 `pinned`（置顶）；11→12 建 `custom_standard` 表（AI 补充的食品标准）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
 - 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录及确认后的估算）。
 - 图片：`filesDir/scans/scan_<ts>.jpg`（标签历史 JPEG 92）；`filesDir/meals/meal_<ts>.jpg`（餐食记录）。删除餐食记录时同步删餐食图片。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
@@ -162,6 +162,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 实现：`ai/AskQuestion.kt`（`AskQuestion`/`AskRequest`/`AskQuestions.parse|answerJson|SPEC`，内置 `MiniJson` 极简解析，单测不依赖 org.json）、`AiClient.converse` 返回 `ConverseResult(messages, ask)` 并在遇到该工具时中断等待、`vm/MainViewModel.submitAskAnswers/skipAsk`（用 `launchAi(t, replayOverride)` 续跑）、`ui/AskQuestionCard.kt`、`ui/screens/AiAdvisorScreen.kt` 渲染 `ai.pendingAsk`。
 - 输入框始终保留：用户可以直接打字作答。组件只是输入方式，最终都转成文字给模型：选项答案走 `answerText`（「问：…\n答：…」），打字答案走 `freeAnswerText`，两者对模型没有区别，不做额外说明。
 - 作答后会话里留一行工具记录，**问题与答案都要有**（`AskQuestions.summary`/`typedSummary`，如「问答：减脂节奏=温和减脂 · 活动量=久坐为主」「问答：目标、活动量 → 已跳过」），与读取记忆等工具一致。
+- 咨询页开场问题（空态三张卡片）由 `vm/ConsultStarters.kt` 本地生成：最近扫描的食品名、当天餐食热量、记忆里的目标/健康状况、最近一次咨询标题，数据不足时回落到通用三条；不额外调用模型。
 - 回答语言：设置里可选「跟随系统（默认）/中文/English」(`AiSettings.language`、`KEY_AI_LANGUAGE`)，由 `AgentPrompt.languageRule()` 注入；回答正文与追问卡片用同一种语言。
 - 注意：模型同一轮可能同时调用其他工具，必须先执行其余工具，再为提问工具保留未回传状态，否则 DeepSeek 返回 HTTP 400（assistant tool_calls 必须被每条 tool_call_id 的 tool 消息应答）。
 - 分步作答：一个问题时平铺，多个问题改成一步一题（进度 N/M + 上一个/下一个，末步提交）。
@@ -202,5 +203,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 - 数据在 engine：`FoodStandards.kt`（`data class FoodStandard` + `object FoodStandardLibrary`：`normalize`/`extractCodes`/`byCode`/`matchLabel`/`search`/`enterpriseNote`）与 `FoodStandardsData.kt` 汇总四个分组文件（General/Condiment/Staple/Drink），去重后共 52 条（分组间有交叉引用，`FoodStandardsData.all` 按标准号去重）。
 - `CODE_REGEX` 必须声明在 `entries` 之前：数据去重会调用 `normalize()`，顺序反了会在类初始化时空指针（2026-11-04 踩过）。
-- 内容口径：讲区别和怎么挑，不打分、不评价品牌；年份或条款没核实的写进 `pending`，界面显示「待核对」。子代理联网核对时 `web_search` 返回 401，当前条目来自公开目录常识，后续应逐条到国家标准全文公开系统核对。
+- 内容口径：讲区别和怎么挑，不打分、不评价品牌；年份或条款没核实的写进 `pending`，界面显示「待核对」。`keyPoints` 要写具体限值或条件（如「蛋白质 ≥2.9 g/100g」「亚硝酸盐残留 ≤30 mg/kg」），不要只写「应符合标准要求」这类空话。
+- AI 自动补充：`custom_standard` 表存 AI 联网核对后的细分标准（如 GB/T 19266 五常大米），启动时并入 `FoodStandardLibrary.setExtras`，界面标「AI 补充」；模型用工具 `save_standard` 写入（校验标准号格式，同号覆盖）。用户问到自己城市/品类的地方标准、或库里没有的更新版本时，让模型联网确认后写入，而不是写死在内置数据里。
+- 识别核对：产品标注执行标准时，`ProductReview` 会要求模型对照【标准要点】判断类型与指标是否相符；明显不符时只提示「可能不符，建议核实」，不断言违法或造假。
 - 入口：首页「食品标准百科」；扫描结果页执行标准号可点击（`MainViewModel.openFoodStandards(code)`，返回到来源页）；AI 工具 `lookup_standard`；`ProductReview.userText` 注入匹配到的【标准要点】。

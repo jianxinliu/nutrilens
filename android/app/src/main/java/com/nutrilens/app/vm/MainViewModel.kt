@@ -347,6 +347,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val consultDao = application.consultDao
     private val waterDao = application.waterDao
     private val customFoodDao = application.customFoodDao
+    private val customStandardDao = application.customStandardDao
     private val consultMutex = kotlinx.coroutines.sync.Mutex()
     private var consultSessionId: Long? = null
     private val _currentConsultId = MutableStateFlow<Long?>(null)
@@ -366,6 +367,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // 让纯函数式的编解码/统计也能解析到补充食物。
         viewModelScope.launch { customFoods.collect { MealCatalog.setExtras(it) } }
+        // AI 补充的标准（Room）并入本地标准库，供查询/解读/工具共用。
+        viewModelScope.launch {
+            customStandardDao.observeAll().collect { rows ->
+                com.nutrilens.engine.FoodStandardLibrary.setExtras(rows.map { it.toStandard() })
+            }
+        }
     }
 
     /** App 提供给模型的本地工具（扫描记录、添加剂库、营养素参考值、记忆）。 */
@@ -374,7 +381,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             historyDao = historyDao,
             memoryRepo = memoryRepo,
             onMemoryCandidate = { category, content -> offerMemory(category, content) },
-            consultDao = consultDao
+            consultDao = consultDao,
+            customStandardDao = customStandardDao
         )
     }
 
@@ -429,6 +437,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前有效记忆（我的记忆页用）。 */
     val memories: StateFlow<List<MemoryEntity>> =
         memoryRepo.memories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 咨询页开场问题：按最近扫描/饮食/记忆/咨询生成，数据不足时回落到通用问题。 */
+    val consultStarters: StateFlow<List<String>> by lazy {
+        kotlinx.coroutines.flow.combine(historyForDisplay, mealsToday, memories, consultSessions) { h, meals, mems, consults ->
+            ConsultStarters.build(
+                scanTitles = h.map { it.title },
+                mealCount = meals.size,
+                mealKcal = meals.mapNotNull { it.kcalMid }.sum(),
+                memoryTexts = mems.filter { it.status == com.nutrilens.app.data.MemoryEntity.STATUS_ACTIVE }.map { it.content },
+                recentConsultTitle = consults.firstOrNull()?.title
+            )
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, ConsultStarters.DEFAULT)
+    }
 
     /** 仅从用户个人资料与目标记忆提取完整画像；否则使用通用成人参考值。 */
     private fun mealProfileText(list: List<MemoryEntity>): String = list

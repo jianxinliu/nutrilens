@@ -7,9 +7,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 酱油", category = "调味品", kind = "强制性国家标准",
         scope = "酿造酱油与配制酱油的技术要求。",
         keyPoints = listOf(
-            "氨基酸态氮是区分品质的关键指标",
-            "酿造酱油与配制酱油标识不同",
-            "总酸、铵盐等有限量要求"
+            "氨基酸态氮（以氮计）：特级 ≥0.80、一级 ≥0.70、二级 ≥0.55、三级 ≥0.40 g/100mL",
+            "总酸（以乳酸计）≤2.5 g/100mL；可溶性无盐固形物按等级有下限",
+            "铵盐（以氮计）≤氨基酸态氮的 30%"
         ),
         grades = "特级/一级/二级/三级等（按氨基酸态氮等划分，以标准文本为准）",
         howToPick = "优先选标注「酿造酱油」且氨基酸态氮较高的；配制酱油会用酸水解植物蛋白等。",
@@ -21,9 +21,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 食醋", category = "调味品", kind = "强制性国家标准",
         scope = "酿造食醋与配制食醋的技术要求。",
         keyPoints = listOf(
-            "总酸是主要指标",
-            "酿造食醋与配制食醋标识不同",
-            "不得用冰醋酸等直接配制冒充酿造醋（以标准文本为准）"
+            "总酸（以乙酸计）≥3.5 g/100mL（酿造食醋）",
+            "不挥发酸（以乳酸计）≥0.5 g/100mL（固态发酵）",
+            "不得使用冰乙酸勾兑冒充酿造食醋"
         ),
         howToPick = "选「酿造食醋」并看总酸含量；陈醋、香醋风味不同但都要符合食醋标准。",
         related = listOf("GB 2717"),
@@ -34,8 +34,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 味精", category = "调味品", kind = "强制性国家标准",
         scope = "谷氨酸钠等味精产品的技术要求。",
         keyPoints = listOf(
-            "谷氨酸钠含量有下限",
-            "水分、氯化物等有指标"
+            "谷氨酸钠 ≥99.0%（99% 味精）、≥80.0%（含盐味精）",
+            "透光率、水分、氯化物等有对应指标",
+            "不得掺入非食用物质"
         ),
         howToPick = "味精本身是合法调味料；控钠时注意总盐摄入，不必单独妖魔化味精。",
         related = listOf("GB 2760"),
@@ -46,9 +47,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 食用盐", category = "调味品", kind = "强制性国家标准",
         scope = "食用盐的感官与理化指标。",
         keyPoints = listOf(
-            "氯化钠含量有要求",
-            "碘盐按加碘相关规定执行",
-            "杂质与污染物限量"
+            "氯化钠 ≥97.0 g/100g（精制盐）、≥91.2 g/100g（日晒盐）",
+            "加碘盐碘含量 18–33 mg/kg（各省可在此范围调整）",
+            "铅 ≤2 mg/kg、砷 ≤0.5 mg/kg、镉 ≤0.5 mg/kg"
         ),
         howToPick = "日常选加碘盐即可；高血压关注的是总钠，不单是盐的种类。",
         related = listOf("GB 26878"),
@@ -72,9 +73,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 鲜、冻动物性水产品", category = "水产", kind = "强制性国家标准",
         scope = "鲜、冻动物性水产品的卫生与感官要求。",
         keyPoints = listOf(
-            "感官应新鲜无异味",
-            "挥发性盐基氮等指标",
-            "污染物限量适用 GB 2762"
+            "挥发性盐基氮：海水鱼 ≤15 mg/100g，淡水鱼 ≤20 mg/100g",
+            "组胺：鲐鱼等高组胺鱼类 ≤100 mg/100g",
+            "铅 ≤0.5 mg/kg、镉 ≤0.1 mg/kg（鱼类）"
         ),
         howToPick = "买鲜鱼看眼睛清澈、腮色与气味；冻品注意冰衣比例与解冻后状态。",
         related = listOf("GB 2762", "GB 10133"),
@@ -97,9 +98,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 熟肉制品", category = "肉类", kind = "强制性国家标准",
         scope = "熟肉制品的技术要求。",
         keyPoints = listOf(
-            "按酱卤、熏烤、油炸、蒸煮等分类",
-            "微生物与污染物限量",
-            "添加剂使用应符合 GB 2760"
+            "亚硝酸盐残留量 ≤30 mg/kg（以亚硝酸钠计）",
+            "肉灌肠淀粉 ≤10 g/100g；蛋白质有下限（按品类）",
+            "菌落总数与大菌群按品类设 n/c/m/M"
         ),
         howToPick = "看钠含量与配料；火腿肠等深加工产品往往钠和添加剂更多。",
         related = listOf("GB 2707", "GB 2760"),
@@ -110,8 +111,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 蛋与蛋制品", category = "蛋类", kind = "强制性国家标准",
         scope = "鲜蛋与蛋制品的技术要求。",
         keyPoints = listOf(
-            "鲜蛋感官与卫生指标",
-            "再制蛋、冰蛋等分类要求不同"
+            "铅 ≤0.2 mg/kg；无机砷 ≤0.05 mg/kg",
+            "菌落总数与大肠菌群按品类设限（再制蛋、干蛋制品不同）",
+            "不得使用苏丹红等非食用物质"
         ),
         howToPick = "鲜蛋看壳完整性与贮存；皮蛋等再制蛋关注工艺与钠。",
         related = listOf("GB 2762"),
@@ -122,9 +124,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 植物油", category = "油脂", kind = "强制性国家标准",
         scope = "食用植物油的技术要求。",
         keyPoints = listOf(
-            "酸价、过氧化值等是关键指标",
-            "不得混入非食用油脂",
-            "标签应标明工艺（压榨/浸出）与原料"
+            "酸价 ≤3 mg KOH/g（精炼植物油）、≤4 mg KOH/g（压榨油）",
+            "过氧化值 ≤0.25 g/100g；浸出油溶剂残留 ≤20 mg/kg",
+            "黄曲霉毒素 B1：花生油 ≤20 μg/kg，其他 ≤10 μg/kg"
         ),
         howToPick = "选原料清晰、气味正常的油；高温反复用油不利健康，与执行标准无关但很重要。",
         related = listOf("GB 28050"),
@@ -135,9 +137,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 蜂蜜", category = "甜味", kind = "强制性国家标准",
         scope = "蜂蜜的定义与技术要求。",
         keyPoints = listOf(
-            "不得添加或掺入糖类等物质冒充蜂蜜",
-            "果糖葡萄糖含量、蔗糖、水分等有指标",
-            "兽药残留等有要求"
+            "果糖和葡萄糖合计 ≥60 g/100g",
+            "蔗糖 ≤5 g/100g；水分 ≤20 g/100g",
+            "羟甲基糠醛 ≤40 mg/kg；不得添加糖浆或增稠剂"
         ),
         howToPick = "价格异常低的「蜂蜜」需警惕掺糖；看是否有蜜源说明与正规企业信息。",
         related = listOf(),
@@ -149,9 +151,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 饮料", category = "饮料", kind = "强制性国家标准",
         scope = "饮料（含蛋白饮料、植物饮料等）的通用卫生与感官要求。",
         keyPoints = listOf(
-            "按饮料类别分别规定",
-            "微生物与污染物限量",
-            "食品添加剂应符合 GB 2760"
+            "果汁饮料果汁含量 ≥10%（以质量计）；茶饮料茶多酚 ≥300 mg/kg（绿茶）",
+            "蛋白质饮料蛋白质 ≥0.5 g/100mL（含乳饮料按 GB/T 21732 更严）",
+            "菌落总数 n=5、c=2、m=100、M=10⁴ CFU/mL（按品类）"
         ),
         howToPick = "看配料和营养成分表里的糖与钠；「饮料」不等于「果汁」或「奶」。",
         related = listOf("GB 17325", "GB 7101"),
@@ -163,9 +165,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 包装饮用水", category = "饮用水", kind = "强制性国家标准",
         scope = "包装饮用水的技术要求。",
         keyPoints = listOf(
-            "电导率、耗氧量等水质指标",
-            "微生物限量",
-            "标签应标明水源类型等"
+            "纯净水电导率（25℃）≤10 μS/cm",
+            "溴酸盐 ≤0.01 mg/L；亚硝酸盐 ≤0.005 mg/L",
+            "不得检出致病菌；大肠菌群 n=5、c=0、m=0/100 mL"
         ),
         howToPick = "纯净水、天然矿泉水、其他饮用水执行要求不同；看水源与矿物质含量是否符合自己需求。",
         related = listOf("GB 8537"),
@@ -176,9 +178,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 饮用天然矿泉水", category = "饮用水", kind = "强制性国家标准",
         scope = "饮用天然矿泉水的界限指标与限量指标。",
         keyPoints = listOf(
-            "界限指标（锂、锶等）决定是否可称天然矿泉水",
-            "污染物与微生物限量",
-            "包装与标签要求"
+            "须有一项界限指标达标：偏硅酸 ≥25 mg/L、锶 ≥0.2 mg/L、锂 ≥0.2 mg/L、硒 ≥0.01 mg/L 等",
+            "溴酸盐 ≤0.01 mg/L；总砷 ≤0.01 mg/L",
+            "必须在水源地灌装，不得异地灌装"
         ),
         howToPick = "不是所有瓶装水都是矿泉水；看是否标注矿物质界限指标。",
         related = listOf("GB 19298"),
@@ -189,9 +191,9 @@ internal val FOOD_STANDARDS_CONDIMENT: List<FoodStandard> = listOf(
         title = "食品安全国家标准 发酵酒及其配制酒", category = "酒类", kind = "强制性国家标准",
         scope = "发酵酒（如啤酒、黄酒）及其配制酒的卫生要求。",
         keyPoints = listOf(
-            "酒精度、甲醇等限量",
-            "微生物与污染物要求",
-            "与蒸馏酒标准区分"
+            "甲醇 ≤400 mg/L（粮谷类发酵酒）；展青霉素 ≤50 μg/kg（苹果酒/山楂酒）",
+            "甲醛 ≤2.0 mg/L（啤酒）；二氧化硫残留按品类",
+            "商业无菌（除啤酒等活菌型外）"
         ),
         howToPick = "看酒精度与配料；配制酒可能加糖和香精。",
         related = listOf("GB 2757"),

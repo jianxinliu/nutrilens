@@ -21,7 +21,9 @@ class AgentTools(
     /** 模型想记住一条用户信息时回调给界面，由界面请用户确认（5 秒内可撤销）。 */
     private val onMemoryCandidate: ((category: String, content: String) -> Unit)? = null,
     /** 咨询历史（只读，用于 list_consults / get_consult）。 */
-    private val consultDao: com.nutrilens.app.data.ConsultSessionDao? = null
+    private val consultDao: com.nutrilens.app.data.ConsultSessionDao? = null,
+    /** AI 补充的食品标准（写入本地库）。 */
+    private val customStandardDao: com.nutrilens.app.data.CustomStandardDao? = null
 ) {
 
     private val allSpecs: JSONArray = JSONArray()
@@ -34,6 +36,19 @@ class AgentTools(
             JSONObject().put("name", prop("string", "添加剂名称或 INS 编号")), required = listOf("name")))
         .put(fn("lookup_standard", "查本地食品标准库：标准号、名称、性质（强制/推荐/企业）、适用范围、关键要求、等级、选购建议与依据。支持标准号（如 GB 25190、GB/T 1354）、名称或品类（如 纯牛奶、酱油）。",
             JSONObject().put("query", prop("string", "标准号、标准名称或产品品类")), required = listOf("query")))
+        .put(fn("save_standard", "把已联网核对过的食品标准写入本地标准库（内置目录覆盖不到的细分品类、地方标准或更新版本）。只在用户想了解某个标准、且你确认了标准号与关键要求时调用；具体限值不确定就写进 key_points 的说明里，不要编造。",
+            JSONObject()
+                .put("code", prop("string", "标准号，如 GB 25190、GB/T 1354、DBS52/056"))
+                .put("title", prop("string", "标准名称"))
+                .put("category", prop("string", "品类，如 乳制品/主食与烘焙/调味品/饮料与饮用水"))
+                .put("scope", prop("string", "适用范围，一句话"))
+                .put("key_points", prop("string", "关键要求，用；分隔，2–5 条，尽量写具体限值或条件"))
+                .put("grades", prop("string", "等级或分类说明，可为空"))
+                .put("how_to_pick", prop("string", "选购建议，讲区别、不打分"))
+                .put("year", prop("string", "版本年份，可为空"))
+                .put("related", prop("string", "相关标准号，用；分隔，可为空"))
+                .put("sources", prop("string", "依据来源，用；分隔，可为空")),
+            required = listOf("code", "title", "category", "scope", "key_points")))
         .put(fn("nutrient_reference", "查营养素参考值（GB 28050-2011 附录 A 的 NRV），用于换算 NRV% 或比较含量。",
             JSONObject().put("name", prop("string", "营养素名称，如 钠、膳食纤维、维生素C")), required = listOf("name")))
         .put(fn("save_memory", "把用户长期有效的信息记下来，以后回答和扫描提醒都会用到。只在用户明确说出自己的基本信息、疾病/忌口、饮食目标、过敏、饮食限制、家人情况，或反复关心同一个问题时调用；一次只记一条，内容用一句简短的中文陈述，不要把临时话题或一次性的食物记下来。",
@@ -54,7 +69,7 @@ class AgentTools(
             JSONObject().put("id", prop("integer", "对话编号")), required = listOf("id")))
 
     /** 全量工具名（兼容旧调用方）。 */
-    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "update_memory", "delete_memory", "list_consults", "get_consult")
+    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "update_memory", "delete_memory", "list_consults", "get_consult", "save_standard")
 
     /**
      * 不同用途只暴露真正可能用到的工具，减少工具定义占用的输入 token。
@@ -62,8 +77,8 @@ class AgentTools(
      */
     fun namesFor(purpose: String): Set<String> = when (purpose) {
         AiPurpose.CONSULT_NUTRITION -> setOf("nutrient_reference", "list_scans", "get_scan", "save_memory", "list_memories", "update_memory", "delete_memory")
-        AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "lookup_standard", "get_scan", "save_memory", "list_memories")
-        AiPurpose.CONSULT_GENERAL -> setOf("list_consults", "get_consult", "list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories")
+        AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "lookup_standard", "save_standard", "get_scan", "save_memory", "list_memories")
+        AiPurpose.CONSULT_GENERAL -> setOf("list_consults", "get_consult", "list_scans", "get_scan", "lookup_additive", "lookup_standard", "save_standard", "nutrient_reference", "save_memory", "list_memories")
         else -> names
     }
 
@@ -93,6 +108,7 @@ class AgentTools(
             "delete_memory" -> deleteMemory(a.optLong("id", -1))
             "list_consults" -> listConsults(a.optInt("limit", 8).coerceIn(1, 20))
             "get_consult" -> getConsult(a.optLong("id", -1))
+            "save_standard" -> saveStandard(a)
             else -> "未知工具：$name"
         }
     }
@@ -213,12 +229,47 @@ class AgentTools(
         }
     }
 
+    private suspend fun saveStandard(a: JSONObject): String {
+        val dao = customStandardDao ?: return "当前没有可用的标准库。"
+        val raw = a.optString("code").trim()
+        if (raw.isBlank()) return "请提供标准号。"
+        if (!com.nutrilens.engine.FoodStandardLibrary.isValidCode(raw)) {
+            return "「$raw」不像有效的标准号（应形如 GB 25190、GB/T 1354、DBS52/056、Q/XXX）。"
+        }
+        val code = com.nutrilens.engine.FoodStandardLibrary.normalize(raw)
+        val title = a.optString("title").trim()
+        val scope = a.optString("scope").trim()
+        val category = a.optString("category").trim()
+        if (title.isBlank() || scope.isBlank() || category.isBlank()) {
+            return "标题、品类、适用范围都需要填写。"
+        }
+        fun list(key: String) = a.optString(key).split("；", ";", "\n")
+            .map { it.trim() }.filter { it.isNotEmpty() }
+        dao.insert(
+            com.nutrilens.app.data.CustomStandardEntity(
+                code = code,
+                year = a.optString("year").trim(),
+                title = title,
+                category = category,
+                kind = a.optString("kind").trim().ifBlank { "国家标准" },
+                scope = scope,
+                keyPointsJson = com.nutrilens.app.data.CustomStandards.encodeList(list("key_points")),
+                grades = a.optString("grades").trim(),
+                howToPick = a.optString("how_to_pick").trim(),
+                relatedJson = com.nutrilens.app.data.CustomStandards.encodeList(list("related")),
+                sourcesJson = com.nutrilens.app.data.CustomStandards.encodeList(list("sources")),
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        return "已写入本地标准库：$code $title。之后用户可以直接在「食品标准百科」里查到。"
+    }
+
     private fun lookupStandard(q: String): String {
         if (q.isBlank()) return "请提供标准号、名称或品类。"
         val enterprise = com.nutrilens.engine.FoodStandardLibrary.enterpriseNote(q)
         val hits = com.nutrilens.engine.FoodStandardLibrary.search(q, limit = 3)
         if (hits.isEmpty()) {
-            return enterprise ?: "本地食品标准库未收录「$q」。可以说明这是标准号还是品类；需要时可联网到国家标准全文公开系统核对。"
+            return enterprise ?: "本地食品标准库未收录「$q」。可以说明这是标准号还是品类；如果用户想了解，可联网核对官方来源后调用 save_standard 写入本地库。"
         }
         return buildString {
             if (enterprise != null) appendLine(enterprise)

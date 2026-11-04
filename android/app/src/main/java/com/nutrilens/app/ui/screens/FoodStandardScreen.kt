@@ -193,6 +193,9 @@ private fun StandardRow(std: FoodStandard, expanded: Boolean, onClick: () -> Uni
             Text(std.fullCode, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.width(Spacing.sm))
             StatusBadge(text = std.kind.removeSuffix("国家标准").ifBlank { std.kind }, tone = kindTone(std.kind))
+            if (com.nutrilens.engine.FoodStandardLibrary.isExtra(std.code)) {
+                StatusBadge(text = "AI 补充", tone = StatusTone.NEUTRAL)
+            }
             Spacer(Modifier.weight(1f))
             Text(
                 if (expanded) "收起" else "详情",

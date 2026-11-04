@@ -78,11 +78,7 @@ import com.nutrilens.app.vm.Screen
 private data class TabItem(val screen: Screen, val label: String, val icon: ImageVector)
 
 /** 健康咨询的开场卡片（可多选）。 */
-private val CONSULT_STARTERS = listOf(
-    "帮我看看最近扫的食品哪个更健康？",
-    "减脂期晚餐怎么搭配比较好？",
-    "高血压要避开哪些食品？"
-)
+
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -103,6 +99,7 @@ fun AppRoot(vm: MainViewModel) {
     val productReviewError by vm.productReviewError.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val historyForDisplay by vm.historyForDisplay.collectAsStateWithLifecycle()
+    val consultStarters by vm.consultStarters.collectAsStateWithLifecycle()
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
@@ -401,7 +398,7 @@ fun AppRoot(vm: MainViewModel) {
                     onClear = vm::clearAiChat,
                     onSendMany = vm::askMany,
                     showBack = true,
-                    starters = CONSULT_STARTERS,
+                    starters = consultStarters,
                     placeholder = "问问饮食与营养的问题…",
                     pendingMemories = pendingMemories,
                     onConfirmMemory = vm::confirmPendingMemory,

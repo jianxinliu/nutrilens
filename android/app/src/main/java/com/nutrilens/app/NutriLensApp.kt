@@ -33,6 +33,7 @@ class NutriLensApp : Application() {
     val consultDao: ConsultSessionDao by lazy { database.consultDao() }
     val waterDao: WaterDao by lazy { database.waterDao() }
     val customFoodDao: com.nutrilens.app.data.CustomFoodDao by lazy { database.customFoodDao() }
+    val customStandardDao: com.nutrilens.app.data.CustomStandardDao by lazy { database.customStandardDao() }
     val memoryRepository: MemoryRepository by lazy { MemoryRepository(memoryDao) }
     val settings: SettingsRepository by lazy { SettingsRepository(this) }
     val scanImages: ScanImageStore by lazy { ScanImageStore(this) }

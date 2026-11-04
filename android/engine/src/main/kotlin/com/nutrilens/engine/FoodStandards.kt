@@ -37,14 +37,31 @@ object FoodStandardLibrary {
 
     // 必须先于 entries 初始化：数据去重时会调用 normalize()。
     private val CODE_REGEX = Regex(
-        """(GB/T|GB|SB/T|NY/T|QB/T|LS/T|GH/T|T/[A-Z]+|DBS\d{2}|Q/[A-Z0-9]+)\s*[ -]?\s*(\d+(?:\.\d+)?)(?:\s*[-—–]\s*(\d{4}))?""",
+        """(GB/T|GB|SB/T|NY/T|QB/T|LS/T|GH/T|T/[A-Z]+|DBS\d{2}|Q/[A-Z0-9]+)\s*[ /-]?\s*(\d+(?:\.\d+)?)(?:\s*[-—–]\s*(\d{4}))?""",
         RegexOption.IGNORE_CASE
     )
 
     @Volatile
     private var entries: List<FoodStandard> = FoodStandardsData.all
 
-    val all: List<FoodStandard> get() = entries
+    /** 运行时由 AI 查证补充的条目（存 Room，不进内置数据文件）。 */
+    @Volatile
+    private var extras: List<FoodStandard> = emptyList()
+
+    val all: List<FoodStandard> get() = if (extras.isEmpty()) entries else entries + extras
+
+    /** 应用启动/数据变化时替换补充条目。 */
+    fun setExtras(list: List<FoodStandard>) { extras = list }
+
+    /** 该标准号是否来自 AI 补充（界面用来标注）。 */
+    fun isExtra(code: String): Boolean {
+        if (extras.isEmpty()) return false
+        val key = normalize(code)
+        return extras.any { normalize(it.code) == key }
+    }
+
+    /** 标准号是否像国标/行标/地标/企标，供工具写入前做基本校验。 */
+    fun isValidCode(code: String): Boolean = CODE_REGEX.containsMatchIn(code)
 
     /** 测试用：替换数据源。 */
     internal fun replaceForTest(list: List<FoodStandard>) { entries = list }
@@ -53,7 +70,11 @@ object FoodStandardLibrary {
 
     /** 把「GB/T18186-2000」「gb 25190—2010」统一成「GB/T 18186」。 */
     fun normalize(code: String): String {
-        val m = CODE_REGEX.find(code.trim()) ?: return code.trim().uppercase()
+        // 容忍 GB/T、GBT、GB / T 等写法差异。
+        val cleaned = code.trim()
+            .replace(Regex("(?i)GB\\s*/?\\s*T"), "GB/T ")
+            .replace(Regex("\\s+"), " ")
+        val m = CODE_REGEX.find(cleaned) ?: return cleaned.uppercase()
         val prefix = m.groupValues[1].uppercase()
         return "$prefix ${m.groupValues[2]}"
     }
@@ -64,7 +85,7 @@ object FoodStandardLibrary {
 
     fun byCode(code: String): FoodStandard? {
         val key = normalize(code)
-        return entries.firstOrNull { normalize(it.code) == key }
+        return all.firstOrNull { normalize(it.code) == key }
     }
 
     /** 标签上的执行标准文字里，能在库里找到的条目。 */
@@ -99,9 +120,9 @@ object FoodStandardLibrary {
 
     fun search(query: String, limit: Int = 50): List<FoodStandard> {
         val q = query.trim()
-        if (q.isEmpty()) return entries.take(limit)
+        if (q.isEmpty()) return all.take(limit)
         val codeKey = runCatching { normalize(q) }.getOrNull()
-        return entries.map { s ->
+        return all.map { s ->
             val score = when {
                 codeKey != null && normalize(s.code) == codeKey -> 100
                 s.code.replace(" ", "").contains(q.replace(" ", ""), ignoreCase = true) -> 80

@@ -206,4 +206,5 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 内容口径：讲区别和怎么挑，不打分、不评价品牌；年份或条款没核实的写进 `pending`，界面显示「待核对」。版本号按公开目录核对过（截至 2026-09 的食品伙伴网目录）；标准全文（条款与限值）目前拿不到，页面顶部已注明「条款与限值按公开资料整理，以标准原文为准」。`keyPoints` 要写具体限值或条件（如「蛋白质 ≥2.9 g/100g」「亚硝酸盐残留 ≤30 mg/kg」），不要只写「应符合标准要求」这类空话。
 - AI 自动补充：`custom_standard` 表存 AI 联网核对后的细分标准（如 GB/T 19266 五常大米），启动时并入 `FoodStandardLibrary.setExtras`，界面标「AI 补充」；模型用工具 `save_standard` 写入（校验标准号格式，同号覆盖）。用户问到自己城市/品类的地方标准、或库里没有的更新版本时，让模型联网确认后写入，而不是写死在内置数据里。
 - 识别核对：产品标注执行标准时，`ProductReview` 会要求模型对照【标准要点】判断类型与指标是否相符；明显不符时只提示「可能不符，建议核实」，不断言违法或造假。
+- **待办（2026-11-04 暂缓）标准条款与限值逐条核对**：52 条的版本号、现行状态已对照公开目录核对；条款数值尚未核对。阻塞原因：①`openstd.samr.gov.cn` 不收录食品安全国家标准；②食品伙伴网只有元数据，正文需登录/下载，预览页请求超时；③联网搜索工具 `web_search` 返回 HTTP 401（endpoint `https://api.deepseek.com/anthropic/v1/messages`），无法换源检索。后续可选路径：走标准出版社或伙伴网会员拿到全文后逐条替换 `keyPoints` 里的限值并清掉 `pending`；在此之前页面保留「条款与限值按公开资料整理，以标准原文为准」的说明，不要把未核实数值表述为已核实。
 - 入口：首页「食品标准百科」；扫描结果页执行标准号可点击（`MainViewModel.openFoodStandards(code)`，返回到来源页）；AI 工具 `lookup_standard`；`ProductReview.userText` 注入匹配到的【标准要点】。

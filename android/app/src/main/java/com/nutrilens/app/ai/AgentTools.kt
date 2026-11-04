@@ -29,21 +29,21 @@ class AgentTools(
             JSONObject().put("limit", prop("integer", "返回条数，默认 10，最多 30"))
                 .put("kind", prop("string", "nutrition | ingredients | all，默认 all"))))
         .put(fn("get_scan", "读取某条扫描记录的完整标签文字（营养成分或配料）。先用 list_scans 拿到编号。",
-            JSONObject().put("id", prop("integer", "记录编号")), required = "id"))
+            JSONObject().put("id", prop("integer", "记录编号")), required = listOf("id")))
         .put(fn("lookup_additive", "查本地食品添加剂库：类别、作用、ADI、使用说明、安全提示、敏感人群、依据。支持中文名、别名或 INS 编号。",
-            JSONObject().put("name", prop("string", "添加剂名称或 INS 编号")), required = "name"))
+            JSONObject().put("name", prop("string", "添加剂名称或 INS 编号")), required = listOf("name")))
         .put(fn("nutrient_reference", "查营养素参考值（GB 28050-2011 附录 A 的 NRV），用于换算 NRV% 或比较含量。",
-            JSONObject().put("name", prop("string", "营养素名称，如 钠、膳食纤维、维生素C")), required = "name"))
-        .put(fn("save_memory", "把用户长期有效的信息记下来，以后回答和扫描提醒都会用到。只在用户明确说出自己的疾病/忌口、饮食目标、过敏、饮食限制、家人情况，或反复关心同一个问题时调用；一次只记一条，内容用一句简短的中文陈述，不要把临时话题或一次性的食物记下来。",
+            JSONObject().put("name", prop("string", "营养素名称，如 钠、膳食纤维、维生素C")), required = listOf("name")))
+        .put(fn("save_memory", "把用户长期有效的信息记下来，以后回答和扫描提醒都会用到。只在用户明确说出自己的基本信息、疾病/忌口、饮食目标、过敏、饮食限制、家人情况，或反复关心同一个问题时调用；一次只记一条，内容用一句简短的中文陈述，不要把临时话题或一次性的食物记下来。",
             JSONObject()
-                .put("category", prop("string", "health（疾病/忌口）、goal（饮食目标）、knowledge（反复问的知识）、allergy（过敏与不耐受）、stage（孕期/哺乳/年龄阶段）、diet（素食/清真/口味）、family（家人）"))
-                .put("content", prop("string", "一句话，例如「高血压，需要少盐」")), required = "category"))
+                .put("category", prop("string", "profile（年龄/性别/身高体重/职业/地区/家庭构成）、health（疾病/忌口）、goal（饮食目标）、knowledge（反复问的知识）、allergy（过敏与不耐受）、stage（孕期/哺乳/年龄阶段）、diet（素食/清真/口味）、family（家人）"))
+                .put("content", prop("string", "一句话，例如「高血压，需要少盐」")), required = listOf("category", "content")))
         .put(fn("list_memories", "列出用户当前所有有效的记忆条目。需要确认自己知道什么、或要更新旧记忆前先查。",
             JSONObject()))
         .put(fn("list_consults", "列出用户最近的健康咨询对话历史（编号、时间、标题、首句提问）。用户提到以前问过/聊过什么时使用；要具体内容再用 get_consult。",
             JSONObject().put("limit", prop("integer", "返回条数，默认 8，最多 20"))))
         .put(fn("get_consult", "读取某次咨询对话的详情摘要（问答要点）。先用 list_consults 拿到编号。",
-            JSONObject().put("id", prop("integer", "对话编号")), required = "id"))
+            JSONObject().put("id", prop("integer", "对话编号")), required = listOf("id")))
 
     /** 全量工具名（兼容旧调用方）。 */
     val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories", "list_consults", "get_consult")
@@ -90,7 +90,7 @@ class AgentTools(
         val cat = category.trim()
         val text = content.trim()
         if (!com.nutrilens.engine.MemoryCategory.isValid(cat)) {
-            return "分类无效，请使用 health / goal / knowledge / allergy / stage / diet / family 之一。"
+            return "分类无效，请使用 profile / health / goal / knowledge / allergy / stage / diet / family 之一。"
         }
         if (text.isBlank()) return "内容为空，未保存。"
         val hook = onMemoryCandidate ?: return "当前没有可用的记忆存储。"
@@ -195,11 +195,11 @@ class AgentTools(
         return "${d.name}：$nrv"
     }
 
-    private fun fn(name: String, desc: String, props: JSONObject, required: String? = null) =
+    private fun fn(name: String, desc: String, props: JSONObject, required: List<String> = emptyList()) =
         JSONObject().put("type", "function").put("function", JSONObject()
             .put("name", name).put("description", desc)
             .put("parameters", JSONObject().put("type", "object").put("properties", props).apply {
-                if (required != null) put("required", JSONArray().put(required))
+                if (required.isNotEmpty()) put("required", JSONArray().apply { required.forEach { put(it) } })
             }))
 
     private fun prop(type: String, desc: String) = JSONObject().put("type", type).put("description", desc)

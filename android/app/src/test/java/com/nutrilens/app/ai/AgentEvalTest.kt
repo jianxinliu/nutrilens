@@ -92,7 +92,7 @@ class AgentEvalTest {
 
     @Test
     fun prompt_noTablesOnPhone() {
-        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("不用表格"))
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("不用 Markdown 表格"))
     }
 
     @Test

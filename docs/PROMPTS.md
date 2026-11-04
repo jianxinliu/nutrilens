@@ -73,6 +73,27 @@
    检索用 `site:` 限定，查不到就说「资料不足」，不编造链接。
 7. 改完跑 `:engine:test` 与 `:app:testDebugUnitTest`；提示词模板的单测都在 `android/app/src/test/java/com/nutrilens/app/`。
 
-## 5. 变更记录
+## 5. 一致性检查（2026-11-04）
+
+逐条对照当前实现，修掉的不一致：
+
+| 位置 | 原内容 | 问题 | 处理 |
+| --- | --- | --- | --- |
+| `AgentPrompt` 表达方式 | 「不要输出 HTML、`<table>`、`<div>` 这类代码」 | 与同文件的 `<table>` 嵌入规则自相矛盾 | 改为禁止原始 HTML/`<div>`，对比数据改用 `<table>` |
+| `AgentPrompt` 回答方式 | 「不用表格」 | 同上，且与 `RichAnswer` 支持表格冲突 | 改为「不用 Markdown 表格，需要对比用 `<table>`」 |
+| `AgentPrompt` 事实与依据 | 「不需要单独的参考文献小节」 | 与 `<sources>` 链接嵌入冲突 | 改为「正文不贴长网址，需要列链接用 `<sources>`」 |
+| `AgentPrompt` 记忆 | 「设置 → 我的记忆」 | 入口已迁到「我的 → 我的记忆」 | 改正路径 |
+| `AgentPrompt` 工具 | 「能联网时…web_search」 | 工具按用途裁剪，不保证都有 | 补「工具按用途提供，没有的不要假装调用」 |
+| `HealthAdvisorPrompt` | 要求按【结论】【关键依据】【食用建议】【需要特别注意的人】【参考来源】五节长回答 | 与全局「2–5 句、≤150 字、不分节」冲突 | 改为 2–3 句结论 + 1–3 个关键点 + 一条建议，可用 `<table>`/`<sources>` |
+| `IngredientAdvisorPrompt` | 要求按七节长回答 | 同上 | 改为 2–3 句结论 + 1–3 个注意点 |
+| `MealVision.TEXT_SYSTEM_PROMPT` | 「可能一次收到多张照片」 | 纯文字入口只会收到一段文字 | 删除该条 |
+| `AgentTools.save_memory` | category 说明缺 `profile`；`required` 只有 category | 与「个人信息」记忆类别、以及 `content` 必填不符 | 补 `profile` 说明；`required` 改为 `category` + `content` |
+| `FoodLookup` | 未说明英文/口语输入 | 用户常输入 `lasagna` 这类英文 | 补「name 用中文标准名，aliases 保留原说法」 |
+| `MealReview` | 未提饮水 | 当天总结已带饮水数据 | 允许顺带一句补水情况 |
+
+未改动的：`LabelVision`（字段与解析一致）、`MealVision.SYSTEM_PROMPT`（多图/水量规则与实现一致）、`ProductReview`、`AskQuestion.SPEC`、`AiClient.test` 的连通性测试文本。
+
+## 6. 变更记录
 
 - 2026-11-04：新增本索引；同步当前 8 个提示词文件与用途枚举、工具裁剪、`grams`/`volume_ml` 字段。
+- 2026-11-04：做了一次全量一致性检查，修掉 11 处与实现不符的表述（见上一节）。

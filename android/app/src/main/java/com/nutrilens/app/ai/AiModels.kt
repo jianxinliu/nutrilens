@@ -67,6 +67,9 @@ object AiPurpose {
     const val RECOGNIZE_PRODUCT = "recognize_product"
     const val LOOKUP_FOOD = "lookup_food"
     const val REVIEW_PRODUCT = "review_product"
+
+    /** 用一句话概括这段咨询，作为历史列表标题。 */
+    const val CONSULT_TITLE = "consult_title"
     const val REVIEW_MEAL = "review_meal"
     const val REVIEW_DAY = "review_day"
     const val CONSULT_NUTRITION = "consult_nutrition"

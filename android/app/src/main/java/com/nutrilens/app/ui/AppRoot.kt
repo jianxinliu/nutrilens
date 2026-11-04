@@ -416,6 +416,8 @@ fun AppRoot(vm: MainViewModel) {
                     onNewConsult = vm::newConsult,
                     onOpenConsult = vm::openConsultSession,
                     onDeleteConsult = vm::deleteConsultSession,
+                    onRenameConsult = vm::renameConsultSession,
+                    onTogglePinConsult = vm::togglePinConsultSession,
                     showConsultHistory = true
                 )
             }

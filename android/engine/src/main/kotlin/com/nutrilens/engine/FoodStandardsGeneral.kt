@@ -6,7 +6,7 @@ package com.nutrilens.engine
  */
 internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
     FoodStandard(
-        code = "GB 7718", year = "2011",
+        code = "GB 7718", year = "2025",
         title = "食品安全国家标准 预包装食品标签通则", category = "通用", kind = "强制性国家标准",
         scope = "预包装食品标签的基本要求、强制标示内容与方式。",
         keyPoints = listOf(
@@ -20,7 +20,7 @@ internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
         pending = "2011 版修订工作进行中，过敏原强制标示以最终发布文本为准"
     ),
     FoodStandard(
-        code = "GB 28050", year = "2011",
+        code = "GB 28050", year = "2025",
         title = "食品安全国家标准 预包装食品营养标签通则", category = "通用", kind = "强制性国家标准",
         scope = "预包装食品营养标签的强制标示内容、格式与营养声称条件。",
         keyPoints = listOf(
@@ -58,7 +58,7 @@ internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
         sources = listOf("国家卫生健康委 食品安全国家标准目录", "国家标准全文公开系统 openstd.samr.gov.cn"),
     ),
     FoodStandard(
-        code = "GB 2762", year = "2022",
+        code = "GB 2762", year = "2025",
         title = "食品安全国家标准 食品中污染物限量", category = "通用", kind = "强制性国家标准",
         scope = "食品中铅、镉、汞、砷等污染物的限量要求。",
         keyPoints = listOf(
@@ -70,7 +70,7 @@ internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
         sources = listOf("国家卫生健康委 食品安全国家标准目录", "国家标准全文公开系统 openstd.samr.gov.cn"),
     ),
     FoodStandard(
-        code = "GB 2763", year = "2021",
+        code = "GB 2763", year = "2026",
         title = "食品安全国家标准 食品中农药最大残留限量", category = "通用", kind = "强制性国家标准",
         scope = "食品中农药最大残留限量（MRL）。",
         keyPoints = listOf(
@@ -147,7 +147,7 @@ internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
         sources = listOf("国家卫生健康委 食品安全国家标准目录", "国家标准全文公开系统 openstd.samr.gov.cn"),
     ),
     FoodStandard(
-        code = "GB 19302", year = "2010",
+        code = "GB 19302", year = "2025",
         title = "食品安全国家标准 发酵乳", category = "乳制品", kind = "强制性国家标准",
         scope = "以生乳或乳粉为原料，经特征菌发酵制成的产品。",
         keyPoints = listOf(
@@ -160,7 +160,7 @@ internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
         sources = listOf("国家卫生健康委 食品安全国家标准目录", "国家标准全文公开系统 openstd.samr.gov.cn"),
     ),
     FoodStandard(
-        code = "GB 19644", year = "2010",
+        code = "GB 19644", year = "2024",
         title = "食品安全国家标准 乳粉", category = "乳制品", kind = "强制性国家标准",
         scope = "以生乳为原料，经加工制成的粉状产品。",
         keyPoints = listOf(
@@ -209,7 +209,7 @@ internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
         sources = listOf("国家卫生健康委 食品安全国家标准目录", "国家标准全文公开系统 openstd.samr.gov.cn"),
     ),
     FoodStandard(
-        code = "GB 10769", year = "2010",
+        code = "GB 10769", year = "2025",
         title = "食品安全国家标准 婴幼儿谷类辅助食品", category = "婴幼儿食品", kind = "强制性国家标准",
         scope = "婴幼儿谷类辅助食品（如米粉）。",
         keyPoints = listOf(
@@ -222,7 +222,7 @@ internal val FOOD_STANDARDS_GENERAL: List<FoodStandard> = listOf(
         pending = "是否已有更新版以最新目录为准"
     ),
     FoodStandard(
-        code = "GB 10770", year = "2010",
+        code = "GB 10770", year = "2025",
         title = "食品安全国家标准 婴幼儿罐装辅助食品", category = "婴幼儿食品", kind = "强制性国家标准",
         scope = "婴幼儿罐装辅助食品。",
         keyPoints = listOf(

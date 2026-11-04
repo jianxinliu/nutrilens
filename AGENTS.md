@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.21`（versionCode 27）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.22`（versionCode 28）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -68,7 +68,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
   - 思考深度（`reasoning_effort`）同一会话里保持稳定，切换会导致缓存失效。
   - 看图的图片只在首轮用户消息里带，后续轮次不要重复传。
 - 回答风格（用户明确要求）：先结论，2–5 句、150 字以内；可展开的内容不要写进正文，做成追问卡片；每次回答末尾一行 `<cards>["…"]</cards>`，3–5 张，至少 1 张是对正文要点的展开；用户可多选卡片一起问。
-- 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`lookup_standard`（本地食品标准库）、`nutrient_reference`（NRV）、`save_memory`/`list_memories`、`list_consults`/`get_consult`。
+- 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`lookup_standard`（本地食品标准库）、`nutrient_reference`（NRV）、`save_memory`/`list_memories`/`update_memory`/`delete_memory`、`list_consults`/`get_consult`。记忆以条目 id 为准，模型可先 `list_memories` 再改/删，不必新建重复条目。
+- **按用途区分温度**（2026-11-04）：`ai/AiParams.kt` 给定各用途的 temperature——识别/查证 0.0、点评与标题 0.2、标签解读在 0.2–0.4 之间夹取、通用咨询 0.5–1.0，其余沿用设置值。新增用途时先在此决定温度，不要在调用处写死。
 - **按用途裁剪工具（2026-11-04）**：`AgentTools.namesFor(purpose)` 决定该用途可用的工具，`AiClient.converse` 用 `specsFor(purpose)` 只把需要的工具定义放进请求，减少无关工具占用的输入 token；`handles(purpose, name)` 才执行。映射：营养咨询=nutrient_reference/list_scans/get_scan/save_memory/list_memories；配料咨询=lookup_additive/lookup_standard/get_scan/save_memory/list_memories；通用咨询=咨询历史+扫描+添加剂+食品标准+营养素+记忆；`ask_user_question` 仅咨询类用途附加。未列出的用途回退全量，保证不退化。
 - 资料只认权威：提示词要求引用梅奥诊所、默沙东诊疗手册、WHO、NHS、CDC、FDA、EFSA 及国内卫健委/中国营养学会，搜索时用 `site:` 限定，不采信自媒体/电商/论坛；渲染层 `stripHtml()` 会清掉模型偶尔带出的 `<table>` 等 HTML。
 - 回答表达：平实中立、少堆单位，必要时用日常类比（两块方糖、一碗米饭）帮助理解；不要 Markdown 表格。语气不是写死的，设置里可选「回答风格/人格」：平实中立（默认）/亲切耐心/严谨专业/简洁直接，由 `AgentPrompt.styleRule()` 注入。
@@ -87,7 +88,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 6. 数据与存储
 
 - 不再使用 `fallbackToDestructiveMigration()`：迁移漏写会直接抛异常而不是静默清库（2026-11-02 按用户要求移除）。
-- Room `AppDatabase` 当前 **version 10**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）；9→10 建 `custom_food` 表（AI 查证补充的食物，字段含 `normalizedName` 唯一索引与每 100g 营养）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- Room `AppDatabase` 当前 **version 11**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）；9→10 建 `custom_food` 表（AI 查证补充的食物，字段含 `normalizedName` 唯一索引与每 100g 营养）；10→11 给 `consult_session` 加 `pinned`（置顶）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
 - 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录及确认后的估算）。
 - 图片：`filesDir/scans/scan_<ts>.jpg`（标签历史 JPEG 92）；`filesDir/meals/meal_<ts>.jpg`（餐食记录）。删除餐食记录时同步删餐食图片。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
@@ -187,6 +188,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - AI 点评：保存餐食后自动生成单餐点评，饮食页根据当日记录生成总结；只向所配置的 AI 服务商发送已确认食物名称/份量与本地估算营养，不发送照片。点评以签名缓存到本机 `filesDir/meal_reviews/`（纯文本缓存文件），输入变化则重算；点评可再生成，不进入备份。文本点评使用非流式 `AiClient.completeText()`，关闭思考且不启用工具调用。模型提示词要求温和简短、不诊断、不提供药物/剂量，并明确数值是估算。未配置 AI 时显示配置提示；网络失败可重试。
 - 饮食页结构（自上而下）：今日概览卡（能量进度 + 蛋白质/蔬菜/钠三指标，当天有饮水时在卡内显示一行「饮水约 X ml」）→「拍照记录一餐」→「今天吃了什么」时间线（按餐次分组）→「AI 今日点评」→「近 7 天趋势」；整页 `verticalScroll`，内容多时滚动，避免时间线被压缩。
 - 饮水记录（2026-11-03）：**不设单独入口，走拍照识别**——拍照记录一餐时若识别出是水（矿泉水/纯净水/饮用水/天然水/苏打水/气泡水/凉白开等，`vm/WaterIntake.kt` 判定），直接写 `water_log` 表（`id/at/ml`）而不进食物确认页；瓶装水若瓶身容量可读（如 500ml/1.5L，`MealVision` 的 `volume_ml` 字段）按该容量记，读不到就用记住的杯子容量 `water_cup_ml`（默认 250ml），不打断用户询问。饮水不参与热量统计；当天毫升并入 `MealDigest` 供咨询 AI 复核；饮食页概览卡只显示当天饮水一行。
+- 用餐时间可改：确认页「用餐时间（拍照时间未必是实际用餐时间）」可弹时间选择器（`MainViewModel.setMealTime`）；AI 点评会留意用餐时间，明显不规律时温和提醒，用户改过的时间不做质疑。
 - 餐食摘要注入咨询：`vm/MealDigest.kt` 把当天餐食与饮水汇总成一段文字（餐数、总热量/目标、蛋白/脂肪/碳水/钠、主要食物名、饮水毫升），在咨询对话的第二条 system 消息里以「【今日饮食】」注入；只做本地汇总，不发送照片。
 - 营养达成与供能比：饮食页显示蛋白质/蔬菜/钠三条达成进度（蔬菜参考 300g、钠上限 2000mg，超标标红），每餐详情显示蛋白/脂肪/碳水供能比（4/9/4 换算）。计算集中在 `vm/MealDayStats.kt`（纯函数，有单测）。
 - 忌口/过敏提醒：确认页与详情读取用户记忆中的「过敏与不耐受 / 饮食限制与口味」条目，命中食物名（或素食记忆命中肉蛋水产类）时标红提示，纯本地规则不联网；实现见 `vm/AllergyAdvisor.kt`（有单测，宁可少报避免误报）。

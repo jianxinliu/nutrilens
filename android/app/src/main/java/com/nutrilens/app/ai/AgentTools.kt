@@ -40,6 +40,12 @@ class AgentTools(
             JSONObject()
                 .put("category", prop("string", "profile（年龄/性别/身高体重/职业/地区/家庭构成）、health（疾病/忌口）、goal（饮食目标）、knowledge（反复问的知识）、allergy（过敏与不耐受）、stage（孕期/哺乳/年龄阶段）、diet（素食/清真/口味）、family（家人）"))
                 .put("content", prop("string", "一句话，例如「高血压，需要少盐」")), required = listOf("category", "content")))
+        .put(fn("update_memory", "修改一条已有记忆的内容（先用 list_memories 拿到编号）。只在用户指出记错、要改说法时使用；改完保持一条一句的中性陈述。",
+            JSONObject()
+                .put("id", prop("integer", "记忆条目编号，来自 list_memories 的 #编号"))
+                .put("content", prop("string", "改后的内容")), required = listOf("id", "content")))
+        .put(fn("delete_memory", "删除一条记忆条目。只在用户明确说「别记这个」「删掉」时使用；不确定时先问用户。",
+            JSONObject().put("id", prop("integer", "记忆条目编号，来自 list_memories 的 #编号")), required = listOf("id")))
         .put(fn("list_memories", "列出用户当前所有有效的记忆条目。需要确认自己知道什么、或要更新旧记忆前先查。",
             JSONObject()))
         .put(fn("list_consults", "列出用户最近的健康咨询对话历史（编号、时间、标题、首句提问）。用户提到以前问过/聊过什么时使用；要具体内容再用 get_consult。",
@@ -48,14 +54,14 @@ class AgentTools(
             JSONObject().put("id", prop("integer", "对话编号")), required = listOf("id")))
 
     /** 全量工具名（兼容旧调用方）。 */
-    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "list_consults", "get_consult")
+    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "update_memory", "delete_memory", "list_consults", "get_consult")
 
     /**
      * 不同用途只暴露真正可能用到的工具，减少工具定义占用的输入 token。
      * 未列出的用途回退为全量，保证行为不退化。
      */
     fun namesFor(purpose: String): Set<String> = when (purpose) {
-        AiPurpose.CONSULT_NUTRITION -> setOf("nutrient_reference", "list_scans", "get_scan", "save_memory", "list_memories")
+        AiPurpose.CONSULT_NUTRITION -> setOf("nutrient_reference", "list_scans", "get_scan", "save_memory", "list_memories", "update_memory", "delete_memory")
         AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "lookup_standard", "get_scan", "save_memory", "list_memories")
         AiPurpose.CONSULT_GENERAL -> setOf("list_consults", "get_consult", "list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories")
         else -> names
@@ -83,6 +89,8 @@ class AgentTools(
             "nutrient_reference" -> nutrientRef(a.optString("name"))
             "save_memory" -> saveMemory(a.optString("category"), a.optString("content"))
             "list_memories" -> listMemories()
+            "update_memory" -> updateMemory(a.optLong("id", -1), a.optString("content"))
+            "delete_memory" -> deleteMemory(a.optLong("id", -1))
             "list_consults" -> listConsults(a.optInt("limit", 8).coerceIn(1, 20))
             "get_consult" -> getConsult(a.optLong("id", -1))
             else -> "未知工具：$name"
@@ -128,6 +136,22 @@ class AgentTools(
         val all = repo.allActive()
         if (all.isEmpty()) return "用户还没有任何记忆。"
         return all.joinToString("\n") { "#${it.id} [${com.nutrilens.engine.MemoryCategory.label(it.category)}] ${it.content}（共 ${it.mentions} 次）" }
+    }
+
+    private suspend fun updateMemory(id: Long, content: String): String {
+        val repo = memoryRepo ?: return "当前没有可用的记忆存储。"
+        val text = content.trim()
+        if (text.isBlank()) return "内容为空，未修改。"
+        if (repo.allActive().none { it.id == id }) return "没有找到 #$id，先用 list_memories 查一下编号。"
+        repo.updateContent(id, text.take(120))
+        return "已更新 #$id。"
+    }
+
+    private suspend fun deleteMemory(id: Long): String {
+        val repo = memoryRepo ?: return "当前没有可用的记忆存储。"
+        if (repo.allActive().none { it.id == id }) return "没有找到 #$id，先用 list_memories 查一下编号。"
+        repo.delete(id)
+        return "已删除 #$id。"
     }
 
     private suspend fun listScans(limit: Int, kind: String): String {

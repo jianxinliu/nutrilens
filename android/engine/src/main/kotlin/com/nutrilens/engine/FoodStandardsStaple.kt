@@ -93,7 +93,7 @@ internal val FOOD_STANDARDS_STAPLE: List<FoodStandard> = listOf(
         sources = listOf("国家卫生健康委 食品安全国家标准目录", "国家标准全文公开系统 openstd.samr.gov.cn"),
     ),
     FoodStandard(
-        code = "GB 7098", year = "2015",
+        code = "GB 7098", year = "2025",
         title = "食品安全国家标准 罐头食品", category = "罐头", kind = "强制性国家标准",
         scope = "罐头食品的技术要求。",
         keyPoints = listOf(

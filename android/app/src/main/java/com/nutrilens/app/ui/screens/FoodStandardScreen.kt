@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +59,22 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
     val initial = remember(initialCode) { initialCode?.let { FoodStandardLibrary.byCode(it) } }
     var query by remember(initialCode) { mutableStateOf(initial?.code ?: "") }
     var expandedCode by remember(initialCode) { mutableStateOf(initial?.code) }
-    val results = remember(query) { FoodStandardLibrary.search(query, limit = 200) }
+    var category by remember(initialCode) {
+        mutableStateOf(initial?.let { FoodStandardLibrary.browseCategory(it) } ?: "全部")
+    }
+    val sections = remember(query, category) {
+        if (query.isBlank()) {
+            FoodStandardLibrary.browseCategories.drop(1)
+                .filter { category == "全部" || it == category }
+                .map { it to FoodStandardLibrary.byCategory(it) }
+                .filter { it.second.isNotEmpty() }
+        } else {
+            val base = FoodStandardLibrary.byCategory(category)
+            val hits = FoodStandardLibrary.search(query.trim(), limit = 200).filter { it in base }
+            listOf("搜索结果" to hits)
+        }
+    }
+    val results = sections.flatMap { it.second }
     val enterprise = remember(initialCode) { initialCode?.let { FoodStandardLibrary.enterpriseNote(it) } }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -85,6 +103,25 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
         )
         Spacer(Modifier.height(Spacing.md))
 
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.screenH),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            items(FoodStandardLibrary.browseCategories) { cat ->
+                FilterChip(
+                    selected = category == cat,
+                    onClick = { category = cat; expandedCode = null },
+                    label = { Text(cat) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
+
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.screenH),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -93,7 +130,7 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
                 AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
                     Text(
                         enterprise
-                            ?: "执行标准说明产品按什么要求生产。GB 是强制性国家标准，GB/T 是推荐性国家标准，同一类食品常有多个标准或等级，选购时看清写的是哪一个。",
+                            ?: "先按品类找，再对照包装上的标准号。GB 是强制性国家标准，GB/T 是推荐性国家标准；同一类食品常有多个标准或等级，选购时看清写的是哪一个。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -102,7 +139,7 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
             if (initialCode != null && initial == null && enterprise == null) {
                 item {
                     Text(
-                        "库里暂时没有「$initialCode」，可以搜索同类标准，或在咨询里问 AI。",
+                        "库里暂时没有「$initialCode」，可以按品类找同类标准，或在咨询里问 AI。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -115,13 +152,34 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            items(results, key = { it.code }) { std ->
-                StandardRow(
-                    std = std,
-                    expanded = expandedCode == std.code,
-                    onClick = { expandedCode = if (expandedCode == std.code) null else std.code },
-                    onOpenRelated = { code -> query = code; expandedCode = FoodStandardLibrary.byCode(code)?.code }
-                )
+            if (results.isEmpty()) {
+                item {
+                    Text(
+                        "没有匹配的标准。换个关键词，或点「全部」看看。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            sections.forEach { (title, list) ->
+                if (query.isBlank()) {
+                    item(key = "header-$title") {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = Spacing.sm)
+                        )
+                    }
+                }
+                items(list, key = { it.code }) { std ->
+                    StandardRow(
+                        std = std,
+                        expanded = expandedCode == std.code,
+                        onClick = { expandedCode = if (expandedCode == std.code) null else std.code },
+                        onOpenRelated = { code -> query = code; expandedCode = FoodStandardLibrary.byCode(code)?.code }
+                    )
+                }
             }
             item { Spacer(Modifier.height(Spacing.xl)) }
         }
@@ -145,7 +203,7 @@ private fun StandardRow(std: FoodStandard, expanded: Boolean, onClick: () -> Uni
         Spacer(Modifier.height(Spacing.xs))
         Text(std.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
-            "${std.category} · ${std.scope}",
+            "${FoodStandardLibrary.browseCategory(std)} · ${std.scope}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = if (expanded) Int.MAX_VALUE else 2

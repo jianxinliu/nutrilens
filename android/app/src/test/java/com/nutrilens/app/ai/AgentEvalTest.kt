@@ -87,7 +87,7 @@ class AgentEvalTest {
     fun prompt_requiresCardsEveryAnswer() {
         assertTrue(AgentPrompt.SYSTEM_PROMPT.contains(AgentPrompt.CARDS_OPEN))
         assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("3–5 个"))
-        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("至少 1 个卡片"))
+        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("不要随手挑一个细节凑数"))
     }
 
     @Test

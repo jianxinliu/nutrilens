@@ -122,7 +122,7 @@ internal val FOOD_STANDARDS_DRINK: List<FoodStandard> = listOf(
         pending = "是否已有更新版以最新目录为准"
     ),
     FoodStandard(
-        code = "GB 19302", year = "2010",
+        code = "GB 19302", year = "2025",
         title = "食品安全国家标准 发酵乳", category = "乳制品", kind = "强制性国家标准",
         scope = "发酵乳的技术要求（与通用乳品组交叉引用）。",
         keyPoints = listOf(

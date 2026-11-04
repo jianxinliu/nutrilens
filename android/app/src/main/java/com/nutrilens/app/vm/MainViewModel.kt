@@ -10,6 +10,7 @@ import com.nutrilens.app.ai.AdvisorCapabilities
 import com.nutrilens.app.ai.AgentPrompt
 import com.nutrilens.app.ai.AiChatState
 import com.nutrilens.app.ai.AiClient
+import com.nutrilens.app.ai.AiParams
 import com.nutrilens.app.ai.AiMessage
 import com.nutrilens.app.ai.HealthAdvisorPrompt
 import com.nutrilens.app.ai.IngredientAdvisorPrompt
@@ -877,7 +878,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cfg = settings.aiSettingsFlow.first()
                 if (!cfg.isConfigured) throw IllegalStateException("请先在「我的 → AI 设置」配置模型")
                 val text = AiClient.completeText(
-                    cfg, MealReview.systemPrompt(), MealReview.mealUserText(input),
+                    cfg.copy(temperature = AiParams.temperature(com.nutrilens.app.ai.AiPurpose.REVIEW_MEAL, cfg.temperature)),
+                    MealReview.systemPrompt(), MealReview.mealUserText(input),
                     MealReview.maxTokens, MealReview.TIMEOUT_MS, com.nutrilens.app.ai.AiPurpose.REVIEW_MEAL,
                     thinking = AiSettings.THINKING_OFF
                 ).getOrElse { throw IllegalStateException(it.message ?: "AI 点评失败") }
@@ -936,7 +938,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (requestId != dayReviewRequestId) return@launch
                 dayReviewKey = signature
                 val text = AiClient.completeText(
-                    cfg, MealReview.systemPrompt(), MealReview.dayUserText(input),
+                    cfg.copy(temperature = AiParams.temperature(com.nutrilens.app.ai.AiPurpose.REVIEW_DAY, cfg.temperature)),
+                    MealReview.systemPrompt(), MealReview.dayUserText(input),
                     MealReview.maxTokens, MealReview.TIMEOUT_MS, com.nutrilens.app.ai.AiPurpose.REVIEW_DAY,
                     thinking = AiSettings.THINKING_OFF
                 ).getOrElse { throw IllegalStateException(it.message ?: "AI 当天总结失败") }
@@ -1025,7 +1028,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     com.nutrilens.app.ai.AiMessage(role = "system", content = com.nutrilens.app.ai.FoodLookup.SYSTEM_PROMPT),
                     com.nutrilens.app.ai.AiMessage(role = "user", content = com.nutrilens.app.ai.FoodLookup.userText(name))
                 )
-                val out = AiClient.converse(cfg.copy(webSearch = true), history, com.nutrilens.app.ai.AiPurpose.LOOKUP_FOOD, null) {}
+                val out = AiClient.converse(cfg.copy(webSearch = true, temperature = 0.0), history, com.nutrilens.app.ai.AiPurpose.LOOKUP_FOOD, null) {}
                     .getOrElse { throw IllegalStateException(it.message ?: "查证失败") }
                 val text = out.messages.lastOrNull { it.role == "assistant" && it.toolCalls.isEmpty() }?.content.orEmpty()
                 val found = com.nutrilens.app.ai.FoodLookup.parse(text).firstOrNull()
@@ -1205,7 +1208,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     "请据此按约定 JSON 输出可识别的食物与份量。用户明确写了重量/容量时（如 5g、200ml、一小包 25 克）必须原样填进 grams；" +
                     "只说了碗量/个数时按常识估算克数填 grams（如小半碗米饭约 100g、一个鸡蛋约 50g）；完全没有份量信息时 grams 填 null 并按日常一份给 portion_tier。"
                 val result = AiClient.completeText(
-                    cfg, MealVision.TEXT_SYSTEM_PROMPT, userText,
+                    cfg.copy(temperature = 0.0), MealVision.TEXT_SYSTEM_PROMPT, userText,
                     maxTokens = 1500, timeoutMs = 25_000,
                     purpose = com.nutrilens.app.ai.AiPurpose.RECOGNIZE_MEAL,
                     thinking = if (cfg.isDeepSeek) AiSettings.THINKING_LOW else AiSettings.THINKING_OFF
@@ -1279,6 +1282,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = message) }
             } finally {
                 _mealRecognizing.value = false
+            }
+        }
+    }
+
+    /** 记录时间只是预填值，用户可改成实际用餐时间。 */
+    fun setMealTime(hour: Int, minute: Int) {
+        _mealDraft.update { d ->
+            if (d == null) d else {
+                val c = java.util.Calendar.getInstance().apply {
+                    timeInMillis = d.mealTime
+                    set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    set(java.util.Calendar.MINUTE, minute)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }
+                d.copy(mealTime = c.timeInMillis)
             }
         }
     }
@@ -1730,6 +1749,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun renameConsultSession(id: Long, title: String) {
+        val t = title.trim().take(30)
+        if (t.isBlank()) return
+        viewModelScope.launch { consultDao.rename(id, t) }
+    }
+
+    fun togglePinConsultSession(id: Long) {
+        viewModelScope.launch {
+            val s = consultDao.findById(id) ?: return@launch
+            consultDao.setPinned(id, !s.pinned)
+        }
+    }
+
+    /** 首轮回答结束后用模型概括标题；用户改过标题就不再覆盖。 */
+    private fun autoTitleConsult(id: Long) {
+        viewModelScope.launch {
+            val session = consultDao.findById(id) ?: return@launch
+            val msgs = com.nutrilens.app.ai.ConsultChatCodec.decode(session.messagesJson)
+            if (msgs.none { it.role == "assistant" && it.content.isNotBlank() }) return@launch
+            if (session.title != consultTitle(msgs)) return@launch
+            val cfg = settings.aiSettingsFlow.first()
+            if (!cfg.isConfigured) return@launch
+            val text = AiClient.completeText(
+                cfg.copy(temperature = 0.3),
+                com.nutrilens.app.ai.ConsultTitles.SYSTEM_PROMPT,
+                com.nutrilens.app.ai.ConsultTitles.userText(msgs),
+                com.nutrilens.app.ai.ConsultTitles.MAX_TOKENS,
+                com.nutrilens.app.ai.ConsultTitles.TIMEOUT_MS,
+                com.nutrilens.app.ai.AiPurpose.CONSULT_TITLE
+            ).getOrNull() ?: return@launch
+            val title = com.nutrilens.app.ai.ConsultTitles.parse(text) ?: return@launch
+            consultDao.rename(id, title)
+        }
+    }
+
     private fun consultTitle(messages: List<AiMessage>): String {
         val first = messages.firstOrNull { it.role == "user" && !it.hidden && it.content.isNotBlank() }
             ?.content.orEmpty()
@@ -1807,7 +1861,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun launchAi(t: AiTopic, replayOverride: List<com.nutrilens.app.ai.AiMessage>? = null) {
         val chat = chatFlow(t)
         aiJobs.remove(t)?.cancel()
-        if (t == AiTopic.GENERAL) persistConsult()
+        if (t == AiTopic.GENERAL) { persistConsult(); consultSessionId?.let(::autoTitleConsult) }
         aiJobs[t] = viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrDefault(AiSettings())
             if (!cfg.isConfigured) {
@@ -1816,7 +1870,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val history = chat.value.messages
             if (replayOverride != null) {
-                val res = AiClient.converse(cfg, replayOverride, purposeOf(t), agentTools) { partial ->
+                val res = AiClient.converse(cfg.copy(temperature = AiParams.temperature(purposeOf(t), cfg.temperature)), replayOverride, purposeOf(t), agentTools) { partial ->
                     chat.update { it.copy(streaming = partial) }
                 }
                 res.onSuccess { out ->
@@ -1824,7 +1878,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         s.copy(loading = false, error = null, streaming = emptyList(),
                             messages = s.messages + out.messages, pendingAsk = out.ask)
                     }
-                    if (t == AiTopic.GENERAL) persistConsult()
+                    if (t == AiTopic.GENERAL) { persistConsult(); consultSessionId?.let(::autoTitleConsult) }
                     if (out.ask == null) flushMemoryBacklog()
                 }.onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) return@onFailure
@@ -1852,7 +1906,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val payload = mutableListOf<AiMessage>()
             payload += AiMessage(
                 "system",
-                AgentPrompt.effective(cfg.customPrompt, cfg.language, java.util.Locale.getDefault().language, cfg.answerStyle)
+                AgentPrompt.effective(
+                    cfg.customPrompt, cfg.language, java.util.Locale.getDefault().language, cfg.answerStyle,
+                    charts = t == AiTopic.GENERAL
+                )
             )
             val memoryDigest = if (memoryEnabled.value) {
                 runCatching { memoryRepo.digest() }.getOrDefault("")
@@ -1887,7 +1944,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     s.copy(loading = false, error = null, streaming = emptyList(),
                         messages = s.messages + out.messages, pendingAsk = out.ask)
                 }
-                if (t == AiTopic.GENERAL) persistConsult()
+                if (t == AiTopic.GENERAL) { persistConsult(); consultSessionId?.let(::autoTitleConsult) }
                 if (out.ask == null) flushMemoryBacklog()
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@onFailure

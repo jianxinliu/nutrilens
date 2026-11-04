@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,7 +47,11 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -183,6 +189,8 @@ fun AiAdvisorScreen(
     onNewConsult: () -> Unit = {},
     onOpenConsult: (Long) -> Unit = {},
     onDeleteConsult: (Long) -> Unit = {},
+    onRenameConsult: (Long, String) -> Unit = { _, _ -> },
+    onTogglePinConsult: (Long) -> Unit = {},
     showConsultHistory: Boolean = false
 ) {
     if (!showConsultHistory) {
@@ -205,7 +213,9 @@ fun AiAdvisorScreen(
                     currentId = currentConsultId,
                     onNew = { onNewConsult(); scope.launch { drawerState.close() } },
                     onOpen = { id -> onOpenConsult(id); scope.launch { drawerState.close() } },
-                    onDelete = onDeleteConsult
+                    onDelete = onDeleteConsult,
+                    onRename = onRenameConsult,
+                    onTogglePin = onTogglePinConsult
                 )
             }
         }
@@ -278,9 +288,6 @@ private fun AiAdvisorContent(
                     IconButton(onClick = onOpenHistory) {
                         Icon(Icons.Filled.Menu, contentDescription = "咨询记录")
                     }
-                }
-                if (ai.messages.isNotEmpty()) {
-                    TextButton(onClick = onClear) { Text("清空", style = MaterialTheme.typography.labelMedium) }
                 }
             }
         )
@@ -1060,8 +1067,12 @@ private fun ConsultHistorySheet(
     currentId: Long?,
     onNew: () -> Unit,
     onOpen: (Long) -> Unit,
-    onDelete: (Long) -> Unit
+    onDelete: (Long) -> Unit,
+    onRename: (Long, String) -> Unit,
+    onTogglePin: (Long) -> Unit
 ) {
+    var menuFor by remember { mutableStateOf<Long?>(null) }
+    var renameTarget by remember { mutableStateOf<ConsultSessionEntity?>(null) }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -1104,6 +1115,15 @@ private fun ConsultHistorySheet(
                             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (s.pinned) {
+                            Icon(
+                                Icons.Filled.PushPin,
+                                contentDescription = "已置顶",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                        }
                         Text(
                             s.title.ifBlank { "新对话" },
                             maxLines = 1,
@@ -1111,18 +1131,56 @@ private fun ConsultHistorySheet(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { onDelete(s.id) }) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = "删除对话",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Box {
+                            IconButton(onClick = { menuFor = s.id }) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = "更多操作",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            DropdownMenu(expanded = menuFor == s.id, onDismissRequest = { menuFor = null }) {
+                                DropdownMenuItem(
+                                    text = { Text(if (s.pinned) "取消置顶" else "置顶") },
+                                    onClick = { menuFor = null; onTogglePin(s.id) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("重命名") },
+                                    onClick = { menuFor = null; renameTarget = s }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                                    onClick = { menuFor = null; onDelete(s.id) }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+    renameTarget?.let { target ->
+        var text by remember(target.id) { mutableStateOf(target.title) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("重命名") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(30) },
+                    singleLine = true,
+                    label = { Text("标题") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRename(target.id, text)
+                    renameTarget = null
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("取消") } }
+        )
     }
 }
 

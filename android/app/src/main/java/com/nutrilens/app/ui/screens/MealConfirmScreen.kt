@@ -45,11 +45,13 @@ import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.AllergyAdvisor
 import com.nutrilens.app.vm.MainViewModel
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(), frequentFoods: List<MealFood> = emptyList(), lookupLoading: Set<String> = emptySet(), lookupError: String? = null, onBack: () -> Unit) {
     val draft by vm.mealDraft.collectAsStateWithLifecycle()
     val searchResults by vm.mealSearchResults.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
         AppTopBar(
@@ -102,6 +104,36 @@ fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(),
                     }) { Text("切换") }
                 }
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "用餐时间（拍照时间未必是实际用餐时间）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { showTimePicker = true }) {
+                    Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(java.util.Date(current.mealTime)))
+                }
+            }
+            if (showTimePicker) {
+                val cal = java.util.Calendar.getInstance().apply { timeInMillis = current.mealTime }
+                val state = androidx.compose.material3.rememberTimePickerState(
+                    initialHour = cal.get(java.util.Calendar.HOUR_OF_DAY),
+                    initialMinute = cal.get(java.util.Calendar.MINUTE),
+                    is24Hour = true
+                )
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showTimePicker = false },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.setMealTime(state.hour, state.minute)
+                            showTimePicker = false
+                        }) { Text("确定") }
+                    },
+                    dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("取消") } },
+                    text = { androidx.compose.material3.TimePicker(state = state) }
+                )
+            }
             current.foods.forEachIndexed { index, entry ->
                 val avoidReason = AllergyAdvisor.hitReason(entry.food.name, entry.food.category, avoidMemos)
                 AppCard {

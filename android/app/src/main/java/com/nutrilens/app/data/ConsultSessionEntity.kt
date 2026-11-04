@@ -23,12 +23,14 @@ data class ConsultSessionEntity(
     val messagesJson: String,
     val createdAt: Long,
     /** 最后一次有新消息的时间，侧边栏按它倒序并按日期分组。 */
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** 置顶的会话排在列表最前。 */
+    val pinned: Boolean = false
 )
 
 @Dao
 interface ConsultSessionDao {
-    @Query("SELECT * FROM consult_session ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM consult_session ORDER BY pinned DESC, updatedAt DESC")
     fun observeAll(): Flow<List<ConsultSessionEntity>>
 
     @Query("SELECT * FROM consult_session WHERE id = :id")
@@ -42,6 +44,12 @@ interface ConsultSessionDao {
 
     @Query("DELETE FROM consult_session WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("UPDATE consult_session SET pinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: Long, pinned: Boolean)
+
+    @Query("UPDATE consult_session SET title = :title WHERE id = :id")
+    suspend fun rename(id: Long, title: String)
 
     @Query("DELETE FROM consult_session")
     suspend fun clearAll()

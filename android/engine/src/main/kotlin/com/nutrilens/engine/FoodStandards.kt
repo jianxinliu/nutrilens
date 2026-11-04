@@ -71,6 +71,32 @@ object FoodStandardLibrary {
     fun matchLabel(text: String): List<FoodStandard> = extractCodes(text).mapNotNull { byCode(it) }
 
     /** 搜索：标准号、名称、品类、适用范围。 */
+
+    /** 面向消费者的食品品类，按常见选购场景排序；检索和浏览都以它为主。 */
+    val browseCategories: List<String> = listOf(
+        "全部", "通用标签与安全", "乳制品", "婴幼儿食品", "主食与烘焙", "零食与速冻",
+        "调味品", "肉蛋水产", "豆制品", "饮料与饮用水", "酒类", "油脂与甜味", "包装材料"
+    )
+
+    /** 把数据里的细分类归到消费者能理解的品类。 */
+    fun browseCategory(std: FoodStandard): String = when (std.category) {
+        "乳制品" -> "乳制品"
+        "婴幼儿食品" -> "婴幼儿食品"
+        "主食", "粮油", "烘焙" -> "主食与烘焙"
+        "零食", "冷饮", "速冻" -> "零食与速冻"
+        "调味品" -> "调味品"
+        "肉类", "蛋类", "水产" -> "肉蛋水产"
+        "豆制品/淀粉" -> "豆制品"
+        "饮料", "饮用水" -> "饮料与饮用水"
+        "酒类" -> "酒类"
+        "油脂", "甜味" -> "油脂与甜味"
+        "包装" -> "包装材料"
+        else -> "通用标签与安全"
+    }
+
+    fun byCategory(category: String): List<FoodStandard> =
+        if (category == "全部") all else all.filter { browseCategory(it) == category }
+
     fun search(query: String, limit: Int = 50): List<FoodStandard> {
         val q = query.trim()
         if (q.isEmpty()) return entries.take(limit)

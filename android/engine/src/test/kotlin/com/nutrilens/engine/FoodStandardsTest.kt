@@ -46,4 +46,13 @@ class FoodStandardsTest {
         assertNotNull(FoodStandardLibrary.enterpriseNote("Q/ABC 0001S-2023"))
         assertNull(FoodStandardLibrary.byCode("GB 99999"))
     }
+
+    @Test
+    fun `browse categories cover every standard exactly once`() {
+        val cats = FoodStandardLibrary.browseCategories.drop(1)
+        val mapped = FoodStandardLibrary.all.map { FoodStandardLibrary.browseCategory(it) }
+        assertTrue(mapped.all { it in cats }, "unknown browse category: " + mapped.filterNot { it in cats }.distinct())
+        assertEquals(FoodStandardLibrary.all.size, cats.sumOf { FoodStandardLibrary.byCategory(it).size })
+        assertTrue(FoodStandardLibrary.byCategory("乳制品").any { it.code == "GB 25190" })
+    }
 }

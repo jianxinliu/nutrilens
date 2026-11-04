@@ -61,7 +61,7 @@ enum class Screen {
     HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
     SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
-    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT
+    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS
 }
 
 enum class ScanMode { NUTRITION, INGREDIENTS }
@@ -1392,6 +1392,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 AiTopic.GENERAL -> Screen.HOME
             }
             Screen.SETTINGS -> Screen.HOME
+            Screen.FOOD_STANDARDS -> standardReturn
             Screen.AI_SETTINGS, Screen.APPEARANCE, Screen.MEMORY, Screen.USAGE, Screen.ABOUT -> Screen.SETTINGS
             else -> Screen.HOME
         }
@@ -1405,6 +1406,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openAdditiveLibrary() {
         _ui.update { it.copy(screen = Screen.ADDITIVES, error = null) }
+    }
+
+    private val _standardCode = MutableStateFlow<String?>(null)
+    /** 从扫描结果点进食品标准百科时要直接展开的标准号；首页进入为 null。 */
+    val standardCode: StateFlow<String?> = _standardCode
+    private var standardReturn: Screen = Screen.HOME
+
+    fun openFoodStandards(code: String? = null) {
+        standardReturn = if (code != null) _ui.value.screen else Screen.HOME
+        _standardCode.value = code
+        _ui.update { it.copy(screen = Screen.FOOD_STANDARDS, error = null) }
     }
 
     fun dismissError() {

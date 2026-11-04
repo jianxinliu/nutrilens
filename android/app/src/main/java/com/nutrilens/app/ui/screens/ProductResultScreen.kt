@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.severityTone
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.engine.AnalysisResult
+import com.nutrilens.engine.FoodStandardLibrary
 import com.nutrilens.engine.IngredientAnalysis
 
 /**
@@ -53,8 +55,10 @@ fun ProductResultScreen(
     onRetryReview: () -> Unit,
     onBack: () -> Unit,
     onOpenAi: () -> Unit = {},
-    aiConfigured: Boolean = true
+    aiConfigured: Boolean = true,
+    onOpenStandard: (String) -> Unit = {}
 ) {
+    val standards = remember(product.standardCode) { FoodStandardLibrary.matchLabel(product.standardCode) }
     Column(
         Modifier
             .fillMaxSize()
@@ -84,6 +88,28 @@ fun ProductResultScreen(
                 Spacer(Modifier.height(Spacing.xs))
                 InfoRow("生产厂家", product.manufacturer)
                 InfoRow("执行标准", product.standardCode)
+                if (product.standardCode.isNotBlank()) {
+                    val codes = standards.map { it.code }.ifEmpty { FoodStandardLibrary.extractCodes(product.standardCode).take(3) }
+                    Row(Modifier.fillMaxWidth().padding(start = 72.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        codes.forEach { code ->
+                            val known = FoodStandardLibrary.byCode(code)
+                            TextButton(onClick = { onOpenStandard(code) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                                Text(
+                                    if (known != null) "查看 ${known.code} ›" else "查 $code ›",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
+                    standards.firstOrNull()?.let { std ->
+                        Text(
+                            "${std.title}（${std.kind}）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 72.dp)
+                        )
+                    }
+                }
                 InfoRow("净含量", product.netContent)
                 InfoRow("保质期", product.shelfLife)
                 InfoRow("贮存条件", product.storage)

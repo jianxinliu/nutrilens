@@ -20,6 +20,7 @@ object ProductReview {
 - 必须综合营养、配料、添加剂、执行标准与厂家信息；某项缺失就跳过，不要编造。
 - 指出最值得注意的 1–2 点（如钠/糖/饱和脂肪偏高、添加剂较多、含致敏物、标准号无法确认等）。
 - 保持中立克制：不说「有毒/致癌/不能吃」，不下疾病诊断，不给药物或剂量。
+- 有【标准要点】时，用一句话说明这类产品执行该标准意味着什么、同类怎么挑；不评价品牌，不给标准打分。
 - 不用 Markdown 表格；数字用日常说法解释即可。
 """.trim()
 
@@ -34,6 +35,13 @@ object ProductReview {
         appendLine("名称：" + product.name.ifBlank { "未识别" })
         if (product.manufacturer.isNotBlank()) appendLine("生产厂家：" + product.manufacturer)
         if (product.standardCode.isNotBlank()) appendLine("执行标准：" + product.standardCode)
+        if (product.standardCode.isNotBlank()) {
+            com.nutrilens.engine.FoodStandardLibrary.matchLabel(product.standardCode).take(2).forEach { d ->
+                appendLine("【标准要点】${d.fullCode} ${d.title}（${d.kind}）：" + d.keyPoints.take(3).joinToString("；"))
+                if (d.howToPick.isNotBlank()) appendLine("同类怎么挑：" + d.howToPick)
+            }
+            com.nutrilens.engine.FoodStandardLibrary.enterpriseNote(product.standardCode)?.let { appendLine("【标准说明】$it") }
+        }
         if (product.netContent.isNotBlank()) appendLine("净含量：" + product.netContent)
         if (product.shelfLife.isNotBlank()) appendLine("保质期：" + product.shelfLife)
         if (product.storage.isNotBlank()) appendLine("贮存条件：" + product.storage)

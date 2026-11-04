@@ -32,6 +32,8 @@ class AgentTools(
             JSONObject().put("id", prop("integer", "记录编号")), required = listOf("id")))
         .put(fn("lookup_additive", "查本地食品添加剂库：类别、作用、ADI、使用说明、安全提示、敏感人群、依据。支持中文名、别名或 INS 编号。",
             JSONObject().put("name", prop("string", "添加剂名称或 INS 编号")), required = listOf("name")))
+        .put(fn("lookup_standard", "查本地食品标准库：标准号、名称、性质（强制/推荐/企业）、适用范围、关键要求、等级、选购建议与依据。支持标准号（如 GB 25190、GB/T 1354）、名称或品类（如 纯牛奶、酱油）。",
+            JSONObject().put("query", prop("string", "标准号、标准名称或产品品类")), required = listOf("query")))
         .put(fn("nutrient_reference", "查营养素参考值（GB 28050-2011 附录 A 的 NRV），用于换算 NRV% 或比较含量。",
             JSONObject().put("name", prop("string", "营养素名称，如 钠、膳食纤维、维生素C")), required = listOf("name")))
         .put(fn("save_memory", "把用户长期有效的信息记下来，以后回答和扫描提醒都会用到。只在用户明确说出自己的基本信息、疾病/忌口、饮食目标、过敏、饮食限制、家人情况，或反复关心同一个问题时调用；一次只记一条，内容用一句简短的中文陈述，不要把临时话题或一次性的食物记下来。",
@@ -46,7 +48,7 @@ class AgentTools(
             JSONObject().put("id", prop("integer", "对话编号")), required = listOf("id")))
 
     /** 全量工具名（兼容旧调用方）。 */
-    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories", "list_consults", "get_consult")
+    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "list_consults", "get_consult")
 
     /**
      * 不同用途只暴露真正可能用到的工具，减少工具定义占用的输入 token。
@@ -54,8 +56,8 @@ class AgentTools(
      */
     fun namesFor(purpose: String): Set<String> = when (purpose) {
         AiPurpose.CONSULT_NUTRITION -> setOf("nutrient_reference", "list_scans", "get_scan", "save_memory", "list_memories")
-        AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "get_scan", "save_memory", "list_memories")
-        AiPurpose.CONSULT_GENERAL -> setOf("list_consults", "get_consult", "list_scans", "get_scan", "lookup_additive", "nutrient_reference", "save_memory", "list_memories")
+        AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "lookup_standard", "get_scan", "save_memory", "list_memories")
+        AiPurpose.CONSULT_GENERAL -> setOf("list_consults", "get_consult", "list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories")
         else -> names
     }
 
@@ -77,6 +79,7 @@ class AgentTools(
             "list_scans" -> listScans(a.optInt("limit", 10).coerceIn(1, 30), a.optString("kind", "all"))
             "get_scan" -> getScan(a.optLong("id", -1))
             "lookup_additive" -> lookupAdditive(a.optString("name"))
+            "lookup_standard" -> lookupStandard(a.optString("query"))
             "nutrient_reference" -> nutrientRef(a.optString("name"))
             "save_memory" -> saveMemory(a.optString("category"), a.optString("content"))
             "list_memories" -> listMemories()
@@ -183,6 +186,30 @@ class AgentTools(
                 if (d.sensitiveGroups.isNotEmpty()) appendLine("敏感人群：${d.sensitiveGroups.joinToString("、")}")
                 append("依据：${d.sources.joinToString("；")}")
             }
+        }
+    }
+
+    private fun lookupStandard(q: String): String {
+        if (q.isBlank()) return "请提供标准号、名称或品类。"
+        val enterprise = com.nutrilens.engine.FoodStandardLibrary.enterpriseNote(q)
+        val hits = com.nutrilens.engine.FoodStandardLibrary.search(q, limit = 3)
+        if (hits.isEmpty()) {
+            return enterprise ?: "本地食品标准库未收录「$q」。可以说明这是标准号还是品类；需要时可联网到国家标准全文公开系统核对。"
+        }
+        return buildString {
+            if (enterprise != null) appendLine(enterprise)
+            append(hits.joinToString("\n\n") { d ->
+                buildString {
+                    appendLine("${d.fullCode} ${d.title}（${d.kind}，${d.category}）")
+                    appendLine("范围：${d.scope}")
+                    if (d.keyPoints.isNotEmpty()) appendLine("关键要求：${d.keyPoints.joinToString("；")}")
+                    if (d.grades.isNotBlank()) appendLine("等级/分类：${d.grades}")
+                    if (d.howToPick.isNotBlank()) appendLine("怎么挑：${d.howToPick}")
+                    if (d.related.isNotEmpty()) appendLine("相关：${d.related.joinToString("、")}")
+                    if (d.pending.isNotBlank()) appendLine("待核对：${d.pending}")
+                    append("依据：${d.sources.joinToString("；")}")
+                }
+            })
         }
     }
 

@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.ui.screens.AboutScreen
 import com.nutrilens.app.ui.screens.AdditiveLibraryScreen
+import com.nutrilens.app.ui.screens.FoodStandardScreen
 import com.nutrilens.app.ui.screens.AiAdvisorScreen
 import com.nutrilens.app.ui.screens.AiSettingsScreen
 import com.nutrilens.app.ui.screens.AppearanceScreen
@@ -92,6 +93,7 @@ fun AppRoot(vm: MainViewModel) {
     val consultImage by vm.consultImage.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
+    val standardCode by vm.standardCode.collectAsStateWithLifecycle()
     val productInfo by vm.productInfo.collectAsStateWithLifecycle()
     val productNutrition by vm.productNutrition.collectAsStateWithLifecycle()
     val productIngredients by vm.productIngredients.collectAsStateWithLifecycle()
@@ -235,6 +237,7 @@ fun AppRoot(vm: MainViewModel) {
                     onConsult = { vm.navigate(Screen.CONSULT) },
                     onOpenHistory = { vm.navigate(Screen.HISTORY) },
                     onOpenAdditives = vm::openAdditiveLibrary,
+                    onOpenStandards = { vm.openFoodStandards() },
                     onOpenRecord = vm::openHistory,
                     mealsToday = mealsToday,
                     mealTarget = mealTarget,
@@ -320,7 +323,8 @@ fun AppRoot(vm: MainViewModel) {
                     onRetryReview = vm::reviewProduct,
                     onBack = { vm.navigate(Screen.HOME) },
                     onOpenAi = vm::openAiAdvisor,
-                    aiConfigured = aiCfg.isConfigured
+                    aiConfigured = aiCfg.isConfigured,
+                    onOpenStandard = { code -> vm.openFoodStandards(code) }
                 )
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
                     analysis = ingredientResult,
@@ -336,6 +340,10 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.ADDITIVES -> AdditiveLibraryScreen(
                     onBack = { vm.back() }
+                )
+                Screen.FOOD_STANDARDS -> FoodStandardScreen(
+                    onBack = { vm.back() },
+                    initialCode = standardCode
                 )
                 Screen.ABOUT -> AboutScreen(onBack = { vm.navigate(Screen.SETTINGS) })
                 Screen.MEMORY -> MemoryScreen(

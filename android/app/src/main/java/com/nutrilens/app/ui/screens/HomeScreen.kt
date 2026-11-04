@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material3.Icon
@@ -66,6 +67,7 @@ fun HomeScreen(
     onConsult: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenAdditives: () -> Unit,
+    onOpenStandards: () -> Unit = {},
     onOpenRecord: (HistoryEntity) -> Unit,
     mealsToday: List<MealEntity> = emptyList(),
     mealTarget: DailyNutritionTarget = DailyNutritionTarget(2000.0, 60.0, 60.0, 300.0),
@@ -116,6 +118,14 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f)
             )
         }
+        Spacer(Modifier.height(Spacing.md))
+        QuickAction(
+            title = "食品标准百科",
+            subtitle = "看懂包装上的 GB 标准号，同类怎么挑",
+            icon = Icons.Filled.Verified,
+            onClick = onOpenStandards,
+            modifier = Modifier.fillMaxWidth()
+        )
 
 
         Spacer(Modifier.height(Spacing.lg))

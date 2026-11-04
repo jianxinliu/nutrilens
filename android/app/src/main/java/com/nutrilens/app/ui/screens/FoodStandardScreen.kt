@@ -1,0 +1,207 @@
+package com.nutrilens.app.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.StatusBadge
+import com.nutrilens.app.ui.components.StatusTone
+import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
+import com.nutrilens.engine.FoodStandard
+import com.nutrilens.engine.FoodStandardLibrary
+
+private fun kindTone(kind: String): StatusTone = when {
+    kind.startsWith("强制") -> StatusTone.INFO
+    kind.startsWith("推荐") -> StatusTone.SUCCESS
+    else -> StatusTone.NEUTRAL
+}
+
+/**
+ * 食品标准百科：按标准号、名称或品类查询。
+ * [initialCode] 非空时（从扫描结果点进来）直接展开对应条目。
+ */
+@Composable
+fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
+    val initial = remember(initialCode) { initialCode?.let { FoodStandardLibrary.byCode(it) } }
+    var query by remember(initialCode) { mutableStateOf(initial?.code ?: "") }
+    var expandedCode by remember(initialCode) { mutableStateOf(initial?.code) }
+    val results = remember(query) { FoodStandardLibrary.search(query, limit = 200) }
+    val enterprise = remember(initialCode) { initialCode?.let { FoodStandardLibrary.enterpriseNote(it) } }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        AppTopBar(title = "食品标准百科", onBack = onBack)
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH),
+            placeholder = { Text("搜标准号、名称或品类") },
+            singleLine = true,
+            shape = Radius.mdShape,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = "清除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            )
+        )
+        Spacer(Modifier.height(Spacing.md))
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.screenH),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            item {
+                AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                    Text(
+                        enterprise
+                            ?: "执行标准说明产品按什么要求生产。GB 是强制性国家标准，GB/T 是推荐性国家标准，同一类食品常有多个标准或等级，选购时看清写的是哪一个。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            if (initialCode != null && initial == null && enterprise == null) {
+                item {
+                    Text(
+                        "库里暂时没有「$initialCode」，可以搜索同类标准，或在咨询里问 AI。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            item {
+                Text(
+                    "共 ${results.size} 条",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            items(results, key = { it.code }) { std ->
+                StandardRow(
+                    std = std,
+                    expanded = expandedCode == std.code,
+                    onClick = { expandedCode = if (expandedCode == std.code) null else std.code },
+                    onOpenRelated = { code -> query = code; expandedCode = FoodStandardLibrary.byCode(code)?.code }
+                )
+            }
+            item { Spacer(Modifier.height(Spacing.xl)) }
+        }
+    }
+}
+
+@Composable
+private fun StandardRow(std: FoodStandard, expanded: Boolean, onClick: () -> Unit, onOpenRelated: (String) -> Unit) {
+    AppCard(onClick = onClick, contentPadding = Spacing.md) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(std.fullCode, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(Spacing.sm))
+            StatusBadge(text = std.kind.removeSuffix("国家标准").ifBlank { std.kind }, tone = kindTone(std.kind))
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (expanded) "收起" else "详情",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(std.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "${std.category} · ${std.scope}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 2
+        )
+        if (expanded) {
+            if (std.keyPoints.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.sm))
+                Text("关键要求", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                std.keyPoints.forEach {
+                    Text("· $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            if (std.grades.isNotBlank()) {
+                Spacer(Modifier.height(Spacing.xs))
+                StdLine("等级/分类", std.grades)
+            }
+            if (std.howToPick.isNotBlank()) {
+                Spacer(Modifier.height(Spacing.xs))
+                StdLine("怎么挑", std.howToPick)
+            }
+            if (std.related.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.xs))
+                Row {
+                    Text("相关：", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    std.related.forEach { code ->
+                        val known = FoodStandardLibrary.byCode(code) != null
+                        Text(
+                            code,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (known) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = Spacing.sm)
+                                .then(if (known) Modifier.clickable { onOpenRelated(code) } else Modifier)
+                        )
+                    }
+                }
+            }
+            if (std.pending.isNotBlank()) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text("待核对：${std.pending}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extraColors.warning)
+            }
+            if (std.sources.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    "依据：${std.sources.joinToString("；")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StdLine(label: String, value: String) {
+    Column(Modifier.padding(vertical = 1.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    }
+}

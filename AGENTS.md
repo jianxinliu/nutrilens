@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.23`（versionCode 29）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.24`（versionCode 30）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -162,7 +162,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 实现：`ai/AskQuestion.kt`（`AskQuestion`/`AskRequest`/`AskQuestions.parse|answerJson|SPEC`，内置 `MiniJson` 极简解析，单测不依赖 org.json）、`AiClient.converse` 返回 `ConverseResult(messages, ask)` 并在遇到该工具时中断等待、`vm/MainViewModel.submitAskAnswers/skipAsk`（用 `launchAi(t, replayOverride)` 续跑）、`ui/AskQuestionCard.kt`、`ui/screens/AiAdvisorScreen.kt` 渲染 `ai.pendingAsk`。
 - 输入框始终保留：用户可以直接打字作答。组件只是输入方式，最终都转成文字给模型：选项答案走 `answerText`（「问：…\n答：…」），打字答案走 `freeAnswerText`，两者对模型没有区别，不做额外说明。
 - 作答后会话里留一行工具记录，**问题与答案都要有**（`AskQuestions.summary`/`typedSummary`，如「问答：减脂节奏=温和减脂 · 活动量=久坐为主」「问答：目标、活动量 → 已跳过」），与读取记忆等工具一致。
-- 咨询页开场问题（空态三张卡片）由 `vm/ConsultStarters.kt` 本地生成：最近扫描的食品名、当天餐食热量、记忆里的目标/健康状况、最近一次咨询标题，数据不足时回落到通用三条；不额外调用模型。
+- 咨询页开场问题（空态三张卡片）由 `vm/ConsultStarters.kt` 本地生成：最近扫描的食品名、当天餐食热量、记忆里的目标/健康状况、最近一次咨询标题；数据不足时按当前时段（早餐/上午/午餐/下午/晚餐/晚上/深夜）给三类问题，再回落通用三条。餐食提示也随时段变化（早上提示午餐、中午提示晚餐）。不额外调用模型。
 - 回答语言：设置里可选「跟随系统（默认）/中文/English」(`AiSettings.language`、`KEY_AI_LANGUAGE`)，由 `AgentPrompt.languageRule()` 注入；回答正文与追问卡片用同一种语言。
 - 注意：模型同一轮可能同时调用其他工具，必须先执行其余工具，再为提问工具保留未回传状态，否则 DeepSeek 返回 HTTP 400（assistant tool_calls 必须被每条 tool_call_id 的 tool 消息应答）。
 - 分步作答：一个问题时平铺，多个问题改成一步一题（进度 N/M + 上一个/下一个，末步提交）。
@@ -203,7 +203,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 - 数据在 engine：`FoodStandards.kt`（`data class FoodStandard` + `object FoodStandardLibrary`：`normalize`/`extractCodes`/`byCode`/`matchLabel`/`search`/`enterpriseNote`）与 `FoodStandardsData.kt` 汇总四个分组文件（General/Condiment/Staple/Drink），去重后共 52 条（分组间有交叉引用，`FoodStandardsData.all` 按标准号去重）。
 - `CODE_REGEX` 必须声明在 `entries` 之前：数据去重会调用 `normalize()`，顺序反了会在类初始化时空指针（2026-11-04 踩过）。
-- 内容口径：讲区别和怎么挑，不打分、不评价品牌；年份或条款没核实的写进 `pending`，界面显示「待核对」。`keyPoints` 要写具体限值或条件（如「蛋白质 ≥2.9 g/100g」「亚硝酸盐残留 ≤30 mg/kg」），不要只写「应符合标准要求」这类空话。
+- 内容口径：讲区别和怎么挑，不打分、不评价品牌；年份或条款没核实的写进 `pending`，界面显示「待核对」。版本号按公开目录核对过（截至 2026-09 的食品伙伴网目录）；标准全文（条款与限值）目前拿不到，页面顶部已注明「条款与限值按公开资料整理，以标准原文为准」。`keyPoints` 要写具体限值或条件（如「蛋白质 ≥2.9 g/100g」「亚硝酸盐残留 ≤30 mg/kg」），不要只写「应符合标准要求」这类空话。
 - AI 自动补充：`custom_standard` 表存 AI 联网核对后的细分标准（如 GB/T 19266 五常大米），启动时并入 `FoodStandardLibrary.setExtras`，界面标「AI 补充」；模型用工具 `save_standard` 写入（校验标准号格式，同号覆盖）。用户问到自己城市/品类的地方标准、或库里没有的更新版本时，让模型联网确认后写入，而不是写死在内置数据里。
 - 识别核对：产品标注执行标准时，`ProductReview` 会要求模型对照【标准要点】判断类型与指标是否相符；明显不符时只提示「可能不符，建议核实」，不断言违法或造假。
 - 入口：首页「食品标准百科」；扫描结果页执行标准号可点击（`MainViewModel.openFoodStandards(code)`，返回到来源页）；AI 工具 `lookup_standard`；`ProductReview.userText` 注入匹配到的【标准要点】。

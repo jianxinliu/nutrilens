@@ -1,8 +1,10 @@
 package com.nutrilens.app.vm
 
+import java.util.Calendar
+
 /**
  * 咨询页空态的三个开场问题。按用户最近扫过/吃过/记过的东西本地生成，不额外调模型。
- * 数据不足时回落到通用问题，保证永远是 3 条。
+ * 数据不足时按当前时段推测此刻最可能想问什么，再回落到通用问题，保证永远是 3 条。
  */
 internal object ConsultStarters {
 
@@ -20,15 +22,22 @@ internal object ConsultStarters {
         mealCount: Int,
         mealKcal: Double,
         memoryTexts: List<String>,
-        recentConsultTitle: String?
+        recentConsultTitle: String?,
+        now: Long = System.currentTimeMillis()
     ): List<String> {
+        val slot = slotOf(now)
         val out = LinkedHashSet<String>()
 
         scanTitles.firstOrNull { it.isNotBlank() }?.let { title ->
             out += "「${title.take(14)}」适合经常吃吗？"
         }
         if (mealCount > 0) {
-            out += if (mealKcal > 0) "今天已记约 ${mealKcal.toInt()} 千卡，晚餐怎么安排？" else "今天的饮食还缺点什么？"
+            out += when (slot) {
+                "早餐", "上午" -> "今天已记约 ${mealKcal.toInt()} 千卡，午餐怎么安排？"
+                "午餐", "下午" -> "今天已记约 ${mealKcal.toInt()} 千卡，晚餐怎么安排？"
+                "晚餐", "晚上" -> "今天已记约 ${mealKcal.toInt()} 千卡，晚上饿了能吃什么？"
+                else -> "今天已记约 ${mealKcal.toInt()} 千卡，现在想吃点什么合适？"
+            }
         }
         memoryTexts.firstOrNull { text -> GOAL_WORDS.any { text.contains(it) } }?.let { text ->
             out += "${text.take(12)}，平时怎么吃更合适？"
@@ -40,6 +49,58 @@ internal object ConsultStarters {
             recentConsultTitle?.takeIf { it.isNotBlank() }?.let { out += "继续聊「${it.take(12)}」" }
         }
 
-        return (out.toList() + DEFAULT).distinct().take(3)
+        return (out.toList() + timeQuestions(slot) + DEFAULT).distinct().take(3)
+    }
+
+    /** 当前时段：一天里不同时间，用户打开咨询页想问的事不一样。 */
+    internal fun slotOf(now: Long): String {
+        val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+        return when (hour) {
+            in 5..9 -> "早餐"
+            in 10..11 -> "上午"
+            in 12..14 -> "午餐"
+            in 15..17 -> "下午"
+            in 18..21 -> "晚餐"
+            in 22..23 -> "晚上"
+            else -> "深夜"
+        }
+    }
+
+    private fun timeQuestions(slot: String): List<String> = when (slot) {
+        "早餐" -> listOf(
+            "早餐怎么搭配更扛饿？",
+            "早上赶时间，路上能买点什么吃？",
+            "空腹喝咖啡或牛奶要紧吗？"
+        )
+        "上午" -> listOf(
+            "上午加餐吃什么不容易长胖？",
+            "早饭没吃好，中午怎么补？",
+            "工作时总想吃零食，怎么选？"
+        )
+        "午餐" -> listOf(
+            "点外卖怎么选更健康？",
+            "中午吃多少算合适？",
+            "午餐重口味，晚餐怎么平衡？"
+        )
+        "下午" -> listOf(
+            "下午想吃甜的，怎么选？",
+            "下午茶怎么吃不影响晚饭？",
+            "下午犯困，吃什么能提神又不长胖？"
+        )
+        "晚餐" -> listOf(
+            "晚餐吃什么不容易长胖？",
+            "晚餐吃太晚有影响吗？",
+            "晚上应酬多，怎么控制？"
+        )
+        "晚上" -> listOf(
+            "晚上饿了能吃点什么？",
+            "睡前喝牛奶合适吗？",
+            "夜宵怎么吃影响小一点？"
+        )
+        else -> listOf(
+            "熬夜了，第二天饮食怎么调整？",
+            "半夜饿了吃什么影响小？",
+            "睡眠不足会影响体重吗？"
+        )
     }
 }

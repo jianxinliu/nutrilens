@@ -6,11 +6,29 @@ import org.junit.Test
 
 class ConsultStartersTest {
 
+    private fun at(hour: Int): Long =
+        java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.NOVEMBER, 4, hour, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
     @Test
-    fun fallsBackToDefaultsWhenNoData() {
-        val list = ConsultStarters.build(emptyList(), 0, 0.0, emptyList(), null)
-        assertEquals(3, list.size)
-        assertEquals(ConsultStarters.DEFAULT, list)
+    fun fallsBackToTimeOfDayQuestionsWhenNoData() {
+        val morning = ConsultStarters.build(emptyList(), 0, 0.0, emptyList(), null, at(8))
+        assertEquals(3, morning.size)
+        assertTrue(morning.any { it.contains("早餐") })
+
+        val night = ConsultStarters.build(emptyList(), 0, 0.0, emptyList(), null, at(23))
+        assertEquals(3, night.size)
+        assertTrue(night.any { it.contains("夜") || it.contains("睡") || it.contains("晚上") })
+    }
+
+    @Test
+    fun mealHintFollowsTimeOfDay() {
+        val noon = ConsultStarters.build(emptyList(), 1, 600.0, emptyList(), null, at(12))
+        assertTrue(noon.any { it.contains("晚餐") })
+        val morning = ConsultStarters.build(emptyList(), 1, 300.0, emptyList(), null, at(8))
+        assertTrue(morning.any { it.contains("午餐") })
     }
 
     @Test

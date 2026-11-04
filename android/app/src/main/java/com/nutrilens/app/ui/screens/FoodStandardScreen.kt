@@ -130,7 +130,7 @@ fun FoodStandardScreen(onBack: () -> Unit, initialCode: String? = null) {
                 AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
                     Text(
                         enterprise
-                            ?: "先按品类找，再对照包装上的标准号。GB 是强制性国家标准，GB/T 是推荐性国家标准；同一类食品常有多个标准或等级，选购时看清写的是哪一个。",
+                            ?: "先按品类找，再对照包装上的标准号。GB 是强制性国家标准，GB/T 是推荐性国家标准；同一类食品常有多个标准或等级，选购时看清写的是哪一个。\n\n版本号已对照公开目录核对（截至 2026-09）；条款与限值未取得标准全文，按公开资料整理，具体以标准原文为准。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )

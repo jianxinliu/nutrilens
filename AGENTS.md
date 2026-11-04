@@ -52,6 +52,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 5. AI / Agent 层
 
+- 全部提示词的索引（谁负责、在哪、输出 schema、修改约定）见 `docs/PROMPTS.md`。
+
 - 只用一家默认：DeepSeek `deepseek-flash`（= DeepSeek-V4.1-Flash，支持看图、思考、1M 上下文），`baseUrl` `https://api.deepseek.com/v1`，OpenAI 兼容协议。其它 provider 只是预设，没有专门适配。
 - `AiClient`：
   - `converse()` SSE 流式对话 + 工具循环（`web_search`、`fetch_url` + 本地工具）。

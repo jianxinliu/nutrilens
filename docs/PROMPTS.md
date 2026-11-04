@@ -1,0 +1,78 @@
+# 提示词总览
+
+本文件索引 App 里所有发给模型的提示词：谁负责、在哪、输出什么结构、谁解析。
+新增或修改提示词时先看这里的「修改约定」，避免只改一半。
+
+提示词**故意分散**在各自的功能文件里，而不是集中到一个 `Prompts.kt`：
+
+- 每个提示词和它的 JSON schema、解析函数、单测放在同一文件，改字段时不会漏改另一半
+  （历史上 `volume_ml`、`grams` 都是靠同文件对照才没漏）。
+- 对话类提示词有「静态前缀 / 动态上下文」的分层要求，混在一起容易被误改而破坏前缀缓存。
+
+## 1. 对话与解读（走 `AiClient.converse`，SSE 流式）
+
+| 提示词 | 文件 | 入口 | 用途 |
+| --- | --- | --- | --- |
+| 通用咨询系统提示 | `android/app/src/main/java/com/nutrilens/app/ai/AgentPrompt.kt` | `AgentPrompt.effective(custom, language, systemLang, answerStyle)` | 所有咨询对话的静态系统提示：回答方式、追问卡片 `<cards>`、权威来源、表达方式、图表/徽章/表格/来源标签规则；再拼用户自定义提示、语言规则、风格规则 |
+| 营养解读上下文 | `android/app/src/main/java/com/nutrilens/app/ai/HealthAdvisorPrompt.kt` | `contextMessage(result, rawText)` + `interpretationRequest()` + `followUpRequest(q)` | 标签扫描后的「AI 解读」：把标签原文、解析值、本地判定、供能比作为上下文；首次解读用固定请求模板，追问只发问题 |
+| 配料解读上下文 | `android/app/src/main/java/com/nutrilens/app/ai/IngredientAdvisorPrompt.kt` | `contextMessage(a, rawText)` + `interpretationRequest()` | 配料表解读：配料顺序、添加剂匹配结果作为上下文，要求不抛开剂量谈毒性、可指出本地误判 |
+
+要点：
+
+- `AgentPrompt.SYSTEM_PROMPT` 是**静态段**，不放日期、用户信息、本次扫描结果等每次都变的内容；
+  这些放在第二条 system 消息（能力说明 + 话题上下文 + 记忆摘要 + 今日饮食 + 咨询摘要）。
+- `effective()` 顺序固定：静态提示 → 语言规则 → 风格规则。顺序变了会导致 DeepSeek 前缀缓存失效。
+- 用户自定义提示词存在 DataStore（`ai_custom_prompt`），若其中已含 `<cards>` 则不再追加卡片规则。
+
+## 2. 识别与生成（非流式，`AiClient.recognize` / `AiClient.completeText`）
+
+| 提示词 | 文件 | 入口 | 用途 / 输出 |
+| --- | --- | --- | --- |
+| 标签转录 | `ai/LabelVision.kt` | `LabelVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次识别整张包装：`product_name/manufacturer/standard_code/net_content/shelf_life/storage/has_nutrition/basis/nutrition[]/has_ingredients/ingredients_raw/ingredients[]/suspect[]/notes`。只转录不解读；支持多张照片合并成一份 |
+| 标签复核 | `ai/LabelVision.kt` | `LabelVision.recheckText(issues)`（`RECHECK_TIMEOUT_MS = 25s`） | 本地 `LabelCheck` 发现严重矛盾时，用低思考强度让模型复核一次 |
+| 餐食识别（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | `items[{name,std_name,portion_tier,confidence,ingredients,evidence,volume_ml,grams}]` + `notes`；**禁止输出任何营养数值**；水也要识别；多张照片合并去重 |
+| 餐食识别（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述；数字+单位必须换算成 `grams`，碗量/个数按常识估算 |
+| 单餐点评 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `mealUserText(input)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 2–4 句、≤120 字，先结论、只基于给出数据、不重算热量、不诊断；结果按 `mealSignature()` 缓存在 `filesDir/meal_reviews/` |
+| 当天总结 | `ai/MealReview.kt` | `MealReview.dayUserText(input)` + `daySignature()` | 汇总当天各餐与饮水；饮水变化会改变签名从而重算 |
+| 值不值得买 | `ai/ProductReview.kt` | `ProductReview.SYSTEM_PROMPT` + `userText(...)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 综合营养/配料/添加剂/执行标准/厂家，先给「值得买 / 一般 / 建议少买」+ 2–4 句理由，≤150 字 |
+| 库外食物查证 | `ai/FoodLookup.kt` | `FoodLookup.SYSTEM_PROMPT` + `userText(name)`，`parse(text)` | `{"foods":[{name,aliases,category,base_grams,per100g{kcal,protein,fat,carbs,fiber,sodium},confidence}]}`，最多 2 条；写入 `custom_food` 表 |
+
+### 用途枚举（`ai/AiModels.kt` 的 `AiPurpose`）
+
+| 用途 | 值 | 谁在用 |
+| --- | --- | --- |
+| `RECOGNIZE_NUTRITION` | `recognize_nutrition` | 旧的「只识别营养成分表」入口（`MainViewModel.processBitmap`），界面已统一走 `RECOGNIZE_PRODUCT`，代码保留 |
+| `RECOGNIZE_INGREDIENTS` | `recognize_ingredients` | 旧的「只识别配料表」入口（`processIngredientBitmap`），界面不再调用 |
+| `RECOGNIZE_PRODUCT` | `recognize_product` | 统一标签识别 |
+| `RECOGNIZE_MEAL` | `recognize_meal` | 餐食照片/文字识别 |
+| `LOOKUP_FOOD` | `lookup_food` | 库外食物查证 |
+| `REVIEW_MEAL` / `REVIEW_DAY` | `review_meal` / `review_day` | 单餐点评 / 当天总结 |
+| `REVIEW_PRODUCT` | `review_product` | 值不值得买 |
+| `CONSULT_*` / `TEST` | — | 咨询对话与设置页连通性测试 |
+
+用途同时决定「挂哪些工具」：`AgentTools.namesFor(purpose)` 只把需要的工具定义放进请求，`AiClient.converse` 用 `specsFor(purpose)` 取；`ask_user_question` 仅咨询类用途附加。
+
+## 3. 解析与容错约定
+
+- 所有结构化输出都要求「只输出一个 JSON 对象，不要 Markdown、不要外层包装」，但解析端仍做容错：
+  - `LabelVision.parse` / `FoodLookup.parse` 兼容 ```` ```json ```` 包裹与 `{"type":"json_object","content":{…}}` 外层。
+  - `MealVision.parse` 用 `MiniJson`（`ai/AskQuestion.kt` 内的极简解析器，单测不依赖 `org.json`），
+    严格校验根键（`items`/`notes`）与每项键；未知键或含营养数值的项会被丢弃，防止模型偷偷输出热量。
+  - `ProductRecord` / `MealItemsCodec` / `ConsultChatCodec` 同样用 `MiniJson` + `AskQuestions.quoteJsonString`。
+- 超时与 token：识别类 12–45s（见各 `TIMEOUT_MS`），点评类 30s/700 tokens，查证 45s/1200 tokens。
+
+## 4. 修改约定（改之前先读）
+
+1. **改 schema 必须同时改**：提示词里的 JSON 示例 → `parse` 里的键校验 → 对应单测
+   （`LabelVisionTest`、`MealVisionTest`、`FoodLookupTest`、`MealReviewTest`、`ProductRecordTest` 等）。
+2. **静态段不要放动态内容**（日期、用户名、本次记录），否则每条消息都会 miss 缓存。
+3. **不要给餐食识别加营养数值字段**：营养一律由本地食物库换算（`MealLog` + `MealCatalog`）。
+4. **回答长度**：咨询 2–5 句 / ≤150 字；点评 2–4 句 / ≤120 字；综合解读 ≤150 字。改长要同时改界面预期。
+5. **安全边界**：不诊断疾病、不给药物或剂量；涉及疾病建议咨询医生或注册营养师。所有健康结论附「仅供参考」。
+6. **权威来源**：只认梅奥诊所、默沙东、WHO、中国营养学会/膳食指南、国家卫健委、NHS、CDC、FDA、EFSA、JECFA；
+   检索用 `site:` 限定，查不到就说「资料不足」，不编造链接。
+7. 改完跑 `:engine:test` 与 `:app:testDebugUnitTest`；提示词模板的单测都在 `android/app/src/test/java/com/nutrilens/app/`。
+
+## 5. 变更记录
+
+- 2026-11-04：新增本索引；同步当前 8 个提示词文件与用途枚举、工具裁剪、`grams`/`volume_ml` 字段。

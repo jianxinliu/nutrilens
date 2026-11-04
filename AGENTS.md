@@ -5,7 +5,7 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.19`（versionCode 25）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.20`（versionCode 26）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
@@ -189,6 +189,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 营养达成与供能比：饮食页显示蛋白质/蔬菜/钠三条达成进度（蔬菜参考 300g、钠上限 2000mg，超标标红），每餐详情显示蛋白/脂肪/碳水供能比（4/9/4 换算）。计算集中在 `vm/MealDayStats.kt`（纯函数，有单测）。
 - 忌口/过敏提醒：确认页与详情读取用户记忆中的「过敏与不耐受 / 饮食限制与口味」条目，命中食物名（或素食记忆命中肉蛋水产类）时标红提示，纯本地规则不联网；实现见 `vm/AllergyAdvisor.kt`（有单测，宁可少报避免误报）。
 - 常吃快选与份量语义：确认页「常吃」区按历史记录出现频次给出可一键添加的食物（`vm/MealFrequentFoods.kt` 纯函数，有单测）；份量档位对主食面点显示「半碗/一碗/一碗半」，其他食物显示「少/适中/多」，并在档位下标注约多少克。
+- 明确重量与碗量估算（2026-11-04）：手动/拍照记录时，描述里出现「5g / 200ml / 一小包 25 克」等数字+单位，`MealVision` 会换算成克填进 `grams`；只说「小半碗 / 一个鸡蛋」时按常识估算克数。`MealFoodEntry.grams` 优先于份量档位（`MealLog.nutritionFor(food, portion, grams)`），确认页显示实际克数；用户改档位即清空克数覆盖。`itemsJson` 同时写 `grams`（有效克数）与 `gramsOverride`（仅覆盖时非空），旧记录兼容。
 - 周视图与本地洞察：饮食页「近 7 天」展示每日能量柱状与本地规则提示（记录天数、平均能量/蛋白质是否偏离目标、钠偏高天数），纯本地计算不联网；实现见 `vm/MealWeekStats.kt`（有单测）。
 - 本地库没有的食物（2026-11-04）：识别结果里未匹配到内置/补充库的食物，确认页会自动让模型查证（`ai/FoodLookup.kt`，用途 `AiPurpose.LOOKUP_FOOD`，该用途只挂联网检索工具，不挂本地工具），把每 100g 营养估算写入 `custom_food` 表并自动加入当前草稿（份额取中份，用户可改），随后从「未匹配」列表移除。写入前按规范化名称去重；补充食物直接并入本地库参与搜索与匹配（不单列管理入口），全部存于 `custom_food` 表。查证失败或未配置 AI 时保留在未匹配列表，可手动搜索添加。运行期总目录用 `vm/MealCatalog.kt`（内置 + custom_food 内存并集），让统计/解码等纯函数也能解析补充食物。
 - 暂未实现：参照物提示、多图（已支持，见 §4）、条码、餐食摘要写入记忆。研究与方案仍见 `docs/MEAL_LOG_RESEARCH.md`。

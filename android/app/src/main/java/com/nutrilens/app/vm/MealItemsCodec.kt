@@ -24,7 +24,8 @@ internal object MealItemsCodec {
         val quote = AskQuestions::quoteJsonString
         val items = foods.joinToString(",") { entry ->
             "{\"foodId\":${quote(entry.food.id)},\"name\":${quote(entry.food.name)}," +
-                "\"tier\":${quote(entry.tier.name)},\"grams\":${entry.food.baseGrams * entry.tier.factor}," +
+                "\"tier\":${quote(entry.tier.name)},\"grams\":${entry.grams ?: (entry.food.baseGrams * entry.tier.factor)}," +
+                "\"gramsOverride\":${entry.grams?.toString() ?: "null"}," +
                 "\"confidence\":${entry.confidence},\"evidence\":${quote(entry.evidence)}}"
         }
         val unmatched = unmatchedNames.joinToString(",") { quote(it) }
@@ -41,7 +42,8 @@ internal object MealItemsCodec {
             val tier = runCatching { PortionTier.valueOf((m["tier"] as? String ?: "").uppercase()) }
                 .getOrDefault(PortionTier.MEDIUM)
             val confidence = (m["confidence"] as? Number)?.toDouble() ?: 1.0
-            MealFoodEntry(food, tier, confidence, m["evidence"] as? String ?: "")
+            val gramsOverride = (m["gramsOverride"] as? Number)?.toDouble()?.takeIf { it in 1.0..2000.0 }
+            MealFoodEntry(food, tier, confidence, m["evidence"] as? String ?: "", gramsOverride)
         }
         val unmatched = (root?.get("unmatchedNames") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
         val raw = root?.get("rawJson") as? String ?: ""

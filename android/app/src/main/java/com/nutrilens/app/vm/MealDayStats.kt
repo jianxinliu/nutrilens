@@ -49,7 +49,7 @@ internal object MealDayStats {
             sodium += meal.sodiumMg ?: 0.0
             veg += MealItemsCodec.decode(meal.itemsJson).foods
                 .filter { it.food.category == "蔬菜" }
-                .sumOf { it.food.baseGrams * it.tier.factor }
+                .sumOf { (it.grams ?: (it.food.baseGrams * it.tier.factor)) }
         }
         return Stats(protein, fat, carb, fiber, sodium, veg)
     }

@@ -48,7 +48,12 @@ data class MealFood(
 }
 
 data class MealFoodMatch(val food: MealFood, val matchedText: String, val score: Int)
-data class MealItem(val foodId: String, val portion: PortionTier = PortionTier.MEDIUM)
+data class MealItem(
+    val foodId: String,
+    val portion: PortionTier = PortionTier.MEDIUM,
+    /** 明确的克数（用户给了重量或能按碗量估算时），优先于档位。 */
+    val grams: Double? = null
+)
 data class MealNutritionTotal(val nutrition: FoodNutrition, val itemCount: Int, val unknownFoodIds: List<String>)
 
 /** Pure matching, portion scaling and meal aggregation helpers. */
@@ -83,8 +88,10 @@ object MealLog {
         }.sortedWith(compareByDescending<MealFoodMatch> { it.score }.thenBy { it.food.name }).take(limit)
     }
 
-    fun nutritionFor(food: MealFood, portion: PortionTier): FoodNutrition =
-        food.per100g * (food.baseGrams * portion.factor / 100.0)
+    fun nutritionFor(food: MealFood, portion: PortionTier, grams: Double? = null): FoodNutrition {
+        val actual = grams?.takeIf { it > 0.0 } ?: (food.baseGrams * portion.factor)
+        return food.per100g * (actual / 100.0)
+    }
 
     /** Unknown ids are reported and excluded from totals; callers can present them for correction. */
     fun total(items: List<MealItem>): MealNutritionTotal = total(items, foods)
@@ -99,7 +106,7 @@ object MealLog {
             val food = byId[item.foodId]
             if (food == null) unknown += item.foodId
             else {
-                nutrition += nutritionFor(food, item.portion)
+                nutrition += nutritionFor(food, item.portion, item.grams)
                 counted++
             }
         }

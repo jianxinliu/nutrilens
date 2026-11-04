@@ -9,7 +9,9 @@ data class MealFoodItem(
     val ingredients: List<String>,
     val evidence: String = "",
     /** 仅瓶装水/瓶装饮料可见容量时填写（毫升），其余为 null。 */
-    val volumeMl: Int? = null
+    val volumeMl: Int? = null,
+    /** 明确克数：用户给了重量/含量，或能按碗量估算出具体克数时填写；否则 null 交给档位。 */
+    val grams: Double? = null
 )
 
 /** Structured meal-photo recognition output. Nutrition values are intentionally absent. */
@@ -25,7 +27,7 @@ object MealVision {
 
     private val PORTION_TIERS = setOf("small", "medium", "large")
     private val ROOT_KEYS = setOf("items", "notes")
-    private val ITEM_KEYS = setOf("name", "std_name", "portion_tier", "confidence", "ingredients", "evidence", "volume_ml")
+    private val ITEM_KEYS = setOf("name", "std_name", "portion_tier", "confidence", "ingredients", "evidence", "volume_ml", "grams")
 
     val SYSTEM_PROMPT = """
 你是餐食照片识别器。只识别图片中可见的食物和可观察到的份量线索，不评价饮食、不提供营养建议。
@@ -40,7 +42,8 @@ object MealVision {
       "confidence": 0.92,
       "ingredients": ["大米"],
       "evidence": "白色颗粒状主食，盛于饭碗中",
-      "volume_ml": null
+      "volume_ml": null,
+      "grams": null
     }
   ],
   "notes": ""
@@ -49,6 +52,7 @@ object MealVision {
 规则：
 - 根对象必须包含 items 数组和 notes 字符串；每项必须包含 name、std_name、portion_tier、confidence、ingredients、evidence。
 - name 写图片中食物的常用名称；std_name 写便于匹配食物库的标准候选名称。看不出更具体的菜名时使用可确认的通用名称，不要猜品牌或配方。
+- 明确重量优先：用户或包装明确给出重量/含量时（如「生可可粉 5g」「牛奶 200ml」「一包 30 克」），把克数四舍五入填进 grams（ml 按 1ml≈1g），portion_tier 仍给最接近的档位。能按常见碗量/个数估算出具体克数时（如「米饭小半碗」≈100g、「一个鸡蛋」≈50g）也填 grams；完全估不出就填 null，由 App 用档位。
 - portion_tier 只能是 small、medium、large 三者之一；依据可见的盘碗、参照物和食物占比给档位。无法可靠区分时仍选最接近的一档，并在 evidence 说明依据或不确定性。
 - confidence 必须是 0 到 1 之间的数字，表示对该食物识别的把握，不是份量或营养估计。
 - ingredients 仅列出图片或菜品外观能支持的食材线索；无法判断时使用空数组，不要臆测隐藏配料。
@@ -75,7 +79,8 @@ object MealVision {
       "confidence": 0.9,
       "ingredients": ["大米"],
       "evidence": "用户描述中提到米饭",
-      "volume_ml": null
+      "volume_ml": null,
+      "grams": null
     }
   ],
   "notes": ""
@@ -84,6 +89,7 @@ object MealVision {
 规则：
 - 根对象必须包含 items 数组和 notes 字符串；每项必须包含 name、std_name、portion_tier、confidence、ingredients、evidence。
 - 从用户描述中拆分出每一样食物或饮品；name 用常用名称，std_name 用便于匹配食物库的标准名称。
+- 明确重量优先：描述里只要出现「数字 + 单位」（g/克/kg/千克/ml/毫升/L/升/oz），就必须把这个数字换算成克填进 grams（ml 按 1ml≈1g，kg 乘 1000），不能因为名称不确定就丢掉数字；只说了碗量/个数时按常识估算克数填 grams（如「米饭小半碗」≈100g、「一个鸡蛋」≈50g）；完全没有份量信息才填 null。
 - portion_tier 只能是 small、medium、large 三者之一；用户没说明份量时按日常一份填 medium，并在 evidence 注明「按日常一份估计」。
 - confidence 是 0 到 1 之间的数字，表示对名称识别的把握。
 - ingredients 写用户提到或该菜品常识性的主要食材，不确定时用空数组。
@@ -120,7 +126,8 @@ object MealVision {
         val ingredients = rawIngredients.map { (it as String).trim() }.filter(String::isNotEmpty)
         val evidence = item["evidence"] as? String ?: return null
         val volumeMl = (item["volume_ml"] as? Number)?.toInt()?.takeIf { it in 50..5000 }
-        return MealFoodItem(name, stdName, portionTier, confidence, ingredients, evidence.trim(), volumeMl)
+        val grams = (item["grams"] as? Number)?.toDouble()?.takeIf { it in 1.0..2000.0 }
+        return MealFoodItem(name, stdName, portionTier, confidence, ingredients, evidence.trim(), volumeMl, grams)
     }
 
     /** Extracts the first complete JSON object, matching the existing vision parser convention. */

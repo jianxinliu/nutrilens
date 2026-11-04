@@ -10,6 +10,16 @@ import org.junit.jupiter.api.Test
 
 class MealLogTest {
     @Test
+    fun `explicit grams override portion tier`() {
+        val food = MealLog.foods.first()
+        val withGrams = MealLog.nutritionFor(food, PortionTier.LARGE, 5.0)
+        val expected = food.per100g * 0.05
+        assertEquals(expected.kcal, withGrams.kcal, 0.001)
+        val total = MealLog.total(listOf(MealItem(food.id, PortionTier.LARGE, 5.0)))
+        assertEquals(expected.kcal, total.nutrition.kcal, 0.001)
+    }
+
+    @Test
     fun portionTiersScaleAllNutrientsByServingGrams() {
         val food = MealLog.resolveFood("rice_cooked")!!
         val small = MealLog.nutritionFor(food, PortionTier.SMALL)

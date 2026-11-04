@@ -57,4 +57,12 @@ class MealItemsCodecTest {
         assertTrue(decoded.unmatchedNames.isEmpty())
         assertEquals("", decoded.rawJson)
     }
+
+    @Test
+    fun gramsOverrideSurvivesRoundTrip() {
+        val food = com.nutrilens.engine.MealLog.foods.first()
+        val entry = MealFoodEntry(food, PortionTier.MEDIUM, 0.9, "用户说了 5g", 5.0)
+        val decoded = MealItemsCodec.decode(MealItemsCodec.encode(listOf(entry), emptyList(), "{}"))
+        assertEquals(5.0, decoded.foods.single().grams)
+    }
 }

@@ -72,7 +72,9 @@ data class MealFoodEntry(
     val food: MealFood,
     val tier: PortionTier,
     val confidence: Double,
-    val evidence: String
+    val evidence: String,
+    /** 明确的克数（用户给了重量或按碗量估算）；null 时用档位换算。 */
+    val grams: Double? = null
 )
 
 data class MealDraft(
@@ -1141,7 +1143,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             runCatching { PortionTier.valueOf(item.portionTier.uppercase()) }
                                 .getOrDefault(PortionTier.MEDIUM),
                             item.confidence,
-                            item.evidence
+                            item.evidence,
+                            item.grams
                         )
                     }
                 }
@@ -1199,7 +1202,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cfg = settings.aiSettingsFlow.first()
                 if (!cfg.canRecognize) throw IllegalStateException(AI_REQUIRED_HINT)
                 val userText = "用户用文字描述了这一餐：\n$description\n\n" +
-                    "请据此按约定 JSON 输出可识别的食物与份量档位；份量按日常一份估算，拿不准时用 medium。"
+                    "请据此按约定 JSON 输出可识别的食物与份量。用户明确写了重量/容量时（如 5g、200ml、一小包 25 克）必须原样填进 grams；" +
+                    "只说了碗量/个数时按常识估算克数填 grams（如小半碗米饭约 100g、一个鸡蛋约 50g）；完全没有份量信息时 grams 填 null 并按日常一份给 portion_tier。"
                 val result = AiClient.completeText(
                     cfg, MealVision.TEXT_SYSTEM_PROMPT, userText,
                     maxTokens = 1500, timeoutMs = 25_000,
@@ -1238,7 +1242,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             runCatching { PortionTier.valueOf(item.portionTier.uppercase()) }
                                 .getOrDefault(PortionTier.MEDIUM),
                             item.confidence,
-                            item.evidence
+                            item.evidence,
+                            item.grams
                         )
                     }
                 }
@@ -1311,7 +1316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val items = draft.foods.map { MealItem(it.food.id, it.tier) }
+            val items = draft.foods.map { MealItem(it.food.id, it.tier, it.grams) }
             val total = MealLog.total(items, MealCatalog.foods())
             if (total.unknownFoodIds.isNotEmpty()) {
                 _ui.update { it.copy(error = "部分食物未能匹配本地库，请重新添加") }

@@ -133,7 +133,7 @@ fun MealConfirmScreen(vm: MainViewModel, avoidMemos: List<String> = emptyList(),
                         onSelect = { selected -> vm.setMealFoodTier(index, PortionTier.entries[selected]) }
                     )
                     Text(
-                        "约 ${(entry.food.baseGrams * entry.tier.factor).toInt()} 克",
+                        "约 ${(entry.grams ?: (entry.food.baseGrams * entry.tier.factor)).toInt()} 克",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

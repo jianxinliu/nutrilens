@@ -145,4 +145,11 @@ class MealVisionTest {
         val bad = MealVision.parse("""{"items":[{"name":"矿泉水","std_name":"矿泉水","portion_tier":"medium","confidence":0.9,"ingredients":[],"evidence":"","volume_ml":99999}],"notes":""}""")!!
         assertEquals(null, bad.items[0].volumeMl)
     }
+
+    @Test
+    fun parsesExplicitGrams() {
+        val json = """{"items":[{"name":"生可可粉","std_name":"可可粉","portion_tier":"small","confidence":0.8,"ingredients":[],"evidence":"用户写了 5g","grams":5}],"notes":""}"""
+        val result = MealVision.parse(json)!!
+        assertEquals(5.0, result.items.single().grams)
+    }
 }

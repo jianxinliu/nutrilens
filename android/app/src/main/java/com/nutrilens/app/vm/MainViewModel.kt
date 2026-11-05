@@ -689,7 +689,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 从备份 zip 恢复（新增语义；识别/餐食按内容键去重，导入后再清一遍库内重复）。 */
+    /** 从备份 zip 恢复（新增语义；内容键去重，导入后再清一遍库内重复）。 */
     fun importBackup(uri: android.net.Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
@@ -700,13 +700,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     application, bytes, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
                 )
                 val purged = purgeDuplicateRecordsInternal()
+                settings.setBackupDedupeVersion(com.nutrilens.app.data.SettingsRepository.CURRENT_BACKUP_DEDUPE_VERSION)
                 buildString {
                     append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
-                    if (st.skippedHistory > 0 || st.skippedMeals > 0) {
-                        append("（跳过重复：标签 ${st.skippedHistory}、餐食 ${st.skippedMeals}）")
+                    val skipped = listOf(
+                        "标签" to st.skippedHistory,
+                        "餐食" to st.skippedMeals,
+                        "记忆" to st.skippedMemories,
+                        "咨询" to st.skippedConsults,
+                        "饮水" to st.skippedWater
+                    ).filter { it.second > 0 }
+                    if (skipped.isNotEmpty()) {
+                        append("（跳过重复：${skipped.joinToString("、") { "${it.first} ${it.second}" }}）")
                     }
-                    if (purged.historyRemoved > 0 || purged.mealsRemoved > 0) {
-                        append("；已清理本地重复：标签 ${purged.historyRemoved}、餐食 ${purged.mealsRemoved}")
+                    if (purged.totalRemoved > 0) {
+                        append("；已清理本地重复：${purgeSummary(purged)}")
                     }
                 }
             }.getOrElse { "导入失败：${it.message}" }
@@ -717,29 +725,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 升级后只跑一次：清掉库里内容键重复的识别/餐食（覆盖安装后再导入造成的翻倍）。
-     * 有删掉的条数才提示；已跑过则跳过。
+     * 升级后按版本号再清一轮：清掉库里内容键重复的识别/餐食/记忆/咨询/饮水。
+     * 有删掉的条数才提示；已是最新版本则跳过。
      */
     fun maybePurgeDuplicateRecords() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                if (settings.backupDedupeDone()) return@runCatching
+                val current = com.nutrilens.app.data.SettingsRepository.CURRENT_BACKUP_DEDUPE_VERSION
+                if (settings.backupDedupeVersion() >= current) return@runCatching
                 val purged = purgeDuplicateRecordsInternal()
-                settings.setBackupDedupeDone(true)
-                if (purged.historyRemoved == 0 && purged.mealsRemoved == 0) return@runCatching
+                settings.setBackupDedupeVersion(current)
+                if (purged.totalRemoved == 0) return@runCatching
                 withContext(Dispatchers.Main) {
-                    showMessage(
-                        "已清理重复记录：标签 ${purged.historyRemoved} 条、餐食 ${purged.mealsRemoved} 条",
-                        AppMessageTone.INFO,
-                        4000L
-                    )
+                    showMessage("已清理重复记录：${purgeSummary(purged)}", AppMessageTone.INFO, 4000L)
                 }
             }
         }
     }
 
+    private fun purgeSummary(purged: com.nutrilens.app.data.Backup.PurgeResult): String =
+        listOf(
+            "标签" to purged.historyRemoved,
+            "餐食" to purged.mealsRemoved,
+            "记忆" to purged.memoriesRemoved,
+            "咨询" to purged.consultsRemoved,
+            "饮水" to purged.waterRemoved
+        ).filter { it.second > 0 }.joinToString("、") { "${it.first} ${it.second} 条" }
+
     private suspend fun purgeDuplicateRecordsInternal(): com.nutrilens.app.data.Backup.PurgeResult {
-        val purged = com.nutrilens.app.data.Backup.purgeDuplicateRecords(historyDao, mealDao)
+        val purged = com.nutrilens.app.data.Backup.purgeDuplicateRecords(
+            historyDao, mealDao, memoryDao, consultDao, waterDao
+        )
         purged.imagePaths.forEach { scanImages.delete(it) }
         return purged
     }

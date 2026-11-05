@@ -33,6 +33,9 @@ interface ConsultSessionDao {
     @Query("SELECT * FROM consult_session ORDER BY pinned DESC, updatedAt DESC")
     fun observeAll(): Flow<List<ConsultSessionEntity>>
 
+    @Query("SELECT * FROM consult_session")
+    suspend fun all(): List<ConsultSessionEntity>
+
     @Query("SELECT * FROM consult_session WHERE id = :id")
     suspend fun findById(id: Long): ConsultSessionEntity?
 

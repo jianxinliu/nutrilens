@@ -689,7 +689,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 从备份 zip 恢复（新增语义，不删除现有数据）。 */
+    /** 从备份 zip 恢复（新增语义；识别/餐食按内容键去重，导入后再清一遍库内重复）。 */
     fun importBackup(uri: android.net.Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
@@ -699,12 +699,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val st = com.nutrilens.app.data.Backup.import(
                     application, bytes, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
                 )
-                "已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张"
+                val purged = purgeDuplicateRecordsInternal()
+                buildString {
+                    append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
+                    if (st.skippedHistory > 0 || st.skippedMeals > 0) {
+                        append("（跳过重复：标签 ${st.skippedHistory}、餐食 ${st.skippedMeals}）")
+                    }
+                    if (purged.historyRemoved > 0 || purged.mealsRemoved > 0) {
+                        append("；已清理本地重复：标签 ${purged.historyRemoved}、餐食 ${purged.mealsRemoved}")
+                    }
+                }
             }.getOrElse { "导入失败：${it.message}" }
             withContext(Dispatchers.Main) {
-                showMessage(msg, if (msg.startsWith("导入失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 4000L)
+                showMessage(msg, if (msg.startsWith("导入失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 5000L)
             }
         }
+    }
+
+    /**
+     * 升级后只跑一次：清掉库里内容键重复的识别/餐食（覆盖安装后再导入造成的翻倍）。
+     * 有删掉的条数才提示；已跑过则跳过。
+     */
+    fun maybePurgeDuplicateRecords() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (settings.backupDedupeDone()) return@runCatching
+                val purged = purgeDuplicateRecordsInternal()
+                settings.setBackupDedupeDone(true)
+                if (purged.historyRemoved == 0 && purged.mealsRemoved == 0) return@runCatching
+                withContext(Dispatchers.Main) {
+                    showMessage(
+                        "已清理重复记录：标签 ${purged.historyRemoved} 条、餐食 ${purged.mealsRemoved} 条",
+                        AppMessageTone.INFO,
+                        4000L
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun purgeDuplicateRecordsInternal(): com.nutrilens.app.data.Backup.PurgeResult {
+        val purged = com.nutrilens.app.data.Backup.purgeDuplicateRecords(historyDao, mealDao)
+        purged.imagePaths.forEach { scanImages.delete(it) }
+        return purged
     }
 
     fun dismissProfileIntro() {
@@ -866,6 +903,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // 新用户第一次进入时播入几条示例识别记录，方便直接点开看看效果（只播一次）。
         viewModelScope.launch { seedSampleRecordsIfNeeded(); markLegacySamples() }
+        // 覆盖安装后再导入造成的翻倍，升级后清一次。
+        maybePurgeDuplicateRecords()
     }
 
     /**

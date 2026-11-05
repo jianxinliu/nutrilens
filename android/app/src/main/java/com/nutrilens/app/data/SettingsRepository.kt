@@ -146,11 +146,20 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_WEEK_REPORT_SHOWN_AT] = v }
     }
 
+    /** 是否已做过一次识别/餐食内容去重清理（升级后只跑一次）。 */
+    suspend fun backupDedupeDone(): Boolean =
+        context.dataStore.data.map { it[KEY_BACKUP_DEDUPE_DONE] ?: false }.first()
+
+    suspend fun setBackupDedupeDone(v: Boolean = true) {
+        context.dataStore.edit { it[KEY_BACKUP_DEDUPE_DONE] = v }
+    }
+
     companion object {
         private val KEY_WATER_CUP_ML = intPreferencesKey("water_cup_ml")
         private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_at")
         private val KEY_BACKUP_PROMPTED_AT = longPreferencesKey("backup_prompted_at")
         private val KEY_WEEK_REPORT_SHOWN_AT = longPreferencesKey("week_report_shown_at")
+        private val KEY_BACKUP_DEDUPE_DONE = booleanPreferencesKey("backup_dedupe_done")
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
         private val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")
         private val KEY_AI_API_KEY = stringPreferencesKey("ai_api_key")

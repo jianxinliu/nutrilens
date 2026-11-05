@@ -30,12 +30,10 @@
 | --- | --- | --- | --- |
 | 标签转录 | `ai/LabelVision.kt` | `LabelVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次识别整张包装：`product_name/manufacturer/standard_code/net_content/shelf_life/storage/has_nutrition/basis/nutrition[]/has_ingredients/ingredients_raw/ingredients[]/suspect[]/notes`。只转录不解读；支持多张照片合并成一份 |
 | 标签复核 | `ai/LabelVision.kt` | `LabelVision.recheckText(issues)`（`RECHECK_TIMEOUT_MS = 25s`） | 本地 `LabelCheck` 发现严重矛盾时，用低思考强度让模型复核一次 |
-| 餐食识别（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | `items[{name,std_name,portion_tier,confidence,ingredients,evidence,volume_ml,grams}]` + `notes`；**禁止输出任何营养数值**；水也要识别；多张照片合并去重 |
-| 餐食识别（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述；数字+单位必须换算成 `grams`，碗量/个数按常识估算 |
-| 单餐点评 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `mealUserText(input)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 2–4 句、≤120 字，先结论、只基于给出数据、不重算热量、不诊断；结果按 `mealSignature()` 缓存在 `filesDir/meal_reviews/` |
-| 当天总结 | `ai/MealReview.kt` | `MealReview.dayUserText(input)` + `daySignature()` | 汇总当天各餐与饮水；饮水变化会改变签名从而重算 |
+| 餐食识别与评价（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次返回 `items[{name,category,confidence,evidence,volume_ml,tags}]` + `review` + `notes`（`tags` 为做法/加工属性白名单，供膳食结构引擎用）；**禁止任何营养/热量/份量数值**（克数、少/中/多一律不许）；能看出主要食材的复合菜拆成 2–4 个主要食材项；`category` 仅七类（主食/蛋白质/蔬菜/水果/奶饮/零食甜点/其他）；`review` 为 1–2 句整餐定性评价；水也要识别 |
+| 餐食识别与评价（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述；同样不输出任何营养或份量数值 |
+| 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 汇总当天各餐（食物名+分类）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 9 维膳食结构评估结果，作为点评依据），2–4 句定性；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。膳食结构评估本身在本地规则引擎完成，不调用模型、不产生提示词 |
 | 值不值得买 | `ai/ProductReview.kt` | `ProductReview.SYSTEM_PROMPT` + `userText(...)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 综合营养/配料/添加剂/执行标准/厂家，先给「值得买 / 一般 / 建议少买」+ 2–4 句理由，≤150 字 |
-| 库外食物查证 | `ai/FoodLookup.kt` | `FoodLookup.SYSTEM_PROMPT` + `userText(name)`，`parse(text)` | `{"foods":[{name,aliases,category,base_grams,per100g{kcal,protein,fat,carbs,fiber,sodium},confidence}]}`，最多 2 条；写入 `custom_food` 表 |
 
 ### 用途枚举（`ai/AiModels.kt` 的 `AiPurpose`）
 
@@ -45,8 +43,7 @@
 | `RECOGNIZE_INGREDIENTS` | `recognize_ingredients` | 旧的「只识别配料表」入口（`processIngredientBitmap`），界面不再调用 |
 | `RECOGNIZE_PRODUCT` | `recognize_product` | 统一标签识别 |
 | `RECOGNIZE_MEAL` | `recognize_meal` | 餐食照片/文字识别 |
-| `LOOKUP_FOOD` | `lookup_food` | 库外食物查证 |
-| `REVIEW_MEAL` / `REVIEW_DAY` | `review_meal` / `review_day` | 单餐点评 / 当天总结 |
+| `REVIEW_DAY` | `review_day` | 当天饮食总结（`REVIEW_MEAL` 常量保留用于历史用量记录，餐食流程已不再调用） |
 | `REVIEW_PRODUCT` | `review_product` | 值不值得买 |
 | `CONSULT_*` / `TEST` | — | 咨询对话与设置页连通性测试 |
 
@@ -55,18 +52,18 @@
 ## 3. 解析与容错约定
 
 - 所有结构化输出都要求「只输出一个 JSON 对象，不要 Markdown、不要外层包装」，但解析端仍做容错：
-  - `LabelVision.parse` / `FoodLookup.parse` 兼容 ```` ```json ```` 包裹与 `{"type":"json_object","content":{…}}` 外层。
+  - `LabelVision.parse` 兼容 ```` ```json ```` 包裹与 `{"type":"json_object","content":{…}}` 外层。
   - `MealVision.parse` 用 `MiniJson`（`ai/AskQuestion.kt` 内的极简解析器，单测不依赖 `org.json`），
-    严格校验根键（`items`/`notes`）与每项键；未知键或含营养数值的项会被丢弃，防止模型偷偷输出热量。
+    严格校验根键（`items`/`review`/`notes`）与每项键；未知键（如模型偷加 kcal/grams）会使该项被丢弃，`category` 归一为七类之一。
   - `ProductRecord` / `MealItemsCodec` / `ConsultChatCodec` 同样用 `MiniJson` + `AskQuestions.quoteJsonString`。
 - 超时与 token：识别类 12–45s（见各 `TIMEOUT_MS`），点评类 30s/700 tokens，查证 45s/1200 tokens。
 
 ## 4. 修改约定（改之前先读）
 
 1. **改 schema 必须同时改**：提示词里的 JSON 示例 → `parse` 里的键校验 → 对应单测
-   （`LabelVisionTest`、`MealVisionTest`、`FoodLookupTest`、`MealReviewTest`、`ProductRecordTest` 等）。
+   （`LabelVisionTest`、`MealVisionTest`、`MealReviewTest`、`ProductRecordTest` 等）。
 2. **静态段不要放动态内容**（日期、用户名、本次记录），否则每条消息都会 miss 缓存。
-3. **不要给餐食识别加营养数值字段**：营养一律由本地食物库换算（`MealLog` + `MealCatalog`）。
+3. **餐食识别不加营养/份量数值字段**：餐食记录只保存「食物名 + 大致分类 + 定性评价」，不再接本地食物库换算营养（`MealLog`/`MealCatalog` 已从餐食链路移除，引擎 `MealLog` 保留但餐食不再使用）。
 4. **回答长度**：咨询 2–5 句 / ≤150 字；点评 2–4 句 / ≤120 字；综合解读 ≤150 字。改长要同时改界面预期。
 5. **安全边界**：不诊断疾病、不给药物或剂量；涉及疾病建议咨询医生或注册营养师。所有健康结论附「仅供参考」。
 6. **权威来源**：只认梅奥诊所、默沙东、WHO、中国营养学会/膳食指南、国家卫健委、NHS、CDC、FDA、EFSA、JECFA；
@@ -86,15 +83,17 @@
 | `AgentPrompt` 工具 | 「能联网时…web_search」 | 工具按用途裁剪，不保证都有 | 补「工具按用途提供，没有的不要假装调用」 |
 | `HealthAdvisorPrompt` | 要求按【结论】【关键依据】【食用建议】【需要特别注意的人】【参考来源】五节长回答 | 与全局「2–5 句、≤150 字、不分节」冲突 | 改为 2–3 句结论 + 1–3 个关键点 + 一条建议，可用 `<table>`/`<sources>` |
 | `IngredientAdvisorPrompt` | 要求按七节长回答 | 同上 | 改为 2–3 句结论 + 1–3 个注意点 |
-| `MealVision.TEXT_SYSTEM_PROMPT` | 「可能一次收到多张照片」 | 纯文字入口只会收到一段文字 | 删除该条 |
+| `MealVision.TEXT_SYSTEM_PROMPT` | 「可能一次收到多张照片」 | 纯文字入口只会收到一段文字 | 删除该条（2026-11-05 随定性重构再次确认无此条） |
 | `AgentTools.save_memory` | category 说明缺 `profile`；`required` 只有 category | 与「个人信息」记忆类别、以及 `content` 必填不符 | 补 `profile` 说明；`required` 改为 `category` + `content` |
-| `FoodLookup` | 未说明英文/口语输入 | 用户常输入 `lasagna` 这类英文 | 补「name 用中文标准名，aliases 保留原说法」 |
 | `MealReview` | 未提饮水 | 当天总结已带饮水数据 | 允许顺带一句补水情况 |
 
-未改动的：`LabelVision`（字段与解析一致）、`MealVision.SYSTEM_PROMPT`（多图/水量规则与实现一致）、`ProductReview`、`AskQuestion.SPEC`、`AiClient.test` 的连通性测试文本。
+未改动的：`LabelVision`（字段与解析一致）、`ProductReview`、`AskQuestion.SPEC`、`AiClient.test` 的连通性测试文本。
 
 ## 6. 变更记录
 
 - 2026-11-04：新增本索引；同步当前 8 个提示词文件与用途枚举、工具裁剪、`grams`/`volume_ml` 字段。
 - 2026-11-04：做了一次全量一致性检查，修掉 11 处与实现不符的表述（见上一节）。
+- 2026-11-05：餐食识别与评价重构——`MealVision` 一次输出食物名+粗分类+整餐定性评价，删除 `FoodLookup`/`MealCatalog` 与餐食单餐点评；本表与用途枚举同步更新。
+- 2026-11-05：新增本地膳食结构引擎 `engine/DietQuality`（9 维度 + 特定人群），`DayReviewInput.structureSummary` 把规则结果注入当天总结，让点评有据可依；该引擎无提示词、纯本地计算。
+- 2026-11-05：`MealVision` 增加 `tags`（做法/加工属性白名单，映射 engine `FoodTag`），与名称关键词推断的标签合并后进入结构引擎，复合菜拆主要食材；饮食页主图改为膳食餐盘环形图。
 - 2026-11-04：新增 `lookup_standard` 工具；AgentPrompt 与 ProductReview 加入食品标准使用规则（讲区别与怎么挑，不评价品牌、不打分）。

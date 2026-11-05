@@ -1,56 +1,52 @@
 package com.nutrilens.app.vm
 
+import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.engine.DietDayReport
+import com.nutrilens.engine.DietFood
+import com.nutrilens.engine.DietMeal
+import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.FoodTag
+import com.nutrilens.engine.SpecialGroup
 
 /**
- * 当天饮食的聚合指标，用于「营养达成」进度条与每餐供能比展示。
- *
- * 纯函数，不依赖 Context，便于单测。蔬菜克数需要还原每餐食物项明细
- * （MealEntity 只存了合计营养），因此通过 [MealItemsCodec] 解析 itemsJson 后按分类累加。
+ * 当天饮食聚合：记录了几餐、出现了哪些食物、覆盖了哪些分类，并给出膳食结构评估。
+ * 纯函数，不依赖 Context，便于单测；不计算任何营养或热量。
  */
 internal object MealDayStats {
 
-    const val VEGETABLE_GUIDELINE_G = 300.0
-    const val SODIUM_LIMIT_MG = 2000.0
-
     data class Stats(
-        val proteinG: Double,
-        val fatG: Double,
-        val carbG: Double,
-        val fiberG: Double,
-        val sodiumMg: Double,
-        val vegGrams: Double
+        val mealCount: Int,
+        val foods: List<MealFoodEntry>,
+        /** 出现过的分类（去重，按展示顺序）。 */
+        val categories: List<String>,
+        /** 规则引擎给出的膳食结构评估（9 个维度 + 命中特定人群时的关注点）。 */
+        val report: DietDayReport = DietQuality.analyzeDay(emptyList())
     ) {
-        private val proteinKcal: Double get() = proteinG * 4.0
-        private val fatKcal: Double get() = fatG * 9.0
-        private val carbKcal: Double get() = carbG * 4.0
-        private val macroKcal: Double get() = proteinKcal + fatKcal + carbKcal
-
-        private fun pct(value: Double): Double = if (macroKcal > 0) value / macroKcal * 100.0 else 0.0
-
-        /** 三大宏量供能占比（蛋白质/脂肪/碳水），合计约 100%。 */
-        fun proteinPct(): Double = pct(proteinKcal)
-        fun fatPct(): Double = pct(fatKcal)
-        fun carbPct(): Double = pct(carbKcal)
+        val hasVegetable: Boolean get() = MealCategories.VEGETABLE in categories
+        val hasProtein: Boolean get() = MealCategories.PROTEIN in categories
     }
 
-    fun compute(meals: List<MealEntity>): Stats {
-        var protein = 0.0
-        var fat = 0.0
-        var carb = 0.0
-        var fiber = 0.0
-        var sodium = 0.0
-        var veg = 0.0
-        for (meal in meals) {
-            protein += meal.proteinG ?: 0.0
-            fat += meal.fatG ?: 0.0
-            carb += meal.carbG ?: 0.0
-            fiber += meal.fiberG ?: 0.0
-            sodium += meal.sodiumMg ?: 0.0
-            veg += MealItemsCodec.decode(meal.itemsJson).foods
-                .filter { it.food.category == "蔬菜" }
-                .sumOf { (it.grams ?: (it.food.baseGrams * it.tier.factor)) }
+    fun compute(
+        meals: List<MealEntity>,
+        waterMl: Int = 0,
+        groups: Set<SpecialGroup> = emptySet()
+    ): Stats {
+        val all = meals.flatMap { MealItemsCodec.decode(it.itemsJson).foods }
+        val dietMeals = meals.sortedBy { it.eatenAt }.map { meal ->
+            DietMeal(
+                mealType = meal.mealType,
+                eatenAt = meal.eatenAt,
+                foods = MealItemsCodec.decode(meal.itemsJson).foods
+                    .filter { it.name.isNotBlank() }
+                    .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
+            )
         }
-        return Stats(protein, fat, carb, fiber, sodium, veg)
+        return Stats(
+            mealCount = meals.size,
+            foods = all,
+            categories = MealCategories.orderedPresent(all.map { it.category }.toSet()),
+            report = DietQuality.analyzeDay(dietMeals, waterMl, groups)
+        )
     }
 }

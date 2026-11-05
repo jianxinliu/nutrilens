@@ -1,0 +1,233 @@
+package com.nutrilens.engine
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class DietQualityTest {
+
+    private fun meal(type: String, vararg foods: Pair<String, String>, at: Long = BASE) =
+        DietMeal(type, at, foods.map { DietFood(it.first, it.second) })
+
+    private fun report(meals: List<DietMeal>, waterMl: Int = 0) = DietQuality.analyzeDay(meals, waterMl)
+
+    private fun dim(r: DietDayReport, id: String) = r.dimensions.first { it.id == id }
+
+    // ---- FoodTagger ----
+
+    @Test
+    fun `tagger recognises dark vegetable, grain, dairy, processed meat`() {
+        assertTrue(FoodTag.DARK_VEG in FoodTagger.tags("清炒菠菜", "蔬菜"))
+        assertTrue(FoodTag.VEG in FoodTagger.tags("清炒菠菜", "蔬菜"))
+        assertTrue(FoodTag.WHOLE_GRAIN in FoodTagger.tags("糙米饭", "主食"))
+        assertTrue(FoodTag.DAIRY in FoodTagger.tags("无糖酸奶", "奶饮"))
+        assertTrue(FoodTag.PROCESSED_MEAT in FoodTagger.tags("香肠", "蛋白质"))
+    }
+
+    @Test
+    fun `tagger falls back to category when name has no keyword`() {
+        assertTrue(FoodTag.VEG in FoodTagger.tags("神秘小炒", "蔬菜"))
+        assertTrue(FoodTag.FRUIT in FoodTagger.tags("神秘食物", "水果"))
+        assertTrue(FoodTag.DAIRY in FoodTagger.tags("神秘饮品", "奶饮"))
+        assertTrue(FoodTag.REFINED_GRAIN in FoodTagger.tags("神秘主食", "主食"))
+    }
+
+    @Test
+    fun `tagger flags fried sugary drink and dessert`() {
+        assertTrue(FoodTag.FRIED in FoodTagger.tags("炸鸡", "蛋白质"))
+        assertTrue(FoodTag.SUGARY_DRINK in FoodTagger.tags("珍珠奶茶", "奶饮"))
+        assertTrue(FoodTag.DESSERT in FoodTagger.tags("奶油蛋糕", "零食甜点"))
+    }
+
+    // ---- analyzeDay 结构与状态 ----
+
+    @Test
+    fun `empty day gives a single info diversity dimension`() {
+        val r = report(emptyList())
+        assertEquals(0, r.foodKinds)
+        assertEquals(1, r.dimensions.size)
+        assertEquals(DietStatus.INFO, r.dimensions[0].status)
+    }
+
+    @Test
+    fun `diversity status follows kind count thresholds`() {
+        val few = report(listOf(meal("午餐", "米饭" to "主食")))
+        assertEquals(DietStatus.WARN, dim(few, DietQuality.ID_DIVERSITY).status)
+
+        val mid = report(
+            listOf(
+                meal(
+                    "午餐",
+                    "米饭" to "主食", "炒青菜" to "蔬菜", "鸡胸肉" to "蛋白质",
+                    "苹果" to "水果", "酸奶" to "奶饮", "豆腐" to "蛋白质"
+                )
+            )
+        )
+        assertEquals(6, mid.foodKinds)
+        assertEquals(DietStatus.INFO, dim(mid, DietQuality.ID_DIVERSITY).status)
+
+        val many = (1..12).map { "食物$it" to "其他" }
+        val rich = report(listOf(meal("午餐", *many.toTypedArray())))
+        assertEquals(DietStatus.GOOD, dim(rich, DietQuality.ID_DIVERSITY).status)
+    }
+
+    @Test
+    fun `veg fruit warns when neither present and good when both plus dark`() {
+        val none = report(listOf(meal("午餐", "米饭" to "主食")))
+        assertEquals(DietStatus.WARN, dim(none, DietQuality.ID_VEG_FRUIT).status)
+
+        val onlyVeg = report(listOf(meal("午餐", "炒青菜" to "蔬菜")))
+        assertEquals(DietStatus.INFO, dim(onlyVeg, DietQuality.ID_VEG_FRUIT).status)
+
+        val both = report(listOf(meal("午餐", "炒菠菜" to "蔬菜", "苹果" to "水果")))
+        assertEquals(DietStatus.GOOD, dim(both, DietQuality.ID_VEG_FRUIT).status)
+        assertTrue(dim(both, DietQuality.ID_VEG_FRUIT).detail.contains("深色"))
+    }
+
+    @Test
+    fun `dairy soy nuts counts present groups`() {
+        val zero = report(listOf(meal("午餐", "米饭" to "主食")))
+        assertEquals(DietStatus.WARN, dim(zero, DietQuality.ID_DAIRY_SOY_NUTS).status)
+
+        val one = report(listOf(meal("午餐", "牛奶" to "奶饮")))
+        assertEquals(DietStatus.INFO, dim(one, DietQuality.ID_DAIRY_SOY_NUTS).status)
+
+        val two = report(listOf(meal("加餐", "牛奶" to "奶饮", "核桃" to "零食甜点")))
+        assertEquals(DietStatus.GOOD, dim(two, DietQuality.ID_DAIRY_SOY_NUTS).status)
+    }
+
+    @Test
+    fun `whole grain good, refined only info`() {
+        val refined = report(listOf(meal("午餐", "白米饭" to "主食")))
+        assertEquals(DietStatus.INFO, dim(refined, DietQuality.ID_WHOLE_GRAIN).status)
+
+        val whole = report(listOf(meal("午餐", "糙米饭" to "主食")))
+        assertEquals(DietStatus.GOOD, dim(whole, DietQuality.ID_WHOLE_GRAIN).status)
+    }
+
+    @Test
+    fun `processed meat warns and multiple sources are good`() {
+        val processed = report(listOf(meal("午餐", "香肠" to "蛋白质", "鸡蛋" to "蛋白质")))
+        assertEquals(DietStatus.WARN, dim(processed, DietQuality.ID_PROTEIN).status)
+
+        val multi = report(listOf(meal("午餐", "鸡蛋" to "蛋白质", "清蒸鱼" to "蛋白质")))
+        assertEquals(DietStatus.GOOD, dim(multi, DietQuality.ID_PROTEIN).status)
+    }
+
+    @Test
+    fun `oil salt escalates with fried and pickled`() {
+        val clean = report(listOf(meal("午餐", "白灼虾" to "蛋白质")))
+        assertEquals(DietStatus.GOOD, dim(clean, DietQuality.ID_OIL_SALT).status)
+
+        val one = report(listOf(meal("午餐", "榨菜" to "蔬菜")))
+        assertEquals(DietStatus.INFO, dim(one, DietQuality.ID_OIL_SALT).status)
+
+        val fried = report(listOf(meal("午餐", "炸鸡" to "蛋白质")))
+        assertEquals(DietStatus.WARN, dim(fried, DietQuality.ID_OIL_SALT).status)
+    }
+
+    @Test
+    fun `sugar warns only when present`() {
+        assertEquals(DietStatus.GOOD, dim(report(listOf(meal("午餐", "米饭" to "主食"))), DietQuality.ID_SUGAR).status)
+        assertEquals(DietStatus.WARN, dim(report(listOf(meal("加餐", "奶茶" to "奶饮"))), DietQuality.ID_SUGAR).status)
+    }
+
+    @Test
+    fun `regularity depends on main meals covered`() {
+        val one = report(listOf(meal("午餐", "米饭" to "主食")))
+        assertEquals(DietStatus.WARN, dim(one, DietQuality.ID_REGULARITY).status)
+
+        val three = report(
+            listOf(
+                meal("早餐", "牛奶" to "奶饮", at = BASE),
+                meal("午餐", "米饭" to "主食", at = BASE + 4 * HOUR),
+                meal("晚餐", "青菜" to "蔬菜", at = BASE + 9 * HOUR)
+            )
+        )
+        assertEquals(DietStatus.GOOD, dim(three, DietQuality.ID_REGULARITY).status)
+        assertTrue(dim(three, DietQuality.ID_REGULARITY).detail.contains("9 小时"))
+    }
+
+    @Test
+    fun `water thresholds`() {
+        assertEquals(DietStatus.INFO, dim(report(listOf(meal("午餐", "米饭" to "主食")), 0), DietQuality.ID_WATER).status)
+        assertEquals(DietStatus.WARN, dim(report(listOf(meal("午餐", "米饭" to "主食")), 500), DietQuality.ID_WATER).status)
+        assertEquals(DietStatus.GOOD, dim(report(listOf(meal("午餐", "米饭" to "主食")), 1600), DietQuality.ID_WATER).status)
+    }
+
+    @Test
+    fun `report has nine dimensions and summary reflects warnings`() {
+        val r = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "奶茶" to "奶饮")))
+        assertEquals(9, r.dimensions.size)
+        assertTrue(r.hasWarn)
+        assertTrue(r.summary.contains("种食物"))
+        assertFalse(r.summary.isBlank())
+    }
+
+    // ---- 特定人群 ----
+
+    private fun mem(category: String, content: String) =
+        MemoryEntry(1, category, content, BASE, BASE, 1)
+
+    @Test
+    fun `detect pregnancy lactation elderly child teen vegetarian from memories`() {
+        assertEquals(setOf(SpecialGroup.PREGNANCY), DietGroupRules.detect(listOf(mem(MemoryCategory.STAGE, "怀孕 20 周"))))
+        assertEquals(setOf(SpecialGroup.LACTATION), DietGroupRules.detect(listOf(mem(MemoryCategory.STAGE, "哺乳期"))))
+        assertEquals(setOf(SpecialGroup.ELDERLY), DietGroupRules.detect(listOf(mem(MemoryCategory.PROFILE, "68 岁"))))
+        assertEquals(setOf(SpecialGroup.CHILD), DietGroupRules.detect(listOf(mem(MemoryCategory.PROFILE, "6 岁"))))
+        assertEquals(setOf(SpecialGroup.TEEN), DietGroupRules.detect(listOf(mem(MemoryCategory.PROFILE, "15岁"))))
+        assertEquals(setOf(SpecialGroup.VEGETARIAN), DietGroupRules.detect(listOf(mem(MemoryCategory.DIET, "吃素"))))
+    }
+
+    @Test
+    fun `detect ignores family category and unrelated profile`() {
+        assertTrue(DietGroupRules.detect(listOf(mem(MemoryCategory.FAMILY, "女儿 5 岁"))).isEmpty())
+        assertTrue(DietGroupRules.detect(listOf(mem(MemoryCategory.PROFILE, "身高 175cm"))).isEmpty())
+    }
+
+    @Test
+    fun `pregnancy adds special dimensions when passed`() {
+        val r = DietQuality.analyzeDay(
+            listOf(meal("午餐", "牛奶" to "奶饮", "炒菠菜" to "蔬菜")),
+            groups = setOf(SpecialGroup.PREGNANCY)
+        )
+        assertEquals(2, r.special.size)
+        assertTrue(r.special.any { it.id == "g_pregnancy_nutrition" })
+        assertEquals(DietStatus.GOOD, r.special.first { it.id == "g_pregnancy_nutrition" }.status)
+    }
+
+    @Test
+    fun `elderly warns when protein sources are missing`() {
+        val r = DietQuality.analyzeDay(
+            listOf(meal("午餐", "白粥" to "主食")),
+            groups = setOf(SpecialGroup.ELDERLY)
+        )
+        assertEquals(DietStatus.WARN, r.special.first { it.id == "g_elderly" }.status)
+    }
+
+    @Test
+    fun `no groups means no special dimensions`() {
+        val r = report(listOf(meal("午餐", "米饭" to "主食")))
+        assertTrue(r.special.isEmpty())
+    }
+
+    @Test
+    fun tagHintsCanSupplyProcessingAndDarkVeg() {
+        val m = DietMeal(
+            "午餐", BASE, listOf(
+                DietFood("自制鸡腿", "蛋白质", setOf(FoodTag.FRIED)),
+                DietFood("米饭", "主食"),
+                DietFood("时蔬", "蔬菜", setOf(FoodTag.DARK_VEG))
+            )
+        )
+        val r = DietQuality.analyzeDay(listOf(m))
+        assertEquals(DietStatus.WARN, dim(r, DietQuality.ID_OIL_SALT).status)
+        assertTrue(dim(r, DietQuality.ID_VEG_FRUIT).status != DietStatus.WARN)
+    }
+
+    companion object {
+        private const val BASE = 1_700_000_000_000L
+        private const val HOUR = 3_600_000L
+    }
+}

@@ -22,14 +22,13 @@ object ConsultStarterAi {
     fun userText(
         scanTitles: List<String>,
         mealCount: Int,
-        mealKcal: Int,
         memoryTexts: List<String>,
         recentConsultTitle: String?,
         timeSlot: String
     ): String = buildString {
         appendLine("当前时段：$timeSlot")
         if (scanTitles.isNotEmpty()) appendLine("最近扫过的食品：" + scanTitles.take(5).joinToString("、"))
-        if (mealCount > 0) appendLine("今天已记 $mealCount 餐，约 $mealKcal 千卡")
+        if (mealCount > 0) appendLine("今天已记 $mealCount 餐")
         if (memoryTexts.isNotEmpty()) appendLine("相关记忆：" + memoryTexts.take(4).joinToString("；"))
         if (!recentConsultTitle.isNullOrBlank()) appendLine("最近一次咨询：" + recentConsultTitle.take(20))
         if (scanTitles.isEmpty() && mealCount == 0 && memoryTexts.isEmpty()) {

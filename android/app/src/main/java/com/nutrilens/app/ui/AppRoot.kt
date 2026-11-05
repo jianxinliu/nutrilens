@@ -108,18 +108,12 @@ fun AppRoot(vm: MainViewModel) {
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
-    val mealTarget by vm.mealTarget.collectAsStateWithLifecycle()
-    val mealTargetIsPersonalized by vm.mealTargetIsPersonalized.collectAsStateWithLifecycle()
     val avoidMemos by vm.avoidMemos.collectAsStateWithLifecycle()
+    val dietGroups by vm.dietGroups.collectAsStateWithLifecycle()
     val frequentFoods by vm.frequentFoods.collectAsStateWithLifecycle()
-    val foodLookupLoading by vm.foodLookupLoading.collectAsStateWithLifecycle()
-    val foodLookupError by vm.foodLookupError.collectAsStateWithLifecycle()
     val mealsLast7Days by vm.mealsLast7Days.collectAsStateWithLifecycle()
     val mealWeekDays by vm.mealWeekDays.collectAsStateWithLifecycle()
     val mealCombos by vm.mealCombos.collectAsStateWithLifecycle()
-    val mealReviews by vm.mealReviews.collectAsStateWithLifecycle()
-    val mealReviewLoading by vm.mealReviewLoading.collectAsStateWithLifecycle()
-    val mealReviewError by vm.mealReviewError.collectAsStateWithLifecycle()
     val dayReview by vm.dayReview.collectAsStateWithLifecycle()
     val dayReviewLoading by vm.dayReviewLoading.collectAsStateWithLifecycle()
     val dayReviewError by vm.dayReviewError.collectAsStateWithLifecycle()
@@ -213,19 +207,13 @@ fun AppRoot(vm: MainViewModel) {
             when (ui.screen) {
                 Screen.MEAL -> MealDayScreen(
                     meals = mealsToday,
-                    target = mealTarget,
-                    targetIsPersonalized = mealTargetIsPersonalized,
                     dayReview = dayReview,
                     dayReviewLoading = dayReviewLoading,
                     dayReviewError = dayReviewError,
-                    mealReviews = mealReviews,
-                    mealReviewLoading = mealReviewLoading,
-                    mealReviewError = mealReviewError,
                     onRetryDayReview = vm::retryDayReview,
-                    onReviewMeal = vm::refreshMealReview,
                     onAddMeal = { vm.openMealScan() },
                     onEditMeal = vm::editMeal,
-                    onOpenMeal = vm::refreshMealReview,
+                    onOpenMeal = {},
                     onDeleteMeal = vm::deleteMeal,
                     avoidMemos = avoidMemos,
                     weeklyMeals = mealsLast7Days,
@@ -235,18 +223,17 @@ fun AppRoot(vm: MainViewModel) {
                     combos = mealCombos,
                     onApplyCombo = vm::applyMealCombo,
                     onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
+                    dietGroups = dietGroups,
                 )
                 Screen.MEAL_WEEK -> MealWeekScreen(
                     days = mealWeekDays,
-                    target = mealTarget,
-                    targetIsPersonalized = mealTargetIsPersonalized,
                     onBack = { vm.back() },
-                    onOpenMeal = vm::refreshMealReview,
+                    onOpenMeal = {},
                     onEditMeal = vm::editMeal,
                     onDeleteMeal = vm::deleteMeal,
                 )
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
-                Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, lookupLoading = foodLookupLoading, lookupError = foodLookupError, onBack = { vm.back() })
+                Screen.MEAL_CONFIRM -> MealConfirmScreen(vm = vm, avoidMemos = avoidMemos, frequentFoods = frequentFoods, onBack = { vm.back() })
                 Screen.HOME -> HomeScreen(
                     history = historyForDisplay,
                     onScan = { vm.openScan() },
@@ -256,8 +243,8 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenStandards = { vm.openFoodStandards() },
                     onOpenRecord = vm::openHistory,
                     mealsToday = mealsToday,
-                    mealTarget = mealTarget,
-                    onOpenMeal = { vm.navigate(Screen.MEAL) }
+                    onOpenMeal = { vm.navigate(Screen.MEAL) },
+                    dietGroups = dietGroups,
                 )
                 Screen.SETTINGS -> ProfileScreen(
                     memoryCount = memories.size,

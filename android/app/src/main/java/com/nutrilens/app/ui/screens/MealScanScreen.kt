@@ -105,7 +105,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     DisposableEffect(Unit) { onDispose { controller.release() } }
 
-    // 相册选图与拍照一致，直接进入识别与确认流程（确认页可调整种类和份量）。
+    // 相册选图与拍照一致，直接进入识别与确认流程（确认页可调整食物名称和分类）。
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null && !recognizing) {
             scope.launch {

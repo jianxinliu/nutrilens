@@ -59,6 +59,7 @@ import com.nutrilens.app.vm.MealDayStats
 import com.nutrilens.app.vm.MealItemsCodec
 import com.nutrilens.app.vm.MealWeekStats
 import com.nutrilens.engine.DietStatus
+import com.nutrilens.engine.DietWeekReport
 import com.nutrilens.engine.SpecialGroup
 import com.nutrilens.app.ai.MealCategories
 import java.text.SimpleDateFormat
@@ -89,11 +90,15 @@ fun MealDayScreen(
     onApplyCombo: (MealCombos.Combo) -> Unit = {},
     dietGroups: Set<SpecialGroup> = emptySet(),
     onOpenWeek: () -> Unit = {},
-    onAskDiet: (String) -> Unit = {}
+    onAskDiet: (String) -> Unit = {},
+    weekReport: DietWeekReport? = null,
+    weekReportIsFresh: Boolean = false,
+    onWeekReportSeen: () -> Unit = {}
 ) {
     val stats = MealDayStats.compute(meals, waterTodayMl, dietGroups)
     val weekDays = MealWeekStats.byDay(weeklyMeals, System.currentTimeMillis(), dietGroups)
     val weekInsights = MealWeekStats.insights(weekDays)
+    val report = weekReport ?: MealWeekStats.weekReport(weekDays)
     val grouped = meals.sortedBy { it.eatenAt }.groupBy { it.mealType }
     val waterByType = waterToday.groupBy { mealTypeFor(it.at) }
     val typeOrder = listOf("早餐", "午餐", "晚餐", "加餐")
@@ -417,18 +422,62 @@ fun MealDayScreen(
             }
         }
 
-        // 四、近 7 天：定性
-        if (weekDays.any { it.mealCount > 0 }) {
+        // 四、近 7 天周报（静默，满 7 天标「新」）
+        if (report.hasContent) {
             Spacer(Modifier.height(Spacing.xl))
-            SectionHeader(title = "近 7 天", subtitle = "只看吃了什么，本地汇总")
+            SectionHeader(
+                title = "近 7 天周报",
+                subtitle = if (weekReportIsFresh) "新周报 · 本地汇总，不推送" else "本地汇总，不推送"
+            )
             Spacer(Modifier.height(Spacing.sm))
-            AppCard(onClick = onOpenWeek) {
+            AppCard(onClick = {
+                onWeekReportSeen()
+                onOpenWeek()
+            }) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "记了 ${report.recordedDays} 天 · 约 ${report.totalFoodKinds} 种食物",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (weekReportIsFresh) {
+                        StatusBadge(text = "新", tone = StatusTone.INFO)
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                Text(report.summary, style = MaterialTheme.typography.bodyMedium)
+                if (report.highlights.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text("亮点", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    report.highlights.forEach {
+                        Text("· $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (report.concerns.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text("需注意", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                    report.concerns.forEach {
+                        Text("· $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                if (report.tips.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text("下周可以这样补", style = MaterialTheme.typography.labelMedium)
+                    report.tips.forEach {
+                        Text("· $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Spacer(Modifier.height(Spacing.sm))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     weekDays.forEach { day ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 if (day.mealCount > 0) "${day.mealCount}" else "·",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (day.mealCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -436,20 +485,22 @@ fun MealDayScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(Spacing.md))
-                weekInsights.forEach { insight ->
-                    Text(
-                        "· ${insight.text}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when (insight.tone) {
-                            MealWeekStats.Tone.WARN -> MaterialTheme.colorScheme.error
-                            MealWeekStats.Tone.GOOD -> MaterialTheme.colorScheme.primary
-                            MealWeekStats.Tone.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+                if (weekInsights.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    weekInsights.take(2).forEach { insight ->
+                        Text(
+                            "· ${insight.text}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (insight.tone) {
+                                MealWeekStats.Tone.WARN -> MaterialTheme.colorScheme.error
+                                MealWeekStats.Tone.GOOD -> MaterialTheme.colorScheme.primary
+                                MealWeekStats.Tone.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
                 Spacer(Modifier.height(Spacing.xxs))
-                Text("数字为每天记录的餐数，点开看每天吃了什么。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("点开看每天吃了什么与各维度详情。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

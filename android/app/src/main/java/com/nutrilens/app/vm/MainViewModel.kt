@@ -33,6 +33,7 @@ import com.nutrilens.engine.Analyzer
 import com.nutrilens.engine.DietGroupRules
 import com.nutrilens.engine.MemoryCategory
 import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietWeekReport
 import com.nutrilens.engine.SpecialGroup
 import com.nutrilens.engine.IngredientAnalysis
 import com.nutrilens.engine.FoodStandardLibrary
@@ -519,6 +520,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         MealWeekStats.byDay(all, System.currentTimeMillis(), groups)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 近 7 天膳食结构周报（亮点 / 需注意 / 下周补法），纯本地。 */
+    val dietWeekReport: StateFlow<DietWeekReport> = mealWeekDays.map { days ->
+        MealWeekStats.weekReport(days)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        com.nutrilens.engine.DietWeek.analyze(emptyList())
+    )
+
+    /**
+     * 是否把周报当成「新周报」展示（距上次看过 ≥7 天，且本周有记录）。
+     * 仅影响饮食页角标/强调，不弹系统通知。
+     */
+    private val _weekReportIsFresh = MutableStateFlow(false)
+    val weekReportIsFresh: StateFlow<Boolean> = _weekReportIsFresh.asStateFlow()
+
     /** 常吃组合：出现两次以上的同餐次食物集合，供一键重记。 */
     val mealCombos: StateFlow<List<MealCombos.Combo>> = mealDao.observeAll().map { all ->
         MealCombos.find(all)
@@ -912,7 +929,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (_generalAi.value.messages.isEmpty()) refreshConsultStarters()
         }
         _ui.update { it.copy(screen = screen, error = null) }
-        if (screen == Screen.MEAL) refreshDayReview()
+        if (screen == Screen.MEAL) {
+            refreshDayReview()
+            maybeRefreshWeekReportBadge()
+        }
+    }
+
+    /**
+     * 静默周报：打开饮食页或回到前台时，若距上次看过 ≥7 天且本周有记录，
+     * 就把周报标成「新」；用户看过后调用 [markWeekReportSeen] 清掉角标。
+     * 不弹系统通知、不定时打扰。
+     */
+    fun maybeRefreshWeekReportBadge() {
+        viewModelScope.launch {
+            val report = dietWeekReport.value
+            if (!report.hasContent) {
+                _weekReportIsFresh.value = false
+                return@launch
+            }
+            val last = runCatching { settings.lastWeekReportShownAt() }.getOrDefault(0L)
+            val due = System.currentTimeMillis() - last >= WEEK_REPORT_INTERVAL_MS
+            _weekReportIsFresh.value = due || last == 0L
+        }
+    }
+
+    /** 用户在饮食页看过周报后调用，清掉「新周报」标记。 */
+    fun markWeekReportSeen() {
+        if (!_weekReportIsFresh.value) return
+        _weekReportIsFresh.value = false
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { settings.setLastWeekReportShownAt(System.currentTimeMillis()) }
+        }
     }
 
     private fun refreshDayReview() {
@@ -1563,11 +1610,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val digest = runCatching { MealDigest.digest(meals, water, dietGroups.value) }.getOrDefault("")
+        val week = dietWeekReport.value
+        val weekText = if (week.hasContent) {
+            buildString {
+                append(week.summary)
+                if (week.concerns.isNotEmpty()) append(" 需注意：").append(week.concerns.joinToString("；"))
+                if (week.tips.isNotEmpty()) append(" 建议：").append(week.tips.joinToString("；"))
+            }
+        } else {
+            MealWeekStats.insights(mealWeekDays.value).joinToString("；") { it.text }
+        }
         val question = when (kind) {
             "plan" -> "帮我按今天的膳食结构，配一餐能补上短板的搭配，说清楚吃什么、大概多少量。\n【今日饮食】$digest"
-            "trend" -> "结合我最近几天的记录，说说我膳食结构上的趋势，以及最值得改的一点。\n【近 7 天】" +
-                MealWeekStats.insights(mealWeekDays.value).joinToString("；") { it.text } +
-                "\n【今日饮食】$digest"
+            "trend" -> "结合我最近几天的记录，说说我膳食结构上的趋势，以及最值得改的一点。\n【近 7 天周报】$weekText\n【今日饮食】$digest"
             else -> "看看我今天的膳食结构，最该补什么、具体怎么补？\n【今日饮食】$digest"
         }
         openConsult()
@@ -2485,6 +2540,7 @@ private const val MAX_IMPORTANT_NUDGES = 5
 
 private const val AI_REQUIRED_HINT = "识别需要 AI 看图：请到「设置」选择支持看图的模型（推荐 DeepSeek deepseek-flash）后重试。"
 private const val TIDY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L
+private const val WEEK_REPORT_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000L
 
 /** 新记忆的确认倒计时（秒），无操作自动记住。 */
 private const val CONFIRM_SECONDS = 5

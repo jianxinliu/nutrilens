@@ -112,4 +112,17 @@ class MealWeekStatsTest {
 
         assertTrue(insights.any { it.tone == MealWeekStats.Tone.INFO && it.text.contains("只记录了 1 天") })
     }
+
+    @Test
+    fun weekReportDedupsFoodKindsAcrossDays() {
+        val now = nowNoon()
+        val meals = listOf(
+            meal(1, at(now, 0), listOf(MealFoodEntry("米饭", "主食"), MealFoodEntry("青菜", "蔬菜"))),
+            meal(2, at(now, 1), listOf(MealFoodEntry("米饭", "主食"), MealFoodEntry("苹果", "水果")))
+        )
+        val report = MealWeekStats.weekReport(MealWeekStats.byDay(meals, now))
+        assertEquals(2, report.recordedDays)
+        assertEquals(3, report.totalFoodKinds)
+        assertTrue(report.summary.isNotBlank())
+    }
 }

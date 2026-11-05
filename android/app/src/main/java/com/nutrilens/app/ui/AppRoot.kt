@@ -113,6 +113,8 @@ fun AppRoot(vm: MainViewModel) {
     val frequentFoods by vm.frequentFoods.collectAsStateWithLifecycle()
     val mealsLast7Days by vm.mealsLast7Days.collectAsStateWithLifecycle()
     val mealWeekDays by vm.mealWeekDays.collectAsStateWithLifecycle()
+    val dietWeekReport by vm.dietWeekReport.collectAsStateWithLifecycle()
+    val weekReportIsFresh by vm.weekReportIsFresh.collectAsStateWithLifecycle()
     val mealCombos by vm.mealCombos.collectAsStateWithLifecycle()
     val dayReview by vm.dayReview.collectAsStateWithLifecycle()
     val dayReviewLoading by vm.dayReviewLoading.collectAsStateWithLifecycle()
@@ -142,6 +144,7 @@ fun AppRoot(vm: MainViewModel) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 vm.maybeTidyMemories()
                 vm.maybePromptBackup()
+                vm.maybeRefreshWeekReportBadge()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -225,6 +228,9 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
                     dietGroups = dietGroups,
                     onAskDiet = vm::askAboutDayDiet,
+                    weekReport = dietWeekReport,
+                    weekReportIsFresh = weekReportIsFresh,
+                    onWeekReportSeen = vm::markWeekReportSeen,
                 )
                 Screen.MEAL_WEEK -> MealWeekScreen(
                     days = mealWeekDays,

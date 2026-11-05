@@ -6,6 +6,9 @@ import com.nutrilens.engine.DietDayReport
 import com.nutrilens.engine.DietFood
 import com.nutrilens.engine.DietMeal
 import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietWeek
+import com.nutrilens.engine.DietWeekDay
+import com.nutrilens.engine.DietWeekReport
 import com.nutrilens.engine.FoodTag
 import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.SpecialGroup
@@ -70,6 +73,16 @@ object MealWeekStats {
             DayDetail(key, label(ts), list.size, foods, list, DietQuality.analyzeDay(dietMeals, groups = groups))
                 .also { cal.add(Calendar.DAY_OF_MONTH, 1) }
         }
+    }
+
+    /**
+     * 近 7 天膳食结构周报：把每天的 [DayDetail.report] 聚合成亮点 / 需注意 / 下周补法。
+     * 纯本地，食物种类按名称跨天去重。
+     */
+    fun weekReport(days: List<DayDetail>): DietWeekReport {
+        val weekDays = days.map { DietWeekDay(it.dateKey, it.report) }
+        val names = days.flatMap { it.foods.map { f -> f.name.trim() } }.filter { it.isNotEmpty() }.toSet()
+        return DietWeek.analyze(weekDays, names)
     }
 
     /** 基于结构评估的定性提示，不做营养数值判断。 */

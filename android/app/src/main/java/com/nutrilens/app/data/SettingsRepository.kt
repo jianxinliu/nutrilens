@@ -138,10 +138,19 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_BACKUP_PROMPTED_AT] = v }
     }
 
+    /** 上次在饮食页展示过周报的时间；满 7 天会再次静默标为「新周报」。 */
+    suspend fun lastWeekReportShownAt(): Long =
+        context.dataStore.data.map { it[KEY_WEEK_REPORT_SHOWN_AT] ?: 0L }.first()
+
+    suspend fun setLastWeekReportShownAt(v: Long) {
+        context.dataStore.edit { it[KEY_WEEK_REPORT_SHOWN_AT] = v }
+    }
+
     companion object {
         private val KEY_WATER_CUP_ML = intPreferencesKey("water_cup_ml")
         private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_at")
         private val KEY_BACKUP_PROMPTED_AT = longPreferencesKey("backup_prompted_at")
+        private val KEY_WEEK_REPORT_SHOWN_AT = longPreferencesKey("week_report_shown_at")
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
         private val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")
         private val KEY_AI_API_KEY = stringPreferencesKey("ai_api_key")

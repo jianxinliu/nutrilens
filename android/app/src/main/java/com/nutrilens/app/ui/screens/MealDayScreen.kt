@@ -45,7 +45,8 @@ import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.data.StoredReview
 import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.ui.components.AppCard
-import com.nutrilens.app.ui.components.DietDimensionRow
+import com.nutrilens.app.ui.components.DietDimensionLegend
+import com.nutrilens.app.ui.components.DietGapRow
 import com.nutrilens.app.ui.components.DietPlateChart
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.GradientCta
@@ -222,58 +223,58 @@ fun MealDayScreen(
                         .map { c -> c to stats.foods.count { it.category == c } }
                         .filter { it.second > 0 }
                     DietPlateChart(plateCounts, report.foodKinds)
-                    Spacer(Modifier.height(Spacing.xxs))
+                    Spacer(Modifier.height(Spacing.md))
                     Text(
                         "按食物种类计数，不代表份量或热量。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    if (report.special.isNotEmpty()) {
-                        Spacer(Modifier.height(Spacing.sm))
-                        Text("特别关注 · ${dietGroups.joinToString("、") { com.nutrilens.engine.DietGroupRules.label(it) }}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        report.special.forEach { DietDimensionRow(it, showAdvice = true) }
-                    }
+                    Spacer(Modifier.height(Spacing.lg))
+                    DietDimensionLegend(report.dimensions)
 
-                    val warnTitles = report.dimensions.filter { it.status == DietStatus.WARN }.map { it.title }
-                    Spacer(Modifier.height(Spacing.sm))
-                    Text(
-                        if (warnTitles.isEmpty()) "各维度大体良好，继续保持。" else "需要注意：" + warnTitles.take(4).joinToString("、"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = if (warnTitles.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
-                    if (report.tips.isNotEmpty()) {
-                        Spacer(Modifier.height(Spacing.xs))
+                    if (report.special.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.lg))
                         Text(
-                            "今天可以这样补：",
+                            "特别关注 · ${dietGroups.joinToString("、") { com.nutrilens.engine.DietGroupRules.label(it) }}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        report.tips.forEach { tip ->
+                        // 特定人群只列需注意项，良好项已在色点图例体现
+                        val specialGaps = report.special.filter { it.status != DietStatus.GOOD }
+                        if (specialGaps.isEmpty()) {
                             Text(
-                                "· $tip",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = Spacing.xxs, top = Spacing.xxs)
+                                "相关关注点今天大体可以。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        } else {
+                            specialGaps.forEach { DietGapRow(it) }
                         }
                     }
-                    Spacer(Modifier.height(Spacing.xxs))
-                    var showAdvice by remember { mutableStateOf(false) }
-                    Row(
-                        Modifier.fillMaxWidth().clickable { showAdvice = !showAdvice }.padding(vertical = Spacing.xxs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("各维度依据与指南建议", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        Text(if (showAdvice) "收起" else "展开", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Icon(
-                            if (showAdvice) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    // tips 与 WARN 维度同序（引擎最多给 3 条），按 id 对齐后展示
+                    val gaps = report.dimensions.filter { it.status == DietStatus.WARN }
+                    val tipById = gaps.map { it.id }.zip(report.tips).toMap()
+                    Spacer(Modifier.height(Spacing.lg))
+                    if (gaps.isEmpty()) {
+                        Text(
+                            "各维度大体良好，继续保持。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
                         )
+                    } else {
+                        Text(
+                            "需要补的",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        gaps.forEach { gap ->
+                            DietGapRow(gap, tip = tipById[gap.id])
+                        }
                     }
-                    if (showAdvice) report.dimensions.forEach { DietDimensionRow(it, showAdvice = true) }
                 } else {
                     Spacer(Modifier.height(Spacing.sm))
                     Text(

@@ -1112,7 +1112,7 @@ private fun ConsultHistorySheet(
                                 else androidx.compose.ui.graphics.Color.Transparent
                             )
                             .clickable { onOpen(s.id) }
-                            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            .padding(start = 16.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (s.pinned) {
@@ -1132,7 +1132,10 @@ private fun ConsultHistorySheet(
                             modifier = Modifier.weight(1f)
                         )
                         Box {
-                            IconButton(onClick = { menuFor = s.id }) {
+                            IconButton(
+                                onClick = { menuFor = s.id },
+                                modifier = Modifier.size(32.dp)
+                            ) {
                                 Icon(
                                     Icons.Filled.MoreVert,
                                     contentDescription = "更多操作",

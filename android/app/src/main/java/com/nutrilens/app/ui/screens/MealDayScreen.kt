@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,12 +27,10 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,40 +39,44 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.MealEntity
-import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.data.StoredReview
+import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.DietDimensionRow
+import com.nutrilens.app.ui.components.DietPlateChart
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.GradientCta
+import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.StatusTone
-import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.AllergyAdvisor
+import com.nutrilens.app.vm.MealCombos
 import com.nutrilens.app.vm.MealDayStats
 import com.nutrilens.app.vm.MealItemsCodec
 import com.nutrilens.app.vm.MealWeekStats
-import com.nutrilens.engine.DailyNutritionTarget
-import com.nutrilens.engine.MealLog
+import com.nutrilens.engine.DietStatus
+import com.nutrilens.engine.DietWeekReport
+import com.nutrilens.engine.SpecialGroup
+import com.nutrilens.app.ai.MealCategories
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * 饮食页：只看「今天吃了什么、吃得怎么样」。
+ * 不展示热量、营养素或份量数字；数据来自模型一次识别出的食物名 + 大致分类 + 定性评价。
+ */
 @Composable
 fun MealDayScreen(
     meals: List<MealEntity>,
-    target: DailyNutritionTarget,
-    targetIsPersonalized: Boolean,
     dayReview: StoredReview?,
     dayReviewLoading: Boolean,
     dayReviewError: String?,
-    mealReviews: Map<Long, StoredReview>,
-    mealReviewLoading: Set<Long>,
-    mealReviewError: String?,
     onRetryDayReview: () -> Unit,
-    onReviewMeal: (MealEntity) -> Unit,
     onAddMeal: () -> Unit,
     onEditMeal: (MealEntity) -> Unit,
     onOpenMeal: (MealEntity) -> Unit,
@@ -85,20 +86,19 @@ fun MealDayScreen(
     waterTodayMl: Int = 0,
     waterToday: List<WaterEntity> = emptyList(),
     onDeleteWater: (WaterEntity) -> Unit = {},
-    combos: List<com.nutrilens.app.vm.MealCombos.Combo> = emptyList(),
-    onApplyCombo: (com.nutrilens.app.vm.MealCombos.Combo) -> Unit = {},
-    onOpenWeek: () -> Unit = {}
+    combos: List<MealCombos.Combo> = emptyList(),
+    onApplyCombo: (MealCombos.Combo) -> Unit = {},
+    dietGroups: Set<SpecialGroup> = emptySet(),
+    onOpenWeek: () -> Unit = {},
+    onAskDiet: (String) -> Unit = {},
+    weekReport: DietWeekReport? = null,
+    weekReportIsFresh: Boolean = false,
+    onWeekReportSeen: () -> Unit = {}
 ) {
-    val consumed = meals.sumOf { it.kcalMid ?: 0.0 }
-    val targetKcal = target.kcal
-    val progress = if (targetKcal > 0) (consumed / targetKcal).toFloat().coerceIn(0f, 1f) else 0f
-    val stats = MealDayStats.compute(meals)
-    val weekBuckets = MealWeekStats.last7Days(
-        weeklyMeals.map { it.eatenAt to Triple(it.kcalMid ?: 0.0, it.proteinG ?: 0.0, it.sodiumMg ?: 0.0) },
-        System.currentTimeMillis()
-    )
-    val weekInsights = MealWeekStats.insights(weekBuckets, target)
-    val weekMaxKcal = weekBuckets.maxOfOrNull { it.kcal } ?: 0.0
+    val stats = MealDayStats.compute(meals, waterTodayMl, dietGroups)
+    val weekDays = MealWeekStats.byDay(weeklyMeals, System.currentTimeMillis(), dietGroups)
+    val weekInsights = MealWeekStats.insights(weekDays)
+    val report = weekReport ?: MealWeekStats.weekReport(weekDays)
     val grouped = meals.sortedBy { it.eatenAt }.groupBy { it.mealType }
     val waterByType = waterToday.groupBy { mealTypeFor(it.at) }
     val typeOrder = listOf("早餐", "午餐", "晚餐", "加餐")
@@ -110,42 +110,30 @@ fun MealDayScreen(
         AlertDialog(
             onDismissRequest = { selectedMeal = null },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { selectedMeal = null; onEditMeal(meal) }) { Text("编辑这一餐") }
+                TextButton(onClick = { selectedMeal = null; onEditMeal(meal) }) { Text("编辑这一餐") }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { selectedMeal = null }) { Text("关闭") } },
+            confirmButton = { TextButton(onClick = { selectedMeal = null }) { Text("关闭") } },
             title = { Text("${meal.mealType} · ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(meal.eatenAt))}") },
             text = {
+                val decoded = runCatching { MealItemsCodec.decode(meal.itemsJson) }.getOrDefault(MealItemsCodec.Decoded(emptyList(), ""))
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text("估算 ${meal.kcalMid?.toInt() ?: 0} 千卡 · 蛋白质 ${meal.proteinG?.toInt() ?: 0}g · 脂肪 ${meal.fatG?.toInt() ?: 0}g · 碳水 ${meal.carbG?.toInt() ?: 0}g")
-                    val pKcal = (meal.proteinG ?: 0.0) * 4; val fKcal = (meal.fatG ?: 0.0) * 9; val cKcal = (meal.carbG ?: 0.0) * 4
-                    val macroKcal = pKcal + fKcal + cKcal
-                    if (macroKcal > 0.5) {
+                    if (decoded.foods.isNotEmpty()) {
+                        Text("食物：${decoded.foods.joinToString("、") { it.name }}")
                         Text(
-                            "供能比 蛋白 ${(pKcal / macroKcal * 100).toInt()}% · 脂肪 ${(fKcal / macroKcal * 100).toInt()}% · 碳水 ${(cKcal / macroKcal * 100).toInt()}%",
+                            "分类：${decoded.foods.map { it.category }.distinct().joinToString("、")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    } else {
+                        Text("未保存可展示的食物项。")
                     }
-                    val names = runCatching {
-                        val root = com.nutrilens.app.ai.MiniJson.parse(meal.itemsJson) as? Map<*, *> ?: emptyMap<Any?, Any?>()
-                        val recognized = (root["items"] as? List<*>)?.mapNotNull { raw ->
-                            (raw as? Map<*, *>)?.get("name") as? String
-                        }.orEmpty()
-                        val unmatched = (root["unmatchedNames"] as? List<*>)?.filterIsInstance<String>().orEmpty()
-                        recognized + unmatched
-                    }.getOrDefault(emptyList())
-                    if (names.isNotEmpty()) Text("食物：${names.joinToString("、")}")
-                    else Text("未保存可展示的食物项。")
-                    val avoidHits = runCatching {
-                        val root = com.nutrilens.app.ai.MiniJson.parse(meal.itemsJson) as? Map<*, *> ?: emptyMap<Any?, Any?>()
-                        val items = (root["items"] as? List<*>).orEmpty()
-                        items.mapNotNull { raw ->
-                            val item = raw as? Map<*, *> ?: return@mapNotNull null
-                            val name = item["name"] as? String ?: return@mapNotNull null
-                            val category = (item["foodId"] as? String)?.let { com.nutrilens.app.vm.MealCatalog.resolve(it)?.category } ?: ""
-                            AllergyAdvisor.hitReason(name, category, avoidMemos)?.let { "$name（$it）" }
-                        }
-                    }.getOrDefault(emptyList())
+                    if (decoded.review.isNotBlank()) {
+                        Text("AI 评价", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(decoded.review, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    val avoidHits = decoded.foods.mapNotNull { entry ->
+                        AllergyAdvisor.hitReason(entry.name, entry.category, avoidMemos)?.let { "${entry.name}（$it）" }
+                    }
                     if (avoidHits.isNotEmpty()) {
                         Text(
                             "⚠ 忌口/过敏：${avoidHits.joinToString("、")}",
@@ -153,24 +141,11 @@ fun MealDayScreen(
                             color = MaterialTheme.colorScheme.error
                         )
                     }
-                    mealReviews[meal.id]?.let { review ->
-                        Text("AI 餐后点评", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(review.text, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (mealReviewLoading.contains(meal.id)) Text("AI 正在点评…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    mealReviewError?.let { message ->
-                        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        androidx.compose.material3.TextButton(onClick = { onReviewMeal(meal) }) { Text("重试点评") }
-                    }
-                    if (mealReviews[meal.id] == null && !mealReviewLoading.contains(meal.id)) {
-                        androidx.compose.material3.TextButton(onClick = { onReviewMeal(meal) }) { Text("生成 AI 餐后点评") }
-                    }
                     meal.imagePath?.let { com.nutrilens.app.ui.ScanImagePreview(path = it, modifier = Modifier.fillMaxWidth().height(180.dp)) }
                 }
             }
         )
     }
-
 
     Column(
         Modifier
@@ -184,8 +159,8 @@ fun MealDayScreen(
         Spacer(Modifier.height(Spacing.xs))
         Text("今天吃了什么", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         Text(
-            if (meals.isEmpty()) "记录第一餐后，这里会汇总今日能量和营养指标。"
-            else "热量仅供参考，不构成医疗或营养建议",
+            if (meals.isEmpty()) "记录第一餐后，这里会整理你吃了什么。"
+            else "由 AI 看图识别，仅供参考",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -197,7 +172,7 @@ fun MealDayScreen(
                 EmptyState(
                     icon = Icons.Filled.Restaurant,
                     title = "今天还没有记录",
-                    subtitle = "拍照或描述，确认食物和份量后保存。"
+                    subtitle = "拍照或描述，AI 识别出食物和分类后保存。"
                 )
             }
             Spacer(Modifier.height(Spacing.md))
@@ -208,64 +183,101 @@ fun MealDayScreen(
                 onClick = onAddMeal
             )
         } else {
-            // 一、今日概览：能量 + 三大指标 + 饮水，合为一张卡
+            // 一、膳食结构：多样性 + 9 个维度 + 特定人群关注
+            val report = stats.report
             AppCard {
-                Row(verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("今日能量", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("膳食结构", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(Spacing.xxs))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                consumed.toInt().toString(),
-                                style = MaterialTheme.typography.displaySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                " / ${targetKcal.toInt()} 千卡",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            if (meals.isEmpty()) "仅饮水" else "${report.foodKinds} 种食物",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                     StatusBadge(
-                        text = if (meals.isEmpty()) "仅饮水" else "${(progress * 100).toInt()}% 完成",
-                        tone = if (meals.isEmpty()) StatusTone.NEUTRAL else StatusTone.INFO
+                        text = when {
+                            meals.isEmpty() -> "待补充"
+                            !report.hasWarn -> "结构不错"
+                            else -> "有需注意"
+                        },
+                        tone = when {
+                            meals.isEmpty() -> StatusTone.NEUTRAL
+                            !report.hasWarn -> StatusTone.SUCCESS
+                            else -> StatusTone.WARNING
+                        }
                     )
                 }
-                Spacer(Modifier.height(Spacing.sm))
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-                Spacer(Modifier.height(Spacing.sm))
-                Text(
-                    (if (targetIsPersonalized) "目标按个人资料估算" else "通用成人参考值（非个性化）") +
-                        " · 剩余约 ${(targetKcal - consumed).coerceAtLeast(0.0).toInt()} 千卡",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (meals.isNotEmpty()) {
-                    Spacer(Modifier.height(Spacing.md))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                    Spacer(Modifier.height(Spacing.md))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-                        MacroStat("蛋白质", stats.proteinG, target.proteinGrams, "g", lowIsBetter = false, modifier = Modifier.weight(1f))
-                        MacroStat("蔬菜", stats.vegGrams, MealDayStats.VEGETABLE_GUIDELINE_G, "g", lowIsBetter = false, modifier = Modifier.weight(1f))
-                        MacroStat("钠", stats.sodiumMg, MealDayStats.SODIUM_LIMIT_MG, "mg", lowIsBetter = true, modifier = Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(Spacing.sm))
+                    Spacer(Modifier.height(Spacing.xs))
                     Text(
-                        "蔬菜按 300g/天、钠按 2000mg/天参考；均为粗略估算。",
+                        "每天推荐 12 种以上食物，今天 ${report.foodKinds} 种。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    val plateCounts = MealCategories.ALL
+                        .map { c -> c to stats.foods.count { it.category == c } }
+                        .filter { it.second > 0 }
+                    DietPlateChart(plateCounts, report.foodKinds)
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        "按食物种类计数，不代表份量或热量。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    if (report.special.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text("特别关注 · ${dietGroups.joinToString("、") { com.nutrilens.engine.DietGroupRules.label(it) }}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        report.special.forEach { DietDimensionRow(it, showAdvice = true) }
+                    }
+
+                    val warnTitles = report.dimensions.filter { it.status == DietStatus.WARN }.map { it.title }
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        if (warnTitles.isEmpty()) "各维度大体良好，继续保持。" else "需要注意：" + warnTitles.take(4).joinToString("、"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (warnTitles.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    if (report.tips.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            "今天可以这样补：",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        report.tips.forEach { tip ->
+                            Text(
+                                "· $tip",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = Spacing.xxs, top = Spacing.xxs)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(Spacing.xxs))
+                    var showAdvice by remember { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth().clickable { showAdvice = !showAdvice }.padding(vertical = Spacing.xxs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("各维度依据与指南建议", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text(if (showAdvice) "收起" else "展开", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            if (showAdvice) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (showAdvice) report.dimensions.forEach { DietDimensionRow(it, showAdvice = true) }
                 } else {
                     Spacer(Modifier.height(Spacing.sm))
                     Text(
-                        "今天只记录了饮水，补充一餐后会显示营养达成。",
+                        "今天只记录了饮水，补充一餐后会显示膳食结构。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -283,12 +295,11 @@ fun MealDayScreen(
             Spacer(Modifier.height(Spacing.md))
             GradientCta(
                 title = "记录一餐",
-                subtitle = "拍照、描述或从相册选，AI 会识别内容和份量",
+                subtitle = "拍照、描述或从相册选，吃的喝的都能记",
                 icon = Icons.Filled.PhotoCamera,
                 onClick = onAddMeal
             )
-
-            // 常吃组合：默认折叠；展开后固定高度内可滑，避免占满饮食页
+            // 常吃组合：默认折叠
             if (combos.isNotEmpty()) {
                 var combosExpanded by remember { mutableStateOf(false) }
                 Spacer(Modifier.height(Spacing.lg))
@@ -342,14 +353,14 @@ fun MealDayScreen(
                 }
             }
 
-            // 二、今天吃了什么：主内容，紧跟概览
+            // 二、今天吃了什么：时间线
             Spacer(Modifier.height(Spacing.xl))
             SectionHeader(
                 title = "今天吃了什么",
                 subtitle = when {
                     meals.isEmpty() && waterToday.isEmpty() -> "还没有记录"
                     meals.isEmpty() -> "饮水 ${waterTodayMl} ml"
-                    else -> "${meals.size} 餐" + (if (waterToday.isNotEmpty()) " · 饮水 ${waterTodayMl} ml" else "") + " · 共 ${consumed.toInt()} 千卡"
+                    else -> "${meals.size} 餐" + (if (waterToday.isNotEmpty()) " · 饮水 ${waterTodayMl} ml" else "")
                 }
             )
             Spacer(Modifier.height(Spacing.sm))
@@ -370,8 +381,6 @@ fun MealDayScreen(
                             is WaterEntity -> WaterTimelineRow(item, onDelete = { onDeleteWater(item) })
                             is MealEntity -> MealTimelineCard(
                                 meal = item,
-                                review = mealReviews[item.id],
-                                reviewLoading = mealReviewLoading.contains(item.id),
                                 onClick = { selectedMeal = item; onOpenMeal(item) },
                                 onDelete = { onDeleteMeal(item) }
                             )
@@ -380,7 +389,7 @@ fun MealDayScreen(
                 }
             }
 
-            // 三、AI 今日点评：作为“洞察”，用底色与记录区分开
+            // 三、AI 今日点评
             Spacer(Modifier.height(Spacing.xl))
             SectionHeader(title = "AI 今日点评")
             Spacer(Modifier.height(Spacing.sm))
@@ -392,57 +401,106 @@ fun MealDayScreen(
                     else -> Text("根据今天已记录的餐食生成简短总结", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
                 if (!dayReviewLoading && (dayReview == null || dayReviewError != null)) {
-                    androidx.compose.material3.TextButton(onClick = onRetryDayReview, modifier = Modifier.padding(top = Spacing.xs)) {
+                    TextButton(onClick = onRetryDayReview, modifier = Modifier.padding(top = Spacing.xs)) {
                         Text(if (dayReviewError == null) "生成点评" else "重试")
                     }
                 }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    TextButton(onClick = { onAskDiet("improve") }) { Text("怎么补") }
+                    TextButton(onClick = { onAskDiet("plan") }) { Text("配一餐") }
+                    TextButton(onClick = { onAskDiet("trend") }) { Text("看趋势") }
+                }
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
-                    "仅发送已记录的食物与估算营养，不发送照片；内容交由你配置的 AI 服务商处理。",
+                    "仅发送已记录的食物名称与分类，不发送照片；内容交由你配置的 AI 服务商处理。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
         }
 
-        // 四、近 7 天趋势：放在最后，作为参考
-        if (weekBuckets.any { it.mealCount > 0 }) {
+        // 四、近 7 天周报（静默，满 7 天标「新」）
+        if (report.hasContent) {
             Spacer(Modifier.height(Spacing.xl))
-            SectionHeader(title = "近 7 天趋势", subtitle = "本地统计")
+            SectionHeader(
+                title = "近 7 天周报",
+                subtitle = if (weekReportIsFresh) "新周报 · 本地汇总，不推送" else "本地汇总，不推送"
+            )
             Spacer(Modifier.height(Spacing.sm))
-            AppCard(onClick = onOpenWeek) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.Bottom) {
-                    weekBuckets.forEach { bucket ->
+            AppCard(onClick = {
+                onWeekReportSeen()
+                onOpenWeek()
+            }) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "记了 ${report.recordedDays} 天 · 约 ${report.totalFoodKinds} 种食物",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (weekReportIsFresh) {
+                        StatusBadge(text = "新", tone = StatusTone.INFO)
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                Text(report.summary, style = MaterialTheme.typography.bodyMedium)
+                if (report.highlights.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text("亮点", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    report.highlights.forEach {
+                        Text("· $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (report.concerns.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text("需注意", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                    report.concerns.forEach {
+                        Text("· $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                if (report.tips.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text("下周可以这样补", style = MaterialTheme.typography.labelMedium)
+                    report.tips.forEach {
+                        Text("· $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Spacer(Modifier.height(Spacing.sm))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    weekDays.forEach { day ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            val barHeight = if (weekMaxKcal > 0) (bucket.kcal / weekMaxKcal * 56).toInt() else 0
-                            Box(Modifier.height(56.dp), contentAlignment = Alignment.BottomCenter) {
-                                Box(
-                                    Modifier
-                                        .width(18.dp)
-                                        .height(barHeight.coerceAtLeast(if (bucket.mealCount > 0) 4 else 0).dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(if (bucket.mealCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                )
-                            }
-                            Spacer(Modifier.height(Spacing.xxs))
-                            Text(bucket.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (day.mealCount > 0) "${day.mealCount}" else "·",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (day.mealCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(day.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
-                Spacer(Modifier.height(Spacing.md))
-                weekInsights.forEach { insight ->
-                    Text(
-                        "· ${insight.text}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when (insight.tone) {
-                            MealWeekStats.Tone.WARN -> MaterialTheme.colorScheme.error
-                            MealWeekStats.Tone.GOOD -> MaterialTheme.colorScheme.primary
-                            MealWeekStats.Tone.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+                if (weekInsights.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    weekInsights.take(2).forEach { insight ->
+                        Text(
+                            "· ${insight.text}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (insight.tone) {
+                                MealWeekStats.Tone.WARN -> MaterialTheme.colorScheme.error
+                                MealWeekStats.Tone.GOOD -> MaterialTheme.colorScheme.primary
+                                MealWeekStats.Tone.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
                 Spacer(Modifier.height(Spacing.xxs))
-                Text("近 7 天基于已记录餐食的本地统计，仅供参考。点开看每天。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("点开看每天吃了什么与各维度详情。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -481,8 +539,6 @@ private fun WaterTimelineRow(water: WaterEntity, onDelete: () -> Unit) {
 @Composable
 private fun MealTimelineCard(
     meal: MealEntity,
-    review: StoredReview?,
-    reviewLoading: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -495,12 +551,12 @@ private fun MealTimelineCard(
                 Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(meal.eatenAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(mealTitle(meal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-                    Text(" · ${meal.kcalMid?.toInt() ?: 0} 千卡", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (reviewLoading || review != null) {
-                    Text(if (reviewLoading) "AI 点评生成中" else "已生成 AI 点评", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(mealTitle(meal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val catText = runCatching {
+                    MealItemsCodec.decode(meal.itemsJson).foods.map { it.category }.distinct().joinToString(" · ")
+                }.getOrDefault("")
+                if (catText.isNotBlank()) {
+                    Text(catText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
@@ -510,36 +566,9 @@ private fun MealTimelineCard(
     }
 }
 
-@Composable
-private fun MacroStat(label: String, current: Double, target: Double, unit: String, lowIsBetter: Boolean, modifier: Modifier = Modifier) {
-    val ratio = if (target > 0) (current / target).toFloat() else 0f
-    val over = ratio > 1f
-    val barColor = if (lowIsBetter && over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(Spacing.xxs))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                current.toInt().toString(),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = if (lowIsBetter && over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-            )
-            Text("/${target.toInt()}$unit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp, start = 2.dp))
-        }
-        Spacer(Modifier.height(Spacing.xs))
-        LinearProgressIndicator(
-            progress = { ratio.coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-            color = barColor,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    }
-}
-
 private fun mealTitle(meal: MealEntity): String {
-    val count = MealItemsCodec.decode(meal.itemsJson).foods.size
-    return if (count > 0) "$count 项食物" else when (meal.mealType) {
+    val names = runCatching { MealItemsCodec.decode(meal.itemsJson).foods.map { it.name } }.getOrDefault(emptyList())
+    return if (names.isNotEmpty()) names.joinToString("、") else when (meal.mealType) {
         "早餐" -> "早餐记录"
         "午餐" -> "午餐记录"
         "晚餐" -> "晚餐记录"

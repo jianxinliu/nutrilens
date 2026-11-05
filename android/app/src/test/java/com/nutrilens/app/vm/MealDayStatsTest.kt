@@ -1,58 +1,109 @@
 package com.nutrilens.app.vm
 
 import com.nutrilens.app.data.MealEntity
-import com.nutrilens.engine.MealLog
-import com.nutrilens.engine.PortionTier
+import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.SpecialGroup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MealDayStatsTest {
 
-    private val veg = MealLog.foods.first { it.category == "蔬菜" }
-    private val staple = MealLog.foods.first { it.category == "主食" }
-
-    private fun meal(id: Long, protein: Double, fat: Double, carb: Double, fiber: Double, sodium: Double, items: String) =
-        MealEntity(
-            id = id, eatenAt = id, mealType = "午餐", itemsJson = items,
-            proteinG = protein, fatG = fat, carbG = carb, fiberG = fiber, sodiumMg = sodium,
-            source = "ai", createdAt = id
-        )
+    private fun meal(id: Long, type: String, foods: List<MealFoodEntry>) = MealEntity(
+        id = id,
+        eatenAt = id,
+        mealType = type,
+        itemsJson = MealItemsCodec.encode(foods, ""),
+        source = "ai",
+        createdAt = id
+    )
 
     @Test
-    fun sumsNutrientsAndOnlyVegetableGrams() {
-        val vegEntry = MealFoodEntry(veg, PortionTier.MEDIUM, 1.0, "")
-        val stapleEntry = MealFoodEntry(staple, PortionTier.MEDIUM, 1.0, "")
+    fun aggregatesMealCountFoodsAndCategoriesInAllOrder() {
         val meals = listOf(
-            meal(1, 10.0, 5.0, 30.0, 4.0, 300.0, MealItemsCodec.encode(listOf(vegEntry), emptyList(), "")),
-            meal(2, 6.0, 8.0, 40.0, 2.0, 500.0, MealItemsCodec.encode(listOf(stapleEntry), emptyList(), ""))
+            meal(1, "午餐", listOf(MealFoodEntry("米饭", "主食"), MealFoodEntry("青菜", "蔬菜"))),
+            meal(2, "晚餐", listOf(MealFoodEntry("鸡蛋", "蛋白质")))
         )
 
         val stats = MealDayStats.compute(meals)
 
-        assertEquals(16.0, stats.proteinG, 1e-9)
-        assertEquals(13.0, stats.fatG, 1e-9)
-        assertEquals(70.0, stats.carbG, 1e-9)
-        assertEquals(6.0, stats.fiberG, 1e-9)
-        assertEquals(800.0, stats.sodiumMg, 1e-9)
-        // 只有蔬菜那餐计入蔬菜克数
-        assertEquals(veg.baseGrams * PortionTier.MEDIUM.factor, stats.vegGrams, 1e-9)
+        assertEquals(2, stats.mealCount)
+        assertEquals(listOf("米饭", "青菜", "鸡蛋"), stats.foods.map { it.name })
+        // 分类去重并按 MealCategories.ALL 顺序：主食 → 蛋白质 → 蔬菜
+        assertEquals(listOf("主食", "蛋白质", "蔬菜"), stats.categories)
+        assertTrue(stats.hasVegetable)
+        assertTrue(stats.hasProtein)
     }
 
     @Test
-    fun macroPercentagesUseEnergyFactors() {
-        // 蛋白 25g=100kcal, 脂肪 10g=90kcal, 碳水 25g=100kcal → 总 290kcal
-        val stats = MealDayStats.compute(listOf(meal(1, 25.0, 10.0, 25.0, 0.0, 0.0, "{\"items\":[],\"unmatchedNames\":[],\"rawJson\":\"\"}")))
-        assertEquals(100.0 / 290.0 * 100.0, stats.proteinPct(), 1e-6)
-        assertEquals(90.0 / 290.0 * 100.0, stats.fatPct(), 1e-6)
-        assertEquals(100.0 / 290.0 * 100.0, stats.carbPct(), 1e-6)
+    fun categoriesAreDeduplicated() {
+        val meals = listOf(
+            meal(1, "午餐", listOf(MealFoodEntry("米饭", "主食"), MealFoodEntry("面条", "主食")))
+        )
+
+        val stats = MealDayStats.compute(meals)
+
+        assertEquals(listOf("主食"), stats.categories)
     }
 
     @Test
-    fun emptyMealsYieldZeros() {
+    fun noVegetableOrProteinFlagsAreFalse() {
+        val stats = MealDayStats.compute(
+            listOf(meal(1, "午餐", listOf(MealFoodEntry("米饭", "主食"))))
+        )
+
+        assertFalse(stats.hasVegetable)
+        assertFalse(stats.hasProtein)
+    }
+
+    @Test
+    fun emptyMealsYieldEmptyStats() {
         val stats = MealDayStats.compute(emptyList())
-        assertEquals(0.0, stats.proteinG, 1e-9)
-        assertEquals(0.0, stats.vegGrams, 1e-9)
-        assertTrue(stats.proteinPct() == 0.0)
+
+        assertEquals(0, stats.mealCount)
+        assertTrue(stats.foods.isEmpty())
+        assertTrue(stats.categories.isEmpty())
+        assertFalse(stats.hasVegetable)
+    }
+
+    @Test
+    fun reportHasNineCoreDimensionsAndFoodKinds() {
+        val meals = listOf(
+            meal(1, "午餐", listOf(MealFoodEntry("米饭", "主食"), MealFoodEntry("青菜", "蔬菜"), MealFoodEntry("鸡蛋", "蛋白质")))
+        )
+
+        val report = MealDayStats.compute(meals).report
+
+        assertEquals(9, report.dimensions.size)
+        assertEquals(3, report.foodKinds)
+        assertEquals(DietQuality.FOOD_KIND_TARGET, report.foodKindTarget)
+        assertTrue(report.special.isEmpty())
+    }
+
+    @Test
+    fun specialGroupsAppendExtraDimensions() {
+        val meals = listOf(meal(1, "午餐", listOf(MealFoodEntry("米饭", "主食"))))
+
+        val report = MealDayStats.compute(meals, groups = setOf(SpecialGroup.ELDERLY)).report
+
+        assertTrue(report.special.isNotEmpty())
+        assertTrue(report.special.all { it.id.startsWith("g_") || it.title.isNotBlank() })
+    }
+
+    @Test
+    fun entityTagsFlowIntoStructureReport() {
+        val meals = listOf(
+            meal(
+                1, "午餐", listOf(
+                    MealFoodEntry("自制鸡腿", "蛋白质", setOf("fried")),
+                    MealFoodEntry("米饭", "主食")
+                )
+            )
+        )
+
+        val report = MealDayStats.compute(meals).report
+        val oilSalt = report.dimensions.first { it.id == DietQuality.ID_OIL_SALT }
+        assertTrue(oilSalt.status == com.nutrilens.engine.DietStatus.WARN)
     }
 }

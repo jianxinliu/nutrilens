@@ -1,7 +1,6 @@
 package com.nutrilens.app.ai
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,147 +8,136 @@ import org.junit.Test
 class MealVisionTest {
 
     @Test
-    fun parse_acceptsValidMealItemsAndFencedJson() {
+    fun parsesValidJsonWithItemsReviewAndNotes() {
         val parsed = MealVision.parse(
-            """Result: ```json
-                {"items":[{"name":"米饭","std_name":"米饭","portion_tier":"medium","confidence":0.87,"ingredients":["大米"],"evidence":"一碗米饭"}],"notes":""}
-                ```"""
-        )
-        assertEquals(1, parsed?.items?.size)
-        assertEquals("medium", parsed?.items?.single()?.portionTier)
-        assertEquals(0.87, parsed?.items?.single()?.confidence ?: 0.0, 0.0001)
+            """前缀 ```json
+                {"items":[{"name":"番茄炒蛋","category":"蛋白质","confidence":0.9,"evidence":"可见鸡蛋","volume_ml":null}],"review":"结构均衡","notes":"图片清晰"}
+                ``` 后缀"""
+        )!!
+
+        assertEquals(1, parsed.items.size)
+        val item = parsed.items.single()
+        assertEquals("番茄炒蛋", item.name)
+        assertEquals("蛋白质", item.category)
+        assertEquals(0.9, item.confidence, 0.0001)
+        assertEquals("可见鸡蛋", item.evidence)
+        assertNull(item.volumeMl)
+        assertEquals("结构均衡", parsed.review)
+        assertEquals("图片清晰", parsed.notes)
     }
 
     @Test
-    fun parse_rejectsBlankInvalidRootAndMissingRequiredRootFields() {
+    fun normalizesCategoryOnParse() {
+        val parsed = MealVision.parse(
+            """{"items":[
+                {"name":"苹果","category":"水果类","confidence":0.9},
+                {"name":"神秘食物","category":"zzz","confidence":0.8},
+                {"name":"清炒青菜","category":"菜","confidence":0.7}
+            ],"review":"","notes":""}"""
+        )!!
+
+        assertEquals("水果", parsed.items[0].category)
+        assertEquals("其他", parsed.items[1].category)
+        assertEquals("蔬菜", parsed.items[2].category)
+    }
+
+    @Test
+    fun extraRootFieldRejectsWholeDocument() {
+        assertNull(MealVision.parse("""{"items":[],"review":"","notes":"","kcal":500}"""))
+    }
+
+    @Test
+    fun extraItemFieldDropsOnlyThatItem() {
+        val parsed = MealVision.parse(
+            """{"items":[
+                {"name":"鸡胸肉","category":"蛋白质","confidence":0.8,"kcal":250},
+                {"name":"米饭","category":"主食","confidence":0.9}
+            ],"review":"","notes":""}"""
+        )!!
+
+        assertEquals(1, parsed.items.size)
+        assertEquals("米饭", parsed.items.single().name)
+    }
+
+    @Test
+    fun blankNonJsonAndMissingItemsReturnNull() {
         assertNull(MealVision.parse("  "))
         assertNull(MealVision.parse("not json"))
-        assertNull(MealVision.parse("{}"))
-        assertNull(MealVision.parse("""{"items": []}"""))
-    }
-
-    @Test
-    fun parse_excludesMalformedItemsAndReturnsEmptyForUnknownTier() {
-        val parsed = MealVision.parse(
-            """{"items":[
-                {"name":"菜","std_name":"菜","portion_tier":"huge","confidence":0.7,"ingredients":[],"evidence":"可见"},
-                {"name":"","std_name":"菜","portion_tier":"small","confidence":0.7,"ingredients":[],"evidence":""},
-                {"name":"汤","std_name":"汤","portion_tier":"small","confidence":0.7,"ingredients":[],"evidence":"碗"}
-            ],"notes":"识别有限"}"""
-        )
-        assertEquals(1, parsed?.items?.size)
-        assertEquals("汤", parsed?.items?.single()?.name)
-    }
-
-    @Test
-    fun parse_rejectsNutritionFieldsAtRootOrInsideFoodItem() {
-        val rootNutrition = MealVision.parse(
-            """{"items":[],"notes":"","kcal":500}"""
-        )
-        val itemNutrition = MealVision.parse(
-            """{"items":[{"name":"米饭","std_name":"米饭","portion_tier":"medium","confidence":0.8,"ingredients":[],"evidence":"一碗","kcal":250}],"notes":""}"""
-        )
-        assertNull(rootNutrition)
-        assertTrue(itemNutrition?.items.orEmpty().isEmpty())
-    }
-
-    @Test
-    fun parse_rejectsConfidenceOutsideRangeAndNonNumericConfidence() {
-        val outOfRange = """{"items":[{"name":"菜","std_name":"菜","portion_tier":"small","confidence":1.1,"ingredients":[],"evidence":""}],"notes":""}"""
-        val nonNumeric = """{"items":[{"name":"菜","std_name":"菜","portion_tier":"small","confidence":"high","ingredients":[],"evidence":""}],"notes":""}"""
-        assertTrue(MealVision.parse(outOfRange)?.items.orEmpty().isEmpty())
-        assertTrue(MealVision.parse(nonNumeric)?.items.orEmpty().isEmpty())
-    }
-
-    @Test
-    fun promptDefinesStrictSchemaAndProhibitsNutritionNumbers() {
-        assertTrue(MealVision.SYSTEM_PROMPT.contains("portion_tier"))
-        assertTrue(MealVision.SYSTEM_PROMPT.contains("不要输出任何营养数值"))
-        assertEquals("识别餐食", AiPurpose.label(AiPurpose.RECOGNIZE_MEAL))
-    }
-
-    @Test
-    fun parse_populatesEveryFieldOfASingleValidItem() {
-        val parsed = MealVision.parse(
-            """{"items":[{"name":"白米饭","std_name":"米饭","portion_tier":"large","confidence":0.91,"ingredients":["大米","水"],"evidence":"盛满整碗"}],"notes":"图片清晰"}"""
-        )
-        val item = parsed?.items?.single()
-        assertNotNull(item)
-        assertEquals("白米饭", item?.name)
-        assertEquals("米饭", item?.stdName)
-        assertEquals("large", item?.portionTier)
-        assertEquals(0.91, item?.confidence ?: -1.0, 0.0001)
-        assertEquals(listOf("大米", "水"), item?.ingredients)
-        assertEquals("盛满整碗", item?.evidence)
-        assertEquals("图片清晰", parsed?.notes)
-    }
-
-    @Test
-    fun parse_missingItemsKeyRejectsRootWhileEmptyItemsArrayYieldsEmptyList() {
-        // Current parser: a root without "items" is rejected (returns null); it never throws.
-        assertNull(MealVision.parse("""{"notes":"没有识别到可辨认的食物"}"""))
-        // An empty items array together with notes is a valid, empty result.
-        val empty = MealVision.parse("""{"items":[],"notes":"没有识别到可辨认的食物"}""")
-        assertNotNull(empty)
-        assertTrue(empty!!.items.isEmpty())
-    }
-
-    @Test
-    fun parse_dropsItemMissingNameAndKeepsWellFormedItems() {
-        val parsed = MealVision.parse(
-            """{"items":[
-                {"std_name":"米饭","portion_tier":"medium","confidence":0.8,"ingredients":[],"evidence":"缺少 name"},
-                {"name":"青菜","std_name":"小白菜","portion_tier":"small","confidence":0.7,"ingredients":["青菜"],"evidence":"一盘"}
-            ],"notes":""}"""
-        )
-        assertEquals(1, parsed?.items?.size)
-        assertEquals("青菜", parsed?.items?.single()?.name)
-    }
-
-    @Test
-    fun parse_rejectsNutritionNumbersAtRootAndInsideItem() {
-        // A nutrition key at the root makes the whole document invalid (returns null).
-        assertNull(
-            MealVision.parse(
-                """{"items":[{"name":"米饭","std_name":"米饭","portion_tier":"medium","confidence":0.8,"ingredients":[],"evidence":""}],"notes":"","energy":500}"""
-            )
-        )
-        // A nutrition key inside one item drops only that item; later valid items survive.
-        val parsed = MealVision.parse(
-            """{"items":[
-                {"name":"鸡胸","std_name":"鸡胸肉","portion_tier":"medium","confidence":0.8,"ingredients":[],"evidence":"","protein":30},
-                {"name":"米饭","std_name":"米饭","portion_tier":"medium","confidence":0.8,"ingredients":[],"evidence":""}
-            ],"notes":""}"""
-        )
-        assertEquals(1, parsed?.items?.size)
-        assertEquals("米饭", parsed?.items?.single()?.name)
-    }
-
-    @Test
-    fun parse_returnsNullForPlainTextAndMalformedJsonWithoutThrowing() {
         assertNull(MealVision.parse("今天午饭吃了米饭和青菜"))
-        assertNull(MealVision.parse("""{"items":[}"""))
+        assertNull(MealVision.parse("{}"))
+        assertNull(MealVision.parse("""{"review":"缺少 items"}"""))
     }
 
     @Test
-    fun parsesBottledWaterVolume() {
-        val text = """{"items":[{"name":"矿泉水","std_name":"矿泉水","portion_tier":"medium","confidence":0.9,"ingredients":[],"evidence":"瓶身印有500ml","volume_ml":500}],"notes":""}"""
-        val r = MealVision.parse(text)!!
-        assertEquals(500, r.items[0].volumeMl)
+    fun emptyItemsArrayIsValidEmptyResult() {
+        val parsed = MealVision.parse("""{"items":[],"review":"","notes":"没有识别到可辨认的食物"}""")!!
+
+        assertTrue(parsed.items.isEmpty())
+        assertEquals("没有识别到可辨认的食物", parsed.notes)
     }
 
     @Test
-    fun volumeIsOptionalAndOutOfRangeIgnored() {
-        val noVol = MealVision.parse("""{"items":[{"name":"米饭","std_name":"米饭","portion_tier":"medium","confidence":0.9,"ingredients":[],"evidence":""}],"notes":""}""")!!
-        assertEquals(null, noVol.items[0].volumeMl)
-        val bad = MealVision.parse("""{"items":[{"name":"矿泉水","std_name":"矿泉水","portion_tier":"medium","confidence":0.9,"ingredients":[],"evidence":"","volume_ml":99999}],"notes":""}""")!!
-        assertEquals(null, bad.items[0].volumeMl)
+    fun volumeOutOfRangeBecomesNull() {
+        val tooBig = MealVision.parse(
+            """{"items":[{"name":"矿泉水","category":"其他","confidence":0.9,"volume_ml":99999}],"review":"","notes":""}"""
+        )!!
+        assertNull(tooBig.items.single().volumeMl)
+
+        val tooSmall = MealVision.parse(
+            """{"items":[{"name":"矿泉水","category":"其他","confidence":0.9,"volume_ml":10}],"review":"","notes":""}"""
+        )!!
+        assertNull(tooSmall.items.single().volumeMl)
+
+        val ok = MealVision.parse(
+            """{"items":[{"name":"矿泉水","category":"其他","confidence":0.9,"volume_ml":500}],"review":"","notes":""}"""
+        )!!
+        assertEquals(500, ok.items.single().volumeMl)
     }
 
     @Test
-    fun parsesExplicitGrams() {
-        val json = """{"items":[{"name":"生可可粉","std_name":"可可粉","portion_tier":"small","confidence":0.8,"ingredients":[],"evidence":"用户写了 5g","grams":5}],"notes":""}"""
+    fun confidenceOutOfRangeOrNonNumericDropsItem() {
+        val outOfRange = MealVision.parse(
+            """{"items":[{"name":"菜","category":"蔬菜","confidence":1.1}],"review":"","notes":""}"""
+        )!!
+        assertTrue(outOfRange.items.isEmpty())
+
+        val nonNumeric = MealVision.parse(
+            """{"items":[{"name":"菜","category":"蔬菜","confidence":"high"}],"review":"","notes":""}"""
+        )!!
+        assertTrue(nonNumeric.items.isEmpty())
+    }
+
+    @Test
+    fun missingNameDropsItem() {
+        val parsed = MealVision.parse(
+            """{"items":[
+                {"category":"主食","confidence":0.8},
+                {"name":"米饭","category":"主食","confidence":0.9}
+            ],"review":"","notes":""}"""
+        )!!
+
+        assertEquals(1, parsed.items.size)
+        assertEquals("米饭", parsed.items.single().name)
+    }
+
+    @Test
+    fun promptsDescribeStrictSchemaAndProhibitNutritionNumbers() {
+        assertTrue(MealVision.SYSTEM_PROMPT.contains("items"))
+        assertTrue(MealVision.SYSTEM_PROMPT.contains("不要输出任何营养"))
+        assertTrue(MealVision.TEXT_SYSTEM_PROMPT.isNotBlank())
+    }
+
+    @Test
+    fun parsesTagsAndDropsUnknownKeys() {
+        val json = """{"items":[{"name":"炸鸡","category":"蛋白质","confidence":0.9,"tags":["fried","bogus","poultry"]}],"review":"","notes":""}"""
         val result = MealVision.parse(json)!!
-        assertEquals(5.0, result.items.single().grams)
+
+        assertEquals(listOf("fried", "poultry"), result.items.single().tags)
+    }
+
+    @Test
+    fun tagHighlightsOnlyShowMeaningfulPrepTags() {
+        assertEquals(listOf("油炸/煎炸"), MealFoodTags.highlights(listOf("fried", "egg")))
+        assertTrue(MealFoodTags.highlights(listOf("egg", "veg")).isEmpty())
     }
 }

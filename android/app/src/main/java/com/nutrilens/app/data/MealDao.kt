@@ -12,6 +12,9 @@ interface MealDao {
     @Query("SELECT * FROM meal ORDER BY eatenAt DESC, id DESC")
     fun observeAll(): Flow<List<MealEntity>>
 
+    @Query("SELECT * FROM meal")
+    suspend fun all(): List<MealEntity>
+
     @Query("SELECT * FROM meal WHERE eatenAt >= :startInclusive AND eatenAt < :endExclusive ORDER BY eatenAt DESC, id DESC")
     fun observeBetween(startInclusive: Long, endExclusive: Long): Flow<List<MealEntity>>
 

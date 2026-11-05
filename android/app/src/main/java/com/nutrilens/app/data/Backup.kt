@@ -21,7 +21,8 @@ import kotlinx.coroutines.flow.first
  * 本地数据备份 / 恢复。
  *
  * 打包成一个 zip：`backup.json`（历史、记忆、AI 设置、外观设置）+ `images/` 下的原始标签照片。
- * 全部在设备内完成，不上传任何数据。导入采用「新增」语义：不会删除现有数据，重复导入会产生重复记录。
+ * 全部在设备内完成，不上传任何数据。导入采用「新增」语义：不会删除现有数据；
+ * 识别记录与餐食若内容键已存在则跳过，避免覆盖安装后再导入翻倍。
  */
 object Backup {
 
@@ -69,7 +70,18 @@ object Backup {
         return file.absolutePath
     }
 
-    data class Stats(val history: Int = 0, val memories: Int = 0, val meals: Int = 0, val images: Int = 0, val consults: Int = 0, val water: Int = 0)
+    data class Stats(
+        val history: Int = 0,
+        val memories: Int = 0,
+        val meals: Int = 0,
+        val images: Int = 0,
+        val consults: Int = 0,
+        val water: Int = 0,
+        /** 因内容已存在而跳过的识别记录条数。 */
+        val skippedHistory: Int = 0,
+        /** 因内容已存在而跳过的餐食条数。 */
+        val skippedMeals: Int = 0
+    )
 
     suspend fun export(
         context: Context,
@@ -272,18 +284,29 @@ object Backup {
         }
 
         var historyCount = 0
+        var skippedHistory = 0
         var imageCount = 0
+        val existingHistoryKeys = historyDao.all().mapTo(mutableSetOf(), BackupDedupe::historyKey)
         obj.optJSONArray("history")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
+                val createdAt = o.optLong("createdAt")
+                val title = o.optString("title")
+                val rawText = o.optString("rawText")
+                val kind = o.optString("kind", HistoryEntity.KIND_NUTRITION)
+                val key = BackupDedupe.historyKey(createdAt, kind, title, rawText)
+                if (!existingHistoryKeys.add(key)) {
+                    skippedHistory++
+                    continue
+                }
                 val imgName = o.optString("image").takeIf { it.isNotBlank() }
                 val restored = restoreImage(imgName, "scans")
                 if (restored != null) imageCount++
                 historyDao.insert(
                     HistoryEntity(
-                        createdAt = o.optLong("createdAt"),
-                        title = o.optString("title"),
-                        rawText = o.optString("rawText"),
+                        createdAt = createdAt,
+                        title = title,
+                        rawText = rawText,
                         verdictLevel = o.optString("verdictLevel", "unknown"),
                         verdictTitle = o.optString("verdictTitle"),
                         verdictSummary = o.optString("verdictSummary"),
@@ -291,7 +314,7 @@ object Backup {
                         sodiumMg = o.optInt("sodiumMg"),
                         sugarG = o.optDouble("sugarG", 0.0),
                         imagePath = restored,
-                        kind = o.optString("kind", HistoryEntity.KIND_NUTRITION),
+                        kind = kind,
                         subtitle = o.optString("subtitle")
                     )
                 )
@@ -299,12 +322,21 @@ object Backup {
             }
         }
         var mealCount = 0
+        var skippedMeals = 0
+        val existingMealKeys = mealDao.all().mapTo(mutableSetOf(), BackupDedupe::mealKey)
         obj.optJSONArray("meals")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val restored = restoreImage(o.optString("image").takeIf { it.isNotBlank() }, "meals")
-                if (restored != null) imageCount++
                 val meal = runCatching { MealBackupCodec.decode(o.toString(), restored) }.getOrNull() ?: continue
+                val key = BackupDedupe.mealKey(meal)
+                if (!existingMealKeys.add(key)) {
+                    skippedMeals++
+                    // 跳过时不要留下刚写出的孤立图片
+                    if (restored != null) runCatching { File(restored).delete() }
+                    continue
+                }
+                if (restored != null) imageCount++
                 mealDao.insert(meal)
                 mealCount++
             }
@@ -385,7 +417,44 @@ object Backup {
             s.optString("themeMode").takeIf { it.isNotBlank() }?.let { settings.setThemeMode(it) }
             s.optString("fontSize").takeIf { it.isNotBlank() }?.let { settings.setFontSize(it) }
         }
-        return Stats(historyCount, memoryCount, mealCount, imageCount, consultCount, waterCount)
+        return Stats(
+            history = historyCount,
+            memories = memoryCount,
+            meals = mealCount,
+            images = imageCount,
+            consults = consultCount,
+            water = waterCount,
+            skippedHistory = skippedHistory,
+            skippedMeals = skippedMeals
+        )
+    }
+
+    data class PurgeResult(
+        val historyRemoved: Int,
+        val mealsRemoved: Int,
+        val imagePaths: List<String>
+    )
+
+    /**
+     * 清理库里内容键重复的识别记录与餐食，保留 id 更小的一条。
+     * 返回删除条数与可删的本地图片路径（由调用方删文件）。
+     */
+    suspend fun purgeDuplicateRecords(historyDao: HistoryDao, mealDao: MealDao): PurgeResult {
+        val histories = historyDao.all()
+        val historyDupes = BackupDedupe.duplicateHistoryIds(histories).toSet()
+        val historyPaths = histories.mapNotNull { if (it.id in historyDupes) it.imagePath else null }
+        historyDupes.forEach { historyDao.deleteById(it) }
+
+        val meals = mealDao.all()
+        val mealDupes = BackupDedupe.duplicateMealIds(meals).toSet()
+        val mealPaths = meals.mapNotNull { if (it.id in mealDupes) it.imagePath else null }
+        mealDupes.forEach { mealDao.deleteById(it) }
+
+        return PurgeResult(
+            historyRemoved = historyDupes.size,
+            mealsRemoved = mealDupes.size,
+            imagePaths = (historyPaths + mealPaths).filter { it.isNotBlank() }
+        )
     }
 }
 

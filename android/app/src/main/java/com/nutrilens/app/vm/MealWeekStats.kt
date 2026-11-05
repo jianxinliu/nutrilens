@@ -1,35 +1,43 @@
 package com.nutrilens.app.vm
 
-import com.nutrilens.engine.DailyNutritionTarget
+import com.nutrilens.app.ai.MealCategories
+import com.nutrilens.app.data.MealEntity
+import com.nutrilens.engine.DietDayReport
+import com.nutrilens.engine.DietFood
+import com.nutrilens.engine.DietMeal
+import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietWeek
+import com.nutrilens.engine.DietWeekDay
+import com.nutrilens.engine.DietWeekReport
+import com.nutrilens.engine.FoodTag
+import com.nutrilens.engine.DietStatus
+import com.nutrilens.engine.SpecialGroup
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * 近 7 天饮食汇总与本地规则洞察。纯本地计算，不调用模型。
- * 只做描述性提示（记录天数、能量与蛋白质是否偏离目标、钠偏高天数），不做诊断。
+ * 近 7 天饮食的定性汇总与本地提示。纯本地计算，不调用模型，不涉及热量。
  */
 object MealWeekStats {
 
-    data class DayBucket(
-        val dateKey: String,
-        val label: String,
-        val kcal: Double,
-        val proteinG: Double,
-        val sodiumMg: Double,
-        val mealCount: Int
-    )
-
-    /** 某一天的汇总 + 当天记录，供周视图展开。 */
     data class DayDetail(
         val dateKey: String,
         val label: String,
-        val kcal: Double,
-        val proteinG: Double,
-        val sodiumMg: Double,
-        val meals: List<com.nutrilens.app.data.MealEntity>
-    )
+        val mealCount: Int,
+        val foods: List<MealFoodEntry>,
+        val meals: List<MealEntity>,
+        /** 当天的膳食结构评估；无记录时为空报告。 */
+        val report: DietDayReport = DietQuality.analyzeDay(emptyList())
+    ) {
+        val categories: List<String> get() = MealCategories.orderedPresent(foods.map { it.category }.toSet())
+        val hasVegetable: Boolean get() = MealCategories.VEGETABLE in categories
+        val hasProtein: Boolean get() = MealCategories.PROTEIN in categories
+
+        fun statusOf(dimensionId: String): DietStatus =
+            report.dimensions.firstOrNull { it.id == dimensionId }?.status ?: DietStatus.INFO
+    }
 
     data class Insight(val text: String, val tone: Tone)
 
@@ -43,8 +51,8 @@ object MealWeekStats {
     private fun dayKey(ts: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ts))
     private fun label(ts: Long): String = SimpleDateFormat("MM/dd", Locale.US).format(Date(ts))
 
-    /** 近 7 天（含今天）每天一条，带上当天记录，按时间升序。 */
-    fun byDay(meals: List<com.nutrilens.app.data.MealEntity>, now: Long): List<DayDetail> {
+    /** 近 7 天（含今天）每天一条，带上当天记录与结构评估，按时间升序。 */
+    fun byDay(meals: List<MealEntity>, now: Long, groups: Set<SpecialGroup> = emptySet()): List<DayDetail> {
         val grouped = meals.groupBy { dayKey(it.eatenAt) }
         val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(now) }
         cal.add(Calendar.DAY_OF_MONTH, -6)
@@ -52,70 +60,55 @@ object MealWeekStats {
             val ts = cal.timeInMillis
             val key = dayKey(ts)
             val list = grouped[key].orEmpty().sortedBy { it.eatenAt }
-            DayDetail(
-                dateKey = key,
-                label = label(ts),
-                kcal = list.mapNotNull { it.kcalMid }.sum(),
-                proteinG = list.mapNotNull { it.proteinG }.sum(),
-                sodiumMg = list.mapNotNull { it.sodiumMg }.sum(),
-                meals = list
-            ).also { cal.add(Calendar.DAY_OF_MONTH, 1) }
-        }
-    }
-
-    /** 近 7 天（含今天）按天聚合，按时间升序。 */
-    fun last7Days(
-        meals: List<Pair<Long, Triple<Double, Double, Double>>>,
-        now: Long
-    ): List<DayBucket> {
-        val todayStart = startOfDay(now)
-        val cal = Calendar.getInstance()
-        val buckets = ArrayList<DayBucket>(7)
-        for (i in 6 downTo 0) {
-            cal.timeInMillis = todayStart
-            cal.add(Calendar.DAY_OF_MONTH, -i)
-            val start = cal.timeInMillis
-            val end = start + 24L * 60 * 60 * 1000
-            val dayMeals = meals.filter { it.first in start until end }
-            buckets.add(
-                DayBucket(
-                    dateKey = dayKey(start),
-                    label = label(start),
-                    kcal = dayMeals.sumOf { it.second.first },
-                    proteinG = dayMeals.sumOf { it.second.second },
-                    sodiumMg = dayMeals.sumOf { it.second.third },
-                    mealCount = dayMeals.size
+            val foods = list.flatMap { MealItemsCodec.decode(it.itemsJson).foods }
+            val dietMeals = list.map { meal ->
+                DietMeal(
+                    mealType = meal.mealType,
+                    eatenAt = meal.eatenAt,
+                    foods = MealItemsCodec.decode(meal.itemsJson).foods
+                        .filter { it.name.isNotBlank() }
+                        .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
                 )
-            )
+            }
+            DayDetail(key, label(ts), list.size, foods, list, DietQuality.analyzeDay(dietMeals, groups = groups))
+                .also { cal.add(Calendar.DAY_OF_MONTH, 1) }
         }
-        return buckets
     }
 
-    fun insights(buckets: List<DayBucket>, target: DailyNutritionTarget): List<Insight> {
-        val recorded = buckets.filter { it.mealCount > 0 }
+    /**
+     * 近 7 天膳食结构周报：把每天的 [DayDetail.report] 聚合成亮点 / 需注意 / 下周补法。
+     * 纯本地，食物种类按名称跨天去重。
+     */
+    fun weekReport(days: List<DayDetail>): DietWeekReport {
+        val weekDays = days.map { DietWeekDay(it.dateKey, it.report) }
+        val names = days.flatMap { it.foods.map { f -> f.name.trim() } }.filter { it.isNotEmpty() }.toSet()
+        return DietWeek.analyze(weekDays, names)
+    }
+
+    /** 基于结构评估的定性提示，不做营养数值判断。 */
+    fun insights(days: List<DayDetail>): List<Insight> {
+        val recorded = days.filter { it.mealCount > 0 }
         if (recorded.isEmpty()) {
             return listOf(Insight("近 7 天还没有餐食记录，先从拍下第一餐开始吧。", Tone.INFO))
         }
         val out = ArrayList<Insight>()
         if (recorded.size < 3) {
-            out.add(Insight("近 7 天只记录了 ${recorded.size} 天，数据还少；坚持记录才能看出规律。", Tone.INFO))
+            out.add(Insight("近 7 天只记录了 ${recorded.size} 天，坚持记录更能看出规律。", Tone.INFO))
         }
-        val avgKcal = recorded.sumOf { it.kcal } / recorded.size
-        val tKcal = target.kcal
-        if (tKcal > 0) {
-            when {
-                avgKcal > tKcal * 1.1 -> out.add(Insight("记录日平均 ${avgKcal.toInt()} 千卡，高于目标 ${tKcal.toInt()}，注意总量。", Tone.WARN))
-                avgKcal < tKcal * 0.7 -> out.add(Insight("记录日平均 ${avgKcal.toInt()} 千卡，明显低于目标 ${tKcal.toInt()}，确认是否漏记或吃太少。", Tone.WARN))
-                else -> out.add(Insight("记录日平均 ${avgKcal.toInt()} 千卡，接近目标 ${tKcal.toInt()}。", Tone.GOOD))
-            }
+        val warnDays = recorded.count { it.report.hasWarn }
+        if (warnDays > 0) {
+            out.add(Insight("有 $warnDays 天在膳食结构上有需要注意的地方，具体见每天的结构评估。", if (warnDays >= 3) Tone.WARN else Tone.INFO))
         }
-        val avgProtein = recorded.sumOf { it.proteinG } / recorded.size
-        if (target.proteinGrams > 0 && avgProtein < target.proteinGrams * 0.7) {
-            out.add(Insight("平均蛋白质 ${avgProtein.toInt()}g，低于目标 ${target.proteinGrams.toInt()}g，可多些蛋、奶、豆制品或瘦肉。", Tone.INFO))
+        val noVegFruit = recorded.count { it.statusOf(DietQuality.ID_VEG_FRUIT) == DietStatus.WARN }
+        if (noVegFruit > 0) {
+            out.add(Insight("有 $noVegFruit 天没吃到蔬菜或水果，注意补充绿叶菜与新鲜水果。", if (noVegFruit >= 3) Tone.WARN else Tone.INFO))
         }
-        val highSodiumDays = recorded.count { it.sodiumMg > 2000.0 }
-        if (highSodiumDays > 0) {
-            out.add(Insight("有 $highSodiumDays 天钠偏高（超过 2000mg），留意外卖和重口味汤汁。", Tone.WARN))
+        val noProtein = recorded.count { it.statusOf(DietQuality.ID_PROTEIN) != DietStatus.GOOD }
+        if (noProtein > 0) {
+            out.add(Insight("有 $noProtein 天蛋白来源不足或偏单一，可换着吃鱼、蛋、豆制品和瘦肉。", if (noProtein >= 3) Tone.WARN else Tone.INFO))
+        }
+        if (out.isEmpty()) {
+            out.add(Insight("过去一周有 ${recorded.size} 天记录，膳食结构比较齐全，继续保持。", Tone.GOOD))
         }
         return out
     }

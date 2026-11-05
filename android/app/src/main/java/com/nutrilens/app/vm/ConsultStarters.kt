@@ -26,7 +26,6 @@ internal object ConsultStarters {
     fun build(
         scanTitles: List<String>,
         mealCount: Int,
-        mealKcal: Double,
         memoryTexts: List<String>,
         recentConsultTitle: String?,
         now: Long = System.currentTimeMillis()
@@ -39,10 +38,10 @@ internal object ConsultStarters {
         }
         if (mealCount > 0) {
             out += when (slot) {
-                "早餐", "上午" -> "今天已记约 ${mealKcal.toInt()} 千卡，午餐怎么安排？"
-                "午餐", "下午" -> "今天已记约 ${mealKcal.toInt()} 千卡，晚餐怎么安排？"
-                "晚餐", "晚上" -> "今天已记约 ${mealKcal.toInt()} 千卡，晚上饿了能吃什么？"
-                else -> "今天已记约 ${mealKcal.toInt()} 千卡，现在想吃点什么合适？"
+                "早餐", "上午" -> "今天已记 $mealCount 餐，午餐怎么安排？"
+                "午餐", "下午" -> "今天已记 $mealCount 餐，晚餐怎么安排？"
+                "晚餐", "晚上" -> "今天已记 $mealCount 餐，晚上饿了能吃什么？"
+                else -> "今天已记 $mealCount 餐，现在想吃点什么合适？"
             }
         }
         memoryTexts.firstOrNull { text -> GOAL_WORDS.any { text.contains(it) } }?.let { text ->

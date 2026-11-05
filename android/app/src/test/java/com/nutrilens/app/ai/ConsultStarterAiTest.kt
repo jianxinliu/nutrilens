@@ -36,13 +36,12 @@ class ConsultStarterAiTest {
         val t = ConsultStarterAi.userText(
             scanTitles = listOf("每日坚果"),
             mealCount = 1,
-            mealKcal = 268,
             memoryTexts = listOf("目标：减脂"),
             recentConsultTitle = "全天热量",
             timeSlot = "晚餐"
         )
         assertTrue(t.contains("每日坚果"))
-        assertTrue(t.contains("268"))
+        assertTrue(t.contains("1 餐"))
         assertTrue(t.contains("减脂"))
         assertTrue(t.contains("晚餐"))
     }

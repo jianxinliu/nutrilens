@@ -1,7 +1,5 @@
 package com.nutrilens.app.vm
 
-import com.nutrilens.engine.MealLog
-import com.nutrilens.engine.PortionTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,60 +7,79 @@ import org.junit.Test
 /** 覆盖「保存写 itemsJson → 再编辑回填」这条 ViewModel 关键路径。 */
 class MealItemsCodecTest {
 
-    private fun sampleFood() = MealLog.foods.first()
+    @Test
+    fun roundTripPreservesNameCategoryAndReview() {
+        val foods = listOf(
+            MealFoodEntry("米饭", "主食"),
+            MealFoodEntry("番茄炒蛋", "蛋白质")
+        )
+        val decoded = MealItemsCodec.decode(MealItemsCodec.encode(foods, "这一餐有主食也有蛋白质。"))
+
+        assertEquals(foods, decoded.foods)
+        assertEquals("这一餐有主食也有蛋白质。", decoded.review)
+    }
 
     @Test
-    fun roundTripPreservesFoodsUnmatchedAndRaw() {
-        val food = sampleFood()
-        val foods = listOf(
-            MealFoodEntry(food, PortionTier.LARGE, 0.82, "表面油光，疑似煎制"),
-            MealFoodEntry(MealLog.foods[1], PortionTier.SMALL, 0.4, "")
-        )
-        val json = MealItemsCodec.encode(foods, listOf("未知菜A", "未知菜B"), "{\"raw\":1}")
+    fun emptyFoodsRoundTrip() {
+        val decoded = MealItemsCodec.decode(MealItemsCodec.encode(emptyList(), ""))
 
+        assertTrue(decoded.foods.isEmpty())
+        assertEquals("", decoded.review)
+    }
+
+    @Test
+    fun emptyNameIsDroppedOnDecode() {
+        val json = """{"items":[{"name":"","category":"主食"},{"name":"米饭","category":"主食"}],"review":""}"""
+        val decoded = MealItemsCodec.decode(json)
+
+        assertEquals(1, decoded.foods.size)
+        assertEquals("米饭", decoded.foods.single().name)
+    }
+
+    @Test
+    fun malformedJsonReturnsEmptyDecoded() {
+        val decoded = MealItemsCodec.decode("not json at all")
+
+        assertTrue(decoded.foods.isEmpty())
+        assertEquals("", decoded.review)
+    }
+
+    @Test
+    fun emptyJsonObjectYieldsEmptyDecoded() {
+        val decoded = MealItemsCodec.decode("{}")
+
+        assertTrue(decoded.foods.isEmpty())
+        assertEquals("", decoded.review)
+    }
+
+    @Test
+    fun categoryIsNormalizedOnDecode() {
+        // decode 只按 name 非空保留条目，category 走 MealCategories.normalize：
+        // 「水果类」→ 水果，未知值 → 其他。
+        val json = """{"items":[{"name":"苹果","category":"水果类"},{"name":"神秘食物","category":"zzz"}],"review":""}"""
         val decoded = MealItemsCodec.decode(json)
 
         assertEquals(2, decoded.foods.size)
-        assertEquals(food.id, decoded.foods[0].food.id)
-        assertEquals(PortionTier.LARGE, decoded.foods[0].tier)
-        assertEquals(0.82, decoded.foods[0].confidence, 1e-9)
-        assertEquals("表面油光，疑似煎制", decoded.foods[0].evidence)
-        assertEquals(PortionTier.SMALL, decoded.foods[1].tier)
-        assertEquals(listOf("未知菜A", "未知菜B"), decoded.unmatchedNames)
-        assertEquals("{\"raw\":1}", decoded.rawJson)
+        assertEquals("水果", decoded.foods[0].category)
+        assertEquals("其他", decoded.foods[1].category)
     }
 
     @Test
-    fun unknownFoodIdIsDropped() {
-        val json = "{\"items\":[{\"foodId\":\"__no_such_food__\",\"tier\":\"MEDIUM\"}],\"unmatchedNames\":[],\"rawJson\":\"\"}"
+    fun roundTripPreservesAttributeTags() {
+        val foods = listOf(
+            MealFoodEntry("炸鸡", "蛋白质", setOf("fried", "poultry")),
+            MealFoodEntry("燕麦粥", "主食", setOf("whole_grain"))
+        )
+        val decoded = MealItemsCodec.decode(MealItemsCodec.encode(foods, "有油炸也有全谷。"))
+
+        assertEquals(foods, decoded.foods)
+    }
+
+    @Test
+    fun decodeDropsUnknownTags() {
+        val json = """{"items":[{"name":"炸鸡","category":"蛋白质","tags":["fried","bogus","poultry"]}],"review":""}"""
         val decoded = MealItemsCodec.decode(json)
-        assertTrue(decoded.foods.isEmpty())
-    }
 
-    @Test
-    fun invalidTierFallsBackToMediumAndConfidenceDefaultsToOne() {
-        val food = sampleFood()
-        val json = "{\"items\":[{\"foodId\":\"${food.id}\",\"tier\":\"HUGE\"}],\"unmatchedNames\":[],\"rawJson\":\"\"}"
-        val decoded = MealItemsCodec.decode(json)
-        assertEquals(1, decoded.foods.size)
-        assertEquals(PortionTier.MEDIUM, decoded.foods[0].tier)
-        assertEquals(1.0, decoded.foods[0].confidence, 1e-9)
-        assertEquals("", decoded.foods[0].evidence)
-    }
-
-    @Test
-    fun malformedJsonReturnsEmpty() {
-        val decoded = MealItemsCodec.decode("not json at all")
-        assertTrue(decoded.foods.isEmpty())
-        assertTrue(decoded.unmatchedNames.isEmpty())
-        assertEquals("", decoded.rawJson)
-    }
-
-    @Test
-    fun gramsOverrideSurvivesRoundTrip() {
-        val food = com.nutrilens.engine.MealLog.foods.first()
-        val entry = MealFoodEntry(food, PortionTier.MEDIUM, 0.9, "用户说了 5g", 5.0)
-        val decoded = MealItemsCodec.decode(MealItemsCodec.encode(listOf(entry), emptyList(), "{}"))
-        assertEquals(5.0, decoded.foods.single().grams)
+        assertEquals(setOf("fried", "poultry"), decoded.foods.single().tags)
     }
 }

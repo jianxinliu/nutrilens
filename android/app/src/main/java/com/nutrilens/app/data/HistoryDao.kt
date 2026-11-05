@@ -11,6 +11,9 @@ interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<HistoryEntity>>
 
+    @Query("SELECT * FROM history")
+    suspend fun all(): List<HistoryEntity>
+
     @Insert
     suspend fun insert(entity: HistoryEntity): Long
 

@@ -1554,6 +1554,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         askAi("帮我点评一下我 $title 这次扫的 ${items.size} 件食品（记录 $ids）：哪些可以常吃、哪些要少吃，整体搭配怎么样？")
     }
 
+    /** 饮食页：带着当天膳食结构进入咨询追问。kind = improve / plan / trend。 */
+    fun askAboutDayDiet(kind: String) {
+        val meals = mealsToday.value
+        val water = waterToday.value.sumOf { it.ml }
+        if (meals.isEmpty() && water == 0) {
+            showMessage("先记录一餐，再来问更准")
+            return
+        }
+        val digest = runCatching { MealDigest.digest(meals, water, dietGroups.value) }.getOrDefault("")
+        val question = when (kind) {
+            "plan" -> "帮我按今天的膳食结构，配一餐能补上短板的搭配，说清楚吃什么、大概多少量。\n【今日饮食】$digest"
+            "trend" -> "结合我最近几天的记录，说说我膳食结构上的趋势，以及最值得改的一点。\n【近 7 天】" +
+                MealWeekStats.insights(mealWeekDays.value).joinToString("；") { it.text } +
+                "\n【今日饮食】$digest"
+            else -> "看看我今天的膳食结构，最该补什么、具体怎么补？\n【今日饮食】$digest"
+        }
+        openConsult()
+        askAi(question)
+    }
+
     /** 一次问多个角度（多选追问卡片）。 */
     fun askMany(questions: List<String>) {
         val qs = questions.map { it.trim() }.filter { it.isNotEmpty() }.distinct()

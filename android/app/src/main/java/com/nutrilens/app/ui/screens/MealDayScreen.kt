@@ -88,7 +88,8 @@ fun MealDayScreen(
     combos: List<MealCombos.Combo> = emptyList(),
     onApplyCombo: (MealCombos.Combo) -> Unit = {},
     dietGroups: Set<SpecialGroup> = emptySet(),
-    onOpenWeek: () -> Unit = {}
+    onOpenWeek: () -> Unit = {},
+    onAskDiet: (String) -> Unit = {}
 ) {
     val stats = MealDayStats.compute(meals, waterTodayMl, dietGroups)
     val weekDays = MealWeekStats.byDay(weeklyMeals, System.currentTimeMillis(), dietGroups)
@@ -398,6 +399,14 @@ fun MealDayScreen(
                     TextButton(onClick = onRetryDayReview, modifier = Modifier.padding(top = Spacing.xs)) {
                         Text(if (dayReviewError == null) "生成点评" else "重试")
                     }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    TextButton(onClick = { onAskDiet("improve") }) { Text("怎么补") }
+                    TextButton(onClick = { onAskDiet("plan") }) { Text("配一餐") }
+                    TextButton(onClick = { onAskDiet("trend") }) { Text("看趋势") }
                 }
                 Spacer(Modifier.height(Spacing.xs))
                 Text(

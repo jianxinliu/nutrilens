@@ -224,6 +224,7 @@ fun AppRoot(vm: MainViewModel) {
                     onApplyCombo = vm::applyMealCombo,
                     onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
                     dietGroups = dietGroups,
+                    onAskDiet = vm::askAboutDayDiet,
                 )
                 Screen.MEAL_WEEK -> MealWeekScreen(
                     days = mealWeekDays,

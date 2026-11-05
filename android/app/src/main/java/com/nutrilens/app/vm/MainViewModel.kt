@@ -31,6 +31,7 @@ import com.nutrilens.app.data.MemoryEntity
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.Analyzer
 import com.nutrilens.engine.DietGroupRules
+import com.nutrilens.engine.MemoryCategory
 import com.nutrilens.engine.DietQuality
 import com.nutrilens.engine.SpecialGroup
 import com.nutrilens.engine.IngredientAnalysis
@@ -998,6 +999,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             },
             waterMl = waterMl,
+            profile = personalProfile(),
             structureSummary = MealDayStats.compute(meals, waterMl, dietGroups.value).report.let { r ->
                 buildString {
                     append("食物种类 ").append(r.foodKinds).append(" 种（建议 12 种以上）")
@@ -1007,6 +1009,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         )
+
+    /** 把本地记忆里的个人情况、饮食目标与忌口汇成一句话，供 AI 做个性化解读。 */
+    private fun personalProfile(): String = buildString {
+        val groups = dietGroups.value
+        if (groups.isNotEmpty()) append("人群：").append(groups.joinToString("、") { DietGroupRules.label(it) })
+        val mems = memories.value.filter {
+            it.category in setOf(MemoryCategory.GOAL, MemoryCategory.DIET, MemoryCategory.HEALTH) && it.content.isNotBlank()
+        }
+        if (mems.isNotEmpty()) {
+            if (isNotEmpty()) append("；")
+            append(mems.joinToString("；") { it.content })
+        }
+    }
 
     fun dismissMessage() { _appMessage.value = null }
 

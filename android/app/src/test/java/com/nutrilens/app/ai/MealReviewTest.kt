@@ -89,4 +89,14 @@ class MealReviewTest {
             MealReview.daySignature(base.copy(structureSummary = "多样性 2 种"))
         )
     }
+
+    @Test
+    fun dayUserTextAndSignatureIncludeProfile() {
+        val base = DayReviewInput("2026-11-05", listOf(meal()), profile = "人群：孕期；目标：控糖")
+        val text = MealReview.dayUserText(base)
+        assertTrue(text.contains("孕期"))
+        assertTrue(text.contains("控糖"))
+        val noProfile = DayReviewInput("2026-11-05", listOf(meal()))
+        assertTrue(MealReview.daySignature(base) != MealReview.daySignature(noProfile))
+    }
 }

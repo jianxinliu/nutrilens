@@ -41,7 +41,9 @@ data class DietDayReport(
     val foodKindTarget: Int,
     val dimensions: List<DietDimension>,
     /** 命中特定人群时追加的关注点（与常规 9 个维度分开，便于界面单列）。 */
-    val special: List<DietDimension> = emptyList()
+    val special: List<DietDimension> = emptyList(),
+    /** 针对需注意维度给出的「今天怎么补」简短可执行建议（本地规则，不含数值）。 */
+    val tips: List<String> = emptyList()
 ) {
     val warnCount: Int get() = dimensions.count { it.status == DietStatus.WARN }
     val hasWarn: Boolean get() = warnCount > 0
@@ -290,8 +292,25 @@ object DietQuality {
             foodKinds = kinds,
             foodKindTarget = FOOD_KIND_TARGET,
             dimensions = dims,
-            special = specialDimensions(facts, groups)
+            special = specialDimensions(facts, groups),
+            tips = tipsFor(dims)
         )
+    }
+
+    /** 把需注意的维度翻译成「今天可以这样补」的短句，最多 3 条。 */
+    private fun tipsFor(dims: List<DietDimension>): List<String> {
+        val map = mapOf(
+            ID_DIVERSITY to "再加 1–2 样不同食物（水果、坚果等），凑够 12 种",
+            ID_VEG_FRUIT to "加一份深色蔬菜或一份水果",
+            ID_DAIRY_SOY_NUTS to "补一杯奶、一份豆制品或一小把坚果",
+            ID_WHOLE_GRAIN to "主食里换一份全谷杂粮或薯类",
+            ID_PROTEIN to "蛋白换成鱼、禽、蛋或豆制品，少选加工肉",
+            ID_OIL_SALT to "下一餐清淡些，少油炸、少腌制",
+            ID_SUGAR to "含糖饮料换成白水或无糖茶",
+            ID_REGULARITY to "尽量按点吃三餐，别漏餐",
+            ID_WATER to "记得补水，一天 1500 ml 左右"
+        )
+        return dims.filter { it.status == DietStatus.WARN }.mapNotNull { map[it.id] }.take(3)
     }
 
     private fun specialDimensions(facts: Facts, groups: Set<SpecialGroup>): List<DietDimension> {

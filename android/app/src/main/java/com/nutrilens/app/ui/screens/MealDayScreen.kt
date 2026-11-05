@@ -237,6 +237,22 @@ fun MealDayScreen(
                         fontWeight = FontWeight.Medium,
                         color = if (warnTitles.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
+                    if (report.tips.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            "今天可以这样补：",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        report.tips.forEach { tip ->
+                            Text(
+                                "· $tip",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = Spacing.xxs, top = Spacing.xxs)
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(Spacing.xxs))
                     var showAdvice by remember { mutableStateOf(false) }
                     Row(

@@ -19,7 +19,9 @@ data class DayReviewInput(
     val meals: List<DayMealInput>,
     val waterMl: Int = 0,
     /** 本地规则引擎给出的膳食结构摘要（多样性、需注意的维度、特定人群关注点）。 */
-    val structureSummary: String = ""
+    val structureSummary: String = "",
+    /** 用户的个人情况与目标（人群、饮食目标、忌口等，来自本地记忆），用于个性化解读。 */
+    val profile: String = ""
 )
 
 /**
@@ -46,6 +48,7 @@ object MealReview {
         2. 只根据给出的食物与分类说话，不要编造热量或营养数值，不要新增未列出的食物。
         3. 关注结构（有无主食、蛋白质、蔬菜、水果）与规律，而不是苛责单餐；给了饮水数据时，可顺带一句补水是否足够。
         4. 最多给一条可执行建议（例如「加一份绿叶菜」「主食换成杂粮」），语气像朋友提醒，不说教、不制造焦虑。
+        4b. 若给出了「个人情况与目标」或特定人群关注，请结合它说明「对你意味着什么」，并给 1–2 条今天就能做的具体补法（要落到具体食物，不要泛泛而谈）；没有提供时不要臆测用户身份。
         5. 不做疾病诊断，不给药物、剂量或治疗方案；涉及疾病时建议咨询医生或注册营养师。
         6. 用中文口语，不用 Markdown、不用项目符号。
     """.trimIndent()
@@ -64,6 +67,7 @@ object MealReview {
             }
         }
         if (input.waterMl > 0) appendLine("饮水：约 ${input.waterMl} ml")
+        if (input.profile.isNotBlank()) appendLine("个人情况与目标：${input.profile}")
         if (input.structureSummary.isNotBlank()) appendLine("膳食结构评估：${input.structureSummary}")
         append("请按系统要求输出 2–4 句中文小结，指出最值得调整的一点。")
     }
@@ -78,6 +82,7 @@ object MealReview {
         }
         append("water=").append(input.waterMl)
         append("|structure=").append(input.structureSummary)
+        append("|profile=").append(input.profile)
     }
 
     private fun timeLabel(epochMillis: Long): String =

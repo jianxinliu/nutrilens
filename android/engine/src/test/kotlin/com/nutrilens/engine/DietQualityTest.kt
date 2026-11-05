@@ -226,6 +226,20 @@ class DietQualityTest {
         assertTrue(dim(r, DietQuality.ID_VEG_FRUIT).status != DietStatus.WARN)
     }
 
+    @Test
+    fun tipsSuggestFixesForWarnedDimensions() {
+        val m = DietMeal(
+            "午餐", BASE, listOf(
+                DietFood("炸鸡", "蛋白质", setOf(FoodTag.FRIED)),
+                DietFood("可乐", "零食甜点", setOf(FoodTag.SUGARY_DRINK))
+            )
+        )
+        val r = DietQuality.analyzeDay(listOf(m))
+        assertTrue(r.hasWarn)
+        assertTrue(r.tips.isNotEmpty())
+        assertEquals(3, r.tips.size.coerceAtMost(3))
+    }
+
     companion object {
         private const val BASE = 1_700_000_000_000L
         private const val HOUR = 3_600_000L

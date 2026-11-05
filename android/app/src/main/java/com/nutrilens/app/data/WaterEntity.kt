@@ -23,6 +23,9 @@ interface WaterDao {
     @Query("SELECT * FROM water_log ORDER BY at DESC, id DESC")
     fun observeAll(): Flow<List<WaterEntity>>
 
+    @Query("SELECT * FROM water_log")
+    suspend fun all(): List<WaterEntity>
+
     @Query("SELECT * FROM water_log WHERE at >= :startInclusive AND at < :endExclusive ORDER BY at DESC, id DESC")
     fun observeBetween(startInclusive: Long, endExclusive: Long): Flow<List<WaterEntity>>
 

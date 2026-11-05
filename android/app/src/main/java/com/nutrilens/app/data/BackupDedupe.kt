@@ -20,24 +20,51 @@ internal object BackupDedupe {
     fun mealKey(entity: MealEntity): String =
         mealKey(entity.eatenAt, entity.mealType, entity.itemsJson)
 
+    /** 与本地 findSimilar 一致：同分类同内容视为一条。 */
+    fun memoryKey(category: String, content: String): String =
+        "$category\u0000${content.trim()}"
+
+    fun memoryKey(entity: MemoryEntity): String =
+        memoryKey(entity.category, entity.content)
+
+    fun consultKey(createdAt: Long, title: String, messagesJson: String): String =
+        "$createdAt\u0000$title\u0000$messagesJson"
+
+    fun consultKey(entity: ConsultSessionEntity): String =
+        consultKey(entity.createdAt, entity.title, entity.messagesJson)
+
+    fun waterKey(at: Long, ml: Int): String = "$at\u0000$ml"
+
+    fun waterKey(entity: WaterEntity): String = waterKey(entity.at, entity.ml)
+
     /**
      * 同一内容键下多于一条时，保留 id 最小的，其余 id 进入返回列表（待删除）。
      */
     fun duplicateHistoryIds(records: List<HistoryEntity>): List<Long> =
-        records
-            .groupBy(::historyKey)
-            .values
-            .flatMap { group ->
-                if (group.size <= 1) emptyList()
-                else group.sortedBy { it.id }.drop(1).map { it.id }
-            }
+        duplicateIds(records, ::historyKey) { it.id }
 
     fun duplicateMealIds(records: List<MealEntity>): List<Long> =
+        duplicateIds(records, ::mealKey) { it.id }
+
+    fun duplicateMemoryIds(records: List<MemoryEntity>): List<Long> =
+        duplicateIds(records, ::memoryKey) { it.id }
+
+    fun duplicateConsultIds(records: List<ConsultSessionEntity>): List<Long> =
+        duplicateIds(records, ::consultKey) { it.id }
+
+    fun duplicateWaterIds(records: List<WaterEntity>): List<Long> =
+        duplicateIds(records, ::waterKey) { it.id }
+
+    private fun <T> duplicateIds(
+        records: List<T>,
+        keyOf: (T) -> String,
+        idOf: (T) -> Long
+    ): List<Long> =
         records
-            .groupBy(::mealKey)
+            .groupBy(keyOf)
             .values
             .flatMap { group ->
                 if (group.size <= 1) emptyList()
-                else group.sortedBy { it.id }.drop(1).map { it.id }
+                else group.sortedBy(idOf).drop(1).map(idOf)
             }
 }

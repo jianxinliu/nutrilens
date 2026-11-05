@@ -15,6 +15,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory WHERE status = 'active' ORDER BY lastSeenAt DESC")
     suspend fun allActive(): List<MemoryEntity>
 
+    @Query("SELECT * FROM memory")
+    suspend fun all(): List<MemoryEntity>
+
     @Query("SELECT * FROM memory WHERE category = :category AND content = :content LIMIT 1")
     suspend fun findSimilar(category: String, content: String): MemoryEntity?
 

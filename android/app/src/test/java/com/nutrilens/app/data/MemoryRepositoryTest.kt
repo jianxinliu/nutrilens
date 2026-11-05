@@ -16,6 +16,7 @@ private class FakeMemoryDao : MemoryDao {
 
     override fun observeActive(): Flow<List<MemoryEntity>> =
         rows.map { l -> l.filter { it.status == "active" }.sortedByDescending { it.lastSeenAt } }
+    override suspend fun all(): List<MemoryEntity> = rows.value
     override suspend fun allActive() = rows.value.filter { it.status == "active" }.sortedByDescending { it.lastSeenAt }
     override suspend fun findSimilar(category: String, content: String) =
         rows.value.firstOrNull { it.category == category && it.content == content }

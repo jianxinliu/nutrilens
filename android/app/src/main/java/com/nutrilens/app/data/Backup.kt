@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.first
  *
  * 打包成一个 zip：`backup.json`（历史、记忆、AI 设置、外观设置）+ `images/` 下的原始标签照片。
  * 全部在设备内完成，不上传任何数据。导入采用「新增」语义：不会删除现有数据；
- * 识别记录与餐食若内容键已存在则跳过，避免覆盖安装后再导入翻倍。
+ * 识别/餐食/记忆/咨询/饮水若内容键已存在则跳过，避免覆盖安装后再导入翻倍。
  */
 object Backup {
 
@@ -80,7 +80,10 @@ object Backup {
         /** 因内容已存在而跳过的识别记录条数。 */
         val skippedHistory: Int = 0,
         /** 因内容已存在而跳过的餐食条数。 */
-        val skippedMeals: Int = 0
+        val skippedMeals: Int = 0,
+        val skippedMemories: Int = 0,
+        val skippedConsults: Int = 0,
+        val skippedWater: Int = 0
     )
 
     suspend fun export(
@@ -342,17 +345,26 @@ object Backup {
             }
         }
         var consultCount = 0
+        var skippedConsults = 0
+        val existingConsultKeys = consultDao.all().mapTo(mutableSetOf(), BackupDedupe::consultKey)
         obj.optJSONArray("consults")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val json = o.optString("messagesJson")
                 if (json.isBlank()) continue
+                val title = o.optString("title").ifBlank { "历史对话" }
+                val createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                val key = BackupDedupe.consultKey(createdAt, title, json)
+                if (!existingConsultKeys.add(key)) {
+                    skippedConsults++
+                    continue
+                }
                 runCatching {
                     consultDao.insert(
                         ConsultSessionEntity(
-                            title = o.optString("title").ifBlank { "历史对话" },
+                            title = title,
                             messagesJson = json,
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                            createdAt = createdAt,
                             updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
                         )
                     )
@@ -361,27 +373,43 @@ object Backup {
             }
         }
         var waterCount = 0
+        var skippedWater = 0
+        val existingWaterKeys = waterDao.all().mapTo(mutableSetOf(), BackupDedupe::waterKey)
         obj.optJSONArray("water")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val ml = o.optInt("ml", 0)
                 if (ml <= 0) continue
+                val at = o.optLong("at", System.currentTimeMillis())
+                val key = BackupDedupe.waterKey(at, ml)
+                if (!existingWaterKeys.add(key)) {
+                    skippedWater++
+                    continue
+                }
                 runCatching {
-                    waterDao.insert(WaterEntity(at = o.optLong("at", System.currentTimeMillis()), ml = ml))
+                    waterDao.insert(WaterEntity(at = at, ml = ml))
                     waterCount++
                 }
             }
         }
         var memoryCount = 0
+        var skippedMemories = 0
+        val existingMemoryKeys = memoryDao.all().mapTo(mutableSetOf(), BackupDedupe::memoryKey)
         obj.optJSONArray("memories")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val content = o.optString("content").trim()
                 if (content.isEmpty()) continue
+                val category = o.optString("category", "knowledge")
+                val key = BackupDedupe.memoryKey(category, content)
+                if (!existingMemoryKeys.add(key)) {
+                    skippedMemories++
+                    continue
+                }
                 runCatching {
                     memoryDao.insert(
                         MemoryEntity(
-                            category = o.optString("category", "knowledge"),
+                            category = category,
                             content = content,
                             source = o.optString("source", "backup"),
                             firstSeenAt = o.optLong("firstSeenAt", System.currentTimeMillis()),
@@ -425,21 +453,36 @@ object Backup {
             consults = consultCount,
             water = waterCount,
             skippedHistory = skippedHistory,
-            skippedMeals = skippedMeals
+            skippedMeals = skippedMeals,
+            skippedMemories = skippedMemories,
+            skippedConsults = skippedConsults,
+            skippedWater = skippedWater
         )
     }
 
     data class PurgeResult(
         val historyRemoved: Int,
         val mealsRemoved: Int,
-        val imagePaths: List<String>
-    )
+        val memoriesRemoved: Int = 0,
+        val consultsRemoved: Int = 0,
+        val waterRemoved: Int = 0,
+        val imagePaths: List<String> = emptyList()
+    ) {
+        val totalRemoved: Int
+            get() = historyRemoved + mealsRemoved + memoriesRemoved + consultsRemoved + waterRemoved
+    }
 
     /**
-     * 清理库里内容键重复的识别记录与餐食，保留 id 更小的一条。
+     * 清理库里内容键重复的识别/餐食/记忆/咨询/饮水，保留 id 更小的一条。
      * 返回删除条数与可删的本地图片路径（由调用方删文件）。
      */
-    suspend fun purgeDuplicateRecords(historyDao: HistoryDao, mealDao: MealDao): PurgeResult {
+    suspend fun purgeDuplicateRecords(
+        historyDao: HistoryDao,
+        mealDao: MealDao,
+        memoryDao: MemoryDao,
+        consultDao: ConsultSessionDao,
+        waterDao: WaterDao
+    ): PurgeResult {
         val histories = historyDao.all()
         val historyDupes = BackupDedupe.duplicateHistoryIds(histories).toSet()
         val historyPaths = histories.mapNotNull { if (it.id in historyDupes) it.imagePath else null }
@@ -450,9 +493,21 @@ object Backup {
         val mealPaths = meals.mapNotNull { if (it.id in mealDupes) it.imagePath else null }
         mealDupes.forEach { mealDao.deleteById(it) }
 
+        val memoryDupes = BackupDedupe.duplicateMemoryIds(memoryDao.all())
+        memoryDupes.forEach { memoryDao.deleteById(it) }
+
+        val consultDupes = BackupDedupe.duplicateConsultIds(consultDao.all())
+        consultDupes.forEach { consultDao.deleteById(it) }
+
+        val waterDupes = BackupDedupe.duplicateWaterIds(waterDao.all())
+        waterDupes.forEach { waterDao.deleteById(it) }
+
         return PurgeResult(
             historyRemoved = historyDupes.size,
             mealsRemoved = mealDupes.size,
+            memoriesRemoved = memoryDupes.size,
+            consultsRemoved = consultDupes.size,
+            waterRemoved = waterDupes.size,
             imagePaths = (historyPaths + mealPaths).filter { it.isNotBlank() }
         )
     }

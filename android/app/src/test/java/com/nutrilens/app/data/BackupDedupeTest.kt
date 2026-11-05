@@ -44,6 +44,37 @@ class BackupDedupeTest {
         assertEquals(listOf(8L), BackupDedupe.duplicateMealIds(listOf(drop, keep)))
     }
 
+    @Test
+    fun memoryKeyTrimsContentAndIgnoresTimestamps() {
+        val a = memory(id = 1, category = "profile", content = " 35 岁 ", firstSeenAt = 1, lastSeenAt = 2)
+        val b = memory(id = 2, category = "profile", content = "35 岁", firstSeenAt = 9, lastSeenAt = 9)
+        assertEquals(BackupDedupe.memoryKey(a), BackupDedupe.memoryKey(b))
+    }
+
+    @Test
+    fun duplicateMemoryIdsKeepsSmallestId() {
+        val keep = memory(id = 4, category = "goal", content = "减脂")
+        val drop = memory(id = 11, category = "goal", content = "减脂")
+        val other = memory(id = 5, category = "goal", content = "增肌")
+        assertEquals(listOf(11L), BackupDedupe.duplicateMemoryIds(listOf(drop, keep, other)))
+    }
+
+    @Test
+    fun duplicateConsultIdsUsesCreatedAtTitleAndMessages() {
+        val keep = consult(id = 1, createdAt = 10, title = "怎么补", messagesJson = "[1]")
+        val drop = consult(id = 3, createdAt = 10, title = "怎么补", messagesJson = "[1]")
+        val different = consult(id = 2, createdAt = 10, title = "怎么补", messagesJson = "[2]")
+        assertEquals(listOf(3L), BackupDedupe.duplicateConsultIds(listOf(drop, keep, different)))
+    }
+
+    @Test
+    fun duplicateWaterIdsKeepsSmallestId() {
+        val keep = WaterEntity(id = 2, at = 100, ml = 250)
+        val drop = WaterEntity(id = 9, at = 100, ml = 250)
+        val other = WaterEntity(id = 3, at = 100, ml = 500)
+        assertEquals(listOf(9L), BackupDedupe.duplicateWaterIds(listOf(drop, keep, other)))
+    }
+
     private fun history(
         id: Long,
         createdAt: Long,
@@ -82,5 +113,36 @@ class BackupDedupeTest {
         kcalMid = kcal,
         source = "test",
         createdAt = eatenAt
+    )
+
+    private fun memory(
+        id: Long,
+        category: String,
+        content: String,
+        firstSeenAt: Long = 1L,
+        lastSeenAt: Long = 1L
+    ) = MemoryEntity(
+        id = id,
+        category = category,
+        content = content,
+        source = "test",
+        firstSeenAt = firstSeenAt,
+        lastSeenAt = lastSeenAt,
+        mentions = 1,
+        status = "active"
+    )
+
+    private fun consult(
+        id: Long,
+        createdAt: Long,
+        title: String,
+        messagesJson: String
+    ) = ConsultSessionEntity(
+        id = id,
+        title = title,
+        messagesJson = messagesJson,
+        createdAt = createdAt,
+        updatedAt = createdAt,
+        pinned = false
     )
 }

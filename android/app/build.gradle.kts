@@ -27,8 +27,8 @@ android {
         buildConfigField("String", "DEV_AI_KEY", "\"\"")
         minSdk = 24
         targetSdk = 34
-        versionCode = 38
-        versionName = "1.3.32"
+        versionCode = 39
+        versionName = "1.3.33"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // 仅保留真机主流 ABI（arm64-v8a），去掉 x86/x86_64 与 armeabi 以减小体积

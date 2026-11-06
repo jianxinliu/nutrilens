@@ -20,6 +20,16 @@ object ToolText {
     private val DEC_ENTITY = Regex("&#(\\d{1,5});")
     private val HEX_ENTITY = Regex("&#x([0-9a-fA-F]{1,4});")
 
+    /**
+     * 把超长工具结果截到 [maxChars]，并追加显式截断说明，避免模型误以为看到了全文。
+     * 未超长时原样返回。截断说明本身不计入 [maxChars]，宁可略超也不静默裁切。
+     */
+    fun clipWithNotice(text: String, maxChars: Int): String {
+        if (text.length <= maxChars) return text
+        return text.take(maxChars).trimEnd() +
+            "\n（已截断，共 ${text.length} 字，当前展示前 $maxChars 字；后续内容未提供）"
+    }
+
     /** 去掉搜索/抓取结果里夹带的 HTML 标签与常见实体，避免把 <em>、<table> 之类原样显示到界面。 */
     fun cleanText(raw: String): String {
         if (raw.isBlank()) return ""

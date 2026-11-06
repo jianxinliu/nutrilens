@@ -24,6 +24,16 @@ object ChatContext {
     private const val ANSWER_CHARS = 70
 
     /**
+     * 摘要提权关键词：仅强事实词（过敏/疾病/孕哺等）。
+     * 不含「不吃/减脂/儿童/大豆」等高频口语，避免预算紧张时摘要退化成只留最早几轮。
+     */
+    internal val PRIORITY_KEYWORDS = listOf(
+        "过敏", "不耐受", "忌口", "不能吃", "乳糖", "麸质", "花生",
+        "怀孕", "孕期", "哺乳", "备孕", "糖尿病", "高血压",
+        "肾病", "痛风", "素食", "蛋奶", "海鲜"
+    )
+
+    /**
      * 压缩已经完成的对话历史（不包含正在进行的这一轮里的工具调用）：
      * - 去掉每轮的思考过程（reasoning）：一轮动辄上万字，对后续回答价值很小；实测不传回也不会报错；
      * - 去掉中间的工具调用与检索结果：结论和引用已写在最终回答里，检索原文动辄几千字；
@@ -59,15 +69,20 @@ object ChatContext {
         return out
     }
 
-    /** 把较早的若干轮压成一段摘要：每轮一行「问：… → 答：…」，超预算时从最早的开始丢。 */
+    /**
+     * 把较早的若干轮压成一段摘要：每轮一行「问：… → 答：…」。
+     * 超预算时优先保留含 [PRIORITY_KEYWORDS] 的问答（仍确定性：关键词集合固定）；
+     * 优先行与普通行都从新到旧填充，避免只留下最早几轮。同输入同输出，前缀缓存稳定。
+     */
     internal fun summaryText(droppedTurns: List<List<AiMessage>>, dropped: Int): String {
-        val lines = ArrayList<String>()
-        var used = 0
-        var omittedEarlier = 0
-        for (turn in droppedTurns.asReversed()) {
-            val q = turn.firstOrNull { it.role == "user" }?.content?.let { clean(it) }?.let { clip(it, QUESTION_CHARS) }
-            val a = turn.lastOrNull { it.role == "assistant" }?.content?.let { clean(it) }?.let { clip(it, ANSWER_CHARS) }
-            if (q.isNullOrBlank() && a.isNullOrBlank()) continue
+        data class Row(val index: Int, val line: String, val priority: Boolean)
+        val rows = ArrayList<Row>()
+        droppedTurns.forEachIndexed { idx, turn ->
+            val qRaw = turn.firstOrNull { it.role == "user" }?.content?.let { clean(it) }.orEmpty()
+            val aRaw = turn.lastOrNull { it.role == "assistant" }?.content?.let { clean(it) }.orEmpty()
+            if (qRaw.isBlank() && aRaw.isBlank()) return@forEachIndexed
+            val q = if (qRaw.isBlank()) null else clip(qRaw, QUESTION_CHARS)
+            val a = if (aRaw.isBlank()) null else clip(aRaw, ANSWER_CHARS)
             val line = buildString {
                 if (!q.isNullOrBlank()) append("问：").append(q)
                 if (!a.isNullOrBlank()) {
@@ -75,13 +90,27 @@ object ChatContext {
                     append("答：").append(a)
                 }
             }
-            if (used + line.length > SUMMARY_MAX_CHARS) { omittedEarlier++; continue }
-            lines.add(line)
-            used += line.length
+            val hay = qRaw + " " + aRaw
+            val priority = PRIORITY_KEYWORDS.any { hay.contains(it) }
+            rows += Row(idx, line, priority)
         }
+        // 优先行、普通行都从新到旧填，再按原时间序输出
+        val selected = linkedSetOf<Int>()
+        var used = 0
+        fun tryAdd(row: Row): Boolean {
+            if (row.index in selected) return false
+            if (used + row.line.length > SUMMARY_MAX_CHARS) return false
+            selected += row.index
+            used += row.line.length
+            return true
+        }
+        rows.filter { it.priority }.asReversed().forEach { tryAdd(it) }
+        rows.asReversed().forEach { tryAdd(it) }
+        val kept = rows.filter { it.index in selected }.sortedBy { it.index }.map { it.line }
+        val omittedEarlier = rows.size - kept.size
         val head = "（较早的 $dropped 轮对话已压缩为摘要，供你保持上下文）"
         val tail = if (omittedEarlier > 0) "\n…另有 $omittedEarlier 轮更早的问答已省略。" else ""
-        return head + "\n" + lines.asReversed().joinToString("\n") + tail
+        return head + "\n" + kept.joinToString("\n") + tail
     }
 
     /** 去掉 Markdown 标记、卡片行、换行，压成一行便于摘要。 */

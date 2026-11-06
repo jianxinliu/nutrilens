@@ -32,6 +32,15 @@
 - 关闭系统自动云备份（`allowBackup=false`），备份只通过应用内「导出备份」完成，API Key 不再随系统云备份迁移。
 - Android 12 及以上的设备到设备直传同样排除 DataStore（`data_extraction_rules.xml`），换机不会带走本机 API Key。
 
+### 改进
+- Agent 上下文（对照 ai-agent-book 第 2 章，仅 agent 层、无产品 UI）：
+  - 工具结果显式截断：`ToolText.clipWithNotice` 接到 SUMMARY/TOOL/FETCH 与 `get_scan` rawText，超长附「已截断…后续内容未提供」。
+  - 历史摘要关键词提权：`ChatContext.PRIORITY_KEYWORDS` 仅保留过敏/疾病/孕期等强事实词；预算紧张时优先行从新到旧填充。
+  - 会话状态栏：`SessionStatus` 累加本会话已检索/已读扫描等；注入位置在压缩历史之后，避免打坏历史前缀缓存。
+  - 会话成本软上限：`SessionCostGuard`（默认 0.80 元）达上限关联网、达 1.5× 降思考强度；说明同样放在历史之后。
+- 咨询上下文：第二条 system「今日饮食」改为「只含食物名与分类，不含热量估算」，与定性饮食记录一致。
+- 文档：新增 `docs/AGENT_CONTEXT.md`（请求顺序、压缩、截断、状态栏/成本、reset 硬约束）；`docs/agent-book-notes.md` 同步落地项与剩余建议。
+
 ## [1.3.32] — 2026-11-05
 
 ### 改进

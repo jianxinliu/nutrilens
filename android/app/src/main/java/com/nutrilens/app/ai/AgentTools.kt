@@ -207,7 +207,7 @@ class AgentTools(
             appendLine(line(h, SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)))
             appendLine("本地判断：${h.verdictTitle} —— ${h.verdictSummary}")
             appendLine("标签文字：")
-            append(h.rawText.take(1500))
+            append(ToolText.clipWithNotice(h.rawText, 1500))
         }
     }
 

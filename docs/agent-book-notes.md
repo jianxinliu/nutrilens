@@ -43,21 +43,21 @@
 
 **3. 前缀缓存：静态前缀不动，动态信息追加到末尾。**
 - 做法：书给三条硬结论——①系统提示词和工具定义一旦确定就不要改（改一个空格都会从首个不同 token 起失效）；②动态信息（时间、用户状态）永远追加到末尾，不要改 system；③用标准 API 消息格式，不要自己拼「USER:/ASSISTANT:」纯文本流。
-- 现状：项目已按缓存边界设计——`AgentPrompt.SYSTEM_PROMPT` 三类对话共用一份；`ai/AdvisorCapabilities.kt` 的 `note()` 作为第二条 system 消息放「本次能力」；`ChatContext.kt` 顶部注释明确写了「日期、标签数据不放进第一条系统消息」「reasoning_effort 一次对话内不变」。方向完全正确。
-- 建议：把缓存命中做成可观测指标，而不只是省钱。`AiClient.parseUsage()` 已经解析 `prompt_cache_hit_tokens` / `prompt_cache_miss_tokens` 写进 `AiUsage`，但没有在界面上体现。可在「用量」页（`ui/screens/UsageScreen.kt`）按会话显示命中率，作为回归指标。
-- 验证：同一会话连续追问，第 2 轮起命中率 > 0 且不随轮次下降；改一次动态内容位置（比如把日期塞回 system）应能观察到命中率掉到 0。
+- 现状：项目已按缓存边界设计——`AgentPrompt.SYSTEM_PROMPT` 三类对话共用一份；`ai/AdvisorCapabilities.kt` 的 `note()` 作为第二条 system 消息放「本次能力」；`MainViewModel.launchAi` 固定顺序为「静态 system → 第二条 system（能力说明 + MemoryDigest + MealDigest + ConsultDigest + 话题上下文 + 今天日期）→ `ChatContext.compact(history)`」；`ChatContext.kt` 顶部注释明确写了「日期、标签数据不放进第一条系统消息」「reasoning_effort 一次对话内不变」。方向完全正确。
+- 建议：用量页（`UsageScreen`）已展示**聚合**缓存命中率（`AiClient.parseUsage()` 写入的 hit/miss）；下一步做成**按会话**命中率与累计成本，便于回归时定位「哪一类对话把前缀打坏了」。
+- 验证：同一会话连续追问，第 2 轮起命中率 > 0 且不随轮次下降；改一次动态内容位置（比如把日期塞回第一条 system）应能观察到命中率掉到 0。
 
-**4. 把「丢弃式滑动窗口」升级为「摘要式压缩」。**
+**4. 历史压缩：确定性摘要 + 关键词提权（半 query-aware）已落地。**
 - 做法：书里实验 2-10 对比六种压缩策略，**「上下文感知压缩」（把查询意图纳入摘要）token 最少（约 4 万 vs 无压缩 16 万+）、完成迭代数最少**；直接丢弃会让关键事实消失、引发重复提问。书同时提醒：若 thinking 绑定前缀，「摘要旧轮 + 原样保留最近几轮」会失败，更稳的是整段压成一条摘要消息。
-- 现状：`ai/ChatContext.kt` 的 `compact()` 超过 `MAX_TURNS=8` 后只保留第一轮 + 最近 5 轮，中间直接插一句「（中间省略了 N 轮较早的问答）」+「好的。」，**那些轮次的信息是彻底丢失的**。它已经做了两件对缓存友好的事：去掉 reasoning / 工具消息、按 3 轮为步长移动省略点，但要害是「丢内容」而非「压内容」。
-- 建议：对将被省略的轮次，用一次低成本调用生成一条结构化摘要（保留：用户饮食目标/忌口过敏、已给出的结论与建议、用户明确的约束），把这条摘要放在固定位置（第一轮之后），使后续前缀仍稳定；本项目已剥离 reasoning，规避了书里说的 thinking 绑定陷阱。实现放在 `ChatContext.compact()` 的 `dropped` 分支，摘要生成放 repository 层便于缓存与测试。
-- 验证：构造 15 轮长对话，第 1 轮出现的「我对花生过敏」在第 14 轮仍被正确引用、不重复追问；整体 token/费用相对现状下降 ≥30%，命中率稳定。
+- 现状（2026-11-06 落地）：`ai/ChatContext.kt` 的 `compact()` 超过 `MAX_TURNS=8` 后保留第一轮 + 最近 `KEEP_RECENT_TURNS=5` 轮；`summaryText()` 压成确定性「问：… → 答：…」摘要，并用固定 `PRIORITY_KEYWORDS`（过敏/忌口/孕期/疾病等）在预算紧张时优先保留相关行，其余仍按时间填充；去掉 reasoning / 工具消息、按 3 轮步长移动省略点不变。同输入同输出，前缀缓存友好。`ChatContextTest` 覆盖摘要、确定性与关键词提权。
+- 建议：若仍不够，再对 dropped 轮次做一次低成本、可缓存的结构化 LLM 摘要（放在第一轮之后的固定位置）。本项目已剥离 reasoning，规避 thinking 绑定陷阱。
+- 验证：构造超预算长对话，靠前的「我对花生过敏」在摘要中仍出现；相对纯丢弃基线，关键短事实丢失率下降且命中率不掉。
 
-**5. Agent 状态栏：把确定性的运行状态用代码维护、作为末尾一条 user 消息追加。**
-- 做法：书里把「任务 TODO + 事件时间 + 环境状态摘要」提炼成显式状态，放在上下文末尾（利用位置偏好/Lost in the Middle）；关键警告是「模型几乎无条件相信状态栏」——状态必须由代码计算，不能让 LLM 现编。
-- 现状：项目已有雏形——`HealthAdvisorPrompt.contextMessage()` 把标签原文、本地评级、营养行、供能比、风险提示作为上下文注入；`MemoryDigest.build()`（`engine/Memory.kt`）把记忆压成带「相对时间 + 提及次数」的摘要。但「本会话已调用过哪些工具、已引用过哪些来源」没有显式状态，模型可能重复检索。
-- 建议：在会话内维护一个轻量状态栏消息（如「已检索：GB 28050-2011 钠限量（来源 x）；已读取扫描 #12」），追加在末尾，减少重复 web_search/fetch_url。注意把状态生成放在 `AiClient.converse()` 的工具循环里用代码累加，不要让模型自己总结。
-- 验证：同一事实在同一会话内不再触发第二次 `web_search`（工具调用计数下降），答案引用不重复。
+**5. Agent 状态栏：代码累加的「本会话已获取」放在压缩历史之后。**
+- 做法：书里把「任务 TODO + 事件时间 + 环境状态摘要」提炼成显式状态；关键警告是「模型几乎无条件相信状态栏」——状态必须由代码计算，不能让 LLM 现编。
+- 现状（2026-11-06 落地，review 后修正位置）：`ai/SessionStatus.kt` 按话题累加 web_search / fetch_url / get_scan 等；`launchAi` 顺序为：静态 system → 稳定动态 system（能力/记忆/饮食/咨询/话题/日期）→ `ChatContext.compact(history)` → **再追加** 状态栏 + 成本说明 system。状态栏每轮会增长，不能放进历史前缀，否则整段历史缓存失效。成功后 `ingest`；识别/产品咨询/清空/切换/删除会话时 `resetSessionAgentState`。不进产品 UI。
+- 建议：若重复检索仍多，可把高频「已读扫描 #id」再缩短成固定槽位，或在工具描述里加「先看状态栏」。
+- 验证：同一事实同会话内二次 `web_search`/`get_scan` 计数下降；长会话看 `ai_usage` 的 cacheHit，历史部分应能命中。
 
 ### 2.3 工具调用设计（书：第 4 章；第 2 章「工具定义」）
 
@@ -67,19 +67,19 @@
 - 建议：给 `web_search`、`lookup_additive` 各补一句反例（例：「常识不必检索」「添加剂库未收录时不要臆造，改为联网或说资料不足」）和一个调用示例；调试「模型选错工具」时优先改描述，别换模型（这是书里明确的排查顺序）。
 - 验证：固定 30 条问题，统计「选对工具/不需要工具却乱调」的比例，改描述后误选率下降。
 
-**7. 工具结果截断要显式，别静默截断。**
+**7. 工具结果截断要显式，别静默截断（已落地）。**
 - 做法：书里反复强调 read 类工具要支持 offset/limit，并在截断处明确写「已显示 1–200 行 / 共 5000 行，可 offset 续读」；静默截断会让模型误以为看到了全部。
-- 现状：`AiClient` 的 `SUMMARY_CHARS`、`TOOL_RESULT_CHARS`、`FETCH_RESULT_CHARS` 以及 `AgentTools.getScan()` 里 `h.rawText.take(1500)` 都是静默 `take`，模型无从知道被截断。
-- 建议：所有截断点追加一句「（已截断，共 N 字，可要求读取更多或指定范围）」，或给 `get_scan` 增加 `offset/limit` 参数。改动集中在 `AgentTools.getScan()` 和 `AiClient.runTool()` 的 `fetch_url` 分支。
-- 验证：构造超长配料文本，模型能感知「被截断」并主动请求更多，而不是基于残缺内容下结论。
+- 现状（2026-11-06 落地，review 后改文案）：`ToolText.clipWithNotice(text, maxChars)` 超长时追加「（已截断，共 N 字，当前展示前 M 字；后续内容未提供）」——**不**暗示已有 offset/limit。已接到 `AiClient` 的 SUMMARY/TOOL/FETCH 与 `AgentTools.getScan()` 的 rawText。`ToolTextTest` 覆盖。硬约束见 `docs/AGENT_CONTEXT.md`。
+- 建议：若模型仍基于残缺下结论，再给 `get_scan` 加 `offset/limit` 参数做真续读，并同步改截断文案。
+- 验证：超长配料/网页结果带显式截断提示；模型能感知「未看到后文」。
 
 ### 2.4 记忆系统（书：第 3 章「用户记忆系统」）
 
 **8. 记忆要「选择性提取 + 结构化存储 + 定期整理与遗忘」。**
 - 做法：书里三条提取规则是选择性 / 抽象化 / 结构化；存储分层（Simple Notes / Enhanced Notes / JSON Cards / Advanced JSON Cards）；并强调要有**重要性评分、摘要归档、抽象泛化**三层整理，以及 Mem0 式的写入消歧（ADD/UPDATE/DELETE/NOOP，风险是错误更新不可逆）。
-- 现状：项目已有 `data/MemoryEntity`（字段：category/content/source/firstSeenAt/lastSeenAt/mentions/status）、`MemoryDao`、`MemoryRepository`，Room 表 `memory`；7 个分类；`AgentTools.saveMemory()` 走 `onMemoryCandidate` 回调 → 界面 5 秒可撤销确认；`engine/Memory.kt` 的 `MemoryDigest` 能把记忆按分类 + 相对时间压成给模型看的摘要。**写入和召回做得不错，缺的是「整理/遗忘/冲突」闭环**——`MemoryDigest` 只是展示投影，不做去重合并与降级。
-- 建议：利用已有 `mentions`/`lastSeenAt` 做每日首次打开的低成本整理任务：①合并重复（同分类 + 内容高度相似）；②按提及频率、时间衰减、信息独特性打分，长期未提及的降级为「历史」而非直接删（保留审计，对齐书里「不可逆更新」的警告）；③写入冲突时优先「追加 + 标注」而非覆盖。建议新放在 `MemoryRepository` 或 `engine` 新增的 `MemoryConsolidator`，并补单测。
-- 验证：构造 30 条含重复/过期的记忆，整理后条数下降 ≥30%、关键条目（过敏、疾病）100% 保留、可撤销、单次整理成本低于设定阈值。
+- 现状（2026-11-06 复核）：写入/召回/整理闭环已落地——`MemoryEntity` + `MemoryRepository`；`AgentTools.saveMemory()` → 5 秒可撤销确认；`MemoryDigest` 按分类 + 相对时间压摘要；`engine/MemoryConsolidator.kt` 纯函数做合并（同分类重复/包含）、归档（`mentions<=1` 且 90 天未再提；健康/过敏/身体阶段永不归档）、冲突标注；`MemoryRepository.consolidate()` 落库，`MainViewModel.maybeTidyMemories()` 前台触发、最多每 6 小时一次，记忆页有「立即整理」。单测在 `MemoryRepositoryTest`。
+- 建议：下一步不是重做整理，而是 ①冲突从「标注」升级到用户可确认的 ADD/UPDATE/NOOP；②`MemoryDigest` 在预算紧张时对过敏/疾病/忌口提权（已有「每类至少一条」，可再对敏感分类加权重）。
+- 验证：30 条含重复/过期的记忆，整理后条数下降 ≥30%、过敏与疾病 100% 保留；冲突条目在界面可见且可人工确认。
 
 **9. 隐私：上云前做本地脱敏（端侧相关，书里只有间接参考）。**
 - 做法：书里实验 3-3 用本地 Ollama 小模型做 PII 检测脱敏再上云（JSON Schema 结构化、召回 >95%），是「端侧处理敏感信息」的间接做法；但书**没有专门讲移动端/端侧 agent 部署**，这一主题只能算「未系统涉及」。
@@ -103,24 +103,24 @@
 
 ### 2.6 成本控制（书：第 7 章「评估驱动的模型选型/成本」）
 
-**12. 成本按「稳定前缀 + 压缩历史」两条杠杆做，并设每会话成本上限。**
+**12. 成本按「稳定前缀 + 压缩历史」两条杠杆做，并设每会话成本上限（agent 层软上限已落地）。**
 - 做法：书里实验 7-4 八轮任务四组对照：仅稳定前缀 −28.3%、仅压缩历史 −17.5%、两者合用 −30.0%（**非线性不可相加**，因为压缩同时缩短了可命中缓存的前缀）；并建议设「每任务成本上限」防循环异常高额。
-- 现状：项目已同时做了稳定前缀（`AgentPrompt`/`AdvisorCapabilities`）和历史压缩（`ChatContext.compact`），方向对；`AiPricing` 按峰谷价估算并写入 `ai_usage`。但「本次会话累计成本」没有软上限提醒。
-- 建议：在 `AiClient.report()` 汇总的用量上，按会话累计并在接近阈值时提示或降级（例如关联网检索、切低思考强度）；不要新增依赖，用现有 `ai_usage` 数据即可。
-- 验证：8 轮会话相对未优化基线成本下降并可在 `UsageScreen` 看到记录；异常循环（反复调工具）不会产生离群高额账单。
+- 现状（2026-11-06 落地）：稳定前缀 + `ChatContext` 压缩仍在；另增 `ai/SessionCostGuard.kt`（默认软上限 0.80 元）：累计达上限关 `webSearch`，达 1.5× 再把思考降到 `low`；降级说明与状态栏一样写在 **history 之后的尾注**。`MainViewModel` 按话题累计 `costYuan`（含 ask/stop/fail）；识别重开/产品咨询/清空切换删除时重置。**不做 UsageScreen 产品 UI**（按会话命中率曲线仍待做）。硬约束见 `docs/AGENT_CONTEXT.md`。`SessionCostGuardTest` 覆盖。
+- 建议：若要可观测，再在用量页按会话拆命中率/费用；阈值可做成设置项。
+- 验证：异常循环不会无限联网；达阈值后请求侧 `canUseWebSearch` 为 false。
 
 ### 2.7 七个主题的命中速查（命中才写，未系统涉及则标注）
 
 | 主题 | 书中位置 | 本项目现状 | 结论 |
 |---|---|---|---|
-| 提示词工程与结构化输出 | 第 2 章「提示工程」、第 4 章「通用原则」 | `AgentPrompt` / `HealthAdvisorPrompt` / `LabelVision` 已较好 | 借鉴：Veto 禁项、描述反例/示例、显式截断 |
-| 上下文管理（压缩/摘要/滑动窗口/前缀缓存） | 第 2 章「KV Cache」「上下文压缩」 | 前缀缓存已做；滑动窗口「丢内容」 | 借鉴：摘要式压缩、命中率可观测 |
-| 工具调用设计（数量/描述/错误/多轮循环） | 第 2 章「工具定义」、第 4 章 | 6+2 工具、描述较好、`MAX_TOOL_ROUNDS=4` | 借鉴：描述补反例、截断显式化、成本上限 |
-| 记忆系统（短期/长期、召回、整理、隐私） | 第 3 章「用户记忆系统」 | Room `memory` + 5 秒撤销 + `MemoryDigest` | 借鉴：整理/遗忘/冲突闭环、本地脱敏 |
+| 提示词工程与结构化输出 | 第 2 章「提示工程」、第 4 章「通用原则」 | `AgentPrompt` / `HealthAdvisorPrompt` / `LabelVision` 已较好；工具截断显式化已做 | 可继续：Veto 禁项、描述反例/示例 |
+| 上下文管理（压缩/摘要/滑动窗口/前缀缓存） | 第 2 章「KV Cache」「上下文压缩」 | 前缀缓存 + 确定性摘要 + 关键词提权 + `SessionStatus`；用量页有聚合命中率 | 可继续：真 query-aware LLM 摘要、按会话命中率曲线 |
+| 工具调用设计（数量/描述/错误/多轮循环） | 第 2 章「工具定义」、第 4 章 | 按用途裁剪、`clipWithNotice`、`MAX_TOOL_ROUNDS=4`、`SessionCostGuard` | 可继续：描述补反例、`get_scan` offset/limit |
+| 记忆系统（短期/长期、召回、整理、隐私） | 第 3 章「用户记忆系统」 | Room `memory` + 撤销 + `MemoryDigest` + `MemoryConsolidator` | 借鉴：冲突确认 UI、敏感分类提权、本地脱敏 |
 | 规划与多步任务、反思/自我校验 | 第 1 章「设计模式」、第 9 章「轨迹验证」 | 单 Agent + 工具循环，无显式反思 | 部分适用：轮数预算、失败归因；不强加反思 |
-| 评测与回归测试 | 第 7 章（主题全覆盖）、第 9 章 | 87 单测 + OCR fixture，缺 AI 行为评测 | 借鉴：`AgentEvalTest` + Pass^k + 边界/保留集 |
-| 多 Agent 协作、成本控制 | 第 10 章、第 7 章「成本」 | 单 Agent；已有前缀+压缩+`AiPricing` | 多 Agent 不适用；成本可观测 |
-| 移动端 / 端侧 agent | 书**未系统涉及**（仅第 3 章本地 PII、第 6 章交互间接涉及） | 本地 ONNX OCR 兜底、本地规则引擎 | 仅借「上云前 PII 脱敏」一条 |
+| 评测与回归测试 | 第 7 章（主题全覆盖）、第 9 章 | 单测 + OCR fixture，缺 AI 行为评测 | 借鉴：`AgentEvalTest` + Pass^k + 边界/保留集 |
+| 多 Agent 协作、成本控制 | 第 10 章、第 7 章「成本」 | 单 Agent；前缀+压缩+`AiPricing`+会话软上限 | 多 Agent 不适用；UsageScreen 按会话曲线待做 |
+| 移动端 / 端侧 agent | 书**未系统涉及**（仅第 3 章本地 PII、第 6 章交互间接涉及） | 本地规则引擎（ONNX OCR 已移除） | 仅借「上云前 PII 脱敏」一条 |
 
 ## 三、暂不适用 / 成本过高的
 
@@ -131,13 +131,21 @@
 - **引入 MCP / 工具市场（第 4 章）**：当前工具少且全部内置，引入 MCP 会扩大信任边界（工具描述投毒、恶意服务器、同名遮蔽），没有对应收益。
 - **端侧大模型推理**：手机算力/电量不划算；保留本地 ONNX OCR 兜底与本地规则引擎即可，PII 用规则脱敏而非端侧大模型。
 
-## 四、值得进一步试验的 3–5 个点（每条给验收标准）
+## 四、值得进一步试验的点（每条给验收标准）
 
-1. **摘要式上下文压缩替代丢弃**（改 `ChatContext.compact()`）：验收——15 轮对话中，第 1 轮的关键事实（过敏/忌口/已给结论）在第 14 轮仍被正确引用；重复追问率下降；整体 token/费用相对现状下降 ≥30%；缓存命中率保持稳定不下降。
-2. **AI 行为回归评测集**（新增 `app/src/test/.../AgentEvalTest`）：验收——≥40 条固定用例覆盖卡片格式 / 引用纪律 / 特殊人群提示 / 工具选择；改动提示词后「边界集」提升且「保留集」零退化；可一条 Gradle 命令跑完，不依赖真实网络。
-3. **记忆整理与遗忘闭环**（`MemoryRepository` / 新增 `MemoryConsolidator`）：验收——30 条重复/过期记忆中，去重比例 ≥30%，过敏与疾病类条目 100% 保留，全部可撤销，单次整理成本低于设定阈值。
-4. **缓存命中率与每会话成本可观测**（`AiUsageEntity` + `UsageScreen`）：验收——用量页能按会话看到缓存命中率与累计成本曲线；连续追问命中率 > 0 且稳定；能对高成本会话给出提示。
-5. **上云前 PII 规则脱敏**（`AiClient.converse()` 组装消息前）：验收——含手机号/身份证/详细地址的输入，出站请求体不出现原值；正常健康问答误脱敏率 <5%。
+已落地、从试验清单移出（2026-11-06）：
+- 确定性历史摘要（`ChatContext`）+ **关键词提权**（半 query-aware）
+- 工具结果 **显式截断**（`ToolText.clipWithNotice`）
+- **会话状态栏**（`SessionStatus` → 第二条 system）
+- **会话成本软上限**（`SessionCostGuard` agent 层降级；不做 UsageScreen）
+- 聚合缓存命中率 UI、`MemoryConsolidator` 整理闭环
+
+仍可继续：
+
+1. **按会话缓存命中率 / 费用曲线（产品 UI）**（`AiUsage` + `UsageScreen`）：验收——能按会话看到命中率与累计成本；与 agent 层软上限互补，便于人工排查离群账单。
+2. **`get_scan` offset/limit 真续读**：验收——模型看到截断提示后能指定范围续读，而不只是「知道被截断」。
+3. **真 query-aware LLM 摘要**（dropped 轮次低成本结构化摘要）：验收——相对关键词规则，关键事实召回再提升且前缀仍稳定。
+4. **AI 行为回归评测集**（新增 `AgentEvalTest`）：验收——≥40 条固定用例覆盖卡片格式 / 引用纪律 / 特殊人群提示 / 工具选择；改提示词后「边界集」提升且「保留集」零退化；不依赖真实网络。
 
 ## 五、参考章节索引（章节名 + 仓库内相对路径）
 

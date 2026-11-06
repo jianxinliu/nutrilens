@@ -41,6 +41,12 @@ object AiClient {
     @Volatile var usageListener: ((AiCallRecord) -> Unit)? = null
 
     /**
+     * 对话失败/停止时回调本轮已发生费用（成功与 ask 暂停走 [ConverseResult.costYuan]）。
+     * 供会话成本软上限计入，避免只统计正常结束轮次。
+     */
+    @Volatile var failedConverseSpendListener: ((purpose: String, costYuan: Double) -> Unit)? = null
+
+    /**
      * 有些模型会把自己的工具入参在正文里再复述一遍（例如 {"category":"health","content":"…"}），
      * 这类整行 JSON 对用户没有意义，展示前去掉。
      */
@@ -166,7 +172,7 @@ object AiClient {
                     }
                     produced += final
                     onProgress(produced.toList())
-                    answer = ConverseResult(produced.toList(), null, box.truncated)
+                    answer = ConverseResult(produced.toList(), null, box.truncated, cost)
                 } else {
                     if (access == ToolPolicy.Access.UNAVAILABLE) {
                         throw IllegalStateException(
@@ -221,10 +227,12 @@ object AiClient {
                         onProgress(produced.toList())
                     }
                     if (askCall != null && askQuestions.isNotEmpty()) {
+                        val askCost = AiPricing.costYuan(settings.model, settings.isDeepSeek, total, started)
                         answer = ConverseResult(
                             produced.toList(),
                             AskRequest(askCall.id, askQuestions, history + produced),
-                            box.truncated
+                            box.truncated,
+                            askCost
                         )
                         break
                     }
@@ -235,7 +243,10 @@ object AiClient {
             answer!!
           }.onFailure { note = if (it is kotlinx.coroutines.CancellationException) "已停止" else (it.message ?: it.javaClass.simpleName) }
         } finally {
-            report(settings, purpose, total, started, ok, note)
+            val reported = report(settings, purpose, total, started, ok, note)
+            if (!ok && reported != null && reported > 0.0) {
+                runCatching { failedConverseSpendListener?.invoke(purpose, reported) }
+            }
         }
     }
 
@@ -635,7 +646,10 @@ object AiClient {
                             authority = r.optInt("authority", -1)
                         )
                         parsed += src
-                        summaries[url] = ToolText.cleanText(r.optString("summary").ifBlank { r.optString("snippet") }).take(SUMMARY_CHARS)
+                        summaries[url] = ToolText.clipWithNotice(
+                            ToolText.cleanText(r.optString("summary").ifBlank { r.optString("snippet") }),
+                            SUMMARY_CHARS
+                        )
                     }
                     // 只把可信度够、链接可用、站点不重复的结果展示给用户（低质结果点开常是 404 或跳转页）
                     val sources = parsed
@@ -653,7 +667,11 @@ object AiClient {
                             .put("summary", summaries[src.url].orEmpty()))
                     }
                     pending.copy(
-                        content = if (forModel.length() == 0) "没有可用的搜索结果。" else forModel.toString().take(TOOL_RESULT_CHARS),
+                        content = if (forModel.length() == 0) {
+                            "没有可用的搜索结果。"
+                        } else {
+                            ToolText.clipWithNotice(forModel.toString(), TOOL_RESULT_CHARS)
+                        },
                         sources = sources
                     )
                 }
@@ -663,7 +681,7 @@ object AiClient {
                     val obj = JSONObject(postWithRetry(settings, "/v1/tools/fetch", JSONObject().put("url", url)))
                     val title = ToolText.cleanText(obj.optString("title")).take(120)
                     pending.copy(
-                        content = ("# $title\n" + obj.optString("content")).take(FETCH_RESULT_CHARS),
+                        content = ToolText.clipWithNotice("# $title\n" + obj.optString("content"), FETCH_RESULT_CHARS),
                         sources = listOf(AiSource(title = title.ifBlank { url }, url = url))
                     )
                 }

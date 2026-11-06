@@ -31,6 +31,23 @@ class ToolTextTest {
         assertFalse(ToolText.isUsableUrl("javascript:void(0)"))
         assertFalse(ToolText.isUsableUrl("https://localhost"))
     }
+
+    @Test
+    fun clipWithNotice_keepsShortText() {
+        assertEquals("短文", ToolText.clipWithNotice("短文", 100))
+    }
+
+    @Test
+    fun clipWithNotice_appendsExplicitNotice() {
+        val raw = "配料".repeat(200)
+        val out = ToolText.clipWithNotice(raw, 40)
+        assertTrue(out.startsWith("配料".repeat(20).take(40).trimEnd()) || out.startsWith(raw.take(40).trimEnd()))
+        assertTrue(out.contains("已截断"))
+        assertTrue(out.contains("共 ${raw.length} 字"))
+        assertTrue(out.contains("前 40 字"))
+        assertTrue(out.contains("后续内容未提供"))
+        assertFalse(out.contains("指定范围"))
+    }
 }
 
 class ToolTextDisplayTitleTest {

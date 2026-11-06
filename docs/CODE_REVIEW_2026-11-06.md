@@ -2,7 +2,7 @@
 
 - 基线：`main` @ `41808ea`，versionName 1.3.31。
 - 方法：跑 `:engine:test`、`:app:testDebugUnitTest`、`:app:lintDebug`，再按模块做只读代码审查（AI 层 / 数据与备份 / ViewModel / 相机、UI、引擎）。
-- 状态：**第一批（H1/H2/H3/H9/H4/H5/M1/M2）已修复**，其余待处理；第二批方案见第六节。路径相对 `android/`；`app/` 指 `app/src/main/java/com/nutrilens/app/`，`engine/` 指 `engine/src/main/kotlin/com/nutrilens/engine/`。
+- 状态：**第一批、第二批已修复**；**第三批（M8–M17、H10）已修复**（代码 `f2c8b6a`、`a724fc7`、`3a16829`），M18 待决定。第二批方案与实现见第六节。路径相对 `android/`；`app/` 指 `app/src/main/java/com/nutrilens/app/`，`engine/` 指 `engine/src/main/kotlin/com/nutrilens/engine/`。
 - 核实标注：「已核实」为读代码确认；「推测」为竞态或需真机复现，修之前先写复现用例。
 
 ## 基线结果
@@ -107,6 +107,7 @@
 - 位置：`app/camera/CameraScanner.kt:65-69` `publishLiveFrame`，主线程绘制在 `:411`。
 - 问题：在 `liveExecutor` 线程 `recycle()` 旧帧时，主线程可能正在画这张图，报 `Canvas: trying to use a recycled bitmap`。
 - 修法：不手动 recycle，交给 GC；或在主线程替换引用后再回收。
+- 状态：**已修复（3a16829）**：`publishLiveFrame` 不再 recycle 旧帧，直接换引用交给 GC。
 
 ---
 
@@ -121,18 +122,18 @@
 | M5 | `autoTitleConsult` 在 persist 完成前读库，单轮会话永远没有自动标题 | `app/vm/MainViewModel.kt:1894`、`:2075` | 放到 persist 完成之后 | —— **已修复（e8bec7b）**：`persistConsult` 落库后再调用 `autoTitleConsult`
 | M6 | 识别入口无防重入、无 Job：连点识别两次、写两条历史；用户已返回，结果出来仍强制跳结果页 | `app/vm/MainViewModel.kt:2092`、`:2302`、`:2359`（跳转 `:2154`、`:2348`） | 用 processing 标志或 Job 守卫；返回时取消 | —— **已修复（e8bec7b）**：识别入口在 `processing` 为真时直接返回；离开页面时取消仍未做
 | M7 | `saveMeal` 无防重入，连点保存插两条餐食 | `app/vm/MainViewModel.kt:1361-1388` | 保存前置 saving 标志或先清空草稿 | —— **已修复（e8bec7b）**：`mealSaving` 单飞标志，`finally` 复位
-| M8 | 恢复备份时 provider/model 无条件覆盖，baseUrl 只在地址一致时恢复 → 配置失效；新设备 baseUrl 为空时 Key 永远恢复不了 | `app/data/Backup.kt:424-443` | 地址不一致时 provider/model 也保留本机值，并提示「服务地址未恢复，请确认」 |
-| M9 | `setAiSettings` 不写 `KEY_AI_PROMPT`，恢复的 customPrompt 被丢弃；`showThinking`/`answerStyle` 不导出不恢复 | `app/data/SettingsRepository.kt:45-59`、`app/data/Backup.kt:440` | 导入后单独 `setCustomPrompt`，补齐两个字段的导出与恢复 |
-| M10 | history 导出不带 `isSample`，换机恢复后示例记录以真实记录显示并挤掉最近记录 | `app/data/Backup.kt:111-123`、`:308-322` | 导出跳过 `isSample=1`，或带上字段并恢复 |
-| M11 | 导入峰值内存可能 >150MB（归档字节 + 图片 HashMap + 拷贝） | `app/data/Backup.kt:252-275` | 图片先流式解压到 `cacheDir` 临时文件，按需移动（与 H4 一起做） |
-| M12 | 从没备份过（`last==0`）时以最近一条记录为基准，每天记录的用户永远收不到每周提醒；未计入咨询与饮水 | `app/vm/MainViewModel.kt:681` | `last==0` 时用最早一条记录或安装时间 |
-| M13 | 相机权限永久拒绝后按钮无反应，无「去设置」入口；`hasPermission` 不在 `ON_RESUME` 刷新 | `app/ui/screens/ScanScreen.kt:101-113`、`:182`；`MealScanScreen.kt:90-97` | 用 `shouldShowRequestPermissionRationale` 区分，提供跳系统设置按钮，resume 时重查 |
-| M14 | 多图无张数上限，每张最长边 3200px（ARGB 约 30MB），五六张易 OOM；拍照峰值约 96MB | `ScanScreen.kt:116`、`:323`；`MealScanScreen.kt:88`、`:260`；`app/camera/CameraScanner.kt:216-217` | 张数上限（如 6）；缩略图另存小图 |
-| M15 | 饮食拍照页没有 30 秒空闲关相机，与 AGENTS.md 第 11 节功耗约定不一致 | `app/ui/screens/MealScanScreen.kt` | 复用 `ScanScreen` 的 `idleTick` 逻辑 |
-| M16 | 每进一次扫描页泄漏 2 个线程，executor 从不 shutdown | `app/camera/CameraScanner.kt:61-62` | `release()` 中 `shutdown()`，或改共享 executor |
-| M17 | provider 异步回调与 `release()` 竞态：页面退出后回调仍 `bindToLifecycle`，相机无人解绑（推测） | `app/camera/CameraScanner.kt:324-404` | controller 加 `released` 标志，绑定前检查 |
+| M8 | 恢复备份时 provider/model 无条件覆盖，baseUrl 只在地址一致时恢复 → 配置失效；新设备 baseUrl 为空时 Key 永远恢复不了 | `app/data/Backup.kt:424-443` | 地址不一致时 provider/model 也保留本机值，并提示「服务地址未恢复，请确认」 —— **已修复（f2c8b6a）**：抽 `EndpointPolicy.merge` 统一处理 provider/model/baseUrl/Key，地址不一致时全部保留本机值 |
+| M9 | `setAiSettings` 不写 `KEY_AI_PROMPT`，恢复的 customPrompt 被丢弃；`showThinking`/`answerStyle` 不导出不恢复 | `app/data/SettingsRepository.kt:45-59`、`app/data/Backup.kt:440` | 导入后单独 `setCustomPrompt`，补齐两个字段的导出与恢复 —— **已修复（f2c8b6a）**：`setAiSettings` 写入/清理自定义提示词，导出与恢复补齐 `showThinking`、`answerStyle` |
+| M10 | history 导出不带 `isSample`，换机恢复后示例记录以真实记录显示并挤掉最近记录 | `app/data/Backup.kt:111-123`、`:308-322` | 导出跳过 `isSample=1`，或带上字段并恢复 —— **已修复（f2c8b6a）**：导出并恢复 `isSample` 字段 |
+| M11 | 导入峰值内存可能 >150MB（归档字节 + 图片 HashMap + 拷贝） | `app/data/Backup.kt:252-275` | 图片先流式解压到 `cacheDir` 临时文件，按需移动（与 H4 一起做） —— **已修复（dc626fd）**：H4 流式导入 + `renameTo` 优先，峰值内存不再随图片总量增长 |
+| M12 | 从没备份过（`last==0`）时以最近一条记录为基准，每天记录的用户永远收不到每周提醒；未计入咨询与饮水 | `app/vm/MainViewModel.kt:681` | `last==0` 时用最早一条记录或安装时间 —— **已修复（f2c8b6a）**：以最早一条记录为基准 |
+| M13 | 相机权限永久拒绝后按钮无反应，无「去设置」入口；`hasPermission` 不在 `ON_RESUME` 刷新 | `app/ui/screens/ScanScreen.kt:101-113`、`:182`；`MealScanScreen.kt:90-97` | 用 `shouldShowRequestPermissionRationale` 区分，提供跳系统设置按钮，resume 时重查 —— **已修复（3a16829）**：抽 `rememberCameraPermissionState`（SharedPreferences 记录是否问过、`ON_RESUME` 重查），两个拍照页均提供「去系统设置」 |
+| M14 | 多图无张数上限，每张最长边 3200px（ARGB 约 30MB），五六张易 OOM；拍照峰值约 96MB | `ScanScreen.kt:116`、`:323`；`MealScanScreen.kt:88`、`:260`；`app/camera/CameraScanner.kt:216-217` | 张数上限（如 6）；缩略图另存小图 —— **部分修复（3a16829）**：标签最多 6 张、餐食最多 4 张，超限提示并忽略；「缩略图另存小图」未做（其余张数已受限），后续如仍见 OOM 再做落盘缩略图 |
+| M15 | 饮食拍照页没有 30 秒空闲关相机，与 AGENTS.md 第 11 节功耗约定不一致 | `app/ui/screens/MealScanScreen.kt` | 复用 `ScanScreen` 的 `idleTick` 逻辑 —— **已修复（3a16829）**：30 秒无操作自动关相机并提示 |
+| M16 | 每进一次扫描页泄漏 2 个线程，executor 从不 shutdown | `app/camera/CameraScanner.kt:61-62` | `release()` 中 `shutdown()`，或改共享 executor —— **已修复（3a16829）**：`release()` 关闭两个线程池，再次开启相机时 `ensureExecutors()` 重建 |
+| M17 | provider 异步回调与 `release()` 竞态：页面退出后回调仍 `bindToLifecycle`，相机无人解绑（推测） | `app/camera/CameraScanner.kt:324-404` | controller 加 `released` 标志，绑定前检查 —— **已修复（3a16829）**：`released` 置位后异步回调直接解绑返回，重新进入扫描页时复位 |
 | M18 | `usesCleartextTraffic="true"` 全局开启，http baseUrl 下 API Key 明文传输且无提示 | `AndroidManifest.xml:19` | 去掉，或用 `networkSecurityConfig` 只放行 localhost/局域网；设置页对 http 给警告 |
-| M19 | `fetch_url` / 非 SSE 响应整段读入内存再截断，大响应有 OOM 风险；URL 校验 `startsWith("http")` 偏宽 | `app/ai/AiClient.kt:414`、`:673` | 边读边限长（如 256KB）；解析 URL 校验 scheme |
+| M19 | `fetch_url` / 非 SSE 响应整段读入内存再截断，大响应有 OOM 风险；URL 校验 `startsWith("http")` 偏宽 | `app/ai/AiClient.kt:414`、`:673` | 边读边限长（如 256KB）；解析 URL 校验 scheme —— **已修复（a724fc7）**：非流式响应超过 4MB 报错；`UrlPolicy` 只放行公网 `http/https`，拒绝本机/内网/带凭据地址 |
 
 ---
 
@@ -175,7 +176,7 @@
 
 1. **第一批（小改动，各配单测）**：H1、H2、H3、H9、H4、H5、M1、M2 —— **已完成**（`af202a5`、`b4e7d3f`、`dc626fd`）。
 2. **第二批（并发与取消，涉及 `MainViewModel` / `AiClient` 结构）**：H6、H7、H8、M3–M7 —— **已实现**（`e8bec7b`），方案与实现差异见第六节。
-3. **第三批（备份恢复细节与相机）**：M8–M17、H10 —— 未开始。
+3. **第三批（备份恢复细节与相机）**：M8–M17、H10 —— **已完成**（`f2c8b6a`、`a724fc7`、`3a16829`）；M18 涉及是否允许明文 http，待决定。
 4. 低风险项随相关改动顺带处理。
 
 ---

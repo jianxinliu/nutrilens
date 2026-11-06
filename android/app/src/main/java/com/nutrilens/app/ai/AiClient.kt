@@ -710,6 +710,7 @@ object AiClient {
 
     private fun open(settings: AiSettings, path: String, readTimeoutMs: Int, connectTimeoutMs: Int = 15_000, root: Boolean = false): HttpURLConnection {
         require(settings.baseUrl.isNotBlank()) { "Base URL 不能为空" }
+        BaseUrlPolicy.validate(settings.baseUrl)?.let { throw IllegalArgumentException(it) }
         require(settings.model.isNotBlank()) { "模型名称不能为空" }
         return (URL(endpoint(settings, path, root)).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -735,7 +736,7 @@ object AiClient {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { readBounded(it, MAX_HTTP_BODY_CHARS) }.orEmpty()
             if (code == 408 || code == 429 || code >= 500) throw RetryableException("HTTP $code：${extractError(body)}")
             if (code !in 200..299) throw IllegalStateException("HTTP $code：${extractError(body)}")
             if (body.isBlank()) throw IllegalStateException("AI 返回为空")

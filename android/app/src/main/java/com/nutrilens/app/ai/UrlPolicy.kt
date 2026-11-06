@@ -23,7 +23,7 @@ internal object UrlPolicy {
         return null
     }
 
-    private fun isPrivateHost(host: String): Boolean {
+    internal fun isPrivateHost(host: String): Boolean {
         if (host == "::1" || host == "[::1]") return true
         if (host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) return true
         val parts = host.split('.')

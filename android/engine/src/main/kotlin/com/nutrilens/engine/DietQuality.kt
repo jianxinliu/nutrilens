@@ -214,8 +214,8 @@ object DietGroupRules {
                     AGE_REGEX.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { age ->
                         when {
                             age >= 65 -> groups += SpecialGroup.ELDERLY
-                            age >= 12 -> groups += SpecialGroup.TEEN
-                            age >= 1 -> groups += SpecialGroup.CHILD
+                            age in 12..17 -> groups += SpecialGroup.TEEN
+                            age in 1..11 -> groups += SpecialGroup.CHILD
                         }
                     }
                     if (PREGNANT_WORDS.any { text.contains(it) }) groups += SpecialGroup.PREGNANCY

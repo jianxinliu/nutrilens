@@ -181,6 +181,19 @@ class DietQualityTest {
     }
 
     @Test
+    fun `age bands are child 1-11 teen 12-17 adult 18-64 elderly 65+`() {
+        fun groupsFor(age: Int) = DietGroupRules.detect(listOf(mem(MemoryCategory.PROFILE, "$age 岁")))
+
+        assertEquals(setOf(SpecialGroup.CHILD), groupsFor(11))
+        assertEquals(setOf(SpecialGroup.TEEN), groupsFor(12))
+        assertEquals(setOf(SpecialGroup.TEEN), groupsFor(17))
+        assertTrue(groupsFor(18).isEmpty(), "18 岁是成人，不该命中青少年规则")
+        assertTrue(groupsFor(35).isEmpty())
+        assertTrue(groupsFor(64).isEmpty())
+        assertEquals(setOf(SpecialGroup.ELDERLY), groupsFor(65))
+    }
+
+    @Test
     fun `detect ignores family category and unrelated profile`() {
         assertTrue(DietGroupRules.detect(listOf(mem(MemoryCategory.FAMILY, "女儿 5 岁"))).isEmpty())
         assertTrue(DietGroupRules.detect(listOf(mem(MemoryCategory.PROFILE, "身高 175cm"))).isEmpty())

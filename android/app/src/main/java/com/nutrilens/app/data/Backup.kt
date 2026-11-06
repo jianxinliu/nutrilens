@@ -8,7 +8,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -29,19 +28,50 @@ object Backup {
     const val FORMAT = "nutrilens-backup"
     const val VERSION = 1
     const val DEFAULT_FILE_NAME = "nutrilens-backup.zip"
-    private const val MAX_ARCHIVE_BYTES = 50L * 1024 * 1024
-    private const val MAX_ENTRY_BYTES = 20L * 1024 * 1024
-    private const val MAX_EXPANDED_BYTES = 64L * 1024 * 1024
-    private const val MAX_IMAGE_BYTES = 48L * 1024 * 1024
-    private const val MAX_ENTRIES = 2_000
 
-    internal fun readArchiveBytes(input: InputStream, limit: Long = MAX_ARCHIVE_BYTES): ByteArray = input.readBounded(limit)
+    /** 单个非图片条目（backup.json 等）解压上限。 */
+    private const val MAX_ENTRY_BYTES = 20L * 1024 * 1024
+    /** 单个图片条目解压上限；照片是原图，留出较大余量。 */
+    private const val MAX_IMAGE_BYTES = 48L * 1024 * 1024
+    /**
+     * 解压总量兜底。备份体积由用户自己的数据量决定，早期按 64 MB 一刀切会把数据多的用户
+     * 挡在恢复流程之外，这里只作为防止异常归档写满磁盘的上限。
+     */
+    private const val MAX_EXPANDED_BYTES = 4L * 1024 * 1024 * 1024
+    private const val MAX_ENTRIES = 10_000
+
+    /** 一次导出要写出的内容。先收集文件引用，写 zip 时再流式读取，避免整包进内存。 */
+    internal data class ExportData(
+        val rootJson: String,
+        val images: List<ExportImage>,
+        val counts: ExportCounts
+    )
+
+    internal data class ExportImage(val name: String, val file: File)
+
+    /** 本次导出包含的记录条数，用于增量备份的空包判断与提示。 */
+    data class ExportCounts(
+        val history: Int = 0,
+        val meals: Int = 0,
+        val consults: Int = 0,
+        val water: Int = 0,
+        val memories: Int = 0
+    ) {
+        val total: Int get() = history + meals + consults + water + memories
+    }
+
+    /** 读取归档的结果：backup.json 原文 + 已解压到临时目录的图片。 */
+    internal class ParsedArchive(
+        val rootJson: String,
+        val images: Map<String, File>,
+        val expandedBytes: Long
+    )
 
     /**
      * 写入系统「下载」目录下的 NutriLens 子目录，返回给用户看的相对路径。
      * Android 10 及以上用 MediaStore，无需存储权限；更早版本退回应用专属外部目录（同样无需权限）。
      */
-    fun writeToDownloads(context: Context, bytes: ByteArray, fileName: String): String {
+    fun writeToDownloads(context: Context, fileName: String, write: (java.io.OutputStream) -> Unit): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
@@ -53,7 +83,7 @@ object Backup {
             val uri: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("无法在下载目录创建备份文件")
             try {
-                resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                resolver.openOutputStream(uri)?.use { write(it) }
                     ?: throw IllegalStateException("无法写入下载目录的备份文件")
             } catch (t: Throwable) {
                 runCatching { resolver.delete(uri, null, null) }
@@ -66,7 +96,7 @@ object Backup {
         }
         val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "NutriLens").apply { mkdirs() }
         val file = File(dir, fileName)
-        file.writeBytes(bytes)
+        java.io.FileOutputStream(file).use(write)
         return file.absolutePath
     }
 
@@ -86,8 +116,8 @@ object Backup {
         val skippedWater: Int = 0
     )
 
-    suspend fun export(
-        context: Context,
+    /** 收集要导出的数据（不写文件）。增量备份若 counts.total == 0，调用方可直接跳过写文件。 */
+    internal suspend fun collect(
         historyDao: HistoryDao,
         memoryDao: MemoryDao,
         mealDao: MealDao,
@@ -96,7 +126,7 @@ object Backup {
         settings: SettingsRepository,
         includeApiKey: Boolean,
         since: Long = 0L
-    ): ByteArray {
+    ): ExportData {
         // since > 0 时只导出该时间点之后新增的记录、餐食、咨询与记忆（增量备份）
         val history = historyDao.observeAll().first().filter { it.createdAt > since }
         val memories = memoryDao.allActive().filter { maxOf(it.firstSeenAt, it.lastSeenAt) > since }
@@ -193,53 +223,88 @@ object Backup {
             put("settings", settingsObj)
         }
 
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            zip.putNextEntry(ZipEntry("backup.json"))
-            zip.write(root.toString().toByteArray(Charsets.UTF_8))
-            zip.closeEntry()
-            imageEntries.forEach { (name, file) ->
-                zip.putNextEntry(ZipEntry("images/$name"))
-                file.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
-            }
-        }
-        return out.toByteArray()
+        return ExportData(
+            rootJson = root.toString(),
+            images = imageEntries.map { (name, file) -> ExportImage(name, file) },
+            counts = ExportCounts(
+                history = history.size,
+                meals = meals.size,
+                consults = consults.size,
+                water = water.size,
+                memories = memories.size
+            )
+        )
     }
 
-    /** 预读 zip 里的记录+记忆条数，用于「没有新增内容」的判断。 */
-    fun peekCounts(bytes: ByteArray): Int {
-        require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件超过 ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB 限制" }
-        var n = 0
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+    /** 流式写出 zip。不设归档体积上限：备份大小只应受本机数据量限制。 */
+    internal fun writeZip(data: ExportData, out: java.io.OutputStream) {
+        val zip = ZipOutputStream(out)
+        zip.putNextEntry(ZipEntry("backup.json"))
+        zip.write(data.rootJson.toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+        data.images.forEach { image ->
+            zip.putNextEntry(ZipEntry("images/${image.name}"))
+            image.file.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
+        // 不 close：底层流由调用方管理（MediaStore / 文件选择器 / 临时文件）
+        zip.finish()
+        zip.flush()
+    }
+
+    /**
+     * 单遍读取归档：backup.json 读进内存，图片直接解压到 [tempDir]，避免把整包图片同时放进内存。
+     * 调用方负责在导入结束后删除 [tempDir]。
+     */
+    internal fun readArchive(input: InputStream, tempDir: File): ParsedArchive {
+        require(tempDir.isDirectory || tempDir.mkdirs()) { "无法创建备份临时目录：${tempDir.absolutePath}" }
+        var rootJson: String? = null
+        val images = LinkedHashMap<String, File>()
+        var expanded = 0L
+
+        fun account(bytes: Int) {
+            expanded += bytes
+            require(expanded <= MAX_EXPANDED_BYTES) { "备份解压后超过限制" }
+        }
+
+        ZipInputStream(input).use { zip ->
+            var entry = zip.nextEntry
             var count = 0
-            var total = 0L
-            var e = zip.nextEntry
-            while (e != null) {
+            while (entry != null) {
                 count++
                 require(count <= MAX_ENTRIES) { "备份文件条目过多（最多 $MAX_ENTRIES 个）" }
-                if (e.name == "backup.json") {
-                    val data = zip.readBounded(MAX_ENTRY_BYTES) { total += it; require(total <= MAX_EXPANDED_BYTES) { "备份解压后超过限制" } }
-                    val o = JSONObject(String(data, Charsets.UTF_8))
-                    n = (o.optJSONArray("history")?.length() ?: 0) +
-                        (o.optJSONArray("meals")?.length() ?: 0) +
-                        (o.optJSONArray("consults")?.length() ?: 0) +
-                        (o.optJSONArray("water")?.length() ?: 0) +
-                        (o.optJSONArray("memories")?.length() ?: 0)
-                } else if (!e.isDirectory) {
-                    val limit = if (e.name.startsWith("images/")) MAX_IMAGE_BYTES else MAX_ENTRY_BYTES
-                    zip.readBounded(limit) { total += it; require(total <= MAX_EXPANDED_BYTES) { "备份解压后超过限制" } }
+                val name = entry.name
+                if (!entry.isDirectory) {
+                    when {
+                        name == "backup.json" -> {
+                            rootJson = String(zip.readBounded(MAX_ENTRY_BYTES, ::account), Charsets.UTF_8)
+                        }
+                        name.startsWith("images/") -> {
+                            val imageName = name.removePrefix("images/").takeIf { it.isNotBlank() }
+                            if (imageName != null) {
+                                // 图片直接落到临时目录，导入时再拷到 filesDir
+                                val file = File(tempDir, File(imageName).name)
+                                file.outputStream().use { out -> zip.copyBoundedTo(out, MAX_IMAGE_BYTES, ::account) }
+                                images[imageName] = file
+                            } else {
+                                zip.copyBoundedTo(null, MAX_ENTRY_BYTES, ::account)
+                            }
+                        }
+                        else -> zip.copyBoundedTo(null, MAX_ENTRY_BYTES, ::account)
+                    }
                 }
                 zip.closeEntry()
-                e = zip.nextEntry
+                entry = zip.nextEntry
             }
         }
-        return n
+        val json = rootJson ?: throw IllegalArgumentException("不是有效的备份文件：缺少 backup.json")
+        return ParsedArchive(json, images, expanded)
     }
 
+    /** 从流里恢复（新增语义；内容键去重）。图片先落到缓存临时目录，结束后删除。 */
     suspend fun import(
         context: Context,
-        bytes: ByteArray,
+        input: InputStream,
         historyDao: HistoryDao,
         memoryDao: MemoryDao,
         mealDao: MealDao,
@@ -247,43 +312,53 @@ object Backup {
         waterDao: WaterDao,
         settings: SettingsRepository
     ): Stats {
-        require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件超过 ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB 限制" }
-        var root: JSONObject? = null
-        val images = HashMap<String, ByteArray>()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-            var entry: ZipEntry? = zip.nextEntry
-            var count = 0
-            var total = 0L
-            while (entry != null) {
-                count++
-                require(count <= MAX_ENTRIES) { "备份文件条目过多（最多 $MAX_ENTRIES 个）" }
-                val name = entry.name
-                if (!entry.isDirectory) {
-                    val limit = if (name.startsWith("images/")) MAX_IMAGE_BYTES else MAX_ENTRY_BYTES
-                    val data = zip.readBounded(limit) {
-                        total += it
-                        require(total <= MAX_EXPANDED_BYTES) { "备份解压后超过限制" }
-                    }
-                    when {
-                        name == "backup.json" -> root = JSONObject(String(data, Charsets.UTF_8))
-                        name.startsWith("images/") -> images[name.removePrefix("images/")] = data
-                    }
-                }
-                zip.closeEntry()
-                entry = zip.nextEntry
-            }
+        val tempDir = File(context.cacheDir, "backup-import-${System.currentTimeMillis()}")
+        return try {
+            importArchive(
+                context = context,
+                archive = readArchive(input, tempDir),
+                historyDao = historyDao,
+                memoryDao = memoryDao,
+                mealDao = mealDao,
+                consultDao = consultDao,
+                waterDao = waterDao,
+                settings = settings
+            )
+        } finally {
+            tempDir.deleteRecursively()
         }
-        val obj = root ?: throw IllegalArgumentException("不是有效的备份文件：缺少 backup.json")
+    }
+
+    private suspend fun importArchive(
+        context: Context,
+        archive: ParsedArchive,
+        historyDao: HistoryDao,
+        memoryDao: MemoryDao,
+        mealDao: MealDao,
+        consultDao: ConsultSessionDao,
+        waterDao: WaterDao,
+        settings: SettingsRepository
+    ): Stats {
+        val obj = JSONObject(archive.rootJson)
         require(obj.optString("format") == FORMAT) { "不是本应用的备份文件" }
         require(obj.optInt("version", 0) <= VERSION) { "备份文件版本过新，请先升级应用" }
 
+        // 同一条记录可能重复引用同一张图片，这里按「子目录 + 文件名」复用已恢复的路径
+        val restoredImages = HashMap<String, String>()
+
         fun restoreImage(name: String?, subdirectory: String): String? {
             if (name.isNullOrBlank()) return null
-            val data = images[name] ?: return null
+            val cacheKey = "$subdirectory/$name"
+            restoredImages[cacheKey]?.let { return it }
+            val source = archive.images[name] ?: return null
             val dir = File(context.filesDir, subdirectory).apply { mkdirs() }
             val f = File(dir, "restored_${System.currentTimeMillis()}_${File(name).name}")
-            f.writeBytes(data)
-            return f.absolutePath
+            // 临时目录与 filesDir 在同一分区，优先移动而不是复制，避免导入时图片占两份磁盘
+            val moved = runCatching { source.renameTo(f) }.getOrDefault(false)
+            if (!moved) {
+                source.inputStream().use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            }
+            return f.absolutePath.also { restoredImages[cacheKey] = it }
         }
 
         var historyCount = 0
@@ -516,8 +591,15 @@ object Backup {
 private fun JSONObject.optNullableDouble(name: String): Double? =
     if (!has(name) || isNull(name)) null else optDouble(name).takeIf(Double::isFinite)
 
+/** 有上限地读取一个 zip 条目，可同时累计整体解压量。 */
 private fun InputStream.readBounded(limit: Long, onBytes: (Int) -> Unit = {}): ByteArray {
     val out = ByteArrayOutputStream()
+    copyBoundedTo(out, limit, onBytes)
+    return out.toByteArray()
+}
+
+/** 有上限地复制/丢弃一个 zip 条目；[out] 为 null 时只读取并计数。 */
+private fun InputStream.copyBoundedTo(out: java.io.OutputStream?, limit: Long, onBytes: (Int) -> Unit = {}) {
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     var count = 0L
     while (true) {
@@ -526,7 +608,6 @@ private fun InputStream.readBounded(limit: Long, onBytes: (Int) -> Unit = {}): B
         count += read
         require(count <= limit) { "备份内容超过 ${limit / 1024 / 1024} MB 限制" }
         onBytes(read)
-        out.write(buffer, 0, read)
+        out?.write(buffer, 0, read)
     }
-    return out.toByteArray()
 }

@@ -12,9 +12,13 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
+    <!-- allowBackup=false：关闭系统自动云备份，备份只通过应用内「导出备份」完成，
+         避免数据被系统自动上传到用户的云盘。Android 12 起设备直传不受 allowBackup
+         影响，因此再用 dataExtractionRules 排除 DataStore（含 API Key）。 -->
     <application
         android:name=".NutriLensApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:largeHeap="true"
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"

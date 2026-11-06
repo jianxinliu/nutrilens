@@ -107,6 +107,9 @@ object MemoryConsolidator {
                     val na = normalized[a]
                     val nb = normalized[b]
                     if (na.isEmpty() || nb.isEmpty()) continue
+                    // 相反说法（吃牛肉 / 不吃牛肉）在字面上互为包含，若在此合并，
+                    // 后续冲突检测就再也看不到这对矛盾，因此合并阶段直接跳过。
+                    if (isOpposite(na, nb)) continue
                     if (na == nb) {
                         union(a, b)
                     } else if (na.length >= nb.length && na.contains(nb) && nb.length >= 3) {

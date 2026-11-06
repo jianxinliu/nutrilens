@@ -348,6 +348,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val waterDao = application.waterDao
     private val customStandardDao = application.customStandardDao
     private val consultMutex = kotlinx.coroutines.sync.Mutex()
+    // 由 IO 线程的持久化协程写入，主线程读取，加 @Volatile 保证可见性
+    @Volatile
     private var consultSessionId: Long? = null
     private val _currentConsultId = MutableStateFlow<Long?>(null)
     val currentConsultId: StateFlow<Long?> = _currentConsultId.asStateFlow()
@@ -599,6 +601,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val hasNew = runCatching {
                 historyDao.observeAll().first().any { it.createdAt > since } ||
                     mealDao.observeAll().first().any { it.createdAt > since } ||
+                    consultDao.observeAll().first().any { it.updatedAt > since } ||
+                    waterDao.observeAll().first().any { it.at > since } ||
                     memoryDao.allActive().any { maxOf(it.firstSeenAt, it.lastSeenAt) > since }
             }.getOrDefault(true)
             withContext(Dispatchers.Main) {
@@ -613,19 +617,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
-                val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                val data = com.nutrilens.app.data.Backup.collect(
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
                 )
-                val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
-                if (incremental && root == 0) {
+                if (incremental && data.counts.total == 0) {
                     // 系统文件选择器已经建了一个空文件，这里删掉，避免留下空备份
                     runCatching { application.contentResolver.delete(uri, null, null) }
                     return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
                 }
-                application.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: throw IllegalStateException("无法写入所选文件")
+                try {
+                    application.contentResolver.openOutputStream(uri)?.use { out ->
+                        com.nutrilens.app.data.Backup.writeZip(data, out)
+                    } ?: throw IllegalStateException("无法写入所选文件")
+                } catch (t: Throwable) {
+                    // 中途失败时所选位置会留下半个 zip；删掉它，避免用户把它当成可用备份
+                    runCatching { application.contentResolver.delete(uri, null, null) }
+                    throw t
+                }
                 settings.setLastBackupAt(System.currentTimeMillis())
-                if (incremental) "已导出增量备份（$root 条新增）" else "已导出完整备份"
+                if (incremental) "已导出增量备份（${data.counts.total} 条新增）" else "已导出完整备份"
             }.getOrElse { "导出失败：${it.message}" }
             withContext(Dispatchers.Main) {
                 showMessage(msg, if (msg.startsWith("导出失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 4000L)
@@ -641,19 +651,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
-                val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                val data = com.nutrilens.app.data.Backup.collect(
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
                 )
-                val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
-                if (incremental && root == 0) {
+                if (incremental && data.counts.total == 0) {
                     return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
                 }
                 val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.CHINA)
                     .format(java.util.Date())
                 val fileName = if (incremental) "nutrilens-增量-$stamp.zip" else "nutrilens-backup-$stamp.zip"
-                val path = com.nutrilens.app.data.Backup.writeToDownloads(application, bytes, fileName)
+                val path = com.nutrilens.app.data.Backup.writeToDownloads(application, fileName) { out ->
+                    com.nutrilens.app.data.Backup.writeZip(data, out)
+                }
                 settings.setLastBackupAt(System.currentTimeMillis())
-                if (incremental) "已导出增量备份（$root 条新增）到 $path" else "已导出完整备份到 $path"
+                if (incremental) "已导出增量备份（${data.counts.total} 条新增）到 $path" else "已导出完整备份到 $path"
             }.getOrElse { "导出失败：${it.message}" }
             withContext(Dispatchers.Main) {
                 showMessage(msg, if (msg.startsWith("导出失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 5000L)
@@ -695,10 +706,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val input = application.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("无法读取所选文件")
-                val bytes = input.use { com.nutrilens.app.data.Backup.readArchiveBytes(it) }
-                val st = com.nutrilens.app.data.Backup.import(
-                    application, bytes, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
-                )
+                val st = input.use {
+                    com.nutrilens.app.data.Backup.import(
+                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
+                    )
+                }
                 val purged = purgeDuplicateRecordsInternal()
                 settings.setBackupDedupeVersion(com.nutrilens.app.data.SettingsRepository.CURRENT_BACKUP_DEDUPE_VERSION)
                 buildString {
@@ -838,9 +850,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 模型请求记住一条信息：先入队，等本轮回答呈现完再显示确认卡（5 秒无操作自动写入）。 */
     private fun offerMemory(category: String, content: String) {
         if (!memoryEnabled.value) return
-        val id = "${System.currentTimeMillis()}-${_pendingMemories.value.size + memoryBacklog.size}"
-        memoryBacklog.addLast(PendingMemory(id, category, content, CONFIRM_SECONDS))
-        if (!aiBusy()) flushMemoryBacklog()
+        // 工具回调在 IO 线程上执行；队列与确认卡都只在主线程改动，避免并发写丢条目
+        viewModelScope.launch {
+            val id = "${System.currentTimeMillis()}-${_pendingMemories.value.size + memoryBacklog.size}"
+            memoryBacklog.addLast(PendingMemory(id, category, content, CONFIRM_SECONDS))
+            if (!aiBusy()) flushMemoryBacklog()
+        }
     }
 
     /** 把排队中的记忆确认卡放出来（回答结束后调用）。 */
@@ -1365,26 +1380,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(error = "请至少记录一样食物再保存") }
             return
         }
+        // 连点「保存」只写一条：插入返回前草稿还在，第二次点击会再插一条
+        if (mealSaving) return
+        mealSaving = true
         viewModelScope.launch(Dispatchers.IO) {
-            val editingId = draft.editingMealId
-            val entity = MealEntity(
-                id = editingId ?: 0L,
-                eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
-                itemsJson = MealItemsCodec.encode(foods, draft.review),
-                source = "ai_review",
-                createdAt = editingId?.let { id -> runCatching { mealDao.findById(id)?.createdAt }.getOrNull() }
-                    ?: System.currentTimeMillis()
-            )
-            val saveResult = if (editingId != null) {
-                runCatching { mealDao.update(entity) }.map { editingId }
-            } else {
-                runCatching { mealDao.insert(entity) }
+            try {
+                val editingId = draft.editingMealId
+                val entity = MealEntity(
+                    id = editingId ?: 0L,
+                    eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
+                    itemsJson = MealItemsCodec.encode(foods, draft.review),
+                    source = "ai_review",
+                    createdAt = editingId?.let { id -> runCatching { mealDao.findById(id)?.createdAt }.getOrNull() }
+                        ?: System.currentTimeMillis()
+                )
+                val saveResult = if (editingId != null) {
+                    runCatching { mealDao.update(entity) }.map { editingId }
+                } else {
+                    runCatching { mealDao.insert(entity) }
+                }
+                saveResult.onSuccess {
+                    _mealDraft.value = null
+                    _ui.update { it.copy(screen = Screen.MEAL, error = if (editingId != null) "已更新餐食记录" else "已保存餐食记录") }
+                    refreshDayReview()
+                }.onFailure { t -> _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") } }
+            } finally {
+                mealSaving = false
             }
-            saveResult.onSuccess {
-                _mealDraft.value = null
-                _ui.update { it.copy(screen = Screen.MEAL, error = if (editingId != null) "已更新餐食记录" else "已保存餐食记录") }
-                refreshDayReview()
-            }.onFailure { t -> _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") } }
         }
     }
 
@@ -1694,6 +1716,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 每个话题一个进行中的请求，清空或重新生成时取消旧请求。 */
     private val aiJobs = HashMap<AiTopic, Job>()
 
+    /** 每个话题的回答代号：新请求自增，旧协程的进度/结果写入前比对，避免晚到的回答覆盖新对话。 */
+    private val aiGeneration = java.util.concurrent.ConcurrentHashMap<AiTopic, Int>()
+
+    /** 咨询会话代号：新建、切换、清空、删除当前会话时自增，旧请求不会写进新会话。 */
+    @Volatile
+    private var consultEpoch = 0
+
+    /** 正在保存餐食：连续点击「保存」时只执行一次。 */
+    @Volatile
+    private var mealSaving = false
+
+    /** 产品解读任务：重新识别后取消上一次，避免旧解读覆盖新记录。 */
+    private var productReviewJob: Job? = null
+
+    private fun nextAiGeneration(t: AiTopic): Int = aiGeneration.merge(t, 1, Int::plus) ?: 1
+
+    private fun isCurrentAiGeneration(t: AiTopic, generation: Int): Boolean = aiGeneration[t] == generation
+
     fun generateAiInterpretation() {
         val t = _aiTopic.value
         val chat = chatFlow(t)
@@ -1798,6 +1838,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun stopAi() {
         val t = _aiTopic.value
         aiJobs.remove(t)?.cancel()
+        // 取消后仍可能有一帧进度或结果在途：代号自增，晚到的写入会被丢弃
+        nextAiGeneration(t)
         chatFlow(t).update { it.copy(loading = false, streaming = emptyList(), error = "已停止生成") }
         flushMemoryBacklog()
     }
@@ -1808,6 +1850,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         chatFlow(t).value = AiChatState()
         // 清空即开始一段新对话：旧会话已随每条消息落盘，这里只断开当前会话。
         if (t == AiTopic.GENERAL) {
+            consultEpoch++
             consultSessionId = null
             _currentConsultId.value = null
         }
@@ -1816,6 +1859,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 开始一段新的咨询对话。 */
     fun newConsult() {
         aiJobs.remove(AiTopic.GENERAL)?.cancel()
+        consultEpoch++
         _aiTopic.value = AiTopic.GENERAL
         _generalAi.value = AiChatState()
         consultSessionId = null
@@ -1827,6 +1871,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 打开历史会话。 */
     fun openConsultSession(id: Long) {
         aiJobs.remove(AiTopic.GENERAL)?.cancel()
+        consultEpoch++
         viewModelScope.launch {
             val s = runCatching { consultDao.findById(id) }.getOrNull() ?: return@launch
             _aiTopic.value = AiTopic.GENERAL
@@ -1842,6 +1887,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { consultDao.deleteById(id) }
             if (consultSessionId == id) {
+                consultEpoch++
                 consultSessionId = null
                 _currentConsultId.value = null
                 _generalAi.value = AiChatState()
@@ -1855,23 +1901,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (messages.isEmpty()) return
         val json = com.nutrilens.app.ai.ConsultChatCodec.encode(messages)
         val now = System.currentTimeMillis()
+        // 在发起协程前记下归属：协程可能在新会话后结束，不能让它改写当前会话指针
+        val sessionId = consultSessionId
+        val epoch = consultEpoch
         viewModelScope.launch(Dispatchers.IO) {
             consultMutex.withLock {
                 runCatching {
-                    val id = consultSessionId
-                    if (id == null) {
+                    val id = if (sessionId == null) {
                         val newId = consultDao.insert(
                             com.nutrilens.app.data.ConsultSessionEntity(
                                 title = consultTitle(messages), messagesJson = json,
                                 createdAt = now, updatedAt = now
                             )
                         )
-                        consultSessionId = newId
-                        _currentConsultId.value = newId
+                        if (epoch == consultEpoch) {
+                            consultSessionId = newId
+                            _currentConsultId.value = newId
+                        }
+                        newId
                     } else {
-                        val cur = consultDao.findById(id) ?: return@runCatching
+                        val cur = consultDao.findById(sessionId) ?: return@runCatching
                         consultDao.update(cur.copy(messagesJson = json, updatedAt = now))
+                        sessionId
                     }
+                    // 等消息落库后再生成标题，否则标题用的还是旧内容
+                    autoTitleConsult(id)
                 }
             }
         }
@@ -1989,34 +2043,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun launchAi(t: AiTopic, replayOverride: List<com.nutrilens.app.ai.AiMessage>? = null) {
         val chat = chatFlow(t)
         aiJobs.remove(t)?.cancel()
-        if (t == AiTopic.GENERAL) { persistConsult(); consultSessionId?.let(::autoTitleConsult) }
+        // 本次请求的代号：停止或下一次提问后，旧协程晚到的进度与结果都不再写状态
+        val generation = nextAiGeneration(t)
+        if (t == AiTopic.GENERAL) persistConsult()
         aiJobs[t] = viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrDefault(AiSettings())
             if (!cfg.isConfigured) {
-                chat.update { it.copy(loading = false, error = "尚未配置 AI Provider，请到「设置」中配置后再试。") }
+                if (isCurrentAiGeneration(t, generation)) {
+                    chat.update { it.copy(loading = false, error = "尚未配置 AI Provider，请到「设置」中配置后再试。") }
+                }
                 return@launch
             }
             val history = chat.value.messages
-            if (replayOverride != null) {
-                val res = AiClient.converse(cfg.copy(temperature = AiParams.temperature(purposeOf(t), cfg.temperature)), replayOverride, purposeOf(t), agentTools) { partial ->
-                    chat.update { it.copy(streaming = partial) }
-                }
-                res.onSuccess { out ->
-                    chat.update { s ->
-                        s.copy(loading = false, error = null, streaming = emptyList(),
-                            messages = s.messages + out.messages, pendingAsk = out.ask)
+            val onProgress: (List<com.nutrilens.app.ai.AiMessage>) -> Unit = { partial ->
+                if (isCurrentAiGeneration(t, generation)) chat.update { it.copy(streaming = partial) }
+            }
+            val onSuccess: (com.nutrilens.app.ai.ConverseResult) -> Unit = { out ->
+                if (isCurrentAiGeneration(t, generation)) {
+                    chat.update { st ->
+                        st.copy(loading = false, error = null, streaming = emptyList(),
+                            messages = st.messages + out.messages, pendingAsk = out.ask)
                     }
-                    if (t == AiTopic.GENERAL) { persistConsult(); consultSessionId?.let(::autoTitleConsult) }
+                    if (t == AiTopic.GENERAL) persistConsult()
                     if (out.ask == null) flushMemoryBacklog()
-                }.onFailure { e ->
-                    if (e is kotlinx.coroutines.CancellationException) return@onFailure
-                    chat.update { s -> s.copy(loading = false, streaming = emptyList(), error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置") }
+                    if (out.truncated) {
+                        showMessage(
+                            "回答达到长度上限，已截断；可在 AI 设置里调大 Max tokens 后重试。",
+                            AppMessageTone.WARNING
+                        )
+                    }
+                }
+            }
+            val onFailure: (Throwable) -> Unit = { e ->
+                if (e !is kotlinx.coroutines.CancellationException && isCurrentAiGeneration(t, generation)) {
+                    chat.update { st ->
+                        st.copy(
+                            loading = false, streaming = emptyList(),
+                            error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置"
+                        )
+                    }
                     flushMemoryBacklog()
                 }
+            }
+            if (replayOverride != null) {
+                AiClient.converse(
+                    cfg.copy(temperature = AiParams.temperature(purposeOf(t), cfg.temperature)),
+                    replayOverride, purposeOf(t), agentTools, onProgress
+                ).onSuccess(onSuccess).onFailure(onFailure)
                 return@launch
             }
             val hasImage = cfg.supportsVision && history.any { it.imagePath != null }
-            val today = "今天是 ${java.time.LocalDate.now()}。"
+            // minSdk 24 且未开启 core library desugaring，java.time 在 Android 7 上会抛 NoClassDefFoundError
+            val today = "今天是 ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA).format(java.util.Date())}。"
             // 顺序固定：所有对话共用的静态提示词 → 本次能力/标签上下文/日期 → 压缩后的历史，利于前缀缓存
             val ctx: String? = when (t) {
                 AiTopic.INGREDIENTS -> _ingredientResult.value?.takeIf { it.ok }
@@ -2064,23 +2142,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ).joinToString("\n\n")
             )
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
-            val res = AiClient.converse(cfg, payload, purposeOf(t), agentTools) { partial ->
-                chat.update { it.copy(streaming = partial) }
-            }
-            res.onSuccess { out ->
-                chat.update { s ->
-                    s.copy(loading = false, error = null, streaming = emptyList(),
-                        messages = s.messages + out.messages, pendingAsk = out.ask)
-                }
-                if (t == AiTopic.GENERAL) { persistConsult(); consultSessionId?.let(::autoTitleConsult) }
-                if (out.ask == null) flushMemoryBacklog()
-            }.onFailure { e ->
-                if (e is kotlinx.coroutines.CancellationException) return@onFailure
-                chat.update { s ->
-                    s.copy(loading = false, streaming = emptyList(), error = e.message?.takeIf { it.isNotBlank() } ?: "AI 请求失败，请检查网络与 Provider 配置")
-                }
-                flushMemoryBacklog()
-            }
+            AiClient.converse(cfg, payload, purposeOf(t), agentTools, onProgress)
+                .onSuccess(onSuccess)
+                .onFailure(onFailure)
         }
     }
 
@@ -2091,6 +2155,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 支持多张照片（同一包装的不同角度/面），一次请求合并识别。 */
     fun processLabelBitmaps(bitmaps: List<Bitmap>, fine: Boolean = false) {
         if (bitmaps.isEmpty()) return
+        // 连续触发（连点完成、返回后重拍）时只跑一次，避免并发写结果页与历史记录
+        if (_ui.value.processing) return
         // 精细模式：整图 + 每张按长边切两块重叠图，一起发给模型（最多 6 张，避免过大）。
         val inputs = if (fine) (bitmaps + bitmaps.flatMap { FineRecognition.crops(it) }).take(6) else bitmaps
         _ui.update { it.copy(processing = true, statusText = "正在识别食品标签…", error = null) }
@@ -2239,10 +2305,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 生成「这款值不值得买」的综合解读。 */
     fun reviewProduct() {
         val record = currentProductRecord ?: return
+        productReviewJob?.cancel()
         _productReviewLoading.value = true
         _productReviewError.value = null
         _productReview.value = null
-        viewModelScope.launch {
+        productReviewJob = viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
             if (cfg == null || !cfg.isConfigured) {
                 _productReviewError.value = "请先在「我的 → AI 设置」配置模型"
@@ -2260,6 +2327,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 com.nutrilens.app.ai.ProductReview.TIMEOUT_MS,
                 com.nutrilens.app.ai.AiPurpose.REVIEW_PRODUCT
             )
+            // 识别了新照片后旧记录已不是当前记录，晚到的解读不能覆盖新结果
+            if (currentProductRecord !== record) return@launch
             res.onSuccess { _productReview.value = it.trim() }
                 .onFailure { _productReviewError.value = it.message ?: "解读失败，可重试" }
             _productReviewLoading.value = false
@@ -2300,6 +2369,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun processBitmap(bitmap: Bitmap) {
+        if (_ui.value.processing) return
         _ui.update { it.copy(processing = true, statusText = "正在识别标签…", error = null) }
         viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()
@@ -2357,6 +2427,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 识别单帧位图 → 配料表解析 → 添加剂匹配（AI 看图识别）。 */
     fun processIngredientBitmap(bitmap: Bitmap) {
+        if (_ui.value.processing) return
         _ui.update { it.copy(processing = true, statusText = "正在识别配料表…", error = null) }
         viewModelScope.launch {
             val cfg = runCatching { settings.aiSettingsFlow.first() }.getOrNull()

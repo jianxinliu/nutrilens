@@ -43,7 +43,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 4. 识别流水线
 
-- **一次拍照、一次 AI 识别**：不再让用户选「营养成分表 / 配料表」，模型自行判断照片里有什么，一次返回营养表、配料表、产品名、生产厂家、执行标准、净含量、保质期、贮存条件；本地再分别跑营养规则与配料/添加剂规则，并生成「值不值得买」的综合解读（`ai/ProductRecord.kt`、`ai/ProductReview.kt`、`ui/screens/ProductResultScreen.kt`，历史记录 kind=`product`）。
+- **一次拍照、一次 AI 识别**：不再让用户选「营养成分表 / 配料表」，模型自行判断照片里有什么，一次返回营养表、配料表、产品名、生产厂家、执行标准、净含量、保质期、贮存条件；本地再分别跑营养规则与配料/添加剂规则，并生成「值不值得买」的综合解读（`ai/ProductRecord.kt`、`ai/ProductReview.kt`、`ui/screens/ProductResultScreen.kt`，历史记录 kind=`product`）。解读写进 `ProductRecord.review` 并回写 `history.rawText`；从记录再次打开时直接显示，不重复请求（旧记录无该字段时仍会补生成一次）。
 - **支持多张照片**：拍摄页可连续拍多张（或从相册多次选择），缩略图可删除，点「完成，开始识别（N 张）」后一次性提交；`AiClient.recognize` 有 `List<Bitmap>` 重载，同一次请求携带多张图，提示词要求把同一包装的不同角度/面合并成一份结果，不重复列营养素或配料。餐食记录同样支持多图合并去重。
 - **只有 AI 看图识别，不再内置本地 OCR**（2026-11-02 按用户要求移除，APK 从约 30MB 降到约 10MB）。拍照后把整张标签交给支持看图的模型（`LabelVision`，输出 JSON：产品名、营养行、配料原文、疑似错字），解析与校验仍在本地 `:engine` 里做。
 - 未配置模型、或所选模型不支持看图时，识别入口直接提示去设置配置，不做任何降级识别。

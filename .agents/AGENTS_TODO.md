@@ -93,8 +93,17 @@
 - [x] 添加剂 chips / 条目可点；`openAdditiveLibrary(name)` 深链 + `AdditiveLibraryScreen(initialQuery)`；`back()` 返回来源页
 - [x] `IngredientResultScreen` 同步可点进百科（同问题一并改）
 - [x] `:engine:test` + `:app:testDebugUnitTest` 通过；CHANGELOG / AGENTS 同步
-- [ ] 提交 / 开 PR（等用户同意）
-- [ ] 真机验收结果页层次与添加剂深链
+- [x] PR #10 已 squash merge；真机验收层次与添加剂深链通过
+- [x] 联网对照后补齐品类（PR #11 待合）
+
+## 追加（2026-11-06，产品解读持久化）
+
+用户（m00590）：从记录再进结果页会重新跑「值不值得买」AI。
+
+- [x] `ProductRecord.review` 写入 `history.rawText`；`HistoryDao.updateRawText`
+- [x] 识别后先落库拿 id，解读成功再回写；`openHistory` 有解读则直接显示
+- [x] 取消/换产品时不让旧任务改 loading；`ProductRecordTest` + app 单测通过
+- [ ] 提交 / 开 PR / 真机验收（等用户）
 
 ## 追加（2026-11-06，ai-agent-book 第 2 章上下文管理增量复核）
 

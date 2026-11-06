@@ -41,6 +41,7 @@ import com.nutrilens.engine.IngredientParser
 import com.nutrilens.engine.LabelParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -277,6 +278,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _productSourceLabel = MutableStateFlow("由 AI 看图识别")
     val productSourceLabel: StateFlow<String> = _productSourceLabel.asStateFlow()
     private var currentProductRecord: com.nutrilens.app.ai.ProductRecord? = null
+    /** 当前产品结果对应的 history 行；解读生成后回写 rawText 用。 */
+    private var currentProductHistoryId: Long? = null
     /** 正在查询的条码；用于忽略过期回调、避免连扫重复请求。 */
     @Volatile private var barcodeLookupInFlight: String? = null
 
@@ -2268,9 +2271,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productImage.value = imagePath
                 _productSourceLabel.value = "由 AI 看图识别"
                 currentProductRecord = record
+                currentProductHistoryId = null
                 _productReview.value = null
                 _productReviewError.value = null
-                persistProduct(record, nutrition, ingredients, imagePath)
+                currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath)
                 computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
                 _ui.update { it.copy(processing = false, screen = Screen.PRODUCT_RESULT, error = null, debugText = null) }
                 reviewProduct()
@@ -2319,9 +2323,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _productImage.value = null
                     _productSourceLabel.value = lookup.sourceLabel + " · $code"
                     currentProductRecord = record
+                    currentProductHistoryId = null
                     _productReview.value = null
                     _productReviewError.value = null
-                    persistProduct(record, nutrition, ingredients, imagePath = null)
+                    currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath = null)
                     computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
                     barcodeLookupInFlight = null
                     _ui.update {
@@ -2357,9 +2362,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 生成「这款值不值得买」的综合解读。 */
+    /** 生成「这款值不值得买」的综合解读；成功后回写到 history.rawText，避免重进再跑。 */
     fun reviewProduct() {
         val record = currentProductRecord ?: return
+        val historyIdAtStart = currentProductHistoryId
         productReviewJob?.cancel()
         _productReviewLoading.value = true
         _productReviewError.value = null
@@ -2382,45 +2388,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 com.nutrilens.app.ai.ProductReview.TIMEOUT_MS,
                 com.nutrilens.app.ai.AiPurpose.REVIEW_PRODUCT
             )
-            // 识别了新照片后旧记录已不是当前记录，晚到的解读不能覆盖新结果
-            if (currentProductRecord !== record) return@launch
-            res.onSuccess { _productReview.value = it.trim() }
-                .onFailure { _productReviewError.value = it.message ?: "解读失败，可重试" }
-            _productReviewLoading.value = false
+            // 被取消、或识别了新照片后，晚到的结果都不能动当前 UI / loading
+            val sameProduct = currentProductRecord === record ||
+                (currentProductRecord?.product == record.product &&
+                    currentProductRecord?.nutritionText == record.nutritionText &&
+                    currentProductRecord?.ingredientsRaw == record.ingredientsRaw)
+            if (!isActive || !sameProduct) return@launch
+            res.onSuccess { text ->
+                val trimmed = text.trim()
+                val updated = record.copy(review = trimmed)
+                currentProductRecord = updated
+                _productReview.value = trimmed
+                val id = historyIdAtStart ?: currentProductHistoryId
+                if (id != null && trimmed.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        runCatching { historyDao.updateRawText(id, updated.encode()) }
+                    }
+                }
+            }.onFailure { _productReviewError.value = it.message ?: "解读失败，可重试" }
+            if (isActive) _productReviewLoading.value = false
         }
     }
 
-    private fun persistProduct(
+    /** 写入产品历史并返回行 id；调用方应在解读前回写 id，避免竞态。 */
+    private suspend fun persistProduct(
         record: com.nutrilens.app.ai.ProductRecord,
         nutrition: AnalysisResult?,
         ingredients: IngredientAnalysis?,
         imagePath: String?
-    ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val per100 = nutrition?.per100 ?: emptyMap()
-            val title = record.product.name.takeIf { it.isNotBlank() }?.take(30) ?: "食品标签"
-            val subtitle = buildList {
-                if (nutrition != null) add("营养 ${nutrition.nutrientRows.size} 项")
-                if (ingredients != null) add("配料 ${ingredients.items.size} 项 · 添加剂 ${ingredients.additives.size} 种")
-                if (record.product.standardCode.isNotBlank()) add("标准 ${record.product.standardCode}")
-            }.joinToString(" · ")
-            historyDao.insert(
-                HistoryEntity(
-                    createdAt = System.currentTimeMillis(),
-                    title = title,
-                    rawText = record.encode(),
-                    verdictLevel = nutrition?.verdict?.level ?: ingredients?.verdictLevel ?: "info",
-                    verdictTitle = nutrition?.verdict?.title ?: ingredients?.verdictTitle ?: "食品标签",
-                    verdictSummary = nutrition?.verdict?.summary ?: ingredients?.verdictSummary ?: "",
-                    energyKJ = (per100["energy"] ?: 0.0).toInt(),
-                    sodiumMg = (per100["sodium"] ?: 0.0).toInt(),
-                    sugarG = per100["sugar"] ?: 0.0,
-                    imagePath = imagePath,
-                    kind = HistoryEntity.KIND_PRODUCT,
-                    subtitle = subtitle
-                )
+    ): Long = withContext(Dispatchers.IO) {
+        val per100 = nutrition?.per100 ?: emptyMap()
+        val title = record.product.name.takeIf { it.isNotBlank() }?.take(30) ?: "食品标签"
+        val subtitle = buildList {
+            if (nutrition != null) add("营养 ${nutrition.nutrientRows.size} 项")
+            if (ingredients != null) add("配料 ${ingredients.items.size} 项 · 添加剂 ${ingredients.additives.size} 种")
+            if (record.product.standardCode.isNotBlank()) add("标准 ${record.product.standardCode}")
+        }.joinToString(" · ")
+        historyDao.insert(
+            HistoryEntity(
+                createdAt = System.currentTimeMillis(),
+                title = title,
+                rawText = record.encode(),
+                verdictLevel = nutrition?.verdict?.level ?: ingredients?.verdictLevel ?: "info",
+                verdictTitle = nutrition?.verdict?.title ?: ingredients?.verdictTitle ?: "食品标签",
+                verdictSummary = nutrition?.verdict?.summary ?: ingredients?.verdictSummary ?: "",
+                energyKJ = (per100["energy"] ?: 0.0).toInt(),
+                sodiumMg = (per100["sodium"] ?: 0.0).toInt(),
+                sugarG = per100["sugar"] ?: 0.0,
+                imagePath = imagePath,
+                kind = HistoryEntity.KIND_PRODUCT,
+                subtitle = subtitle
             )
-        }
+        )
     }
 
     fun processBitmap(bitmap: Bitmap) {
@@ -2605,10 +2624,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productIngredients.value = ingredients
                 _productImage.value = item.imagePath
                 currentProductRecord = record
-                _productReview.value = null
+                currentProductHistoryId = item.id
                 _productReviewError.value = null
-                _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
-                reviewProduct()
+                val saved = record.review?.trim().orEmpty()
+                if (saved.isNotEmpty()) {
+                    productReviewJob?.cancel()
+                    _productReviewLoading.value = false
+                    _productReview.value = saved
+                    _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
+                } else {
+                    _productReview.value = null
+                    _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
+                    reviewProduct()
+                }
             }
             return
         }

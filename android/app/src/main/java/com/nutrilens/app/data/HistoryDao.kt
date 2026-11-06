@@ -17,6 +17,10 @@ interface HistoryDao {
     @Insert
     suspend fun insert(entity: HistoryEntity): Long
 
+    /** 回写产品记录 rawText（例如补上「值不值得买」解读）。 */
+    @Query("UPDATE history SET rawText = :rawText WHERE id = :id")
+    suspend fun updateRawText(id: Long, rawText: String)
+
     @Query("SELECT imagePath FROM history WHERE imagePath IS NOT NULL")
     suspend fun allImagePaths(): List<String>
 

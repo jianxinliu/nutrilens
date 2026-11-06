@@ -49,13 +49,7 @@ object LabelParser {
     private fun fixOcrConfusions(s: String): String =
         OCR_CONFUSIONS.fold(s) { acc, (re, rep) -> re.replace(acc, rep) }
 
-    private fun cleanNumber(numStr: String): Double? {
-        var s = numStr.trim()
-        if (s.contains(',') && s.contains('.')) s = s.replace(",", "")
-        else if (Regex("^\\d{1,2},\\d{1,3}$").matches(s)) s = s.replace(",", ".")
-        else if (s.contains(',')) s = s.replace(",", "")
-        return s.toDoubleOrNull()
-    }
+    private fun cleanNumber(numStr: String): Double? = NumericText.normalize(numStr)?.toDoubleOrNull()
 
     private data class BasisInfo(val basis: String, val basisLabel: String, val servingSize: Double?, val servingUnit: String)
 

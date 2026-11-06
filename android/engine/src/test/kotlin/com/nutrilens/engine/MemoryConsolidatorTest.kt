@@ -116,6 +116,24 @@ class MemoryConsolidatorTest {
     }
 
     @Test
+    fun conflict_oppositeContainment_isNotMergedAsDuplicate() {
+        // 「吃牛肉」被「不吃牛肉」包含，先前的包含合并会把两条并成一条，
+        // 导致冲突检测再也看不到这对相反说法。
+        val plan = MemoryConsolidator.plan(
+            listOf(
+                rec(1, "吃牛肉", category = MemoryCategory.DIET),
+                rec(2, "不吃牛肉", category = MemoryCategory.DIET)
+            ),
+            now
+        )
+
+        assertTrue(plan.merges.isEmpty(), "相反说法不能被当作重复合并")
+        assertEquals(2, plan.conflictNotes.size)
+        assertEquals("吃牛肉（与记忆「不吃牛肉」说法相反，请确认）", plan.conflictNotes[1L])
+        assertEquals("不吃牛肉（与记忆「吃牛肉」说法相反，请确认）", plan.conflictNotes[2L])
+    }
+
+    @Test
     fun conflict_onlyForDietGoalHealthCategories() {
         // KNOWLEDGE 分类即使一正一反也不产生冲突提示
         val plan = MemoryConsolidator.plan(

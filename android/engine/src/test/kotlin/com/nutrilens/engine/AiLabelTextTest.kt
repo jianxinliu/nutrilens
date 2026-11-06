@@ -55,6 +55,19 @@ class AiLabelTextTest {
     }
 
     @Test
+    fun thousandsSeparators_areNotReadAsDecimals() {
+        // 中文标签习惯写「钠 1,200mg」「能量 2,150kJ」；逗号是千分位，不能当小数点
+        val text = AiLabelText.nutritionText("每100g", listOf(
+            row("energy", "能量", "2,150", "kJ", "26"),
+            row("sodium", "钠", "1,200", "mg", "60")
+        ))
+        val r = Analyzer.analyze(LabelParser.parse(text))
+        assertTrue(r.ok)
+        assertEquals(2150.0, r.per100["energy"]!!, 0.5)
+        assertEquals(1200.0, r.per100["sodium"]!!, 0.5)
+    }
+
+    @Test
     fun emptyValues_skipped() {
         val text = AiLabelText.nutritionText("每100g", listOf(row("transFat", "反式脂肪", "", "g"), row("energy", "能量", "100", "kJ")))
         assertTrue(!text.contains("反式"))

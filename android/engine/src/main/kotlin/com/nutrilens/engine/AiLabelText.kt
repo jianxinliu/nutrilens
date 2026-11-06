@@ -51,8 +51,9 @@ object AiLabelText {
     }
 
     private fun cleanNumber(s: String): String? {
-        val m = Regex("([<>≤≥]?)\\s*(\\d+(?:[.,]\\d+)?)").find(s.trim()) ?: return null
-        return m.groupValues[1] + m.groupValues[2].replace(',', '.')
+        val m = Regex("([<>≤≥]?)\\s*(\\d[\\d.,]*)").find(s.trim()) ?: return null
+        val number = NumericText.normalize(m.groupValues[2]) ?: return null
+        return m.groupValues[1] + number
     }
 
     /** 去掉英文翻译和行首符号：「- 能量 / Energy」→「能量」。 */

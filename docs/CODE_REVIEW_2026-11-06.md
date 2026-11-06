@@ -66,7 +66,7 @@
   - `allowBackup="false"`，完全交给应用内备份；
   - 保留系统备份，但用 `data_extraction_rules.xml`（API 31+）与 `full_backup_content.xml`（API 30-）排除 `datastore/nutrilens_settings.preferences_pb`。
 - 需要决定：是否希望 Room 数据随系统备份迁移（影响选哪种）。
-- 状态：**已修复（dc626fd）**。按用户决定取 `allowBackup="false"`，系统云备份整体关闭，Room 数据不再随系统备份迁移，备份只走应用内导出。
+- 状态：**已修复（dc626fd、e8bec7b）**。按用户决定取 `allowBackup="false"`，系统云备份整体关闭，Room 数据不再随系统备份迁移，备份只走应用内导出。评审补充：Android 12+ 设备到设备直传不受 `allowBackup` 控制，已加 `data_extraction_rules.xml` 在 `cloud-backup` 与 `device-transfer` 中排除 `datastore/`，API Key 不随换机迁移；Android 11 及以下仍由 `allowBackup=false` 覆盖。
 
 ### H6 停止生成后网络连接不断开（两位审查员独立报出）
 
@@ -78,6 +78,7 @@
   2. 读每一行前 `ensureActive()`；`Thread.sleep` 换成 `delay`；
   3. ViewModel 的回调里校验「本轮 Job/会话代号仍是当前的」再写状态。
 - 测试：用假 `HttpURLConnection`/本地 MockWebServer 慢速输出，取消后断言连接被断开、回调不再触发。
+- 状态：**已修复（e8bec7b）**。`streamChat` 在 `invokeOnCompletion` 中断开连接并 `dispose` 回调，读前 `ensureActive()`，读 IO 异常在取消态下继续向上抛；`postWithRetry` 改 `suspend` + `delay`；ViewModel 的 `onProgress`/成功/失败回调写状态前比对话题代号。未引入 MockWebServer，取消/截断的纯逻辑由 `StreamTruncatedTest` 覆盖，连接层行为需真机回归。
 
 ### H7 persistConsult 写入错的会话（已核实）
 
@@ -85,12 +86,14 @@
 - 问题：`messages` 在调用时取快照，`consultSessionId` 要进了 `consultMutex` 才读。回答刚结束就切到历史会话 B → A 的内容覆盖 B；切到「新建会话」→ 插入一条重复的 A，并把新会话绑定到这条记录上。
 - 修法：调用时同时捕获 `val sid = consultSessionId` 和一个会话代号（每次新建/切换自增）；锁内按 `sid` 写；只有代号未变时才回写 `consultSessionId` / `_currentConsultId`。
 - 关联：`:1894`、`:2075` 的 `autoTitleConsult` 在 persist 完成前就读库，单轮会话拿不到标题——改为在 persist 完成后调用（中风险 M5）。
+- 状态：**已修复（e8bec7b）**。发起前捕获 `sessionId` 与 `consultEpoch`，锁内按 `sessionId` 写；只有代号未变才回写 `consultSessionId` / `_currentConsultId`；`autoTitleConsult` 改到落库之后调用。
 
 ### H8 产品解读结果覆盖到另一个产品（未核实，需复现）
 
 - 位置：`app/vm/MainViewModel.kt:2240-2266` `reviewProduct`。
 - 问题：未保存 Job，也不校验结果属于哪条记录。扫完 A 马上扫 B，A 的解读晚到会覆盖 B 的 `_productReview`，loading 也被提前置 false。
 - 修法：保存 `productReviewJob`，新请求先 `cancel()`；写结果前比对 record id。
+- 状态：**已修复（e8bec7b）**。用记录对象身份比较（`currentProductRecord !== record`）判断结果是否仍属于当前记录，不一致直接丢弃；未做真机复现，逻辑由代码走查覆盖。
 
 ### H9 minSdk 24 直接使用 java.time（已核实，lint 错误）
 
@@ -113,11 +116,11 @@
 |---|---|---|---|
 | M1 | 工具循环没有硬上限：round ≥ `MAX_TOOL_ROUNDS` 后只发 `tool_choice=none`，服务端不遵守就无限循环、持续计费（已核实） | `app/ai/AiClient.kt:118-192` | 加绝对上限（如 `MAX_TOOL_ROUNDS + 1`），超过后下一轮不带 `tools`，再超就抛错 —— **已修复（b4e7d3f）**：`ToolPolicy.access` 在第 4 轮发 `tool_choice=none`，第 5 轮起不再带 tools，仍返回 tool_calls 就抛错 |
 | M2 | 关掉联网后，模型凭空调用 `web_search`/`fetch_url` 仍会执行 | `app/ai/AiClient.kt:169-173` | `runTool` 前判断 `call.name` 是否在本次 `toolSpecs` 中，不在则回「工具不可用」 —— **已修复（b4e7d3f）**：`ToolPolicy.decide` 用实际发送的 specs 得到 allowedNames，不在其中回提示且不计用量 |
-| M3 | 流被截断（无 `[DONE]`、`finish_reason=length`）当作正常完成；工具参数 JSON 解析失败时退回 `JSONObject()` 用默认参数执行 | `app/ai/AiClient.kt:429-463`、`app/ai/AgentTools.kt:98` | 记录 `finish_reason` 与是否收到 `[DONE]`，截断时提示；参数非法时回传「参数无效」 |
-| M4 | `offerMemory` 在 IO 线程修改 `ArrayDeque`/`HashMap`，与主线程 `flushMemoryBacklog` 竞争 | `app/vm/MainViewModel.kt:839-860`、`app/ai/AgentTools.kt:124` | hook 内 `viewModelScope.launch(Dispatchers.Main)` 再处理 |
-| M5 | `autoTitleConsult` 在 persist 完成前读库，单轮会话永远没有自动标题 | `app/vm/MainViewModel.kt:1894`、`:2075` | 放到 persist 完成之后 |
-| M6 | 识别入口无防重入、无 Job：连点识别两次、写两条历史；用户已返回，结果出来仍强制跳结果页 | `app/vm/MainViewModel.kt:2092`、`:2302`、`:2359`（跳转 `:2154`、`:2348`） | 用 processing 标志或 Job 守卫；返回时取消 |
-| M7 | `saveMeal` 无防重入，连点保存插两条餐食 | `app/vm/MainViewModel.kt:1361-1388` | 保存前置 saving 标志或先清空草稿 |
+| M3 | 流被截断（无 `[DONE]`、`finish_reason=length`）当作正常完成；工具参数 JSON 解析失败时退回 `JSONObject()` 用默认参数执行 | `app/ai/AiClient.kt:429-463`、`app/ai/AgentTools.kt:98` | 记录 `finish_reason` 与是否收到 `[DONE]`，截断时提示；参数非法时回传「参数无效」 | —— **已修复（e8bec7b）**：`StreamGuard.isTruncated` 判断 `finish_reason=length` 或缺少 `[DONE]`，`ConverseResult.truncated` 交给界面提示；参数不是合法 JSON 时回「参数无效」且不执行
+| M4 | `offerMemory` 在 IO 线程修改 `ArrayDeque`/`HashMap`，与主线程 `flushMemoryBacklog` 竞争 | `app/vm/MainViewModel.kt:839-860`、`app/ai/AgentTools.kt:124` | hook 内 `viewModelScope.launch(Dispatchers.Main)` 再处理 | —— **已修复（e8bec7b）**：`offerMemory` 经 `viewModelScope.launch` 回主线程入队
+| M5 | `autoTitleConsult` 在 persist 完成前读库，单轮会话永远没有自动标题 | `app/vm/MainViewModel.kt:1894`、`:2075` | 放到 persist 完成之后 | —— **已修复（e8bec7b）**：`persistConsult` 落库后再调用 `autoTitleConsult`
+| M6 | 识别入口无防重入、无 Job：连点识别两次、写两条历史；用户已返回，结果出来仍强制跳结果页 | `app/vm/MainViewModel.kt:2092`、`:2302`、`:2359`（跳转 `:2154`、`:2348`） | 用 processing 标志或 Job 守卫；返回时取消 | —— **已修复（e8bec7b）**：识别入口在 `processing` 为真时直接返回；离开页面时取消仍未做
+| M7 | `saveMeal` 无防重入，连点保存插两条餐食 | `app/vm/MainViewModel.kt:1361-1388` | 保存前置 saving 标志或先清空草稿 | —— **已修复（e8bec7b）**：`mealSaving` 单飞标志，`finally` 复位
 | M8 | 恢复备份时 provider/model 无条件覆盖，baseUrl 只在地址一致时恢复 → 配置失效；新设备 baseUrl 为空时 Key 永远恢复不了 | `app/data/Backup.kt:424-443` | 地址不一致时 provider/model 也保留本机值，并提示「服务地址未恢复，请确认」 |
 | M9 | `setAiSettings` 不写 `KEY_AI_PROMPT`，恢复的 customPrompt 被丢弃；`showThinking`/`answerStyle` 不导出不恢复 | `app/data/SettingsRepository.kt:45-59`、`app/data/Backup.kt:440` | 导入后单独 `setCustomPrompt`，补齐两个字段的导出与恢复 |
 | M10 | history 导出不带 `isSample`，换机恢复后示例记录以真实记录显示并挤掉最近记录 | `app/data/Backup.kt:111-123`、`:308-322` | 导出跳过 `isSample=1`，或带上字段并恢复 |
@@ -171,13 +174,13 @@
 ## 五、建议修复顺序
 
 1. **第一批（小改动，各配单测）**：H1、H2、H3、H9、H4、H5、M1、M2 —— **已完成**（`af202a5`、`b4e7d3f`、`dc626fd`）。
-2. **第二批（并发与取消，涉及 `MainViewModel` / `AiClient` 结构，先出方案）**：H6、H7、H8、M3–M7 —— 方案见第六节，**待确认后实现**。
+2. **第二批（并发与取消，涉及 `MainViewModel` / `AiClient` 结构）**：H6、H7、H8、M3–M7 —— **已实现**（`e8bec7b`），方案与实现差异见第六节。
 3. **第三批（备份恢复细节与相机）**：M8–M17、H10 —— 未开始。
 4. 低风险项随相关改动顺带处理。
 
 ---
 
-## 六、第二批修复方案（H6、H7、H8、M3–M7，待确认，尚未实现）
+## 六、第二批修复方案与实现（H6、H7、H8、M3–M7，已实现：e8bec7b）
 
 共同根因：并发任务的「归属」和「生命周期」没有显式建模。`AiClient` 的阻塞 IO 不响应协程取消；`MainViewModel` 里多个异步结果没有代号，谁后到谁覆盖；持久化、自动命名与用户切换会话之间的时序也未约束。方案分三块，建议按 6.2 → 6.1 → 6.3 的顺序做（先局部后主流程）。
 
@@ -206,3 +209,10 @@
 - 每条先写复现测试：H6 用本地 `ServerSocket`/MockWebServer 慢速 SSE，取消后断言连接断开、回调不再触发；H8 用可控延迟的两个 `reviewProduct`，断言晚到的 A 结果不覆盖 B；M6/M7 用并发调用入口断言只写一条。
 - 6.1 会改动 `MainViewModel` 主流程，需要真机回归：连续追问、中途停止、切换/新建会话、连续识别、连续保存。
 - 预计改动集中在 `app/vm/MainViewModel.kt`、`app/ai/AiClient.kt`、`app/ai/AgentTools.kt`，不涉及表结构与备份格式。
+
+### 6.5 实现结果与偏差（e8bec7b）
+
+- 6.1：`MainViewModel` 增加按话题的 `aiGeneration`（`ConcurrentHashMap`）与会话代号 `consultEpoch`；`stopAi` 也自增代号，停止后在途结果不再写状态。`reviewProduct` 保存 Job 并按记录身份校验。识别与保存分别用 `_ui.processing`、`mealSaving` 单飞标志；`mealSaving` 用 `@Volatile` + `finally` 复位。`consultSessionId` 补 `@Volatile`（IO 协程写入、主线程读取）。
+- 6.2：`streamChat` 改 `suspend`，注册取消回调、读前 `ensureActive()`；`finish_reason` 与 `[DONE]` 交给纯函数 `StreamGuard.isTruncated`（单测 `StreamTruncatedTest`），结果经 `ConverseResult.truncated` 传回，界面用 `showMessage` 提示。工具参数非法时回 `INVALID_ARGS_RESULT` 且不计检索用量。
+- 6.3：`offerMemory` 改为 `viewModelScope.launch`，队列只在主线程改动。
+- 未做/待验证：① 未引入 MockWebServer，H6 的连接断开、H8 的晚到结果覆盖、M6/M7 的并发入口目前只有代码走查与纯函数单测，需要真机回归（停止生成、切换/新建会话、连续识别、连续保存）；② M6 的「离开扫描页/结果页时 cancel」未实现，当前依赖 `processing` 标志阻止重入，离开页面后请求仍会跑完并跳转结果页。

@@ -98,9 +98,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 - 入口：「我的 → 备份与恢复」。`data/Backup.kt` 把标签记录、餐食记录、咨询会话、饮水记录、记忆、标签/餐食照片、AI/外观设置打包成 zip（`backup.json` + `images/`）。**默认直接保存到系统「下载/NutriLens」**（Android 10+ 用 MediaStore，无需存储权限；更早版本退回应用专属外部目录），不弹位置选择；需要自选位置时点「另存为…」（系统文件选择器）。导入为「追加」语义，不删除现有数据；按内容键去重——history=`createdAt+kind+title+rawText`，meal=`eatenAt+mealType+itemsJson`，memory=`category+trim(content)`，consult=`createdAt+title+messagesJson`，water=`at+ml`——已存在则跳过；导入后与升级后按 `backup_dedupe_version` 清理库内重复（保留 id 更小的一条；1.3.31 起版本=2，覆盖记忆/咨询/饮水）。
 - **API Key 默认不写入备份**（备份文件可能被转发或存云盘）；导入时若备份里没有 Key，保留本机已配置的 Key。为防止本机凭证被发送到备份指定的服务端，导入不会更改当前 `baseUrl`，备份内的 API Key 也只在服务地址一致时恢复。
-- 增量备份：`Backup.export(..., since)` 打包 `since` 之后新增的标签/餐食记录，咨询会话（按 `updatedAt` 判断）、饮水记录（按 `at` 判断）并包含自上次备份以来新建或更新的活动记忆（按 `max(firstSeenAt,lastSeenAt)` 判断）；界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统文件选择器建出空文件。上次备份时间存 `last_backup_at`。
+- 增量备份：`Backup.collect(..., since)` 收集 `since` 之后新增的标签/餐食记录，再由 `Backup.writeZip(...)` 流式写出 zip，咨询会话（按 `updatedAt` 判断）、饮水记录（按 `at` 判断）并包含自上次备份以来新建或更新的活动记忆（按 `max(firstSeenAt,lastSeenAt)` 判断）；界面「仅导出新增」按钮生成 `nutrilens-增量-yyyyMMdd-HHmm.zip`；打开保存位置前先用 `prepareExport()` 判断有无新增，没有就提示并跳过，避免系统文件选择器建出空文件。上次备份时间存 `last_backup_at`。
 - 导入限制：单个图片条目最多 48 MB、其他解压条目最多 20 MB、最多 10000 个条目、解压总量兜底 4 GB；不再限制归档文件本身大小（完整备份随照片增长是正常的）。导出与导入都为流式：导出直接写目标 `OutputStream`（`Backup.collect` + `writeZip`），导入把图片解压到 `cacheDir` 临时目录、结束后整目录删除，不再整包驻留内存。
-- 系统备份已关闭（`AndroidManifest.xml` 的 `allowBackup="false"`）：不参与 Google 云备份/设备迁移，避免 DataStore 里的 API Key 被系统带走。代价是卸载即丢数据，换机与升级前一律先用应用内「导出备份」。
+- 系统备份已关闭（`AndroidManifest.xml` 的 `allowBackup="false"`）：Android 11 及以下不参与云备份与设备迁移；Android 12 起 `allowBackup=false` 只关闭云备份，设备直传仍由系统执行，因此另用 `res/xml/data_extraction_rules.xml` 在 cloud-backup 与 device-transfer 两条通道都排除 `datastore/`（内含 API Key 与服务商设置），记录、照片与数据库不排除。代价是卸载即丢数据，换机与升级前一律先用应用内「导出备份」。
 - 每周提醒：`maybePromptBackup()` 在应用回到前台时检查标签、餐食和活动记忆；距上次备份（或最近一条记录）超过 7 天且 7 天内没提醒过（`backup_prompted_at`）就 Toast 提示去导出增量备份。
 - 卸载提醒：Android 无法拦截或监听自身被卸载（卸载前应用收不到任何回调），因此做不到「卸载前弹窗」。替代做法是在「我的」页固定提示「卸载或换机前请先导出备份」，并提供一键导出入口。
 

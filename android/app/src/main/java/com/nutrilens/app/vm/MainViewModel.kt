@@ -404,6 +404,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         sessionCost.getValue(t).clear()
     }
 
+    init {
+        // 失败/停止的 converse 费用也计入会话软上限（成功路径走 ConverseResult.costYuan）
+        AiClient.failedConverseSpendListener = { purpose, yuan ->
+            val topic = when (purpose) {
+                com.nutrilens.app.ai.AiPurpose.CONSULT_NUTRITION -> AiTopic.NUTRITION
+                com.nutrilens.app.ai.AiPurpose.CONSULT_INGREDIENTS -> AiTopic.INGREDIENTS
+                com.nutrilens.app.ai.AiPurpose.CONSULT_GENERAL -> AiTopic.GENERAL
+                else -> null
+            }
+            if (topic != null) sessionCost.getValue(topic).addCost(yuan)
+        }
+    }
+
     /** 配料表原文（与营养标签原文分开，避免两种 AI 上下文串台）。 */
     private var ingredientRawText: String = ""
 
@@ -1669,6 +1682,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _aiTopic.value = AiTopic.GENERAL
         _generalAi.value = AiChatState()
+        resetSessionAgentState(AiTopic.GENERAL)
         consultSessionId = null
         _currentConsultId.value = null
         _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
@@ -1895,8 +1909,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val s = runCatching { consultDao.findById(id) }.getOrNull() ?: return@launch
             _aiTopic.value = AiTopic.GENERAL
             resetSessionAgentState(AiTopic.GENERAL)
+            // ConsultChatCodec 不落盘 tool 消息，ingest 无效，不必再喂状态栏
             val decoded = com.nutrilens.app.ai.ConsultChatCodec.decode(s.messagesJson)
-            sessionStatus.getValue(AiTopic.GENERAL).ingest(decoded)
             _generalAi.value = AiChatState(messages = decoded)
             consultSessionId = s.id
             _currentConsultId.value = s.id
@@ -1913,6 +1927,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 consultSessionId = null
                 _currentConsultId.value = null
                 _generalAi.value = AiChatState()
+                resetSessionAgentState(AiTopic.GENERAL)
             }
         }
     }
@@ -2083,7 +2098,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val onSuccess: (com.nutrilens.app.ai.ConverseResult) -> Unit = { out ->
                 if (isCurrentAiGeneration(t, generation)) {
                     sessionStatus.getValue(t).ingest(out.messages)
-                    out.messages.lastOrNull { it.usage != null }?.costYuan?.let { sessionCost.getValue(t).addCost(it) }
+                    // ask 暂停轮也带 costYuan，避免软上限少算
+                    out.costYuan?.let { sessionCost.getValue(t).addCost(it) }
                     chat.update { st ->
                         st.copy(loading = false, error = null, streaming = emptyList(),
                             messages = st.messages + out.messages, pendingAsk = out.ask)
@@ -2153,7 +2169,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrDefault(0)
             val mealDigest = runCatching { MealDigest.digest(todayMeals, todayWaterMl, dietGroups.value) }.getOrDefault("")
             val consultDigest = runCatching { com.nutrilens.app.ai.ConsultDigest.list(consultDao.observeAll().first()) }.getOrDefault("")
-            val statusNote = sessionStatus.getValue(t).note()
+            // 稳定前缀：能力/记忆/饮食/咨询摘要 + 话题 + 日期；状态栏与成本说明每轮会变，放在 compact(history) 之后
             payload += AiMessage(
                 "system",
                 listOfNotNull(
@@ -2163,14 +2179,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
                     consultDigest.takeIf { it.isNotBlank() }
                         ?.let { "【历史咨询】\n$it\n（用户过去在「健康咨询」里问过的对话列表。回答与过往相关时可用 get_consult 工具拉取某段问答要点；不要编造列表之外的内容。）" },
-                    statusNote.takeIf { it.isNotBlank() },
-                    costNote,
                     skippedNote(t).takeIf { it.isNotBlank() },
                     ctx,
                     today
                 ).joinToString("\n\n")
             )
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
+            val statusNote = sessionStatus.getValue(t).note()
+            val trailing = listOfNotNull(statusNote.takeIf { it.isNotBlank() }, costNote).joinToString("\n\n")
+            if (trailing.isNotBlank()) payload += AiMessage("system", trailing)
             AiClient.converse(requestCfg, payload, purposeOf(t), agentTools, onProgress)
                 .onSuccess(onSuccess)
                 .onFailure(onFailure)
@@ -2446,6 +2463,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 android.util.Log.i("NutriLensLabel", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$debug")
                 _ui.update { it.copy(processing = false, screen = Screen.RESULT, error = null, debugText = null) }
                 _ai.value = AiChatState()
+                resetSessionAgentState(AiTopic.NUTRITION)
                 persist(analysis, text, imagePathHolder, productHolder)
                 computeMemoryAlerts(analysis = analysis)
             }.onFailure { t ->
@@ -2490,6 +2508,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ingredientProductName = productHolder
                 _ingredientTitle.value = productHolder
                 _ingredientAi.value = AiChatState()
+                resetSessionAgentState(AiTopic.INGREDIENTS)
                 persistIngredients(analysis, text, imagePathHolder, productHolder)
                 computeMemoryAlerts(ingredientText = text)
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$debug")
@@ -2517,6 +2536,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ingredientProductName = null
                 _ingredientTitle.value = null
                 _ingredientAi.value = AiChatState()
+                resetSessionAgentState(AiTopic.INGREDIENTS)
                 persistIngredients(analysis, text, null)
                 computeMemoryAlerts(ingredientText = text)
             }
@@ -2554,6 +2574,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (analysis.ok) {
                 _ai.value = AiChatState()
+                resetSessionAgentState(AiTopic.NUTRITION)
                 persist(analysis, text)
                 computeMemoryAlerts(analysis = analysis)
             }
@@ -2592,6 +2613,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ingredientProductName = item.title.takeIf { !it.startsWith("配料表") }
                 _ingredientTitle.value = ingredientProductName
                 _ingredientAi.value = AiChatState()
+                resetSessionAgentState(AiTopic.INGREDIENTS)
                 computeMemoryAlerts(ingredientText = item.rawText)
                 _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
             }
@@ -2606,6 +2628,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             currentProductName = null
             _resultTitle.value = item.title.takeIf { it.isNotBlank() }
             _ai.value = AiChatState()
+            resetSessionAgentState(AiTopic.NUTRITION)
             computeMemoryAlerts(analysis = analysis)
             _ui.update { it.copy(screen = Screen.RESULT, error = null) }
         }

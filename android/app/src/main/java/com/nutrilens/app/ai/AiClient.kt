@@ -41,6 +41,12 @@ object AiClient {
     @Volatile var usageListener: ((AiCallRecord) -> Unit)? = null
 
     /**
+     * 对话失败/停止时回调本轮已发生费用（成功与 ask 暂停走 [ConverseResult.costYuan]）。
+     * 供会话成本软上限计入，避免只统计正常结束轮次。
+     */
+    @Volatile var failedConverseSpendListener: ((purpose: String, costYuan: Double) -> Unit)? = null
+
+    /**
      * 有些模型会把自己的工具入参在正文里再复述一遍（例如 {"category":"health","content":"…"}），
      * 这类整行 JSON 对用户没有意义，展示前去掉。
      */
@@ -166,7 +172,7 @@ object AiClient {
                     }
                     produced += final
                     onProgress(produced.toList())
-                    answer = ConverseResult(produced.toList(), null, box.truncated)
+                    answer = ConverseResult(produced.toList(), null, box.truncated, cost)
                 } else {
                     if (access == ToolPolicy.Access.UNAVAILABLE) {
                         throw IllegalStateException(
@@ -221,10 +227,12 @@ object AiClient {
                         onProgress(produced.toList())
                     }
                     if (askCall != null && askQuestions.isNotEmpty()) {
+                        val askCost = AiPricing.costYuan(settings.model, settings.isDeepSeek, total, started)
                         answer = ConverseResult(
                             produced.toList(),
                             AskRequest(askCall.id, askQuestions, history + produced),
-                            box.truncated
+                            box.truncated,
+                            askCost
                         )
                         break
                     }
@@ -235,7 +243,10 @@ object AiClient {
             answer!!
           }.onFailure { note = if (it is kotlinx.coroutines.CancellationException) "已停止" else (it.message ?: it.javaClass.simpleName) }
         } finally {
-            report(settings, purpose, total, started, ok, note)
+            val reported = report(settings, purpose, total, started, ok, note)
+            if (!ok && reported != null && reported > 0.0) {
+                runCatching { failedConverseSpendListener?.invoke(purpose, reported) }
+            }
         }
     }
 

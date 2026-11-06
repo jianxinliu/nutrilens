@@ -89,4 +89,5 @@
 - [x] 修正过时论断：丢弃式窗口、无命中率 UI、无 MemoryConsolidator
 - [x] 修正第二条 system「今日饮食」仍写「热量估算」的文案
 - [x] P0–P3 agent 层落地（worktree `agent-context-ch2`）：显式截断 / 摘要关键词提权 / SessionStatus / SessionCostGuard；单测 `ai.*` 通过；文档与 CHANGELOG 已更新
-- [ ] 提交并开 PR（等用户同意）
+- [x] 开 PR #8；按 review 修：恢复 CHANGELOG PR#7 节、状态栏移到 history 后、reset 缺口、关键词收紧、成本少算、截断文案、删无效 ingest
+- [ ] squash merge #8（等用户同意）

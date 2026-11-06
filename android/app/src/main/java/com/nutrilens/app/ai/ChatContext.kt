@@ -24,13 +24,13 @@ object ChatContext {
     private const val ANSWER_CHARS = 70
 
     /**
-     * 摘要提权关键词：含这些词的问答在预算紧张时优先保留（半 query-aware，仍确定性）。
-     * 覆盖过敏/忌口/疾病/人生阶段等短事实，避免被「从最早丢」裁掉。
+     * 摘要提权关键词：仅强事实词（过敏/疾病/孕哺等）。
+     * 不含「不吃/减脂/儿童/大豆」等高频口语，避免预算紧张时摘要退化成只留最早几轮。
      */
     internal val PRIORITY_KEYWORDS = listOf(
-        "过敏", "不耐受", "忌口", "不吃", "不能吃", "乳糖", "麸质", "花生",
-        "怀孕", "孕期", "哺乳", "备孕", "减脂", "增肌", "糖尿病", "高血压",
-        "肾病", "痛风", "儿童", "老人", "素食", "蛋奶", "海鲜", "大豆"
+        "过敏", "不耐受", "忌口", "不能吃", "乳糖", "麸质", "花生",
+        "怀孕", "孕期", "哺乳", "备孕", "糖尿病", "高血压",
+        "肾病", "痛风", "素食", "蛋奶", "海鲜"
     )
 
     /**
@@ -71,8 +71,8 @@ object ChatContext {
 
     /**
      * 把较早的若干轮压成一段摘要：每轮一行「问：… → 答：…」。
-     * 超预算时优先保留含 [PRIORITY_KEYWORDS] 的问答（仍确定性：关键词集合固定），
-     * 其余仍按时间从最早开始丢，保证同输入同输出、前缀缓存稳定。
+     * 超预算时优先保留含 [PRIORITY_KEYWORDS] 的问答（仍确定性：关键词集合固定）；
+     * 优先行与普通行都从新到旧填充，避免只留下最早几轮。同输入同输出，前缀缓存稳定。
      */
     internal fun summaryText(droppedTurns: List<List<AiMessage>>, dropped: Int): String {
         data class Row(val index: Int, val line: String, val priority: Boolean)
@@ -94,7 +94,7 @@ object ChatContext {
             val priority = PRIORITY_KEYWORDS.any { hay.contains(it) }
             rows += Row(idx, line, priority)
         }
-        // 先尽量塞入优先行（按原顺序），再按时间从新到旧填普通行
+        // 优先行、普通行都从新到旧填，再按原时间序输出
         val selected = linkedSetOf<Int>()
         var used = 0
         fun tryAdd(row: Row): Boolean {
@@ -104,7 +104,7 @@ object ChatContext {
             used += row.line.length
             return true
         }
-        rows.filter { it.priority }.forEach { tryAdd(it) }
+        rows.filter { it.priority }.asReversed().forEach { tryAdd(it) }
         rows.asReversed().forEach { tryAdd(it) }
         val kept = rows.filter { it.index in selected }.sortedBy { it.index }.map { it.line }
         val omittedEarlier = rows.size - kept.size

@@ -53,11 +53,11 @@
 - 建议：若仍不够，再对 dropped 轮次做一次低成本、可缓存的结构化 LLM 摘要（放在第一轮之后的固定位置）。本项目已剥离 reasoning，规避 thinking 绑定陷阱。
 - 验证：构造超预算长对话，靠前的「我对花生过敏」在摘要中仍出现；相对纯丢弃基线，关键短事实丢失率下降且命中率不掉。
 
-**5. Agent 状态栏：代码累加的「本会话已获取」已注入第二条 system。**
+**5. Agent 状态栏：代码累加的「本会话已获取」放在压缩历史之后。**
 - 做法：书里把「任务 TODO + 事件时间 + 环境状态摘要」提炼成显式状态；关键警告是「模型几乎无条件相信状态栏」——状态必须由代码计算，不能让 LLM 现编。
-- 现状（2026-11-06 落地）：`ai/SessionStatus.kt` 按话题累加 web_search / fetch_url / get_scan / 添加剂 / 标准 / 记忆 / 咨询等查询；`MainViewModel.launchAi` 把 `note()` 写入第二条 system（与 MemoryDigest / MealDigest 同层）；成功后 `ingest(out.messages)`；清空/新开/切换咨询会话时 `clear()`。不进产品 UI。
+- 现状（2026-11-06 落地，review 后修正位置）：`ai/SessionStatus.kt` 按话题累加 web_search / fetch_url / get_scan 等；`launchAi` 顺序为：静态 system → 稳定动态 system（能力/记忆/饮食/咨询/话题/日期）→ `ChatContext.compact(history)` → **再追加** 状态栏 + 成本说明 system。状态栏每轮会增长，不能放进历史前缀，否则整段历史缓存失效。成功后 `ingest`；识别/产品咨询/清空/切换/删除会话时 `resetSessionAgentState`。不进产品 UI。
 - 建议：若重复检索仍多，可把高频「已读扫描 #id」再缩短成固定槽位，或在工具描述里加「先看状态栏」。
-- 验证：同一事实同会话内二次 `web_search`/`get_scan` 计数下降；`SessionStatusTest` 覆盖确定性 note。
+- 验证：同一事实同会话内二次 `web_search`/`get_scan` 计数下降；长会话看 `ai_usage` 的 cacheHit，历史部分应能命中。
 
 ### 2.3 工具调用设计（书：第 4 章；第 2 章「工具定义」）
 

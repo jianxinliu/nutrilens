@@ -27,7 +27,7 @@ object ToolText {
     fun clipWithNotice(text: String, maxChars: Int): String {
         if (text.length <= maxChars) return text
         return text.take(maxChars).trimEnd() +
-            "\n（已截断，共 ${text.length} 字，当前展示前 $maxChars 字；可要求读取更多或指定范围）"
+            "\n（已截断，共 ${text.length} 字，当前展示前 $maxChars 字；后续内容未提供）"
     }
 
     /** 去掉搜索/抓取结果里夹带的 HTML 标签与常见实体，避免把 <em>、<table> 之类原样显示到界面。 */

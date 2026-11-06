@@ -49,7 +49,9 @@ data class ConverseResult(
     val messages: List<AiMessage>,
     val ask: AskRequest? = null,
     /** 流被 max_tokens 截断，或结束时没有收到 [DONE]：界面需要提示「回答被截断」。 */
-    val truncated: Boolean = false
+    val truncated: Boolean = false,
+    /** 本轮累计估算费用（元）；ask 暂停 / 正常结束都带上，便于会话成本软上限计入。 */
+    val costYuan: Double? = null
 )
 
 data class AiCallRecord(

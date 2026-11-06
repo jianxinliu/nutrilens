@@ -105,4 +105,27 @@ class ChatContextTest {
         // 同输入同输出，利于前缀缓存
         assertEquals(text, ChatContext.summaryText(turns, turns.size))
     }
+
+    @Test
+    fun summary_prefersRecentWhenWeakKeywordFloods() {
+        // 「不吃」不再是优先词；预算紧张时应更偏向保留较新轮次，而不是最早几轮
+        val turns = ArrayList<List<AiMessage>>()
+        turns += listOf(
+            AiMessage("user", "我不吃香菜，能推荐别的吗"),
+            AiMessage("assistant", "可以，换西兰花或菠菜。")
+        )
+        repeat(35) { i ->
+            turns += listOf(
+                AiMessage("user", "普通问题$i 这周怎么吃"),
+                AiMessage("assistant", "普通回答$i：均衡搭配即可。")
+            )
+        }
+        turns += listOf(
+            AiMessage("user", "最近想多吃深色蔬菜，有没有搭配建议"),
+            AiMessage("assistant", "菠菜配鸡蛋、紫甘蓝配豆腐都不错。")
+        )
+        val text = ChatContext.summaryText(turns, turns.size)
+        assertTrue("应保留较新内容", text.contains("深色蔬菜") || text.contains("菠菜"))
+        assertTrue(text.startsWith("（较早的"))
+    }
 }

@@ -62,15 +62,16 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
   - 用量与费用在每次调用后通过 `usageListener` 记录到 Room 表 `ai_usage`（`AiPricing` 按 DeepSeek 峰谷价估算，高峰=北京时间工作日 9–12、14–18，其余半价）。
 - **提示词分层（为了命中前缀缓存，顺序不能乱）**：
   1. 静态系统提示词（`AgentPrompt.SYSTEM_PROMPT`，三类对话共用同一段，保证缓存前缀一致）。
-  2. 动态系统消息：能力说明 + MemoryDigest / MealDigest / ConsultDigest + `SessionStatus.note()` + `SessionCostGuard` 降级说明 + 话题上下文 + 今天日期。
-  3. 历史消息（`ChatContext.compact()`：去掉思考/工具消息；超过 8 轮保留首轮+最近 5 轮，其余压成确定性「问→答」摘要，过敏/忌口等 `PRIORITY_KEYWORDS` 优先保留）。
+  2. 动态系统消息（相对稳定）：能力说明 + MemoryDigest / MealDigest / ConsultDigest + 话题上下文 + 今天日期。
+  3. 历史消息（`ChatContext.compact()`：去掉思考/工具消息；超过 8 轮保留首轮+最近 5 轮，其余压成确定性「问→答」摘要；强事实词 `PRIORITY_KEYWORDS` 优先且从新到旧填充）。
+  4. 每轮会变的尾注（单独一条 system，**必须放在 compact(history) 之后**）：`SessionStatus.note()` + `SessionCostGuard` 降级说明——放在历史前会打坏前缀缓存。
   - 不要在静态提示词里放日期、用户信息等每次都变的内容。
   - 思考深度（`reasoning_effort`）同一会话里保持稳定，切换会导致缓存失效。
   - 看图的图片只在首轮用户消息里带，后续轮次不要重复传。
 - **上下文管理补充（2026-11-06，agent 层、无产品 UI）**：
-  - 工具结果显式截断：`ToolText.clipWithNotice` 接到 SUMMARY/TOOL/FETCH 与 `get_scan` rawText。
-  - 会话状态栏：`SessionStatus` 按话题累加已检索/已读扫描等，注入第 2 条 system；清空/新开/切换咨询时 `clear()`。
-  - 会话成本软上限：`SessionCostGuard`（默认 0.80 元）达上限关联网，达 1.5× 降思考为 low；累计本轮 `costYuan`。
+  - 工具结果显式截断：`ToolText.clipWithNotice`（文案「后续内容未提供」，不暗示有 offset/limit）。
+  - 会话状态栏 / 成本软上限见上；识别重开、产品咨询、清空/切换/删除咨询时都要 `resetSessionAgentState`。
+  - 费用计入：成功与 ask 暂停走 `ConverseResult.costYuan`；失败/停止走 `AiClient.failedConverseSpendListener`。
   - 对照笔记见 `docs/agent-book-notes.md`。
 - 回答风格（用户明确要求）：先结论，2–5 句、150 字以内；可展开的内容不要写进正文，做成追问卡片；每次回答末尾一行 `<cards>["…"]</cards>`，3–5 张，至少 1 张是对正文要点的展开；用户可多选卡片一起问。
 - 本地工具（`AgentTools`）：`list_scans`（按扫描批次分组）、`get_scan`、`lookup_additive`（本地添加剂库约 75 条）、`lookup_standard`（本地食品标准库）、`save_standard`（把 AI 核对后的标准写入本地库）、`nutrient_reference`（NRV）、`save_memory`/`list_memories`/`update_memory`/`delete_memory`、`list_consults`/`get_consult`。记忆以条目 id 为准，模型可先 `list_memories` 再改/删，不必新建重复条目。

@@ -45,6 +45,8 @@ class ToolTextTest {
         assertTrue(out.contains("已截断"))
         assertTrue(out.contains("共 ${raw.length} 字"))
         assertTrue(out.contains("前 40 字"))
+        assertTrue(out.contains("后续内容未提供"))
+        assertFalse(out.contains("指定范围"))
     }
 }
 

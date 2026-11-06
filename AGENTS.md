@@ -216,6 +216,6 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 ## 15. 品类选购要点与结果页层次（2026-11-06）
 
-- 引擎：`BuyGuide.kt`（`BuyGuide` + `BuyGuideLibrary.match(productName, standardCode)`）。四维并行：目的 / 健康 / 效果 / 经济。**效果**核对「包装宣传或期望结果是否被含量/配料撑住」（如宣称高姜黄素但含量过低），不是药效评价。覆盖日常有标签包装食品约 30 类（乳品/粮油米面/调味/饮料咖啡/休闲零食/速食冷冻/肉蛋豆罐头/蜂蜜果酱等）；生鲜散装、酒、保健品不做。匹配优先标准号提示，再按关键词长短。只讲怎么挑，不评价品牌。加新品类：只改 `BuyGuideLibrary.all` + `BuyGuideTest`，UI 自动展示。
+- 引擎：`BuyGuide.kt`（`BuyGuide` + `BuyGuideLibrary.match(productName, standardCode)`）。四维并行：目的 / 健康 / 效果 / 经济。**效果**核对「包装宣传或期望结果是否被含量/配料撑住」（如宣称高姜黄素但含量过低），不是药效评价。覆盖日常有标签包装食品约 36 类（乳品/粮油米面/调味/饮料咖啡/休闲零食/蜜饯肉脯/速食冷冻/肉蛋豆罐头/干货冲调茶叶/蜂蜜果酱等；对照盒马食品部与超市常温货架）；生鲜散装、酒、保健品不做。匹配优先标准号提示，再按关键词长短。只讲怎么挑，不评价品牌。加新品类：只改 `BuyGuideLibrary.all` + `BuyGuideTest`，UI 自动展示。
 - 产品结果页 `ProductResultScreen`：结论 → 关键点（营养关注 + 可点添加剂）→ 匹配到的品类选购卡 → AI 解读 → 折叠详情（营养表 / 配料 / 产品信息 / 原图）。
 - 添加剂深链：`MainViewModel.openAdditiveLibrary(name?)` 写入 `additiveQuery` 并记 `additiveReturn`；`AdditiveLibraryScreen(initialQuery)` 预填并尽量展开命中项；`back()` 从 `ADDITIVES` 回到来源页。产品结果与配料结果（`IngredientResultScreen`）的添加剂条目均可点。

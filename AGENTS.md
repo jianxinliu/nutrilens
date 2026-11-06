@@ -69,6 +69,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
   - 思考深度（`reasoning_effort`）同一会话里保持稳定，切换会导致缓存失效。
   - 看图的图片只在首轮用户消息里带，后续轮次不要重复传。
 - **上下文管理补充（2026-11-06，agent 层、无产品 UI）**：
+  - **硬约束文档**：`docs/AGENT_CONTEXT.md`（顺序、截断、reset、关键词、成本计入；改上下文相关代码前必读）。
   - 工具结果显式截断：`ToolText.clipWithNotice`（文案「后续内容未提供」，不暗示有 offset/limit）。
   - 会话状态栏 / 成本软上限见上；识别重开、产品咨询、清空/切换/删除咨询时都要 `resetSessionAgentState`。
   - 费用计入：成功与 ask 暂停走 `ConverseResult.costYuan`；失败/停止走 `AiClient.failedConverseSpendListener`。

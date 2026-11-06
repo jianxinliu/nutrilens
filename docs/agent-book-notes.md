@@ -69,9 +69,9 @@
 
 **7. 工具结果截断要显式，别静默截断（已落地）。**
 - 做法：书里反复强调 read 类工具要支持 offset/limit，并在截断处明确写「已显示 1–200 行 / 共 5000 行，可 offset 续读」；静默截断会让模型误以为看到了全部。
-- 现状（2026-11-06 落地）：`ToolText.clipWithNotice(text, maxChars)` 超长时追加「（已截断，共 N 字，当前展示前 M 字；可要求读取更多或指定范围）」；已接到 `AiClient` 的 SUMMARY/TOOL/FETCH 与 `AgentTools.getScan()` 的 rawText。`ToolTextTest` 覆盖。
-- 建议：若模型仍基于残缺下结论，再给 `get_scan` 加 `offset/limit` 参数做真续读。
-- 验证：超长配料/网页结果带显式截断提示；模型能感知并要求更多。
+- 现状（2026-11-06 落地，review 后改文案）：`ToolText.clipWithNotice(text, maxChars)` 超长时追加「（已截断，共 N 字，当前展示前 M 字；后续内容未提供）」——**不**暗示已有 offset/limit。已接到 `AiClient` 的 SUMMARY/TOOL/FETCH 与 `AgentTools.getScan()` 的 rawText。`ToolTextTest` 覆盖。硬约束见 `docs/AGENT_CONTEXT.md`。
+- 建议：若模型仍基于残缺下结论，再给 `get_scan` 加 `offset/limit` 参数做真续读，并同步改截断文案。
+- 验证：超长配料/网页结果带显式截断提示；模型能感知「未看到后文」。
 
 ### 2.4 记忆系统（书：第 3 章「用户记忆系统」）
 
@@ -105,7 +105,7 @@
 
 **12. 成本按「稳定前缀 + 压缩历史」两条杠杆做，并设每会话成本上限（agent 层软上限已落地）。**
 - 做法：书里实验 7-4 八轮任务四组对照：仅稳定前缀 −28.3%、仅压缩历史 −17.5%、两者合用 −30.0%（**非线性不可相加**，因为压缩同时缩短了可命中缓存的前缀）；并建议设「每任务成本上限」防循环异常高额。
-- 现状（2026-11-06 落地）：稳定前缀 + `ChatContext` 压缩仍在；另增 `ai/SessionCostGuard.kt`（默认软上限 0.80 元）：累计达上限关 `webSearch`，达 1.5× 再把思考降到 `low`；降级说明写入第二条 system。`MainViewModel` 按话题累计本轮 `costYuan`，清空/新开会话重置。**不做 UsageScreen 产品 UI**（按会话命中率曲线仍待做）。`SessionCostGuardTest` 覆盖。
+- 现状（2026-11-06 落地）：稳定前缀 + `ChatContext` 压缩仍在；另增 `ai/SessionCostGuard.kt`（默认软上限 0.80 元）：累计达上限关 `webSearch`，达 1.5× 再把思考降到 `low`；降级说明与状态栏一样写在 **history 之后的尾注**。`MainViewModel` 按话题累计 `costYuan`（含 ask/stop/fail）；识别重开/产品咨询/清空切换删除时重置。**不做 UsageScreen 产品 UI**（按会话命中率曲线仍待做）。硬约束见 `docs/AGENT_CONTEXT.md`。`SessionCostGuardTest` 覆盖。
 - 建议：若要可观测，再在用量页按会话拆命中率/费用；阈值可做成设置项。
 - 验证：异常循环不会无限联网；达阈值后请求侧 `canUseWebSearch` 为 false。
 

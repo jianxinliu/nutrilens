@@ -113,7 +113,9 @@
 - [x] `AgentTools.list_meals` / `get_day_diet`；通用+营养咨询暴露；注入 mealDao/waterDao
 - [x] SessionStatus / AiClient.describeCall / GENERAL 话题提示同步
 - [x] `MealDietQueryTest` + SessionStatusTest；文档 CHANGELOG/AGENTS
-- [ ] 提交并开 PR（进行中）
+- [x] PR #13 已 squash merge（`ef56e80`）；worktree/分支已清理
+- [x] 真机验收（M2102K1C debug 1.3.33）：咨询问「past 7 days meals」正确读出 11/4–11/5 餐食与 11/3 饮水，走工具非今日注入
+- [x] 发版 1.3.34（versionCode 40）：debug 证书重签、已装到 M2102K1C，数据保留
 
 ## 追加（2026-11-06，ai-agent-book 第 2 章上下文管理增量复核）
 

@@ -91,4 +91,4 @@
 - [x] P0–P3 agent 层落地（worktree `agent-context-ch2`）：显式截断 / 摘要关键词提权 / SessionStatus / SessionCostGuard；单测 `ai.*` 通过；文档与 CHANGELOG 已更新
 - [x] 开 PR #8；按 review 修：恢复 CHANGELOG PR#7 节、状态栏移到 history 后、reset 缺口、关键词收紧、成本少算、截断文案、删无效 ingest
 - [x] 新增 docs/AGENT_CONTEXT.md 硬约束（顺序/截断/reset/成本）
-- [ ] squash merge #8 + 清理 worktree（进行中）
+- [x] squash merge #8（`156c7ca`）+ 清理 `agent-context-ch2` / `review-pr8` worktree

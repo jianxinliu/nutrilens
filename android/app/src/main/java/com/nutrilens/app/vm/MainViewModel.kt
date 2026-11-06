@@ -1494,6 +1494,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             Screen.SETTINGS -> Screen.HOME
             Screen.FOOD_STANDARDS -> standardReturn
+            Screen.ADDITIVES -> additiveReturn
             Screen.AI_SETTINGS, Screen.APPEARANCE, Screen.MEMORY, Screen.USAGE, Screen.ABOUT -> Screen.SETTINGS
             else -> Screen.HOME
         }
@@ -1505,7 +1506,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(scanMode = mode, error = null) }
     }
 
-    fun openAdditiveLibrary() {
+    private val _additiveQuery = MutableStateFlow<String?>(null)
+    /** 从识别结果点进添加剂百科时预填的名称；首页进入为 null。 */
+    val additiveQuery: StateFlow<String?> = _additiveQuery
+    private var additiveReturn: Screen = Screen.HOME
+
+    fun openAdditiveLibrary(name: String? = null) {
+        additiveReturn = if (!name.isNullOrBlank()) _ui.value.screen else Screen.HOME
+        _additiveQuery.value = name?.trim()?.takeIf { it.isNotEmpty() }
         _ui.update { it.copy(screen = Screen.ADDITIVES, error = null) }
     }
 

@@ -213,3 +213,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 识别核对：产品标注执行标准时，`ProductReview` 会要求模型对照【标准要点】判断类型与指标是否相符；明显不符时只提示「可能不符，建议核实」，不断言违法或造假。
 - **待办（2026-11-04 暂缓）标准条款与限值逐条核对**：52 条的版本号、现行状态已对照公开目录核对；条款数值尚未核对。阻塞原因：①`openstd.samr.gov.cn` 不收录食品安全国家标准；②食品伙伴网只有元数据，正文需登录/下载，预览页请求超时；③联网搜索工具 `web_search` 返回 HTTP 401（endpoint `https://api.deepseek.com/anthropic/v1/messages`），无法换源检索。后续可选路径：走标准出版社或伙伴网会员拿到全文后逐条替换 `keyPoints` 里的限值并清掉 `pending`；在此之前页面保留「条款以标准原文为准」的说明，不要把未核实数值表述为已核实。
 - 入口：首页「食品标准百科」；扫描结果页执行标准号可点击（`MainViewModel.openFoodStandards(code)`，返回到来源页）；AI 工具 `lookup_standard`；`ProductReview.userText` 注入匹配到的【标准要点】。
+
+## 15. 品类选购要点与结果页层次（2026-11-06）
+
+- 引擎：`BuyGuide.kt`（`BuyGuide` + `BuyGuideLibrary.match(productName, standardCode)`）。四维并行：目的 / 健康 / 效果 / 经济。**效果**核对「包装宣传或期望结果是否被含量/配料撑住」（如宣称高姜黄素但含量过低），不是药效评价。覆盖日常有标签包装食品约 30 类（乳品/粮油米面/调味/饮料咖啡/休闲零食/速食冷冻/肉蛋豆罐头/蜂蜜果酱等）；生鲜散装、酒、保健品不做。匹配优先标准号提示，再按关键词长短。只讲怎么挑，不评价品牌。加新品类：只改 `BuyGuideLibrary.all` + `BuyGuideTest`，UI 自动展示。
+- 产品结果页 `ProductResultScreen`：结论 → 关键点（营养关注 + 可点添加剂）→ 匹配到的品类选购卡 → AI 解读 → 折叠详情（营养表 / 配料 / 产品信息 / 原图）。
+- 添加剂深链：`MainViewModel.openAdditiveLibrary(name?)` 写入 `additiveQuery` 并记 `additiveReturn`；`AdditiveLibraryScreen(initialQuery)` 预填并尽量展开命中项；`back()` 从 `ADDITIVES` 回到来源页。产品结果与配料结果（`IngredientResultScreen`）的添加剂条目均可点。

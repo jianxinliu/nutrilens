@@ -83,6 +83,19 @@
 - [x] 修复完成后 lead 复核 diff、跑测试与 lint（意见已发 PR #7 评论）
 - [ ] 修复会话补 H5 设备直传缺口等意见后，lead 再复核
 
+## 追加（2026-11-06，品类选购要点 + 结果页简化 + 添加剂深链）
+
+用户原话收窄（m00072）：只做「品类购买标准 / 添加剂跳百科 / 结果页层次」；温度与餐食时间项取消。
+效果维口径（m00112）：核对产品是否兑现自身宣传（含量/配料能否撑住宣称）。
+
+- [x] 引擎 `BuyGuide` + `BuyGuideLibrary.match`（日常包装食品约 30 类 × 四维）与 `BuyGuideTest`
+- [x] `ProductResultScreen` 结论→关键点→选购要点→AI→折叠详情
+- [x] 添加剂 chips / 条目可点；`openAdditiveLibrary(name)` 深链 + `AdditiveLibraryScreen(initialQuery)`；`back()` 返回来源页
+- [x] `IngredientResultScreen` 同步可点进百科（同问题一并改）
+- [x] `:engine:test` + `:app:testDebugUnitTest` 通过；CHANGELOG / AGENTS 同步
+- [ ] 提交 / 开 PR（等用户同意）
+- [ ] 真机验收结果页层次与添加剂深链
+
 ## 追加（2026-11-06，ai-agent-book 第 2 章上下文管理增量复核）
 
 - [x] 对照当前代码复核 `docs/agent-book-notes.md` §2.2 / §2.4 / 试验清单

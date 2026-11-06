@@ -397,7 +397,7 @@ object Backup {
                         imagePath = restored,
                         kind = kind,
                         subtitle = o.optString("subtitle"),
-                        isSample = o.optInt("isSample", 0) != 0
+                        isSample = isSampleFlag(o.opt("isSample"))
                     )
                 )
                 historyCount++
@@ -603,6 +603,13 @@ object Backup {
             imagePaths = (historyPaths + mealPaths).filter { it.isNotBlank() }
         )
     }
+}
+
+/** 导出写的是布尔值，旧备份可能没有该字段；兼容布尔与数字两种写法。 */
+internal fun isSampleFlag(raw: Any?): Boolean = when (raw) {
+    is Boolean -> raw
+    is Number -> raw.toInt() != 0
+    else -> false
 }
 
 private fun JSONObject.optNullableDouble(name: String): Double? =

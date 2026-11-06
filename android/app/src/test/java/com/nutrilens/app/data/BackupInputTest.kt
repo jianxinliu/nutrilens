@@ -2,6 +2,7 @@ package com.nutrilens.app.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,4 +88,13 @@ class BackupInputTest {
             }
             output.toByteArray()
         }
+
+    @Test
+    fun sampleFlagAcceptsBooleanAndLegacyNumbers() {
+        assertTrue(isSampleFlag(true))
+        assertTrue(isSampleFlag(1))
+        assertFalse(isSampleFlag(false))
+        assertFalse(isSampleFlag(0))
+        assertFalse(isSampleFlag(null))
+    }
 }

@@ -45,7 +45,12 @@ data class AiMessage(
 
 /** 一次 AI 操作结束时上报的用量记录，由 [AiClient.usageListener] 接收并入库。 */
 /** 一轮对话的结果：正常结束时 ask 为空；模型请求提问时 ask 非空，需要用户回答后继续。 */
-data class ConverseResult(val messages: List<AiMessage>, val ask: AskRequest? = null)
+data class ConverseResult(
+    val messages: List<AiMessage>,
+    val ask: AskRequest? = null,
+    /** 流被 max_tokens 截断，或结束时没有收到 [DONE]：界面需要提示「回答被截断」。 */
+    val truncated: Boolean = false
+)
 
 data class AiCallRecord(
     val purpose: String,

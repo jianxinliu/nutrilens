@@ -15,6 +15,9 @@ internal object NumericText {
     /** 形如 0,5 / 12,5：逗号后一到两位数字，按小数逗号处理。 */
     private val DECIMAL_COMMA = Regex("\\d+,\\d{1,2}")
 
+    /** 形如 0,500：千分位不会以 0 开头，前导 0 的三位小数按小数读。 */
+    private val LEADING_ZERO_DECIMAL = Regex("0,\\d{1,3}")
+
     /**
      * 返回可直接 `toDouble` 的写法；无法构成数字时返回 null。
      * 同时出现逗号和小数点时，逗号只能是千分位（「1,234.5」）。
@@ -24,6 +27,7 @@ internal object NumericText {
         if (s.isEmpty()) return null
         val normalized = when {
             s.contains(',') && s.contains('.') -> s.replace(",", "")
+            LEADING_ZERO_DECIMAL.matches(s) -> s.replace(',', '.')
             THOUSANDS.matches(s) -> s.replace(",", "")
             DECIMAL_COMMA.matches(s) -> s.replace(',', '.')
             s.contains(',') -> s.replace(",", "")

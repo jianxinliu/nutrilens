@@ -343,13 +343,22 @@ object Backup {
         require(obj.optString("format") == FORMAT) { "不是本应用的备份文件" }
         require(obj.optInt("version", 0) <= VERSION) { "备份文件版本过新，请先升级应用" }
 
+        // 同一条记录可能重复引用同一张图片，这里按「子目录 + 文件名」复用已恢复的路径
+        val restoredImages = HashMap<String, String>()
+
         fun restoreImage(name: String?, subdirectory: String): String? {
             if (name.isNullOrBlank()) return null
+            val cacheKey = "$subdirectory/$name"
+            restoredImages[cacheKey]?.let { return it }
             val source = archive.images[name] ?: return null
             val dir = File(context.filesDir, subdirectory).apply { mkdirs() }
             val f = File(dir, "restored_${System.currentTimeMillis()}_${File(name).name}")
-            source.inputStream().use { i -> f.outputStream().use { o -> i.copyTo(o) } }
-            return f.absolutePath
+            // 临时目录与 filesDir 在同一分区，优先移动而不是复制，避免导入时图片占两份磁盘
+            val moved = runCatching { source.renameTo(f) }.getOrDefault(false)
+            if (!moved) {
+                source.inputStream().use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            }
+            return f.absolutePath.also { restoredImages[cacheKey] = it }
         }
 
         var historyCount = 0

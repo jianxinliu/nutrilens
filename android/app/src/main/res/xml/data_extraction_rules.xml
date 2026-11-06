@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ 的备份/迁移规则。allowBackup=false 关闭云备份，但设备到设备的直传仍会
+  由系统执行；DataStore 里保存着服务商地址与 API Key，因此在两种通道下都排除，
+  避免凭证随换机迁移离开本机。记录、照片与数据库不排除，换机后仍可保留历史。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/" />
+    </device-transfer>
+</data-extraction-rules>

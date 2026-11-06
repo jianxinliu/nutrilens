@@ -34,6 +34,7 @@ object AiClient {
     private const val MIN_TOKENS_THINKING = 8_000
     private const val CHAT_IMAGE_SIDE = 1600
     private const val TOOL_FAILED = "工具调用失败"
+    private const val INVALID_ARGS_RESULT = "参数无效：工具参数不是合法的 JSON 对象，请重新给出合法 JSON 后再调用。"
     const val RECOGNIZE_IMAGE_SIDE = 1600
 
     /** 每次 AI 操作结束（成功、失败或取消）都会回调一次，用于记录 token 与费用。 */
@@ -78,8 +79,11 @@ object AiClient {
         )
     }
 
-    /** streamChat 的用量出参。 */
-    private class UsageBox { var usage: AiUsage = AiUsage(requests = 1) }
+    /** streamChat 的出参：用量与是否被截断。 */
+    private class UsageBox {
+        var usage: AiUsage = AiUsage(requests = 1)
+        var truncated = false
+    }
 
     // ---------------------------------------------------------------- 咨询（流式 + 工具）
 
@@ -162,7 +166,7 @@ object AiClient {
                     }
                     produced += final
                     onProgress(produced.toList())
-                    answer = ConverseResult(produced.toList(), null)
+                    answer = ConverseResult(produced.toList(), null, box.truncated)
                 } else {
                     if (access == ToolPolicy.Access.UNAVAILABLE) {
                         throw IllegalStateException(
@@ -188,7 +192,12 @@ object AiClient {
                             allowed = allowedNames,
                             localHandles = localTools != null && localTools.handles(purpose, call.name)
                         )
-                        val result = when (decision) {
+                        // 参数不是合法 JSON 时不要带默认值执行，回一条错误让模型重新给参数
+                        val argsInvalid = call.arguments.isNotBlank() &&
+                            runCatching { JSONObject(call.arguments) }.isFailure
+                        val result = if (argsInvalid) {
+                            pending.copy(content = INVALID_ARGS_RESULT)
+                        } else when (decision) {
                             ToolPolicy.Run.LOCAL -> {
                                 val out = runCatching { localTools!!.run(call.name, call.arguments) }
                                     .getOrElse { "$TOOL_FAILED${it.message ?: it.javaClass.simpleName}" }
@@ -199,7 +208,7 @@ object AiClient {
                                 pending.copy(content = ToolPolicy.unavailableMessage(call.name))
                         }
                         // 未实际执行的调用不计入检索用量
-                        if (decision == ToolPolicy.Run.LOCAL || decision == ToolPolicy.Run.REMOTE) {
+                        if (!argsInvalid && (decision == ToolPolicy.Run.LOCAL || decision == ToolPolicy.Run.REMOTE)) {
                             if (!result.content.startsWith(TOOL_FAILED)) {
                                 total += when (call.name) {
                                     "web_search" -> AiUsage(searchCalls = 1)
@@ -214,7 +223,8 @@ object AiClient {
                     if (askCall != null && askQuestions.isNotEmpty()) {
                         answer = ConverseResult(
                             produced.toList(),
-                            AskRequest(askCall.id, askQuestions, history + produced)
+                            AskRequest(askCall.id, askQuestions, history + produced),
+                            box.truncated
                         )
                         break
                     }
@@ -397,7 +407,7 @@ object AiClient {
         }
     }
 
-    private fun streamChat(
+    private suspend fun streamChat(
         settings: AiSettings,
         messages: List<AiMessage>,
         tools: JSONArray?,
@@ -418,6 +428,10 @@ object AiClient {
             }
         }
         val conn = open(settings, "/chat/completions", readTimeoutMs = 120_000, connectTimeoutMs = 15_000)
+        // 停止生成时协程被取消，但阻塞在 readLine() 上不会自己返回；取消时断开连接，
+        // 让读操作立即失败，服务端也能停止计费。
+        val onCancel = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+            ?.invokeOnCompletion { conn.disconnect() }
         try {
             conn.setRequestProperty("Accept", "text/event-stream")
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
@@ -445,6 +459,9 @@ object AiClient {
                 usageOut.usage = parseUsage(obj.optJSONObject("usage"))
                 val m = obj.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
                     ?: throw IllegalStateException(obj.optJSONObject("error")?.optString("message") ?: "AI 返回中没有 choices")
+                if (obj.optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason") == "length") {
+                    usageOut.truncated = true
+                }
                 content.append(m.optStringOrNull("content").orEmpty())
                 reasoning.append(m.optStringOrNull("reasoning_content").orEmpty())
                 m.optJSONArray("tool_calls")?.let { arr ->
@@ -456,18 +473,28 @@ object AiClient {
                 }
                 return snapshot().also(onPartial)
             }
+            var sawDone = false
+            var finishReason = ""
             reader.use { r ->
                 while (true) {
-                    val line = r.readLine() ?: break
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val line = try {
+                        r.readLine()
+                    } catch (e: java.io.IOException) {
+                        // 取消时由上面的回调断开连接，读操作抛 IOException：这里按取消处理，不当作网络错误
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        throw e
+                    } ?: break
                     if (!line.startsWith("data:")) continue
                     val data = line.substring(5).trim()
-                    if (data == "[DONE]") break
+                    if (data == "[DONE]") { sawDone = true; break }
                     if (data.isEmpty()) continue
                     val obj = runCatching { JSONObject(data) }.getOrNull() ?: continue
                     obj.optJSONObject("error")?.let { throw IllegalStateException(it.optString("message", "AI 返回错误")) }
                     // include_usage：最后一个分片带 usage，choices 为空
                     obj.optJSONObject("usage")?.let { usageOut.usage = parseUsage(it) }
                     val choice = obj.optJSONArray("choices")?.optJSONObject(0) ?: continue
+                    choice.optStringOrNull("finish_reason")?.let { finishReason = it }
                     val delta = choice.optJSONObject("delta") ?: continue
                     delta.optStringOrNull("reasoning_content")?.let { reasoning.append(it) }
                     delta.optStringOrNull("content")?.let { content.append(it) }
@@ -490,8 +517,12 @@ object AiClient {
                     }
                 }
             }
+            // finish_reason=length 或没有结束标记：这条回答不完整，交给界面提示
+            if (StreamGuard.isTruncated(finishReason, sawDone)) usageOut.truncated = true
             return snapshot().also(onPartial)
         } finally {
+            // 流正常结束时也要解绑，否则每次请求都会在 Job 上留下一个回调
+            onCancel?.dispose()
             conn.disconnect()
         }
     }
@@ -579,7 +610,7 @@ object AiClient {
         }
     }
 
-    private fun runTool(settings: AiSettings, call: AiToolCall, pending: AiMessage): AiMessage {
+    private suspend fun runTool(settings: AiSettings, call: AiToolCall, pending: AiMessage): AiMessage {
         val args = runCatching { JSONObject(call.arguments) }.getOrNull()
         return try {
             when (call.name) {
@@ -638,20 +669,23 @@ object AiClient {
                 }
                 else -> pending.copy(content = "未知工具：${call.name}")
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             pending.copy(content = TOOL_FAILED + "：${e.message ?: e.javaClass.simpleName}。请不要依赖这次结果。")
         }
     }
 
 
-    private fun postWithRetry(settings: AiSettings, path: String, body: JSONObject): String {
+    private suspend fun postWithRetry(settings: AiSettings, path: String, body: JSONObject): String {
         var last: Exception? = null
         repeat(3) { attempt ->
             try {
                 return post(settings, path, body, readTimeoutMs = 30_000, root = true)
             } catch (e: RetryableException) {
                 last = e
-                Thread.sleep(600L * (attempt + 1))
+                // 用 delay 而不是 Thread.sleep：停止生成时能立刻中断退避等待
+                kotlinx.coroutines.delay(600L * (attempt + 1))
             }
         }
         throw last ?: IllegalStateException("请求失败")

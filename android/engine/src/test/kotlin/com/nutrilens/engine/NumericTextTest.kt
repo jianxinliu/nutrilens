@@ -25,6 +25,12 @@ class NumericTextTest {
     }
 
     @Test
+    fun `leading zero with three digits is a decimal comma`() {
+        // 千分位不会以 0 开头，"0,500" 只能是 0.5，不能读成 500
+        assertEquals("0.500", NumericText.normalize("0,500"))
+    }
+
+    @Test
     fun `plain numbers and signs pass through`() {
         assertEquals("85", NumericText.normalize("85"))
         assertEquals("7.6", NumericText.normalize("7.6"))

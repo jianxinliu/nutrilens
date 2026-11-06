@@ -10,7 +10,7 @@ class BuyGuideTest {
 
     @Test
     fun `catalog covers daily packaged categories with four dimensions`() {
-        assertTrue(BuyGuideLibrary.all.size >= 28, "expected expanded daily catalog")
+        assertTrue(BuyGuideLibrary.all.size >= 35, "expected refreshed daily catalog")
         BuyGuideLibrary.all.forEach { g ->
             assertTrue(g.title.isNotBlank(), g.id)
             assertTrue(g.keywords.isNotEmpty(), g.id)
@@ -57,6 +57,14 @@ class BuyGuideTest {
         assertEquals("sauce_condiment", BuyGuideLibrary.match("郫县豆瓣酱")?.id)
         assertEquals("cooking_wine", BuyGuideLibrary.match("葱姜料酒")?.id)
         assertEquals("candy", BuyGuideLibrary.match("果汁软糖")?.id)
+
+        assertEquals("bread", BuyGuideLibrary.match("全麦切片面包")?.id)
+        assertEquals("dried_fruit", BuyGuideLibrary.match("无添加糖芒果干")?.id)
+        assertEquals("jerky", BuyGuideLibrary.match("靖江猪肉脯")?.id)
+        assertEquals("porridge_can", BuyGuideLibrary.match("桂圆莲子八宝粥")?.id)
+        assertEquals("dried_goods", BuyGuideLibrary.match("东北黑木耳")?.id)
+        assertEquals("instant_mix", BuyGuideLibrary.match("黑芝麻糊")?.id)
+        assertEquals("tea", BuyGuideLibrary.match("明前龙井茶叶")?.id)
     }
 
     @Test
@@ -82,5 +90,11 @@ class BuyGuideTest {
         assertEquals("cooking_oil", BuyGuideLibrary.match("古法花生油")?.id)
         // 乳酸菌饮料 is beverage-like milk drink naming; prefer longer beverage/milk_drink phrases
         assertEquals("beverage", BuyGuideLibrary.match("原味乳酸菌饮料")?.id)
+        // 茶饮料 / 方便粉丝 should not fall into 茶叶 / 干货粉丝
+        assertEquals("beverage", BuyGuideLibrary.match("康师傅冰红茶")?.id)
+        assertEquals("instant_noodles", BuyGuideLibrary.match("酸辣方便粉丝")?.id)
+        // 面包应从饼干糕点拆出
+        assertEquals("bread", BuyGuideLibrary.match("全麦吐司面包")?.id)
+        assertEquals("biscuit", BuyGuideLibrary.match("夹心饼干")?.id)
     }
 }

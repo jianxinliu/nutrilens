@@ -30,6 +30,7 @@ object AiClient {
     private const val SUMMARY_CHARS = 450
     private const val TOOL_RESULT_CHARS = 6_000
     private const val FETCH_RESULT_CHARS = 8_000
+    private const val MAX_HTTP_BODY_CHARS = 4 * 1024 * 1024
     /** 思考模式下 max_tokens 同时包含思考和回答，太小会截断。 */
     private const val MIN_TOKENS_THINKING = 8_000
     private const val CHAT_IMAGE_SIDE = 1600
@@ -257,6 +258,7 @@ object AiClient {
     suspend fun listModels(settings: AiSettings): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             require(settings.baseUrl.isNotBlank()) { "Base URL 不能为空" }
+            BaseUrlPolicy.validate(settings.baseUrl)?.let { throw IllegalArgumentException(it) }
             val base = endpoint(settings, "", root = false).trimEnd('/')
             val candidates = buildList {
                 add("$base/models")
@@ -283,7 +285,7 @@ object AiClient {
         try {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { readBounded(it, MAX_HTTP_BODY_CHARS) }.orEmpty()
             if (code !in 200..299) throw IllegalStateException("HTTP $code：${extractError(body)}")
             val data = JSONObject(body).optJSONArray("data") ?: throw IllegalStateException("返回里没有 data 字段")
             return (0 until data.length())
@@ -677,7 +679,7 @@ object AiClient {
                 }
                 "fetch_url" -> {
                     val url = args?.optString("url").orEmpty().trim()
-                    require(url.startsWith("http")) { "url 无效" }
+                    UrlPolicy.validate(url)?.let { throw IllegalArgumentException(it) }
                     val obj = JSONObject(postWithRetry(settings, "/v1/tools/fetch", JSONObject().put("url", url)))
                     val title = ToolText.cleanText(obj.optString("title")).take(120)
                     pending.copy(
@@ -727,6 +729,7 @@ object AiClient {
 
     private fun open(settings: AiSettings, path: String, readTimeoutMs: Int, connectTimeoutMs: Int = 15_000, root: Boolean = false): HttpURLConnection {
         require(settings.baseUrl.isNotBlank()) { "Base URL 不能为空" }
+        BaseUrlPolicy.validate(settings.baseUrl)?.let { throw IllegalArgumentException(it) }
         require(settings.model.isNotBlank()) { "模型名称不能为空" }
         return (URL(endpoint(settings, path, root)).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -752,7 +755,7 @@ object AiClient {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { readBounded(it, MAX_HTTP_BODY_CHARS) }.orEmpty()
             if (code == 408 || code == 429 || code >= 500) throw RetryableException("HTTP $code：${extractError(body)}")
             if (code !in 200..299) throw IllegalStateException("HTTP $code：${extractError(body)}")
             if (body.isBlank()) throw IllegalStateException("AI 返回为空")
@@ -760,6 +763,19 @@ object AiClient {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** 限制单次响应体大小，避免异常大的响应把整段内容读进内存。超过上限视为请求失败。 */
+    private fun readBounded(reader: java.io.Reader, limit: Int): String {
+        val sb = StringBuilder(minOf(limit, 16_384))
+        val buf = CharArray(8_192)
+        while (true) {
+            val n = reader.read(buf)
+            if (n < 0) break
+            if (sb.length + n > limit) throw IllegalStateException("AI 响应过大（超过 ${limit / 1024} KB）")
+            sb.append(buf, 0, n)
+        }
+        return sb.toString()
     }
 
     private fun extractError(body: String): String {

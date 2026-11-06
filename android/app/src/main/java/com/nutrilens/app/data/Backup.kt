@@ -151,6 +151,7 @@ object Backup {
                 put("sugarG", h.sugarG)
                 put("kind", h.kind)
                 put("subtitle", h.subtitle)
+                put("isSample", h.isSample)
                 val path = h.imagePath
                 if (path != null && File(path).isFile) {
                     val name = File(path).name
@@ -200,6 +201,8 @@ object Backup {
             put("temperature", cfg.temperature)
             put("maxTokens", cfg.maxTokens)
             put("thinking", cfg.thinking)
+            put("showThinking", cfg.showThinking)
+            put("answerStyle", cfg.answerStyle)
             put("webSearch", cfg.webSearch)
             put("aiRecognition", cfg.aiRecognition)
             put("language", cfg.language)
@@ -393,7 +396,8 @@ object Backup {
                         sugarG = o.optDouble("sugarG", 0.0),
                         imagePath = restored,
                         kind = kind,
-                        subtitle = o.optString("subtitle")
+                        subtitle = o.optString("subtitle"),
+                        isSample = isSampleFlag(o.opt("isSample"))
                     )
                 )
                 historyCount++
@@ -499,22 +503,35 @@ object Backup {
         obj.optJSONObject("settings")?.let { s ->
             val current = settings.aiSettingsFlow.first()
             val importedBaseUrl = s.optString("baseUrl", current.baseUrl)
-            val sameEndpoint = importedBaseUrl.trimEnd('/') == current.baseUrl.trimEnd('/')
+            val destination = EndpointPolicy.merge(
+                current = EndpointPolicy.Destination(
+                    provider = current.provider,
+                    baseUrl = current.baseUrl,
+                    model = current.model,
+                    apiKey = current.apiKey
+                ),
+                imported = EndpointPolicy.Destination(
+                    provider = s.optString("provider", current.provider),
+                    baseUrl = importedBaseUrl,
+                    model = s.optString("model", current.model),
+                    apiKey = s.optString("apiKey")
+                )
+            )
             settings.setAiSettings(
                 current.copy(
-                    provider = s.optString("provider", current.provider),
-                    // Never pair this device's credential with a destination from an imported archive.
-                    baseUrl = if (sameEndpoint) importedBaseUrl else current.baseUrl,
-                    model = s.optString("model", current.model),
+                    provider = destination.provider,
+                    baseUrl = destination.baseUrl,
+                    model = destination.model,
+                    apiKey = destination.apiKey,
                     temperature = s.optDouble("temperature", current.temperature),
                     maxTokens = s.optInt("maxTokens", current.maxTokens),
                     thinking = s.optString("thinking", current.thinking),
+                    showThinking = s.optBoolean("showThinking", current.showThinking),
+                    answerStyle = s.optString("answerStyle", current.answerStyle),
                     webSearch = s.optBoolean("webSearch", current.webSearch),
                     aiRecognition = s.optBoolean("aiRecognition", current.aiRecognition),
                     language = s.optString("language", current.language),
-                    customPrompt = s.optString("customPrompt", current.customPrompt),
-                    // 备份里没有 Key 时保留当前设备上已配置的 Key
-                    apiKey = if (sameEndpoint) s.optString("apiKey").takeIf { it.isNotBlank() } ?: current.apiKey else current.apiKey
+                    customPrompt = s.optString("customPrompt", current.customPrompt)
                 )
             )
             s.optString("themeMode").takeIf { it.isNotBlank() }?.let { settings.setThemeMode(it) }
@@ -586,6 +603,13 @@ object Backup {
             imagePaths = (historyPaths + mealPaths).filter { it.isNotBlank() }
         )
     }
+}
+
+/** 导出写的是布尔值，旧备份可能没有该字段；兼容布尔与数字两种写法。 */
+internal fun isSampleFlag(raw: Any?): Boolean = when (raw) {
+    is Boolean -> raw
+    is Number -> raw.toInt() != 0
+    else -> false
 }
 
 private fun JSONObject.optNullableDouble(name: String): Double? =

@@ -714,12 +714,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val meals = mealDao.observeAll().first()
                 val memories = memoryDao.allActive()
                 if (history.isEmpty() && meals.isEmpty() && memories.isEmpty()) return@runCatching
-                val latestRecord = maxOf(
-                    history.maxOfOrNull { it.createdAt } ?: 0L,
-                    meals.maxOfOrNull { it.createdAt } ?: 0L,
-                    memories.maxOfOrNull { maxOf(it.firstSeenAt, it.lastSeenAt) } ?: 0L
+                // 从未备份过时以最早一条记录为基准，否则「满 7 天」会因数据不断新增而永远不成立
+                val earliestRecord = minOf(
+                    history.minOfOrNull { it.createdAt } ?: Long.MAX_VALUE,
+                    meals.minOfOrNull { it.createdAt } ?: Long.MAX_VALUE,
+                    memories.minOfOrNull { minOf(it.firstSeenAt, it.lastSeenAt) } ?: Long.MAX_VALUE
                 )
-                val lastTouch = if (last > 0) last else latestRecord
+                val lastTouch = if (last > 0) last else earliestRecord
                 if (now - lastTouch < week) return@runCatching
                 if (now - prompted < week) return@runCatching
                 settings.setBackupPromptedAt(now)

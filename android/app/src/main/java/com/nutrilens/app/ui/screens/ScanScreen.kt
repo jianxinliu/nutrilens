@@ -1,7 +1,5 @@
 package com.nutrilens.app.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
@@ -42,6 +40,7 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,7 +69,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.camera.CameraCaptureController
 import com.nutrilens.app.camera.CameraScanner
@@ -86,34 +84,34 @@ import kotlinx.coroutines.withContext
 /** 公开条码库国内覆盖不足，入口默认关闭；底层扫码/查询代码保留，有国内源后再打开。 */
 private const val SHOW_BARCODE_TAB = false
 
+/** 多图识别的张数上限：每张最长边 3200px，张数过多会超出内存。 */
+private const val MAX_SHOTS = 6
+
 @Composable
 fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
-    var hasPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED
-        )
-    }
+    val cameraPerm = rememberCameraPermissionState()
     // 相机默认不打开：先要权限、再要用户按一次按钮，避免一进页面就持续取流发热耗电
     var cameraOn by remember { mutableStateOf(false) }
-    val permLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasPermission = granted
-        if (granted) cameraOn = true
-    }
 
     // 入口已从「首页拍照按钮」进入，用户点进来即是要拍照：进入后直接开启相机，无需再点一次按钮。
     LaunchedEffect(Unit) {
         if (!SHOW_BARCODE_TAB && ui.scanMode == ScanMode.BARCODE) vm.setScanMode(ScanMode.NUTRITION)
-        if (hasPermission) cameraOn = true
-        else permLauncher.launch(Manifest.permission.CAMERA)
+        if (cameraPerm.granted) cameraOn = true else cameraPerm.request()
     }
+    LaunchedEffect(cameraPerm.granted) { if (cameraPerm.granted) cameraOn = true }
 
     val controller = remember { CameraCaptureController() }
     val shots = remember { mutableStateListOf<android.graphics.Bitmap>() }
+    // 每张最长边 3200px 约占 30MB，限制张数避免多图识别时 OOM
+    fun addShot(bmp: android.graphics.Bitmap) {
+        if (shots.size >= MAX_SHOTS) {
+            vm.showMessage("一次最多识别 $MAX_SHOTS 张，已忽略多余的照片", com.nutrilens.app.vm.AppMessageTone.WARNING)
+            return
+        }
+        shots.add(bmp)
+    }
     // 关闭相机或离开页面时解绑，确保预览不再后台取流
     LaunchedEffect(cameraOn) { if (!cameraOn) controller.release() }
     // 30 秒无操作自动关相机省电；任何触摸都会重新计时
@@ -135,7 +133,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) { decodePicked(context, uri) }
                 if (bmp != null) {
-                    shots.add(bmp)
+                    addShot(bmp)
                 } else vm.showMessage("无法读取该图片", com.nutrilens.app.vm.AppMessageTone.ERROR)
             }
         }
@@ -157,7 +155,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         val barcodeMode = ui.scanMode == ScanMode.BARCODE
         // 进入/退出扫码模式时同步相机分析开关；离开页面由 controller.release 清掉。
         LaunchedEffect(barcodeMode, cameraOn) {
-            controller.barcodeEnabled = barcodeMode && cameraOn && hasPermission
+            controller.barcodeEnabled = barcodeMode && cameraOn && cameraPerm.granted
             controller.onBarcodeDetected = if (barcodeMode) {
                 { code -> vm.lookupBarcode(code) }
             } else null
@@ -169,7 +167,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
 
-        if (cameraOn && hasPermission) {
+        if (cameraOn && cameraPerm.granted) {
             CameraScanner(
                 controller = controller,
                 modifier = Modifier.fillMaxSize(),
@@ -177,14 +175,16 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
         } else {
             CameraOffPanel(
+                permanentlyDenied = cameraPerm.permanentlyDenied,
                 onStart = {
-                    if (hasPermission) cameraOn = true
-                    else permLauncher.launch(Manifest.permission.CAMERA)
-                }
+                    if (cameraPerm.granted) cameraOn = true
+                    else cameraPerm.request()
+                },
+                onOpenSettings = cameraPerm.openSettings
             )
         }
 
-        if (cameraOn && hasPermission) {
+        if (cameraOn && cameraPerm.granted) {
             ScanFrameOverlay(
                 controller,
                 ui.scanMode,
@@ -284,7 +284,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
             }
-            if (cameraOn && hasPermission) {
+            if (cameraOn && cameraPerm.granted) {
                 Text(
                     text = if (barcodeMode) {
                         if (ui.processing) ui.statusText.ifBlank { "正在查询条码…" }
@@ -320,7 +320,7 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                         ShutterButton(enabled = !ui.processing) {
                             controller.capture(
                                 onCaptured = { bmp ->
-                                    shots.add(bmp)
+                                    addShot(bmp)
                                 },
                                 onError = { err -> vm.showMessage(err, com.nutrilens.app.vm.AppMessageTone.ERROR) }
                             )
@@ -555,7 +555,11 @@ private fun ToolChip(label: String, selected: Boolean, enabled: Boolean = true, 
 
 /** 相机默认关闭时的静止状态：把「开启相机」做成主按钮，避免一进页面就取流。 */
 @Composable
-private fun CameraOffPanel(onStart: () -> Unit) {
+private fun CameraOffPanel(
+    permanentlyDenied: Boolean,
+    onStart: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -571,19 +575,31 @@ private fun CameraOffPanel(onStart: () -> Unit) {
         Text("相机未开启", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "开启后对准标签拍照识别；也可以点右上角「从相册」选一张已拍好的照片。",
+            if (permanentlyDenied) "相机权限已被关闭，请到系统设置里为本应用开启相机权限。"
+            else "开启后对准标签拍照识别；也可以点右上角「从相册」选一张已拍好的照片。",
             color = Color(0xFFCBD5E1), fontSize = 13.sp, textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(20.dp))
         Button(
-            onClick = onStart,
+            onClick = if (permanentlyDenied) onOpenSettings else onStart,
             colors = ButtonDefaults.buttonColors(containerColor = Teal700),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.height(48.dp)
         ) {
-            Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(
+                if (permanentlyDenied) Icons.Filled.Settings else Icons.Filled.PhotoCamera,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
             Spacer(Modifier.width(8.dp))
-            Text("开启相机拍照", fontSize = 15.sp)
+            Text(if (permanentlyDenied) "去系统设置" else "开启相机拍照", fontSize = 15.sp)
+        }
+        if (permanentlyDenied) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "也可以点右上角「从相册」选一张已拍好的照片。",
+                color = Color(0xFFCBD5E1), fontSize = 12.sp, textAlign = TextAlign.Center
+            )
         }
     }
 }

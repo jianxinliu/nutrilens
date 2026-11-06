@@ -37,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -59,6 +60,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.nutrilens.app.ai.BaseUrlPolicy
+import com.nutrilens.app.ai.draftAiSettings
 import com.nutrilens.app.data.AiProviders
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.ui.components.AppCard
@@ -105,13 +108,14 @@ fun AiSettingsScreen(
     var showPrompt by remember { mutableStateOf(false) }
     var showAdvanced by remember(ai) { mutableStateOf(ai.provider == AiProviders.CUSTOM) }
 
-    fun draft() = AiSettings(
+    fun draft() = draftAiSettings(
+        base = ai,
         provider = provider,
-        baseUrl = baseUrl.trim(),
-        apiKey = apiKey.trim(),
-        model = model.trim(),
-        temperature = temperatureText.toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: 0.2,
-        maxTokens = maxTokensText.toIntOrNull()?.coerceIn(256, 64_000) ?: 8000,
+        baseUrl = baseUrl,
+        apiKey = apiKey,
+        model = model,
+        temperature = temperatureText.toDoubleOrNull() ?: 0.2,
+        maxTokens = maxTokensText.toIntOrNull() ?: 8000,
         thinking = thinking,
         webSearch = webSearch,
         aiRecognition = aiRecognition,
@@ -228,6 +232,14 @@ fun AiSettingsScreen(
                             keyboardType = KeyboardType.Uri,
                             onClear = { baseUrl = "" }
                         )
+                        if (baseUrl.trim().startsWith("http://") && BaseUrlPolicy.validate(baseUrl) != null) {
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(
+                                "http 只允许本机或局域网地址，公网请改用 https。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                         Spacer(Modifier.height(Spacing.md))
                         ModelPicker(
                             model = model,

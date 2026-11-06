@@ -2,7 +2,13 @@ package com.nutrilens.app.ai
 
 import com.nutrilens.app.data.HistoryDao
 import com.nutrilens.app.data.HistoryEntity
+import com.nutrilens.app.data.MealDao
+import com.nutrilens.app.data.MemoryEntity
+import com.nutrilens.app.data.WaterDao
+import com.nutrilens.app.vm.MealDietQuery
 import com.nutrilens.engine.AdditiveLibrary
+import com.nutrilens.engine.DietGroupRules
+import com.nutrilens.engine.MemoryEntry
 import com.nutrilens.engine.NUTRIENTS
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -23,7 +29,11 @@ class AgentTools(
     /** 咨询历史（只读，用于 list_consults / get_consult）。 */
     private val consultDao: com.nutrilens.app.data.ConsultSessionDao? = null,
     /** AI 补充的食品标准（写入本地库）。 */
-    private val customStandardDao: com.nutrilens.app.data.CustomStandardDao? = null
+    private val customStandardDao: com.nutrilens.app.data.CustomStandardDao? = null,
+    /** 餐食记录（只读，用于 list_meals / get_day_diet）。 */
+    private val mealDao: MealDao? = null,
+    /** 饮水记录（只读，与餐食一起按日汇总）。 */
+    private val waterDao: WaterDao? = null
 ) {
 
     private val allSpecs: JSONArray = JSONArray()
@@ -67,18 +77,28 @@ class AgentTools(
             JSONObject().put("limit", prop("integer", "返回条数，默认 8，最多 20"))))
         .put(fn("get_consult", "读取某次咨询对话的详情摘要（问答要点）。先用 list_consults 拿到编号。",
             JSONObject().put("id", prop("integer", "对话编号")), required = listOf("id")))
+        .put(fn("list_meals", "列出用户本地餐食记录（餐次、食物名与分类、饮水），按日分组。系统消息里的【今日饮食】只覆盖今天；问昨天、某天或近几天时必须调用本工具。参数优先级：from+to > date > days > 今天。查近一周用 days=7 一次取齐，不要按天连调。不含热量。",
+            mealRangeProps()))
+        .put(fn("get_day_diet", "读取某日或一段日期的膳食结构摘要（多样性、需注意维度、特定人群关注；多日时含亮点/需注意/建议与分日一行）。问「今天吃得怎么样」「上周结构」时用。参数与 list_meals 相同：from+to > date > days > 今天。不含热量。",
+            mealRangeProps()))
 
     /** 全量工具名（兼容旧调用方）。 */
-    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "update_memory", "delete_memory", "list_consults", "get_consult", "save_standard")
+    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "update_memory", "delete_memory", "list_consults", "get_consult", "save_standard", "list_meals", "get_day_diet")
 
     /**
      * 不同用途只暴露真正可能用到的工具，减少工具定义占用的输入 token。
      * 未列出的用途回退为全量，保证行为不退化。
      */
     fun namesFor(purpose: String): Set<String> = when (purpose) {
-        AiPurpose.CONSULT_NUTRITION -> setOf("nutrient_reference", "list_scans", "get_scan", "save_memory", "list_memories", "update_memory", "delete_memory")
+        AiPurpose.CONSULT_NUTRITION -> setOf(
+            "nutrient_reference", "list_scans", "get_scan", "list_meals", "get_day_diet",
+            "save_memory", "list_memories", "update_memory", "delete_memory"
+        )
         AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "lookup_standard", "save_standard", "get_scan", "save_memory", "list_memories")
-        AiPurpose.CONSULT_GENERAL -> setOf("list_consults", "get_consult", "list_scans", "get_scan", "lookup_additive", "lookup_standard", "save_standard", "nutrient_reference", "save_memory", "list_memories")
+        AiPurpose.CONSULT_GENERAL -> setOf(
+            "list_consults", "get_consult", "list_scans", "get_scan", "list_meals", "get_day_diet",
+            "lookup_additive", "lookup_standard", "save_standard", "nutrient_reference", "save_memory", "list_memories"
+        )
         else -> names
     }
 
@@ -109,8 +129,59 @@ class AgentTools(
             "list_consults" -> listConsults(a.optInt("limit", 8).coerceIn(1, 20))
             "get_consult" -> getConsult(a.optLong("id", -1))
             "save_standard" -> saveStandard(a)
+            "list_meals" -> listMeals(a)
+            "get_day_diet" -> getDayDiet(a)
             else -> "未知工具：$name"
         }
+    }
+
+    private fun mealRangeProps(): JSONObject = JSONObject()
+        .put("date", prop("string", "单日，yyyy-MM-dd；与 from/to、days 三选一，缺省为今天"))
+        .put("from", prop("string", "区间起点，yyyy-MM-dd；须与 to 成对，最多 31 天"))
+        .put("to", prop("string", "区间终点，yyyy-MM-dd；须与 from 成对"))
+        .put("days", prop("integer", "含今天在内的最近 N 天，1–31；查近一周用 7"))
+
+    private suspend fun listMeals(a: JSONObject): String {
+        val dao = mealDao ?: return "当前没有可用的餐食记录。"
+        val resolved = resolveMealWindow(a)
+        val window = when (resolved) {
+            is MealDietQuery.ResolveResult.Ok -> resolved.window
+            is MealDietQuery.ResolveResult.Err -> return resolved.message
+        }
+        val meals = dao.observeBetween(window.startInclusive, window.endExclusive).first()
+        val water = waterDao?.observeBetween(window.startInclusive, window.endExclusive)?.first().orEmpty()
+        return MealDietQuery.formatList(window, meals, MealDietQuery.waterMlByDay(water))
+    }
+
+    private suspend fun getDayDiet(a: JSONObject): String {
+        val dao = mealDao ?: return "当前没有可用的餐食记录。"
+        val resolved = resolveMealWindow(a)
+        val window = when (resolved) {
+            is MealDietQuery.ResolveResult.Ok -> resolved.window
+            is MealDietQuery.ResolveResult.Err -> return resolved.message
+        }
+        val meals = dao.observeBetween(window.startInclusive, window.endExclusive).first()
+        val water = waterDao?.observeBetween(window.startInclusive, window.endExclusive)?.first().orEmpty()
+        val groups = dietGroupsFromMemory()
+        return MealDietQuery.formatDiet(window, meals, MealDietQuery.waterMlByDay(water), groups)
+    }
+
+    private fun resolveMealWindow(a: JSONObject): MealDietQuery.ResolveResult {
+        val date = a.optString("date").trim().ifEmpty { null }
+        val from = a.optString("from").trim().ifEmpty { null }
+        val to = a.optString("to").trim().ifEmpty { null }
+        val days = if (a.has("days")) a.optInt("days") else null
+        return MealDietQuery.resolve(date = date, from = from, to = to, days = days)
+    }
+
+    private suspend fun dietGroupsFromMemory(): Set<com.nutrilens.engine.SpecialGroup> {
+        val repo = memoryRepo ?: return emptySet()
+        val active = repo.allActive().filter { it.status == MemoryEntity.STATUS_ACTIVE }
+        return DietGroupRules.detect(
+            active.map {
+                MemoryEntry(it.id, it.category, it.content, it.firstSeenAt, it.lastSeenAt, it.mentions)
+            }
+        )
     }
 
     private fun saveMemory(category: String, content: String): String {

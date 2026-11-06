@@ -12,6 +12,7 @@ class SessionStatus {
     private val standards = linkedSetOf<String>()
     private val memories = linkedSetOf<String>()
     private val consults = linkedSetOf<String>()
+    private val meals = linkedSetOf<String>()
     private val other = linkedSetOf<String>()
 
     @Synchronized
@@ -23,6 +24,7 @@ class SessionStatus {
             "fetch_url" -> fetches += clip(q, 64)
             "get_scan" -> scans += clip(q, 40)
             "list_scans" -> scans += "已列扫描"
+            "list_meals", "get_day_diet" -> meals += clip(q, 40)
             "lookup_additive" -> additives += clip(q, 24)
             "lookup_standard", "save_standard" -> standards += clip(q, 32)
             "list_memories", "save_memory", "update_memory", "delete_memory" ->
@@ -48,7 +50,7 @@ class SessionStatus {
     fun clear() {
         searches.clear(); fetches.clear(); scans.clear()
         additives.clear(); standards.clear(); memories.clear()
-        consults.clear(); other.clear()
+        consults.clear(); meals.clear(); other.clear()
     }
 
     /** 给模型看的短状态栏；空则返回空串。 */
@@ -58,6 +60,7 @@ class SessionStatus {
             line("已检索", searches)?.let(::add)
             line("已抓取", fetches)?.let(::add)
             line("已读扫描", scans)?.let(::add)
+            line("已读饮食", meals)?.let(::add)
             line("已查添加剂", additives)?.let(::add)
             line("已查标准", standards)?.let(::add)
             line("已用记忆工具", memories)?.let(::add)
@@ -68,7 +71,7 @@ class SessionStatus {
         return buildString {
             appendLine("【本会话已获取】")
             parts.forEach { appendLine("- $it") }
-            append("（以上资料本会话已拿到；同一事实不要重复 web_search / get_scan，除非用户要更新或换来源。）")
+            append("（以上资料本会话已拿到；同一事实不要重复 web_search / get_scan / list_meals，除非用户要更新或换来源。）")
         }
     }
 

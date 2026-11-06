@@ -607,6 +607,17 @@ object AiClient {
                     .put("url", JSONObject().put("type", "string").put("description", "http(s) 链接")))
                 .put("required", JSONArray().put("url")))))
 
+    private fun mealToolQuery(args: JSONObject?, verb: String): String {
+        if (args == null) return verb
+        val from = args.optString("from").trim()
+        val to = args.optString("to").trim()
+        if (from.isNotEmpty() || to.isNotEmpty()) return "$verb $from～$to".trim()
+        val date = args.optString("date").trim()
+        if (date.isNotEmpty()) return "$verb $date"
+        if (args.has("days")) return "$verb 近${args.optInt("days")}天"
+        return "$verb 今天"
+    }
+
     private fun describeCall(call: AiToolCall): String {
         val args = runCatching { JSONObject(call.arguments) }.getOrNull()
         return when (call.name) {
@@ -614,6 +625,8 @@ object AiClient {
             "fetch_url" -> args?.optString("url").orEmpty()
             "list_scans" -> "查看扫描记录"
             "get_scan" -> "读取记录 #" + (args?.optString("id").orEmpty())
+            "list_meals" -> mealToolQuery(args, "查看餐食")
+            "get_day_diet" -> mealToolQuery(args, "查看膳食结构")
             "lookup_additive" -> "查添加剂库：" + args?.optString("name").orEmpty()
             "nutrient_reference" -> "查营养素参考值：" + args?.optString("name").orEmpty()
             "ask_user_question" -> "向你确认情况"

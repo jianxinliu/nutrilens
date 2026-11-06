@@ -17,6 +17,7 @@ class SessionStatusTest {
         val s = SessionStatus()
         s.record("web_search", "钠 每日上限 site:who.int")
         s.record("get_scan", "读取记录 #12")
+        s.record("list_meals", "查看餐食 近7天")
         s.ingest(
             listOf(
                 AiMessage("tool", "…", toolName = "lookup_additive", toolQuery = "查添加剂库：阿斯巴甜"),
@@ -29,6 +30,7 @@ class SessionStatusTest {
         assertTrue(n1.contains("【本会话已获取】"))
         assertTrue(n1.contains("已检索"))
         assertTrue(n1.contains("已读扫描"))
+        assertTrue(n1.contains("已读饮食"))
         assertTrue(n1.contains("已查添加剂"))
         assertTrue(n1.contains("不要重复"))
     }

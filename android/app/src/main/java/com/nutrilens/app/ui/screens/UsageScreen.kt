@@ -110,6 +110,40 @@ fun formatTokens(n: Long): String = when {
     else -> n.toString()
 }
 
+private data class DaySummary(
+    val date: String,
+    val cost: Double,
+    val calls: Int,
+    val failed: Int,
+    val tokens: Long,
+    val search: Int,
+    val unpriced: Int
+)
+
+/** 按天汇（旧在前）。 */
+private fun dailySummaries(records: List<AiUsageEntity>, now: Long, n: Int): List<DaySummary> {
+    val fmt = SimpleDateFormat("M/d (E)", Locale.getDefault())
+    val start = Calendar.getInstance().apply {
+        timeInMillis = now
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_MONTH, -(n - 1))
+    }
+    return (0 until n).map { i ->
+        val dayStart = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
+        val dayEnd = (dayStart.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
+        val total = records.filter { it.createdAt >= dayStart.timeInMillis && it.createdAt < dayEnd.timeInMillis }.totals()
+        DaySummary(
+            date = fmt.format(dayStart.time),
+            cost = total.cost,
+            calls = total.calls,
+            failed = total.failed,
+            tokens = total.tokens,
+            search = total.search + total.fetch,
+            unpriced = total.unpriced
+        )
+    }
+}
+
 @Composable
 fun UsageScreen(
     records: List<AiUsageEntity>,
@@ -123,7 +157,7 @@ fun UsageScreen(
     val inPeriod = records.filter { it.createdAt >= from }
     val totals = inPeriod.totals()
     val byPurpose = inPeriod.groupBy { it.purpose }.mapValues { it.value.totals() }.entries.sortedByDescending { it.value.cost }
-    val daily = dailyCost(records, now, 14)
+    val daily = dailySummaries(records, now, 14)
 
     Column(Modifier.fillMaxSize()) {
         AppTopBar(
@@ -137,7 +171,7 @@ fun UsageScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Spacing.screenH, end = Spacing.screenH, top = Spacing.sm, bottom = Spacing.xxxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             item {
                 SegmentedControl(
@@ -147,7 +181,7 @@ fun UsageScreen(
                 )
             }
             item { SummaryHero(totals) }
-            if (records.isNotEmpty()) item { DailyChart(daily) }
+            if (records.isNotEmpty()) item { DailyChart(daily.map { it.date to it.cost }) }
             if (byPurpose.isNotEmpty()) item {
                 SectionHeader("按用途")
                 AppCard {
@@ -180,8 +214,8 @@ fun UsageScreen(
                     }
                 }
             } else {
-                item { SectionHeader(title = "调用明细", subtitle = "${inPeriod.size} 条") }
-                items(inPeriod.take(200), key = { it.id }) { RecordRow(it) }
+                item { SectionHeader(title = "按天汇总", subtitle = "${daily.size} 天") }
+                items(daily, key = { it.date }) { ds -> DayRow(ds) }
             }
             item {
                 Text(
@@ -226,7 +260,7 @@ private fun SummaryHero(t: Totals) {
             if (t.unpriced > 0) {
                 Text("另有 ${t.unpriced} 次调用的服务商无内置价格，未计入", color = onHero.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
             }
-            Spacer(Modifier.height(Spacing.md))
+            Spacer(Modifier.height(Spacing.sm))
             Row(Modifier.fillMaxWidth()) {
                 HeroMetric("调用", "${t.calls} 次" + if (t.failed > 0) "（失败 ${t.failed}）" else "", Modifier.weight(1f), onHero)
                 HeroMetric("Tokens", formatTokens(t.tokens), Modifier.weight(1f), onHero)
@@ -297,31 +331,21 @@ private fun DailyChart(days: List<Pair<String, Double>>) {
 }
 
 @Composable
-private fun RecordRow(e: AiUsageEntity) {
-    val time = remember(e.createdAt) { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(e.createdAt)) }
+private fun DayRow(ds: DaySummary) {
+    val failedNote = if (ds.failed > 0) " 失败 ${ds.failed}" else ""
+    val unpricedNote = if (ds.unpriced > 0) " · 无价格 ${ds.unpriced} 次" else ""
     AppCard(contentPadding = Spacing.md) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(AiPurpose.label(e.purpose), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            Text(e.costYuan?.let { formatYuan(it) } ?: "—", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        Text(
-            "$time · ${e.model} · ${"%.1f".format(e.elapsedMs / 1000.0)} 秒" + if (e.requests > 1) " · ${e.requests} 轮" else "",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            buildString {
-                append("输入 ${formatTokens(e.promptTokens)}")
-                if (e.cacheHitTokens > 0) append("（命中 ${formatTokens(e.cacheHitTokens)}）")
-                append(" · 输出 ${formatTokens(e.completionTokens)}")
-                if (e.reasoningTokens > 0) append("（思考 ${formatTokens(e.reasoningTokens)}）")
-                if (e.searchCalls + e.fetchCalls > 0) append(" · 检索 ${e.searchCalls + e.fetchCalls} 次")
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (!e.ok) {
-            Text("未完成：${e.note.ifBlank { "请求失败" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extraColors.danger)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(ds.date, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(
+                    "${ds.calls} 次 · ${formatTokens(ds.tokens)} tokens${failedNote}" +
+                        if (ds.search > 0) " · 检索 ${ds.search} 次" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(formatYuan(ds.cost), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

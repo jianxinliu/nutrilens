@@ -58,14 +58,21 @@ class CameraCaptureController {
         }
     /** 保存 provider，离开页面时才能 unbind；只置空 camera 不会停止预览取流。 */
     var provider: ProcessCameraProvider? = null
-    private val executor = Executors.newSingleThreadExecutor()
-    internal val liveExecutor = Executors.newSingleThreadExecutor()
+    /** 页面已退出：异步回调返回后不再绑定相机。 */
+    @Volatile internal var released = false
+    private var executor = Executors.newSingleThreadExecutor()
+    internal var liveExecutor = Executors.newSingleThreadExecutor()
+
+    /** 关闭相机后线程池会被关掉；再次开启相机时重建，避免任务被拒绝。 */
+    internal fun ensureExecutors() {
+        if (executor.isShutdown) executor = Executors.newSingleThreadExecutor()
+        if (liveExecutor.isShutdown) liveExecutor = Executors.newSingleThreadExecutor()
+    }
     internal fun lastLiveAtMillis(): Long = lastLiveAt
     internal fun markLiveAt(t: Long) { lastLiveAt = t }
     internal fun publishLiveFrame(bmp: Bitmap) {
-        val old = liveFrame
+        // 旧帧交给 GC：主线程可能正在绘制它，在这里 recycle 会触发「Canvas: trying to use a recycled bitmap」
         liveFrame = bmp
-        if (old != null && old !== bmp) old.recycle()
     }
 
     var zoomRatio by mutableFloatStateOf(1f)
@@ -193,6 +200,7 @@ class CameraCaptureController {
 
     /** 离开扫描页时调用：关补光灯并解绑相机，避免预览在后台继续取流（会持续发热耗电）。 */
     fun release() {
+        released = true
         if (torchOn) camera?.cameraControl?.enableTorch(false)
         torchOn = false
         analysis?.clearAnalyzer()
@@ -204,10 +212,13 @@ class CameraCaptureController {
         provider = null
         camera = null
         imageCapture = null
+        executor.shutdown()
+        liveExecutor.shutdown()
     }
 
     fun capture(onCaptured: (Bitmap) -> Unit, onError: (String) -> Unit) {
         val ic = imageCapture ?: run { onError("相机尚未就绪"); return }
+        ensureExecutors()
         val frameSnap = RectF(frame)
         val vw = viewWidth; val vh = viewHeight
         ic.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
@@ -295,6 +306,8 @@ fun CameraScanner(
     AndroidView(
         modifier = androidx.compose.ui.Modifier.fillMaxSize(),
         factory = { ctx ->
+            controller.released = false
+            controller.ensureExecutors()
             val previewView = PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
@@ -324,6 +337,11 @@ fun CameraScanner(
             providerFuture.addListener({
                 // 等 PreviewView 完成布局后再绑定，此时 viewPort 才有值
                 previewView.post {
+                    // 页面可能在等待布局/取 provider 期间就退出了，这时不要再绑定相机
+                    if (controller.released) {
+                        runCatching { providerFuture.get().unbindAll() }
+                        return@post
+                    }
                     try {
                         val provider = providerFuture.get()
                         val preview = Preview.Builder().build().also {

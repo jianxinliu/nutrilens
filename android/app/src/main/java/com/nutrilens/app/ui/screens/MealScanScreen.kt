@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 一餐多图识别的张数上限：每张最长边 3200px，张数过多会超出内存。 */
+private const val MAX_MEAL_SHOTS = 4
+
 /**
  * 记录一餐：与「扫描标签」共用同一套相机模板（全屏取景 + 取景框、顶部关闭/相册、底部变焦/补光/快门），
  * 「补充说明」「文字记录」只作为附加的小胶囊，不改变主拍摄结构，保证两个拍照界面观感一致。
@@ -75,9 +79,7 @@ import kotlinx.coroutines.withContext
 fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val recognizing by vm.mealRecognizing.collectAsStateWithLifecycle()
-    var hasPermission by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-    }
+    val cameraPerm = rememberCameraPermissionState()
     var cameraOn by remember { mutableStateOf(false) }
     val controller = remember { CameraCaptureController() }
     val scope = rememberCoroutineScope()
@@ -86,14 +88,26 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     var supplement by remember { mutableStateOf("") }
     var editingNote by remember { mutableStateOf(false) }
     val shots = remember { mutableStateListOf<Bitmap>() }
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        hasPermission = granted
-        cameraOn = granted
-        if (!granted) vm.showMessage("需要相机权限才能拍摄餐食", com.nutrilens.app.vm.AppMessageTone.WARNING)
+    fun addShot(bmp: Bitmap) {
+        if (shots.size >= MAX_MEAL_SHOTS) {
+            vm.showMessage("一次最多识别 $MAX_MEAL_SHOTS 张，已忽略多余的照片", com.nutrilens.app.vm.AppMessageTone.WARNING)
+            return
+        }
+        shots.add(bmp)
     }
+
     LaunchedEffect(Unit) {
-        if (hasPermission) cameraOn = true else permissionLauncher.launch(Manifest.permission.CAMERA)
+        if (cameraPerm.granted) cameraOn = true else cameraPerm.request()
+    }
+    LaunchedEffect(cameraPerm.granted) { if (cameraPerm.granted) cameraOn = true }
+    // 与标签扫描页一致：30 秒无操作自动关相机，避免后台持续取流发热
+    var idleTick by remember { mutableStateOf(0) }
+    LaunchedEffect(cameraOn, idleTick) {
+        if (cameraOn) {
+            kotlinx.coroutines.delay(30_000)
+            cameraOn = false
+            vm.showMessage("相机已自动关闭（30 秒未操作）", com.nutrilens.app.vm.AppMessageTone.INFO)
+        }
     }
     LaunchedEffect(cameraOn) {
         if (cameraOn) {
@@ -111,13 +125,25 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             scope.launch {
                 val bitmap = withContext(Dispatchers.IO) { decodeMealImage(context, uri) }
                 if (bitmap == null) vm.showMessage("无法读取该图片", com.nutrilens.app.vm.AppMessageTone.ERROR)
-                else shots.add(bitmap)
+                else addShot(bitmap)
             }
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (cameraOn && hasPermission) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent()
+                        idleTick++
+                    }
+                }
+            }
+    ) {
+        if (cameraOn && cameraPerm.granted) {
             CameraScanner(
                 controller = controller,
                 modifier = Modifier.fillMaxSize(),
@@ -125,13 +151,15 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
         } else {
             MealCameraOffPanel(
-                onStart = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                permanentlyDenied = cameraPerm.permanentlyDenied,
+                onStart = { if (cameraPerm.granted) cameraOn = true else cameraPerm.request() },
+                onOpenSettings = cameraPerm.openSettings,
                 onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onManualInput = { showManualInput = true }
             )
         }
 
-        if (cameraOn && hasPermission) {
+        if (cameraOn && cameraPerm.granted) {
             ScanFrameOverlay(controller, ScanMode.NUTRITION, hint = "把食物或饮品放进框内，拍清一些")
         }
 
@@ -156,7 +184,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
 
         // 底部控制区：补充说明 → 变焦/补光 → 快门（左右等宽占位保证居中）。
-        if (cameraOn && hasPermission) {
+        if (cameraOn && cameraPerm.granted) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -257,7 +285,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                     ShutterButton(enabled = !recognizing) {
                         controller.capture(
-                            onCaptured = { bmp -> shots.add(bmp) },
+                            onCaptured = { bmp -> addShot(bmp) },
                             onError = { message -> vm.showMessage(message, com.nutrilens.app.vm.AppMessageTone.ERROR) }
                         )
                     }
@@ -323,7 +351,13 @@ private fun MealPillButton(label: String, onClick: () -> Unit, enabled: Boolean 
 }
 
 @Composable
-private fun MealCameraOffPanel(onStart: () -> Unit, onPick: () -> Unit, onManualInput: () -> Unit) {
+private fun MealCameraOffPanel(
+    permanentlyDenied: Boolean,
+    onStart: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onPick: () -> Unit,
+    onManualInput: () -> Unit
+) {
     Column(
         Modifier.fillMaxSize().background(Color(0xFF0B0F0E)).padding(Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -339,13 +373,18 @@ private fun MealCameraOffPanel(onStart: () -> Unit, onPick: () -> Unit, onManual
         Text("相机未开启", color = Color.White, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "开启后对准食物拍照记录；也可以从相册选一张，或只用文字描述这一餐。",
+            if (permanentlyDenied) "相机权限已被关闭，请到系统设置里为本应用开启相机权限。"
+            else "开启后对准食物拍照记录；也可以从相册选一张，或只用文字描述这一餐。",
             color = Color.White.copy(alpha = 0.75f),
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(20.dp))
-        MealPillButton(label = "开启相机", onClick = onStart, emphasized = true)
+        MealPillButton(
+            label = if (permanentlyDenied) "去系统设置" else "开启相机",
+            onClick = if (permanentlyDenied) onOpenSettings else onStart,
+            emphasized = true
+        )
         Spacer(Modifier.height(10.dp))
         MealPillButton(label = "从相册选择", onClick = onPick)
         Spacer(Modifier.height(6.dp))

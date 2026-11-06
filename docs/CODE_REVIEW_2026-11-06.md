@@ -2,7 +2,7 @@
 
 - 基线：`main` @ `41808ea`，versionName 1.3.31。
 - 方法：跑 `:engine:test`、`:app:testDebugUnitTest`、`:app:lintDebug`，再按模块做只读代码审查（AI 层 / 数据与备份 / ViewModel / 相机、UI、引擎）。
-- 状态：**第一批、第二批已修复**；**第三批（M8–M17、H10）已修复**（代码 `f2c8b6a`、`a724fc7`、`3a16829`），M18 待决定。第二批方案与实现见第六节。路径相对 `android/`；`app/` 指 `app/src/main/java/com/nutrilens/app/`，`engine/` 指 `engine/src/main/kotlin/com/nutrilens/engine/`。
+- 状态：**第一批、第二批已修复**；**第三批（M8–M18、H10）已修复**（代码 `f2c8b6a`、`a724fc7`、`3a16829`、`4b2c0ab`）。第二批方案与实现见第六节。路径相对 `android/`；`app/` 指 `app/src/main/java/com/nutrilens/app/`，`engine/` 指 `engine/src/main/kotlin/com/nutrilens/engine/`。
 - 核实标注：「已核实」为读代码确认；「推测」为竞态或需真机复现，修之前先写复现用例。
 
 ## 基线结果
@@ -132,7 +132,7 @@
 | M15 | 饮食拍照页没有 30 秒空闲关相机，与 AGENTS.md 第 11 节功耗约定不一致 | `app/ui/screens/MealScanScreen.kt` | 复用 `ScanScreen` 的 `idleTick` 逻辑 —— **已修复（3a16829）**：30 秒无操作自动关相机并提示 |
 | M16 | 每进一次扫描页泄漏 2 个线程，executor 从不 shutdown | `app/camera/CameraScanner.kt:61-62` | `release()` 中 `shutdown()`，或改共享 executor —— **已修复（3a16829）**：`release()` 关闭两个线程池，再次开启相机时 `ensureExecutors()` 重建 |
 | M17 | provider 异步回调与 `release()` 竞态：页面退出后回调仍 `bindToLifecycle`，相机无人解绑（推测） | `app/camera/CameraScanner.kt:324-404` | controller 加 `released` 标志，绑定前检查 —— **已修复（3a16829）**：`released` 置位后异步回调直接解绑返回，重新进入扫描页时复位 |
-| M18 | `usesCleartextTraffic="true"` 全局开启，http baseUrl 下 API Key 明文传输且无提示 | `AndroidManifest.xml:19` | 去掉，或用 `networkSecurityConfig` 只放行 localhost/局域网；设置页对 http 给警告 |
+| M18 | `usesCleartextTraffic="true"` 全局开启，http baseUrl 下 API Key 明文传输且无提示 | `AndroidManifest.xml:19` | 去掉，或用 `networkSecurityConfig` 只放行 localhost/局域网；设置页对 http 给警告 —— **已修复（4b2c0ab）**：运行时 `BaseUrlPolicy` 校验，http 只放行本机/局域网地址，公网强制 https；设置页对不合规 http 地址提示；Manifest 保留 cleartext 供局域网自建服务（局域网地址无法在 `networkSecurityConfig` 中按网段通配，改在请求前判断） |
 | M19 | `fetch_url` / 非 SSE 响应整段读入内存再截断，大响应有 OOM 风险；URL 校验 `startsWith("http")` 偏宽 | `app/ai/AiClient.kt:414`、`:673` | 边读边限长（如 256KB）；解析 URL 校验 scheme —— **已修复（a724fc7）**：非流式响应超过 4MB 报错；`UrlPolicy` 只放行公网 `http/https`，拒绝本机/内网/带凭据地址 |
 
 ---
@@ -176,7 +176,7 @@
 
 1. **第一批（小改动，各配单测）**：H1、H2、H3、H9、H4、H5、M1、M2 —— **已完成**（`af202a5`、`b4e7d3f`、`dc626fd`）。
 2. **第二批（并发与取消，涉及 `MainViewModel` / `AiClient` 结构）**：H6、H7、H8、M3–M7 —— **已实现**（`e8bec7b`），方案与实现差异见第六节。
-3. **第三批（备份恢复细节与相机）**：M8–M17、H10 —— **已完成**（`f2c8b6a`、`a724fc7`、`3a16829`）；M18 涉及是否允许明文 http，待决定。
+3. **第三批（备份恢复细节与相机）**：M8–M17、H10 —— **已完成**（`f2c8b6a`、`a724fc7`、`3a16829`）；M18 按「只放行本机/局域网 http」实现（`4b2c0ab`）。
 4. 低风险项随相关改动顺带处理。
 
 ---

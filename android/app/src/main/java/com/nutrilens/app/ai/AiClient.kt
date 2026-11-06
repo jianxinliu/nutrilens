@@ -25,8 +25,6 @@ import java.net.URL
  */
 object AiClient {
 
-    /** 一次回答最多几轮工具调用，避免无限搜索。 */
-    private const val MAX_TOOL_ROUNDS = 4
     private const val SEARCH_COUNT = 6
     /** 每条检索结果只给模型看摘要前半部分，省 token；需要细节时模型会用 fetch_url。 */
     private const val SUMMARY_CHARS = 450
@@ -117,14 +115,25 @@ object AiClient {
             var answer: ConverseResult? = null
             while (answer == null) {
                 currentCoroutineContext().ensureActive()
-                val allowTools = useTools && round < MAX_TOOL_ROUNDS
+                val access = ToolPolicy.access(useTools, round)
+                // UNAVAILABLE 时请求里不再带 tools：只发 tool_choice=none 仍会让模型继续请求工具，
+                // 工具循环就没有硬边界。
+                val offeredTools = if (access == ToolPolicy.Access.UNAVAILABLE) null else toolSpecs
+                // 模型可能调用本轮没有提供的工具（例如联网开关关闭时请求 web_search），
+                // 白名单以本次实际发送的定义为准。
+                val allowedNames: Set<String> = offeredTools?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.optJSONObject("function")
+                            ?.optString("name")?.takeIf(String::isNotEmpty)
+                    }.toSet()
+                }.orEmpty()
                 val box = UsageBox()
                 val msg = try {
                     streamChat(
                         settings = settings,
                         messages = history + produced,
-                        tools = toolSpecs,
-                        toolChoiceNone = useTools && !allowTools,
+                        tools = offeredTools,
+                        toolChoiceNone = access == ToolPolicy.Access.DISABLED,
                         usageOut = box
                     ) { partial ->
                         val (body, _) = AgentPrompt.splitCards(partial.content)
@@ -155,9 +164,16 @@ object AiClient {
                     onProgress(produced.toList())
                     answer = ConverseResult(produced.toList(), null)
                 } else {
+                    if (access == ToolPolicy.Access.UNAVAILABLE) {
+                        throw IllegalStateException(
+                            "工具调用轮次已超过上限（${ToolPolicy.MAX_ROUNDS} 轮），本轮已停止。请重新提问。"
+                        )
+                    }
                     produced += msg
                     // 模型可能同时调用了别的工具：先执行其余工具，提问工具留到用户作答后回传
-                    val askCall = msg.toolCalls.firstOrNull { it.name == AskQuestions.TOOL_NAME }
+                    val askCall = msg.toolCalls.firstOrNull {
+                        it.name == AskQuestions.TOOL_NAME && it.name in allowedNames
+                    }
                     val askQuestions = askCall?.let { AskQuestions.parse(it.arguments) }.orEmpty()
                     for (call in msg.toolCalls) {
                         if (askCall != null && call.id == askCall.id && askQuestions.isNotEmpty()) continue
@@ -166,16 +182,30 @@ object AiClient {
                             toolQuery = describeCall(call)
                         )
                         onProgress(produced + pending)
-                        val result = if (localTools != null && localTools.handles(purpose, call.name)) {
-                            val out = runCatching { localTools.run(call.name, call.arguments) }
-                                .getOrElse { "$TOOL_FAILED${it.message ?: it.javaClass.simpleName}" }
-                            pending.copy(content = out)
-                        } else runTool(settings, call, pending)
-                        if (!result.content.startsWith(TOOL_FAILED)) {
-                            total += when (call.name) {
-                                "web_search" -> AiUsage(searchCalls = 1)
-                                "fetch_url" -> AiUsage(fetchCalls = 1)
-                                else -> AiUsage.EMPTY
+                        val decision = ToolPolicy.decide(
+                            access = access,
+                            name = call.name,
+                            allowed = allowedNames,
+                            localHandles = localTools != null && localTools.handles(purpose, call.name)
+                        )
+                        val result = when (decision) {
+                            ToolPolicy.Run.LOCAL -> {
+                                val out = runCatching { localTools!!.run(call.name, call.arguments) }
+                                    .getOrElse { "$TOOL_FAILED${it.message ?: it.javaClass.simpleName}" }
+                                pending.copy(content = out)
+                            }
+                            ToolPolicy.Run.REMOTE -> runTool(settings, call, pending)
+                            ToolPolicy.Run.REFUSE, null ->
+                                pending.copy(content = ToolPolicy.unavailableMessage(call.name))
+                        }
+                        // 未实际执行的调用不计入检索用量
+                        if (decision == ToolPolicy.Run.LOCAL || decision == ToolPolicy.Run.REMOTE) {
+                            if (!result.content.startsWith(TOOL_FAILED)) {
+                                total += when (call.name) {
+                                    "web_search" -> AiUsage(searchCalls = 1)
+                                    "fetch_url" -> AiUsage(fetchCalls = 1)
+                                    else -> AiUsage.EMPTY
+                                }
                             }
                         }
                         produced += result

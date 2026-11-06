@@ -74,3 +74,19 @@
 - [x] 维度区改色点短标签；图下文只写缺项；拉开图/维度/缺项间距
 - [x] 咨询历史行距收紧（padding 2dp、删除按钮 32dp）
 - [x] 真机验收通过；文档同步；准备提交开 PR
+
+## 追加（2026-11-06，Android 代码审查）
+
+- [x] 跑单测 + lint，按模块审查 Android 项目
+- [x] 问题与修复方法写成文档 docs/CODE_REVIEW_2026-11-06.md
+- [x] 由修复会话按文档修复（第一批：H1/H2/H3/H9/H4/H5/M1/M2，PR #7）
+- [x] 修复完成后 lead 复核 diff、跑测试与 lint（意见已发 PR #7 评论）
+- [ ] 修复会话补 H5 设备直传缺口等意见后，lead 再复核
+
+## 追加（2026-11-06，ai-agent-book 第 2 章上下文管理增量复核）
+
+- [x] 对照当前代码复核 `docs/agent-book-notes.md` §2.2 / §2.4 / 试验清单
+- [x] 修正过时论断：丢弃式窗口、无命中率 UI、无 MemoryConsolidator
+- [x] 修正第二条 system「今日饮食」仍写「热量估算」的文案
+- [x] P0–P3 agent 层落地（worktree `agent-context-ch2`）：显式截断 / 摘要关键词提权 / SessionStatus / SessionCostGuard；单测 `ai.*` 通过；文档与 CHANGELOG 已更新
+- [ ] 提交并开 PR（等用户同意）

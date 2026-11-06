@@ -387,6 +387,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** 按话题维护的会话状态栏与成本软上限（agent 层，不进产品 UI）。 */
+    private val sessionStatus = mapOf(
+        AiTopic.NUTRITION to com.nutrilens.app.ai.SessionStatus(),
+        AiTopic.INGREDIENTS to com.nutrilens.app.ai.SessionStatus(),
+        AiTopic.GENERAL to com.nutrilens.app.ai.SessionStatus()
+    )
+    private val sessionCost = mapOf(
+        AiTopic.NUTRITION to com.nutrilens.app.ai.SessionCostGuard(),
+        AiTopic.INGREDIENTS to com.nutrilens.app.ai.SessionCostGuard(),
+        AiTopic.GENERAL to com.nutrilens.app.ai.SessionCostGuard()
+    )
+
+    private fun resetSessionAgentState(t: AiTopic) {
+        sessionStatus.getValue(t).clear()
+        sessionCost.getValue(t).clear()
+    }
+
     /** 配料表原文（与营养标签原文分开，避免两种 AI 上下文串台）。 */
     private var ingredientRawText: String = ""
 
@@ -1848,6 +1865,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = _aiTopic.value
         aiJobs.remove(t)?.cancel()
         chatFlow(t).value = AiChatState()
+        resetSessionAgentState(t)
         // 清空即开始一段新对话：旧会话已随每条消息落盘，这里只断开当前会话。
         if (t == AiTopic.GENERAL) {
             consultEpoch++
@@ -1862,6 +1880,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         consultEpoch++
         _aiTopic.value = AiTopic.GENERAL
         _generalAi.value = AiChatState()
+        resetSessionAgentState(AiTopic.GENERAL)
         consultSessionId = null
         _currentConsultId.value = null
         _ui.update { it.copy(screen = Screen.CONSULT) }
@@ -1875,7 +1894,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val s = runCatching { consultDao.findById(id) }.getOrNull() ?: return@launch
             _aiTopic.value = AiTopic.GENERAL
-            _generalAi.value = AiChatState(messages = com.nutrilens.app.ai.ConsultChatCodec.decode(s.messagesJson))
+            resetSessionAgentState(AiTopic.GENERAL)
+            val decoded = com.nutrilens.app.ai.ConsultChatCodec.decode(s.messagesJson)
+            sessionStatus.getValue(AiTopic.GENERAL).ingest(decoded)
+            _generalAi.value = AiChatState(messages = decoded)
             consultSessionId = s.id
             _currentConsultId.value = s.id
             _ui.update { it.copy(screen = Screen.CONSULT) }
@@ -2060,6 +2082,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val onSuccess: (com.nutrilens.app.ai.ConverseResult) -> Unit = { out ->
                 if (isCurrentAiGeneration(t, generation)) {
+                    sessionStatus.getValue(t).ingest(out.messages)
+                    out.messages.lastOrNull { it.usage != null }?.costYuan?.let { sessionCost.getValue(t).addCost(it) }
                     chat.update { st ->
                         st.copy(loading = false, error = null, streaming = emptyList(),
                             messages = st.messages + out.messages, pendingAsk = out.ask)
@@ -2085,14 +2109,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     flushMemoryBacklog()
                 }
             }
+            val (guardedCfg, costNote) = sessionCost.getValue(t).guard(cfg)
+            val requestCfg = guardedCfg.copy(temperature = AiParams.temperature(purposeOf(t), guardedCfg.temperature))
             if (replayOverride != null) {
                 AiClient.converse(
-                    cfg.copy(temperature = AiParams.temperature(purposeOf(t), cfg.temperature)),
+                    requestCfg,
                     replayOverride, purposeOf(t), agentTools, onProgress
                 ).onSuccess(onSuccess).onFailure(onFailure)
                 return@launch
             }
-            val hasImage = cfg.supportsVision && history.any { it.imagePath != null }
+            val hasImage = requestCfg.supportsVision && history.any { it.imagePath != null }
             // minSdk 24 且未开启 core library desugaring，java.time 在 Android 7 上会抛 NoClassDefFoundError
             val today = "今天是 ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA).format(java.util.Date())}。"
             // 顺序固定：所有对话共用的静态提示词 → 本次能力/标签上下文/日期 → 压缩后的历史，利于前缀缓存
@@ -2113,7 +2139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             payload += AiMessage(
                 "system",
                 AgentPrompt.effective(
-                    cfg.customPrompt, cfg.language, java.util.Locale.getDefault().language, cfg.answerStyle,
+                    requestCfg.customPrompt, requestCfg.language, java.util.Locale.getDefault().language, requestCfg.answerStyle,
                     charts = t == AiTopic.GENERAL
                 )
             )
@@ -2127,22 +2153,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrDefault(0)
             val mealDigest = runCatching { MealDigest.digest(todayMeals, todayWaterMl, dietGroups.value) }.getOrDefault("")
             val consultDigest = runCatching { com.nutrilens.app.ai.ConsultDigest.list(consultDao.observeAll().first()) }.getOrDefault("")
+            val statusNote = sessionStatus.getValue(t).note()
             payload += AiMessage(
                 "system",
                 listOfNotNull(
-                    AdvisorCapabilities.note(cfg, hasImage).trim(),
+                    AdvisorCapabilities.note(requestCfg, hasImage).trim(),
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
                     mealDigest.takeIf { it.isNotBlank() }
-                        ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食汇总，热量为粗略估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
+                        ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
                     consultDigest.takeIf { it.isNotBlank() }
                         ?.let { "【历史咨询】\n$it\n（用户过去在「健康咨询」里问过的对话列表。回答与过往相关时可用 get_consult 工具拉取某段问答要点；不要编造列表之外的内容。）" },
+                    statusNote.takeIf { it.isNotBlank() },
+                    costNote,
                     skippedNote(t).takeIf { it.isNotBlank() },
                     ctx,
                     today
                 ).joinToString("\n\n")
             )
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
-            AiClient.converse(cfg, payload, purposeOf(t), agentTools, onProgress)
+            AiClient.converse(requestCfg, payload, purposeOf(t), agentTools, onProgress)
                 .onSuccess(onSuccess)
                 .onFailure(onFailure)
         }

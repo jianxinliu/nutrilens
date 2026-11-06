@@ -635,7 +635,10 @@ object AiClient {
                             authority = r.optInt("authority", -1)
                         )
                         parsed += src
-                        summaries[url] = ToolText.cleanText(r.optString("summary").ifBlank { r.optString("snippet") }).take(SUMMARY_CHARS)
+                        summaries[url] = ToolText.clipWithNotice(
+                            ToolText.cleanText(r.optString("summary").ifBlank { r.optString("snippet") }),
+                            SUMMARY_CHARS
+                        )
                     }
                     // 只把可信度够、链接可用、站点不重复的结果展示给用户（低质结果点开常是 404 或跳转页）
                     val sources = parsed
@@ -653,7 +656,11 @@ object AiClient {
                             .put("summary", summaries[src.url].orEmpty()))
                     }
                     pending.copy(
-                        content = if (forModel.length() == 0) "没有可用的搜索结果。" else forModel.toString().take(TOOL_RESULT_CHARS),
+                        content = if (forModel.length() == 0) {
+                            "没有可用的搜索结果。"
+                        } else {
+                            ToolText.clipWithNotice(forModel.toString(), TOOL_RESULT_CHARS)
+                        },
                         sources = sources
                     )
                 }
@@ -663,7 +670,7 @@ object AiClient {
                     val obj = JSONObject(postWithRetry(settings, "/v1/tools/fetch", JSONObject().put("url", url)))
                     val title = ToolText.cleanText(obj.optString("title")).take(120)
                     pending.copy(
-                        content = ("# $title\n" + obj.optString("content")).take(FETCH_RESULT_CHARS),
+                        content = ToolText.clipWithNotice("# $title\n" + obj.optString("content"), FETCH_RESULT_CHARS),
                         sources = listOf(AiSource(title = title.ifBlank { url }, url = url))
                     )
                 }

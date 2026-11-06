@@ -84,4 +84,25 @@ class ChatContextTest {
         assertTrue(ChatContext.clip(s, 8).endsWith("。"))
         assertEquals("短句", ChatContext.clip("短句", 10))
     }
+
+    @Test
+    fun summary_keepsPriorityKeywordTurnsUnderBudget() {
+        // 构造超预算：大量普通轮 + 靠前的过敏事实；预算紧张时过敏行仍应留下
+        val turns = ArrayList<List<AiMessage>>()
+        turns += listOf(
+            AiMessage("user", "我对花生过敏，不能吃含花生的食品"),
+            AiMessage("assistant", "已记下：花生过敏，避免含花生制品。")
+        )
+        repeat(40) { i ->
+            turns += listOf(
+                AiMessage("user", "普通问题$i 今天吃什么比较好"),
+                AiMessage("assistant", "普通回答$i：均衡饮食即可，注意蔬菜。")
+            )
+        }
+        val text = ChatContext.summaryText(turns, turns.size)
+        assertTrue("优先保留过敏事实", text.contains("过敏") || text.contains("花生"))
+        assertTrue(text.startsWith("（较早的"))
+        // 同输入同输出，利于前缀缓存
+        assertEquals(text, ChatContext.summaryText(turns, turns.size))
+    }
 }

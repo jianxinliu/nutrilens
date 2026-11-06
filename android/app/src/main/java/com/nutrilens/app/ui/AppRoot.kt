@@ -91,6 +91,7 @@ fun AppRoot(vm: MainViewModel) {
     val result by vm.result.collectAsStateWithLifecycle()
     val ingredientResult by vm.ingredientResult.collectAsStateWithLifecycle()
     val standardCode by vm.standardCode.collectAsStateWithLifecycle()
+    val additiveQuery by vm.additiveQuery.collectAsStateWithLifecycle()
     val standardLookupLoading by vm.standardLookupLoading.collectAsStateWithLifecycle()
     val standardLookupHint by vm.standardLookupHint.collectAsStateWithLifecycle()
     val standardExtrasVersion by vm.standardExtrasVersion.collectAsStateWithLifecycle()
@@ -246,7 +247,7 @@ fun AppRoot(vm: MainViewModel) {
                     onScan = { vm.openScan() },
                     onConsult = { vm.navigate(Screen.CONSULT) },
                     onOpenHistory = { vm.navigate(Screen.HISTORY) },
-                    onOpenAdditives = vm::openAdditiveLibrary,
+                    onOpenAdditives = { vm.openAdditiveLibrary() },
                     onOpenStandards = { vm.openFoodStandards() },
                     onOpenRecord = vm::openHistory,
                     mealsToday = mealsToday,
@@ -336,6 +337,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenAi = vm::openProductConsult,
                     aiConfigured = aiCfg.isConfigured,
                     onOpenStandard = { code -> vm.openFoodStandards(code) },
+                    onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
                     sourceLabel = productSourceLabel
                 )
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
@@ -345,13 +347,15 @@ fun AppRoot(vm: MainViewModel) {
                     source = ingredientSource,
                     memoryAlerts = memoryAlerts,
                     onBack = { vm.navigate(Screen.HOME) },
-                    onOpenLibrary = vm::openAdditiveLibrary,
+                    onOpenLibrary = { vm.openAdditiveLibrary() },
+                    onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
                     aiConfigured = aiCfg.isConfigured,
                     onOpenAi = vm::openIngredientAi,
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
                 )
                 Screen.ADDITIVES -> AdditiveLibraryScreen(
-                    onBack = { vm.back() }
+                    onBack = { vm.back() },
+                    initialQuery = additiveQuery
                 )
                 Screen.FOOD_STANDARDS -> FoodStandardScreen(
                     onBack = { vm.back() },

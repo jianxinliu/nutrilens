@@ -62,9 +62,20 @@ private fun riskLabel(risk: AdditiveRisk): String = when (risk) {
 
 /** 常用食品添加剂查询百科：可按名称/别名/INS 编号/食品类别搜索。 */
 @Composable
-fun AdditiveLibraryScreen(onBack: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    var expandedId by remember { mutableStateOf<String?>(null) }
+fun AdditiveLibraryScreen(
+    onBack: () -> Unit,
+    /** 从识别结果点进来时预填并尽量展开对应条目。 */
+    initialQuery: String? = null
+) {
+    var query by remember(initialQuery) { mutableStateOf(initialQuery.orEmpty()) }
+    val initialHit = remember(initialQuery) {
+        initialQuery?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
+            AdditiveLibrary.search(q).firstOrNull {
+                it.name.equals(q, ignoreCase = true) || it.aliases.any { a -> a.equals(q, ignoreCase = true) }
+            } ?: AdditiveLibrary.search(q).firstOrNull()
+        }
+    }
+    var expandedId by remember(initialQuery) { mutableStateOf(initialHit?.id) }
     val results = remember(query) { AdditiveLibrary.search(query) }
 
     Column(modifier = Modifier.fillMaxSize()) {

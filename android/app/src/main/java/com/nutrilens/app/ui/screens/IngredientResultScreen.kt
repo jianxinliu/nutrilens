@@ -1,6 +1,7 @@
 package com.nutrilens.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +88,7 @@ fun IngredientResultScreen(
     memoryAlerts: List<MemoryAlert> = emptyList(),
     onBack: () -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenAdditive: (String) -> Unit = {},
     aiConfigured: Boolean = false,
     onOpenAi: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
@@ -128,7 +130,7 @@ fun IngredientResultScreen(
             if (analysis.insights.flags.isNotEmpty()) item { JudgeCard(analysis.insights) }
             item { IngredientAiCard(aiConfigured, onOpenAi, onOpenSettings) }
             item { IngredientItemsCard(analysis) }
-            item { AdditivesCard(analysis, onOpenLibrary) }
+            item { AdditivesCard(analysis, onOpenLibrary, onOpenAdditive) }
             item { SectionCard("怎么科学看待添加剂") { ScienceNote() } }
         }
     }
@@ -319,7 +321,11 @@ private fun IngredientItemsCard(a: IngredientAnalysis) {
 // ── 添加剂列表 ────────────────────────────────────────────
 
 @Composable
-private fun AdditivesCard(a: IngredientAnalysis, onOpenLibrary: () -> Unit) {
+private fun AdditivesCard(
+    a: IngredientAnalysis,
+    onOpenLibrary: () -> Unit,
+    onOpenAdditive: (String) -> Unit
+) {
     SectionCard("识别到的食品添加剂 · ${a.additives.size} 种") {
         if (a.verdictSummary.isNotBlank()) {
             Text(
@@ -338,7 +344,7 @@ private fun AdditivesCard(a: IngredientAnalysis, onOpenLibrary: () -> Unit) {
         } else {
             a.additives.forEachIndexed { i, additive ->
                 if (i > 0) Spacer(Modifier.height(Spacing.sm))
-                AdditiveBrief(additive)
+                AdditiveBrief(additive) { onOpenAdditive(additive.name) }
             }
         }
         Spacer(Modifier.height(Spacing.md))
@@ -347,13 +353,14 @@ private fun AdditivesCard(a: IngredientAnalysis, onOpenLibrary: () -> Unit) {
 }
 
 @Composable
-private fun AdditiveBrief(a: Additive) {
+private fun AdditiveBrief(a: Additive, onClick: () -> Unit) {
     val tone = riskTone(a.risk)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(Radius.mdShape)
             .background(toneContainer(tone))
+            .clickable(onClick = onClick)
             .padding(Spacing.md)
     ) {
         Column {

@@ -613,19 +613,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
-                val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                val data = com.nutrilens.app.data.Backup.collect(
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
                 )
-                val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
-                if (incremental && root == 0) {
+                if (incremental && data.counts.total == 0) {
                     // 系统文件选择器已经建了一个空文件，这里删掉，避免留下空备份
                     runCatching { application.contentResolver.delete(uri, null, null) }
                     return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
                 }
-                application.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: throw IllegalStateException("无法写入所选文件")
+                application.contentResolver.openOutputStream(uri)?.use { out ->
+                    com.nutrilens.app.data.Backup.writeZip(data, out)
+                } ?: throw IllegalStateException("无法写入所选文件")
                 settings.setLastBackupAt(System.currentTimeMillis())
-                if (incremental) "已导出增量备份（$root 条新增）" else "已导出完整备份"
+                if (incremental) "已导出增量备份（${data.counts.total} 条新增）" else "已导出完整备份"
             }.getOrElse { "导出失败：${it.message}" }
             withContext(Dispatchers.Main) {
                 showMessage(msg, if (msg.startsWith("导出失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 4000L)
@@ -641,19 +641,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
-                val bytes = com.nutrilens.app.data.Backup.export(
-                    application, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                val data = com.nutrilens.app.data.Backup.collect(
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
                 )
-                val root = com.nutrilens.app.data.Backup.peekCounts(bytes)
-                if (incremental && root == 0) {
+                if (incremental && data.counts.total == 0) {
                     return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
                 }
                 val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.CHINA)
                     .format(java.util.Date())
                 val fileName = if (incremental) "nutrilens-增量-$stamp.zip" else "nutrilens-backup-$stamp.zip"
-                val path = com.nutrilens.app.data.Backup.writeToDownloads(application, bytes, fileName)
+                val path = com.nutrilens.app.data.Backup.writeToDownloads(application, fileName) { out ->
+                    com.nutrilens.app.data.Backup.writeZip(data, out)
+                }
                 settings.setLastBackupAt(System.currentTimeMillis())
-                if (incremental) "已导出增量备份（$root 条新增）到 $path" else "已导出完整备份到 $path"
+                if (incremental) "已导出增量备份（${data.counts.total} 条新增）到 $path" else "已导出完整备份到 $path"
             }.getOrElse { "导出失败：${it.message}" }
             withContext(Dispatchers.Main) {
                 showMessage(msg, if (msg.startsWith("导出失败")) AppMessageTone.ERROR else AppMessageTone.SUCCESS, 5000L)
@@ -695,10 +696,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val input = application.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("无法读取所选文件")
-                val bytes = input.use { com.nutrilens.app.data.Backup.readArchiveBytes(it) }
-                val st = com.nutrilens.app.data.Backup.import(
-                    application, bytes, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
-                )
+                val st = input.use {
+                    com.nutrilens.app.data.Backup.import(
+                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
+                    )
+                }
                 val purged = purgeDuplicateRecordsInternal()
                 settings.setBackupDedupeVersion(com.nutrilens.app.data.SettingsRepository.CURRENT_BACKUP_DEDUPE_VERSION)
                 buildString {
@@ -2016,7 +2018,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val hasImage = cfg.supportsVision && history.any { it.imagePath != null }
-            val today = "今天是 ${java.time.LocalDate.now()}。"
+            // minSdk 24 且未开启 core library desugaring，java.time 在 Android 7 上会抛 NoClassDefFoundError
+            val today = "今天是 ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA).format(java.util.Date())}。"
             // 顺序固定：所有对话共用的静态提示词 → 本次能力/标签上下文/日期 → 压缩后的历史，利于前缀缓存
             val ctx: String? = when (t) {
                 AiTopic.INGREDIENTS -> _ingredientResult.value?.takeIf { it.ok }

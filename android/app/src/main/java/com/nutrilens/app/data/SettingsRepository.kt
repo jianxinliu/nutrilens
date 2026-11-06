@@ -55,6 +55,8 @@ class SettingsRepository(private val context: Context) {
             p[KEY_AI_WEB_SEARCH] = settings.webSearch
             p[KEY_AI_RECOGNITION] = settings.aiRecognition
             p[KEY_AI_LANGUAGE] = settings.language
+            // 自定义提示词允许为空（表示用内置提示词），空值时移除键而不是写空串
+            if (settings.customPrompt.isBlank()) p.remove(KEY_AI_PROMPT) else p[KEY_AI_PROMPT] = settings.customPrompt
         }
     }
 

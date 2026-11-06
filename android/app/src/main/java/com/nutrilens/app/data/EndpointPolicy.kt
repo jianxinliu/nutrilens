@@ -4,7 +4,8 @@ package com.nutrilens.app.data
  * 备份恢复时的服务端配置合并规则。
  *
  * 备份文件可能被转发或存进云盘，因此不能把备份里的服务地址和本机已有的 API Key 拼在一起：
- * 地址不同时只保留本机配置；地址相同时才采用备份里的 provider/model，Key 仍以本机为准。
+ * 地址不同时只保留本机配置；地址相同时才采用备份里的 provider/model；
+ * Key 优先用备份里的，备份没带 Key 时保留本机的。
  */
 internal object EndpointPolicy {
 
@@ -15,7 +16,7 @@ internal object EndpointPolicy {
         val apiKey: String
     )
 
-    private fun normalize(url: String): String = url.trim().trimEnd('/')
+    private fun normalize(url: String): String = url.trim().trimEnd('/').lowercase()
 
     fun sameEndpoint(imported: String, current: String): Boolean =
         normalize(imported) == normalize(current)

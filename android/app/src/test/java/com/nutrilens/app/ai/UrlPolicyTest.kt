@@ -38,4 +38,16 @@ class UrlPolicyTest {
         assertNotNull(UrlPolicy.validate(""))
         assertNotNull(UrlPolicy.validate("http://"))
     }
+    @Test
+    fun authorityDomainsThatStartWithFdaFccAreNotTreatedAsIpv6() {
+        assertNull(UrlPolicy.validate("https://www.fda.gov/food/nutrition"))
+        assertNull(UrlPolicy.validate("https://fcc.gov/x"))
+        assertNull(UrlPolicy.validate("https://fdc.nal.usda.gov/x"))
+    }
+
+    @Test
+    fun ipv6PrivateAddressIsRejected() {
+        assertNotNull(UrlPolicy.validate("http://[fd00::1]/"))
+        assertNotNull(UrlPolicy.validate("http://[::1]/"))
+    }
 }

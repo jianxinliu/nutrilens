@@ -247,6 +247,7 @@ object AiClient {
     suspend fun listModels(settings: AiSettings): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             require(settings.baseUrl.isNotBlank()) { "Base URL 不能为空" }
+            BaseUrlPolicy.validate(settings.baseUrl)?.let { throw IllegalArgumentException(it) }
             val base = endpoint(settings, "", root = false).trimEnd('/')
             val candidates = buildList {
                 add("$base/models")

@@ -24,9 +24,12 @@ internal object UrlPolicy {
     }
 
     internal fun isPrivateHost(host: String): Boolean {
-        if (host == "::1" || host == "[::1]") return true
-        if (host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) return true
-        val parts = host.split('.')
+        val h = host.trim().removePrefix("[").removeSuffix("]").lowercase()
+        // 只有含冒号才按 IPv6 判断：否则 fda.gov、fcc.gov 这类域名会被前缀误伤
+        if (h.contains(':')) {
+            return h == "::1" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")
+        }
+        val parts = h.split('.')
         if (parts.size != 4) return false
         val nums = parts.map { it.toIntOrNull() ?: return false }
         if (nums.any { it !in 0..255 }) return false

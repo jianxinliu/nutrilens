@@ -69,4 +69,9 @@ class EndpointPolicyTest {
         assertTrue(EndpointPolicy.sameEndpoint(" https://a.com/v1/ ", "https://a.com/v1"))
         assertFalse(EndpointPolicy.sameEndpoint("https://a.com/v1", "https://a.com/v2"))
     }
+
+    @Test
+    fun endpointComparisonIgnoresHostCase() {
+        assertTrue(EndpointPolicy.sameEndpoint("https://API.Example.com/v1", "https://api.example.com/v1"))
+    }
 }

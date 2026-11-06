@@ -379,14 +379,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** App 提供给模型的本地工具（扫描记录、添加剂库、营养素参考值、记忆）。 */
+    /** App 提供给模型的本地工具（扫描、餐食、添加剂库、营养素参考值、记忆）。 */
     private val agentTools by lazy {
         com.nutrilens.app.ai.AgentTools(
             historyDao = historyDao,
             memoryRepo = memoryRepo,
             onMemoryCandidate = { category, content -> offerMemory(category, content) },
             consultDao = consultDao,
-            customStandardDao = customStandardDao
+            customStandardDao = customStandardDao,
+            mealDao = mealDao,
+            waterDao = waterDao
         )
     }
 
@@ -2161,7 +2163,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         "【当前话题：用户刚扫描的营养成分表】\n" +
                             HealthAdvisorPrompt.contextMessage(it, currentRawText) + productNote(currentProductName)
                     }
-                AiTopic.GENERAL -> "【当前话题：独立健康咨询】用户没有指定某次扫描。问题涉及用户吃过或扫过的食品时，用 list_scans / get_scan 查记录。"
+                AiTopic.GENERAL -> "【当前话题：独立健康咨询】用户没有指定某次扫描。包装扫描用 list_scans / get_scan；餐食与近几天饮食用 list_meals / get_day_diet（系统里的【今日饮食】只覆盖今天）。"
             }
             val payload = mutableListOf<AiMessage>()
             payload += AiMessage(

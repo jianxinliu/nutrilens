@@ -103,7 +103,17 @@
 - [x] `ProductRecord.review` 写入 `history.rawText`；`HistoryDao.updateRawText`
 - [x] 识别后先落库拿 id，解读成功再回写；`openHistory` 有解读则直接显示
 - [x] 取消/换产品时不让旧任务改 loading；`ProductRecordTest` + app 单测通过
-- [ ] 提交 / 开 PR / 真机验收（等用户）
+- [x] PR #12 已合；release 1.3.33 已发
+
+## 追加（2026-11-06，餐食查询工具）
+
+用户：模型只能看当天饮食；指定日期/近一周查不了。
+
+- [x] `MealDietQuery` 日期范围（date / from+to / days）+ 列表/结构格式化
+- [x] `AgentTools.list_meals` / `get_day_diet`；通用+营养咨询暴露；注入 mealDao/waterDao
+- [x] SessionStatus / AiClient.describeCall / GENERAL 话题提示同步
+- [x] `MealDietQueryTest` + SessionStatusTest；文档 CHANGELOG/AGENTS
+- [ ] 提交并开 PR（进行中）
 
 ## 追加（2026-11-06，ai-agent-book 第 2 章上下文管理增量复核）
 

@@ -43,7 +43,7 @@ class MealDigestTest {
 
     @Test
     fun multipleMealsAreListedInTimeOrder() {
-        val breakfast = meal(1, "早餐", 1_700_000_000_000, listOf(MealFoodEntry("牛奶", "奶饮")))
+        val breakfast = meal(1, "早餐", 1_700_000_000_000, listOf(MealFoodEntry("牛奶", "奶类")))
         val lunch = meal(2, "午餐", 1_700_003_600_000, listOf(MealFoodEntry("米饭", "主食")))
 
         val text = MealDigest.digest(listOf(lunch, breakfast))

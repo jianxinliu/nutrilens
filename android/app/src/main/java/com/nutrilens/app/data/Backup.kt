@@ -152,11 +152,16 @@ object Backup {
                 put("kind", h.kind)
                 put("subtitle", h.subtitle)
                 put("isSample", h.isSample)
-                val path = h.imagePath
-                if (path != null && File(path).isFile) {
-                    val name = File(path).name
-                    put("image", name)
-                    imageEntries[name] = File(path)
+                val names = ImagePaths.parse(h.imagePath).mapNotNull { path ->
+                    val file = File(path)
+                    if (!file.isFile) return@mapNotNull null
+                    val name = file.name
+                    imageEntries[name] = file
+                    name
+                }
+                if (names.isNotEmpty()) {
+                    put("image", names.first())
+                    if (names.size > 1) put("images", JSONArray(names))
                 }
             })
         }
@@ -172,11 +177,14 @@ object Backup {
             })
         }
         meals.forEach { meal ->
-            val path = meal.imagePath
-            val imageName = if (path != null && File(path).isFile) {
-                File(path).name.also { imageEntries[it] = File(path) }
-            } else null
-            mealArr.put(JSONObject(MealBackupCodec.encode(meal, imageName)))
+            val names = ImagePaths.parse(meal.imagePath).mapNotNull { path ->
+                val file = File(path)
+                if (!file.isFile) return@mapNotNull null
+                val name = file.name
+                imageEntries[name] = file
+                name
+            }
+            mealArr.put(JSONObject(MealBackupCodec.encode(meal, names)))
         }
         val consultArr = JSONArray()
         consults.forEach { c ->
@@ -380,9 +388,9 @@ object Backup {
                     skippedHistory++
                     continue
                 }
-                val imgName = o.optString("image").takeIf { it.isNotBlank() }
-                val restored = restoreImage(imgName, "scans")
-                if (restored != null) imageCount++
+                val names = backupImageNames(o)
+                val restoredPaths = names.mapNotNull { restoreImage(it, "scans") }
+                imageCount += restoredPaths.size
                 historyDao.insert(
                     HistoryEntity(
                         createdAt = createdAt,
@@ -394,7 +402,7 @@ object Backup {
                         energyKJ = o.optInt("energyKJ"),
                         sodiumMg = o.optInt("sodiumMg"),
                         sugarG = o.optDouble("sugarG", 0.0),
-                        imagePath = restored,
+                        imagePath = ImagePaths.join(restoredPaths),
                         kind = kind,
                         subtitle = o.optString("subtitle"),
                         isSample = isSampleFlag(o.opt("isSample"))
@@ -409,16 +417,19 @@ object Backup {
         obj.optJSONArray("meals")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val restored = restoreImage(o.optString("image").takeIf { it.isNotBlank() }, "meals")
-                val meal = runCatching { MealBackupCodec.decode(o.toString(), restored) }.getOrNull() ?: continue
+                val names = backupImageNames(o)
+                val restoredPaths = names.mapNotNull { restoreImage(it, "meals") }
+                val meal = runCatching {
+                    MealBackupCodec.decode(o.toString(), ImagePaths.join(restoredPaths))
+                }.getOrNull() ?: continue
                 val key = BackupDedupe.mealKey(meal)
                 if (!existingMealKeys.add(key)) {
                     skippedMeals++
                     // 跳过时不要留下刚写出的孤立图片
-                    if (restored != null) runCatching { File(restored).delete() }
+                    restoredPaths.forEach { p -> runCatching { File(p).delete() } }
                     continue
                 }
-                if (restored != null) imageCount++
+                imageCount += restoredPaths.size
                 mealDao.insert(meal)
                 mealCount++
             }
@@ -577,12 +588,12 @@ object Backup {
     ): PurgeResult {
         val histories = historyDao.all()
         val historyDupes = BackupDedupe.duplicateHistoryIds(histories).toSet()
-        val historyPaths = histories.mapNotNull { if (it.id in historyDupes) it.imagePath else null }
+        val historyPaths = histories.filter { it.id in historyDupes }.flatMap { ImagePaths.parse(it.imagePath) }
         historyDupes.forEach { historyDao.deleteById(it) }
 
         val meals = mealDao.all()
         val mealDupes = BackupDedupe.duplicateMealIds(meals).toSet()
-        val mealPaths = meals.mapNotNull { if (it.id in mealDupes) it.imagePath else null }
+        val mealPaths = meals.filter { it.id in mealDupes }.flatMap { ImagePaths.parse(it.imagePath) }
         mealDupes.forEach { mealDao.deleteById(it) }
 
         val memoryDupes = BackupDedupe.duplicateMemoryIds(memoryDao.all())
@@ -603,6 +614,18 @@ object Backup {
             imagePaths = (historyPaths + mealPaths).filter { it.isNotBlank() }
         )
     }
+}
+
+/** 备份里单图用 image，多图用 images 数组；二者并存时合并去重，保留顺序。 */
+private fun backupImageNames(o: JSONObject): List<String> {
+    val out = LinkedHashSet<String>()
+    o.optString("image").takeIf { it.isNotBlank() }?.let { out += it }
+    o.optJSONArray("images")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            arr.optString(i).takeIf { it.isNotBlank() }?.let { out += it }
+        }
+    }
+    return out.toList()
 }
 
 /** 导出写的是布尔值，旧备份可能没有该字段；兼容布尔与数字两种写法。 */

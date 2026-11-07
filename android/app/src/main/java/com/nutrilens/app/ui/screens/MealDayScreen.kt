@@ -100,11 +100,10 @@ fun MealDayScreen(
     val weekDays = MealWeekStats.byDay(weeklyMeals, System.currentTimeMillis(), dietGroups)
     val weekInsights = MealWeekStats.insights(weekDays)
     val report = weekReport ?: MealWeekStats.weekReport(weekDays)
-    val grouped = meals.sortedBy { it.eatenAt }.groupBy { it.mealType }
-    val waterByType = waterToday.groupBy { mealTypeFor(it.at) }
-    val typeOrder = listOf("早餐", "午餐", "晚餐", "加餐")
-    val timelineTypes = typeOrder.filter { grouped.containsKey(it) || waterByType.containsKey(it) } +
-        (grouped.keys + waterByType.keys).filter { it !in typeOrder }.distinct()
+    // 时间线纯按时间排；餐次标签仍写在卡片/详情里，供「规律进餐」引擎使用。
+    val timelineEntries: List<Pair<Long, Any>> =
+        meals.map { it.eatenAt to (it as Any) } + waterToday.map { it.at to (it as Any) }
+    val timelineSorted = timelineEntries.sortedBy { it.first }
     var selectedMeal by remember { mutableStateOf<MealEntity?>(null) }
 
     selectedMeal?.let { meal ->
@@ -366,18 +365,14 @@ fun MealDayScreen(
             )
             Spacer(Modifier.height(Spacing.sm))
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                timelineTypes.forEach { type ->
+                if (timelineSorted.isEmpty()) {
                     Text(
-                        type,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = Spacing.xs),
+                        "还没有记录",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    val entries: List<Pair<Long, Any>> =
-                        (grouped[type]?.map { it.eatenAt to (it as Any) } ?: emptyList()) +
-                            (waterByType[type]?.map { it.at to (it as Any) } ?: emptyList())
-                    entries.sortedBy { it.first }.forEach { (_, item) ->
+                } else {
+                    timelineSorted.forEach { (_, item) ->
                         when (item) {
                             is WaterEntity -> WaterTimelineRow(item, onDelete = { onDeleteWater(item) })
                             is MealEntity -> MealTimelineCard(
@@ -509,11 +504,6 @@ fun MealDayScreen(
     }
 }
 
-private fun mealTypeFor(ts: Long): String {
-    val hour = java.util.Calendar.getInstance().apply { timeInMillis = ts }.get(java.util.Calendar.HOUR_OF_DAY)
-    return when (hour) { in 5..10 -> "早餐"; in 11..14 -> "午餐"; in 17..21 -> "晚餐"; else -> "加餐" }
-}
-
 @Composable
 private fun WaterTimelineRow(water: WaterEntity, onDelete: () -> Unit) {
     AppCard(contentPadding = Spacing.sm) {
@@ -556,8 +546,9 @@ private fun MealTimelineCard(
                 val catText = runCatching {
                     MealItemsCodec.decode(meal.itemsJson).foods.map { it.category }.distinct().joinToString(" · ")
                 }.getOrDefault("")
-                if (catText.isNotBlank()) {
-                    Text(catText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val meta = listOf(meal.mealType, catText).filter { it.isNotBlank() }.joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {

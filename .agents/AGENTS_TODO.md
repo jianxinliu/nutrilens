@@ -126,3 +126,14 @@
 - [x] 开 PR #8；按 review 修：恢复 CHANGELOG PR#7 节、状态栏移到 history 后、reset 缺口、关键词收紧、成本少算、截断文案、删无效 ingest
 - [x] 新增 docs/AGENT_CONTEXT.md 硬约束（顺序/截断/reset/成本）
 - [x] squash merge #8（`156c7ca`）+ 清理 `agent-context-ch2` / `review-pr8` worktree
+
+## 追加（2026-11-07，饮食 UX 四项）
+
+用户（m01593）：时间线不要强制早午晚分组；油盐常偏高；「奶饮」含义不清；多图只存一张。
+
+- [x] 时间线按 `eatenAt`/`at` 排序，卡片自带餐次标签；规律进餐仍看 mealType
+- [x] 油盐：关键词去掉单独「煎」「咸」；炸/腌各计 1，单次 INFO、≥2 WARN
+- [x] 「奶饮」→「奶类」；含糖饮料归「零食甜点」；旧数据兼容
+- [x] `imagePath` 换行多图 + `ImagePaths`；结果/确认/详情可横滑；备份导出 `images` 数组
+- [x] `:engine:test` + `:app:testDebugUnitTest` 全绿；CHANGELOG / AGENTS / PROMPTS 同步
+- [ ] 提交开 PR / 真机验收（待用户）

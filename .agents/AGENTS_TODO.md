@@ -147,6 +147,18 @@
 - [x] 新增 docs/AGENT_CONTEXT.md 硬约束（顺序/截断/reset/成本）
 - [x] squash merge #8（`156c7ca`）+ 清理 `agent-context-ch2` / `review-pr8` worktree
 
+## 追加（2026-11-07，饮食 UX 四项）
+
+用户（m01593）：时间线不要强制早午晚分组；油盐常偏高；「奶饮」含义不清；多图只存一张。
+
+- [x] 时间线按 `eatenAt`/`at` 排序，卡片自带餐次标签；规律进餐仍看 mealType
+- [x] 油盐：关键词去掉单独「煎」「咸」；炸/腌各计 1，单次 INFO、≥2 WARN
+- [x] 「奶饮」→「奶类」；含糖饮料归「零食甜点」；旧数据兼容
+- [x] `imagePath` 换行多图 + `ImagePaths`；结果/确认/详情可横滑；备份导出 `images` 数组
+- [x] `:engine:test` + `:app:testDebugUnitTest` 全绿；CHANGELOG / AGENTS / PROMPTS 同步
+- [x] 并入 `feat/diet-school-preference`（2026-11-08，cherry-pick 解冲突）
+- [ ] 真机验收（待用户）
+
 ## 追加（2026-11-08，饮食模式静态审查 R1–R8）
 
 - [x] R1 咨询注入改 `DietSchoolNote.fit`（三态文案），不再读 UI StateFlow 占位报告

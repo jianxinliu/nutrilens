@@ -30,9 +30,16 @@ class ScanImageStore(private val context: Context) {
     }
 
     fun delete(path: String?) {
-        if (path.isNullOrBlank()) return
-        runCatching { File(path).delete() }
+        // imagePath 可能是换行拼接的多图；逐条删。
+        ImagePaths.parse(path).forEach { p -> runCatching { File(p).delete() } }
     }
+
+    /** 把一组位图依次落盘，返回成功写出的绝对路径（失败的跳过）。 */
+    fun saveAllForHistory(bitmaps: List<Bitmap>): List<String> =
+        bitmaps.mapNotNull { saveForHistory(it) }
+
+    fun saveAllForMeal(bitmaps: List<Bitmap>): List<String> =
+        bitmaps.mapNotNull { saveForMeal(it) }
 
     fun clearHistoryImages() {
         runCatching { dir.listFiles()?.forEach { it.delete() } }

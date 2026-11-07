@@ -10,7 +10,11 @@ import com.nutrilens.app.ai.MiniJson
 internal object MealBackupCodec {
     val MEAL_TYPES = setOf("早餐", "午餐", "晚餐", "加餐")
 
-    fun encode(meal: MealEntity, imageName: String? = null): String = buildString {
+    fun encode(meal: MealEntity, imageName: String? = null): String =
+        encode(meal, imageNames = listOfNotNull(imageName?.takeIf { it.isNotBlank() }))
+
+    fun encode(meal: MealEntity, imageNames: List<String>): String = buildString {
+        val names = imageNames.map { it.trim() }.filter { it.isNotEmpty() }
         append('{')
         append("\"eatenAt\":").append(meal.eatenAt)
         append(",\"mealType\":").append(AskQuestions.quoteJsonString(meal.mealType))
@@ -23,7 +27,16 @@ internal object MealBackupCodec {
         appendNumber("sodiumMg", meal.sodiumMg)
         append(",\"source\":").append(AskQuestions.quoteJsonString(meal.source))
         append(",\"createdAt\":").append(meal.createdAt)
-        if (!imageName.isNullOrBlank()) append(",\"image\":").append(AskQuestions.quoteJsonString(imageName))
+        // 兼容旧导入：保留首图 image；多图另写 images 数组。
+        if (names.isNotEmpty()) append(",\"image\":").append(AskQuestions.quoteJsonString(names.first()))
+        if (names.size > 1) {
+            append(",\"images\":[")
+            names.forEachIndexed { i, n ->
+                if (i > 0) append(',')
+                append(AskQuestions.quoteJsonString(n))
+            }
+            append(']')
+        }
         append('}')
     }
 

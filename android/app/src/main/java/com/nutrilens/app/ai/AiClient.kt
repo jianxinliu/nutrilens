@@ -3,6 +3,7 @@ package com.nutrilens.app.ai
 import android.graphics.Bitmap
 import android.util.Base64
 import com.nutrilens.app.data.AiSettings
+import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.ScanImageStore
 import com.nutrilens.engine.AiPricing
 import com.nutrilens.engine.AiUsage
@@ -556,7 +557,7 @@ object AiClient {
         val o = JSONObject().put("role", m.role)
         when (m.role) {
             "user" -> {
-                val img = m.imagePath?.takeIf { settings.supportsVision }?.let { path ->
+                val img = ImagePaths.primary(m.imagePath)?.takeIf { settings.supportsVision }?.let { path ->
                     imageCache.getOrPut(path) { ScanImageStore.decode(path, CHAT_IMAGE_SIDE)?.let { encodeBitmap(it, CHAT_IMAGE_SIDE) } }
                 }
                 if (img != null) {

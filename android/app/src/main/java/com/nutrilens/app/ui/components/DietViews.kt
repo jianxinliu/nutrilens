@@ -185,7 +185,7 @@ fun dietCategoryColor(category: String): Color = when (category) {
     MealCategories.PROTEIN -> Color(0xFFD96459)
     MealCategories.VEGETABLE -> Color(0xFF7FA650)
     MealCategories.FRUIT -> Color(0xFFE88A54)
-    MealCategories.DAIRY_DRINK -> Color(0xFF6FA8DC)
+    MealCategories.DAIRY -> Color(0xFF6FA8DC)
     MealCategories.SNACK -> Color(0xFFB084CC)
     else -> Color(0xFF9AA0A6)
 }

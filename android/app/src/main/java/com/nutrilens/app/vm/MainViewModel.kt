@@ -27,6 +27,7 @@ import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.HistoryEntity
+import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.MemoryEntity
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.Analyzer
@@ -1460,7 +1461,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ).getOrElse { throw IllegalStateException("餐食识别失败：${it.message ?: "请求错误"}") }
                 val parsed = MealVision.parse(result) ?: throw IllegalStateException("识别结果无法解析，请重拍或手动记录")
                 if (parsed.items.isEmpty()) throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物或饮水，请重拍或手动记录" })
-                savedImage = withContext(Dispatchers.IO) { scanImages.saveForMeal(bitmaps.first()) }
+                savedImage = withContext(Dispatchers.IO) {
+                    ImagePaths.join(scanImages.saveAllForMeal(bitmaps))
+                }
                 val now = System.currentTimeMillis()
                 // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
                 val waterItems = parsed.items.filter { WaterIntake.isWaterName(it.name) }
@@ -2035,7 +2038,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return
                 }
                 // 第一条消息附带标签原图（视觉模型可直接核对），界面上不显示这条指令
-                AiMessage("user", AgentPrompt.INGREDIENT_REQUEST, imagePath = _ingredientImage.value, hidden = true)
+                AiMessage("user", AgentPrompt.INGREDIENT_REQUEST, imagePath = ImagePaths.primary(_ingredientImage.value), hidden = true)
             }
             AiTopic.NUTRITION -> {
                 val result = _result.value
@@ -2043,7 +2046,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     chat.update { it.copy(error = "没有可解读的分析结果，请先扫描营养成分表。") }
                     return
                 }
-                AiMessage("user", AgentPrompt.NUTRITION_REQUEST, imagePath = _resultImage.value, hidden = true)
+                AiMessage("user", AgentPrompt.NUTRITION_REQUEST, imagePath = ImagePaths.primary(_resultImage.value), hidden = true)
             }
         }
         chat.value = AiChatState(messages = listOf(first), loading = true)
@@ -2512,7 +2515,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         shelfLife = vision.shelfLife,
                         storage = vision.storage
                     )
-                    val imagePath = withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmaps.first()) }
+                    val imagePath = withContext(Dispatchers.IO) {
+                        ImagePaths.join(scanImages.saveAllForHistory(bitmaps))
+                    }
                     val record = com.nutrilens.app.ai.ProductRecord(info, nutritionText, ingredientText)
                     Triple(record, nutrition, ingredients) to imagePath
                 }

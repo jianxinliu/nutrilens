@@ -11,24 +11,24 @@ class TrustOriginTest {
         TrustOrigin.values()
             .filter { it != TrustOrigin.HISTORY }
             .forEach { origin ->
-                assertEquals(origin, TrustOrigin.fromMealSource(TrustOrigin.toMealSource(origin)))
+                assertEquals(origin, TrustOrigin.fromStoredSource(TrustOrigin.toStoredSource(origin)))
             }
     }
 
     @Test
     fun legacyAndUnknownSourcesStayUnlabelled() {
         // 早期版本统一写 ai_review，分不清看图还是文字，不能猜成看图识别
-        assertNull(TrustOrigin.fromMealSource("ai_review"))
-        assertNull(TrustOrigin.fromMealSource("unknown"))
-        assertNull(TrustOrigin.fromMealSource(""))
-        assertNull(TrustOrigin.fromMealSource(null))
+        assertNull(TrustOrigin.fromStoredSource("ai_review"))
+        assertNull(TrustOrigin.fromStoredSource("unknown"))
+        assertNull(TrustOrigin.fromStoredSource(""))
+        assertNull(TrustOrigin.fromStoredSource(null))
     }
 
     @Test
     fun historyReplayIsNotWrittenBackAsKnownSource() {
-        assertEquals("unknown", TrustOrigin.toMealSource(TrustOrigin.HISTORY))
-        assertEquals("unknown", TrustOrigin.toMealSource(null))
-        assertNull(TrustOrigin.fromMealSource(TrustOrigin.toMealSource(TrustOrigin.HISTORY)))
+        assertEquals("unknown", TrustOrigin.toStoredSource(TrustOrigin.HISTORY))
+        assertEquals("unknown", TrustOrigin.toStoredSource(null))
+        assertNull(TrustOrigin.fromStoredSource(TrustOrigin.toStoredSource(TrustOrigin.HISTORY)))
     }
 
     @Test

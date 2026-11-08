@@ -1657,7 +1657,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
                     itemsJson = MealItemsCodec.encode(foods, draft.review),
                     // 来源随记录保存，饮食页据此决定标不标「AI 看图识别」
-                    source = TrustOrigin.toMealSource(draft.origin),
+                    source = TrustOrigin.toStoredSource(draft.origin),
                     createdAt = editingId?.let { id -> runCatching { mealDao.findById(id)?.createdAt }.getOrNull() }
                         ?: System.currentTimeMillis()
                 )
@@ -1713,7 +1713,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             mealTime = meal.eatenAt,
             editingMealId = meal.id,
             // 旧记录的来源可能是早期统一写入的 ai_review，还原不出来就留空
-            origin = TrustOrigin.fromMealSource(meal.source)
+            origin = TrustOrigin.fromStoredSource(meal.source)
         )
         goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
@@ -2533,7 +2533,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 currentProductHistoryId = null
                 _productReview.value = null
                 _productReviewError.value = null
-                currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath)
+                currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath, TrustOrigin.AI_VISION)
                 computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
                 goTo(Screen.PRODUCT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 reviewProduct()
@@ -2585,7 +2585,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     currentProductHistoryId = null
                     _productReview.value = null
                     _productReviewError.value = null
-                    currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath = null)
+                    currentProductHistoryId = persistProduct(
+                        record, nutrition, ingredients, imagePath = null, origin = TrustOrigin.BARCODE
+                    )
                     computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
                     barcodeLookupInFlight = null
                     goTo(Screen.PRODUCT_RESULT) {
@@ -2673,7 +2675,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         record: com.nutrilens.app.ai.ProductRecord,
         nutrition: AnalysisResult?,
         ingredients: IngredientAnalysis?,
-        imagePath: String?
+        imagePath: String?,
+        origin: TrustOrigin? = null
     ): Long = withContext(Dispatchers.IO) {
         val per100 = nutrition?.per100 ?: emptyMap()
         val title = record.product.name.takeIf { it.isNotBlank() }?.take(30) ?: "食品标签"
@@ -2695,7 +2698,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sugarG = per100["sugar"] ?: 0.0,
                 imagePath = imagePath,
                 kind = HistoryEntity.KIND_PRODUCT,
-                subtitle = subtitle
+                subtitle = subtitle,
+                source = TrustOrigin.toStoredSource(origin)
             )
         )
     }
@@ -2750,7 +2754,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 goTo(Screen.RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 _ai.value = AiChatState()
                 resetSessionAgentState(AiTopic.NUTRITION)
-                persist(analysis, text, imagePathHolder, productHolder)
+                persist(analysis, text, imagePathHolder, productHolder, sourceHolder?.origin)
                 computeMemoryAlerts(analysis = analysis)
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
@@ -2795,7 +2799,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ingredientTitle.value = productHolder
                 _ingredientAi.value = AiChatState()
                 resetSessionAgentState(AiTopic.INGREDIENTS)
-                persistIngredients(analysis, text, imagePathHolder, productHolder)
+                persistIngredients(analysis, text, imagePathHolder, productHolder, sourceHolder?.origin)
                 computeMemoryAlerts(ingredientText = text)
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$debug")
                 goTo(Screen.INGREDIENT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
@@ -2824,7 +2828,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ingredientTitle.value = null
                 _ingredientAi.value = AiChatState()
                 resetSessionAgentState(AiTopic.INGREDIENTS)
-                persistIngredients(analysis, text, null)
+                persistIngredients(analysis, text, null, origin = TrustOrigin.MANUAL)
                 computeMemoryAlerts(ingredientText = text)
             }
             if (analysis.ok) {
@@ -2859,7 +2863,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (analysis.ok) {
                 _ai.value = AiChatState()
                 resetSessionAgentState(AiTopic.NUTRITION)
-                persist(analysis, text)
+                persist(analysis, text, origin = TrustOrigin.MANUAL)
                 computeMemoryAlerts(analysis = analysis)
             }
         }
@@ -2879,6 +2883,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productNutrition.value = nutrition
                 _productIngredients.value = ingredients
                 _productImage.value = item.imagePath
+                // 来源随记录保存：旧记录没有来源，留空由界面显示中性标题，不再默认写成看图识别
+                _productSourceLabel.value = TrustOrigin.fromStoredSource(item.source)?.badgeText.orEmpty()
                 currentProductRecord = record
                 currentProductHistoryId = item.id
                 _productReviewError.value = null
@@ -2901,7 +2907,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(item.rawText) }
                 _ingredientResult.value = analysis
                 _ingredientImage.value = item.imagePath
-                _ingredientSource.value = RecognitionSource(origin = TrustOrigin.HISTORY)
+                _ingredientSource.value = RecognitionSource(
+                    origin = TrustOrigin.fromStoredSource(item.source) ?: TrustOrigin.HISTORY
+                )
                 ingredientRawText = item.rawText
                 ingredientProductName = item.title.takeIf { !it.startsWith("配料表") }
                 _ingredientTitle.value = ingredientProductName
@@ -2916,7 +2924,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { analyzeText(item.rawText) }
             _result.value = analysis
             _resultImage.value = item.imagePath
-            _resultSource.value = RecognitionSource(origin = TrustOrigin.HISTORY)
+            _resultSource.value = RecognitionSource(
+                origin = TrustOrigin.fromStoredSource(item.source) ?: TrustOrigin.HISTORY
+            )
             currentRawText = item.rawText
             currentProductName = null
             _resultTitle.value = item.title.takeIf { it.isNotBlank() }
@@ -2951,7 +2961,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analysis: AnalysisResult,
         rawText: String,
         imagePath: String? = null,
-        productName: String? = null
+        productName: String? = null,
+        origin: TrustOrigin? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val firstLine = productName?.takeIf { it.isNotBlank() }?.take(30)
@@ -2969,7 +2980,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     energyKJ = (per100["energy"] ?: 0.0).toInt(),
                     sodiumMg = (per100["sodium"] ?: 0.0).toInt(),
                     sugarG = per100["sugar"] ?: 0.0,
-                    imagePath = imagePath
+                    imagePath = imagePath,
+                    source = TrustOrigin.toStoredSource(origin)
                 )
             )
         }
@@ -2979,7 +2991,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         a: IngredientAnalysis,
         rawText: String,
         imagePath: String?,
-        productName: String? = null
+        productName: String? = null,
+        origin: TrustOrigin? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val ins = a.insights
@@ -2997,7 +3010,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     energyKJ = 0, sodiumMg = 0, sugarG = 0.0,
                     imagePath = imagePath,
                     kind = HistoryEntity.KIND_INGREDIENTS,
-                    subtitle = "配料 ${a.items.size} 项 · 添加剂 ${a.additives.size} 种"
+                    subtitle = "配料 ${a.items.size} 项 · 添加剂 ${a.additives.size} 种",
+                    source = TrustOrigin.toStoredSource(origin)
                 )
             )
         }

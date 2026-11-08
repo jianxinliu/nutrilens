@@ -152,6 +152,7 @@ object Backup {
                 put("kind", h.kind)
                 put("subtitle", h.subtitle)
                 put("isSample", h.isSample)
+                put("source", h.source)
                 val names = ImagePaths.parse(h.imagePath).mapNotNull { path ->
                     val file = File(path)
                     if (!file.isFile) return@mapNotNull null
@@ -405,7 +406,8 @@ object Backup {
                         imagePath = ImagePaths.join(restoredPaths),
                         kind = kind,
                         subtitle = o.optString("subtitle"),
-                        isSample = isSampleFlag(o.opt("isSample"))
+                        isSample = isSampleFlag(o.opt("isSample")),
+                        source = o.optString("source")
                     )
                 )
                 historyCount++

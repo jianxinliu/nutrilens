@@ -96,8 +96,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 6. 数据与存储
 
 - 不再使用 `fallbackToDestructiveMigration()`：迁移漏写会直接抛异常而不是静默清库（2026-11-02 按用户要求移除）。
-- Room `AppDatabase` 当前 **version 12**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）；9→10 建 `custom_food` 表（AI 查证补充的食物，字段含 `normalizedName` 唯一索引与每 100g 营养）；10→11 给 `consult_session` 加 `pinned`（置顶）；11→12 建 `custom_standard` 表（AI 补充的食品标准）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
-- 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录：`itemsJson` 存食物名+分类+定性评价，营养列已停用，不再写入热量/营养素）。
+- Room `AppDatabase` 当前 **version 13**，迁移链：1→2 加 `imagePath`；2→3 加 `kind`/`subtitle`；3→4 建 `ai_usage` 表；4→5 建 `memory` 表（`id/category/content/source/firstSeenAt/lastSeenAt/mentions/status`）；5→6 建 `meal` 表（餐次、时间、图片路径、食物项 JSON、本地营养估算、来源、创建时间）；6→7 建 `consult_session` 表（`id/title/messagesJson/createdAt/updatedAt`）；7→8 建 `water_log` 表（`id/at/ml`，饮水轻量记录）；8→9 给 `history` 加 `isSample`（区分新用户预置示例与真实记录）；9→10 建 `custom_food` 表（AI 查证补充的食物，字段含 `normalizedName` 唯一索引与每 100g 营养）；10→11 给 `consult_session` 加 `pinned`（置顶）；11→12 建 `custom_standard` 表（AI 补充的食品标准）；12→13 给 `history` 加 `source`（这份结果来自看图/文字/手填/条码库，旧记录留空表示未知）。改表必须补迁移，别再退回 `fallbackToDestructiveMigration` 依赖。
+- 表：`history`（每次标签识别：标题、原文、结论、关键数值、图片路径、kind、subtitle、source）、`ai_usage`（每次 AI 调用：用途、模型、tokens、费用、耗时、成功与否）、`meal`（餐食记录：`itemsJson` 存食物名+分类+定性评价，营养列已停用，不再写入热量/营养素）。
 - 图片：`filesDir/scans/scan_<ts>.jpg`（标签历史 JPEG 92）；`filesDir/meals/meal_<ts>.jpg`（餐食记录）。`history.imagePath` / `meal.imagePath` 可存多张（换行拼接绝对路径，`ImagePaths` 编解码）；删除记录时逐条删文件。
 - 设置：DataStore Preferences（`SettingsRepository`），键包括 provider/baseUrl/apiKey/model/temperature/maxTokens/thinking/webSearch/aiRecognition/customPrompt。
 - 扫描批次分组：`ScanSessions`，45 分钟间隔或跨天即分新组，用于历史页折叠和「AI 点评这组」。

@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +64,7 @@ fun ResultScreen(
     source: RecognitionSource? = null,
     memoryAlerts: List<MemoryAlert> = emptyList(),
     onBack: () -> Unit,
+    onRetake: () -> Unit = {},
     aiConfigured: Boolean,
     onOpenAi: () -> Unit,
     onOpenSettings: () -> Unit
@@ -82,7 +85,19 @@ fun ResultScreen(
                 EmptyState(
                     icon = Icons.Filled.Search,
                     title = "未能识别到营养成分信息",
-                    subtitle = "请重拍，或从相册选一张更清晰的照片。"
+                    subtitle = if (aiConfigured) "请重拍，或从相册选一张更清晰的照片。"
+                    else "AI 还没有配置好，无法看图识别。",
+                    action = {
+                        Column(
+                            modifier = Modifier.width(220.dp),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            PrimaryButton("重新拍照", onRetake, icon = Icons.Filled.PhotoCamera)
+                            if (!aiConfigured) {
+                                SecondaryButton("去配置 AI", onOpenSettings, icon = Icons.Filled.Settings)
+                            }
+                        }
+                    }
                 )
             }
             return@Column

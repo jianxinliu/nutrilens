@@ -88,9 +88,15 @@ private const val SHOW_BARCODE_TAB = false
 private const val MAX_SHOTS = 6
 
 @Composable
-fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun ScanScreen(
+    vm: MainViewModel,
+    onBack: () -> Unit,
+    onOpenAiSettings: () -> Unit = {}
+) {
     val context = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
+    // AI 未配置时页内提示并给出配置入口：只弹一句提示会让用户拍完才知道不能识别
+    val needsAiSetup by vm.scanNeedsAiSetup.collectAsStateWithLifecycle()
     val cameraPerm = rememberCameraPermissionState()
     // 相机默认不打开：先要权限、再要用户按一次按钮，避免一进页面就持续取流发热耗电
     var cameraOn by remember { mutableStateOf(false) }
@@ -212,6 +218,15 @@ fun ScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = "从相册选择", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
+        }
+
+        if (needsAiSetup) {
+            AiSetupBanner(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 92.dp, start = 20.dp, end = 20.dp),
+                onConfigure = onOpenAiSettings
+            )
         }
 
         // 底部控制区：提示 → 变焦/补光 → 快门 → 模式切换，贴近原生相机排布。
@@ -551,6 +566,33 @@ private fun ToolChip(label: String, selected: Boolean, enabled: Boolean = true, 
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     )
+}
+
+/** AI 未配置时的内联提示：说明原因并给一个可点的下一步。 */
+@Composable
+private fun AiSetupBanner(modifier: Modifier = Modifier, onConfigure: () -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xF2111827))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "拍照识别需要用 AI 看图。先配置一个支持看图的模型，再回来拍照。",
+            color = Color.White,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onConfigure,
+            colors = ButtonDefaults.buttonColors(containerColor = Teal700),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.height(40.dp)
+        ) { Text("去配置 AI", fontSize = 14.sp) }
+    }
 }
 
 /** 相机默认关闭时的静止状态：把「开启相机」做成主按钮，避免一进页面就取流。 */

@@ -16,12 +16,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.DestructiveConfirmDialog
 import com.nutrilens.app.ui.components.DietDimensionRow
 import com.nutrilens.app.ui.components.DietStatusDot
 import com.nutrilens.app.ui.components.EmptyState
@@ -192,27 +191,16 @@ private fun DayRow(
         val names = runCatching {
             MealItemsCodec.decode(meal.itemsJson).foods.joinToString("、") { it.name }
         }.getOrDefault("")
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("删除这一餐") },
-            text = {
-                Text(
-                    buildString {
-                        append(meal.mealType)
-                        if (names.isNotBlank()) append("：").append(names)
-                        append("\n照片与 AI 点评会一并删除，无法恢复。")
-                    }
-                )
+        DestructiveConfirmDialog(
+            title = "删除这一餐？",
+            text = buildString {
+                append(meal.mealType)
+                if (names.isNotBlank()) append("：").append(names)
+                append("\n照片与 AI 点评会一并删除，无法恢复。")
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteMeal(meal)
-                    pendingDelete = null
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
-            }
+            confirmText = "删除",
+            onConfirm = { onDeleteMeal(meal) },
+            onDismiss = { pendingDelete = null }
         )
     }
 }

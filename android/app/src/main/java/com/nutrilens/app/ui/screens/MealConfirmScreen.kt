@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,7 +63,14 @@ fun MealConfirmScreen(
     val draft by vm.mealDraft.collectAsStateWithLifecycle()
     var showTimePicker by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
+    // 键盘弹出时按 IME 高度留白，避免底部保存按钮被挡住
+    Column(
+        Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = Spacing.xxl)
+    ) {
         AppTopBar(
             title = if (draft?.editingMealId != null) "编辑餐食" else "确认餐食",
             subtitle = if (draft?.editingMealId != null) "改完保存即可" else "看看 AI 记的对不对",

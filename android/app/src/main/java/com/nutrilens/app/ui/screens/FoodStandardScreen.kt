@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -108,7 +109,8 @@ fun FoodStandardScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 键盘弹出时按 IME 高度留白，搜索结果不会被输入法挡住
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         AppTopBar(title = "食品标准百科", onBack = onBack)
 
         OutlinedTextField(

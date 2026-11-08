@@ -73,6 +73,37 @@ enum class Screen {
     AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK, DIET_SCHOOL
 }
 
+/**
+ * 页面返回栈：只记录「从哪来」，不持有页面状态，方便单独测试。
+ * 底部 tab 根页面不进栈；切到根页面时清空，tab 之间不叠加历史。
+ * 调用方负责线程同步。
+ */
+internal class ScreenBackStack(private val roots: Set<Screen> = TAB_ROOTS) {
+    private val entries = ArrayDeque<Screen>()
+
+    /** 记录一次 from→target 切换；[replace] 表示替换当前页，不留返回记录。 */
+    fun record(from: Screen, target: Screen, replace: Boolean = false) {
+        if (from == target) return
+        if (replace || target in roots) {
+            entries.clear()
+            return
+        }
+        // 目标页正是栈顶页（A→B→A 的一步回退）：弹栈即可，不必再压一条重复项
+        if (entries.lastOrNull() == target) {
+            entries.removeLast()
+            return
+        }
+        entries.addLast(from)
+    }
+
+    fun pop(): Screen? = entries.removeLastOrNull()
+
+    companion object {
+        /** 底部导航的根页面。 */
+        val TAB_ROOTS = setOf(Screen.HOME, Screen.HISTORY, Screen.MEAL, Screen.CONSULT, Screen.SETTINGS)
+    }
+}
+
 enum class ScanMode { NUTRITION, INGREDIENTS, BARCODE }
 
 enum class AiTopic { NUTRITION, INGREDIENTS, GENERAL }
@@ -1175,13 +1206,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 页面返回栈。应用只有一个 Activity，页面切换全部经过 [goTo] 登记来源页，
+     * 返回时按进来的顺序回退，不再依赖一张写死的「哪个页面回哪个页面」映射表。
+     */
+    private val screenStack = ScreenBackStack()
+
+    /** 保存餐食等流程在 IO 线程收尾时也会切页，返回栈的读写统一用这把锁保护。 */
+    private val navLock = Any()
+
+    /**
+     * 统一的页面切换入口：先登记来源页，再更新状态。
+     * 直接写 `_ui.update { it.copy(screen = ...) }` 会让返回栈与当前页脱节，所以切换都走这里。
+     * 目标页恰好是栈顶页（A→B→A 的一步回退）时直接弹栈，避免同一页在栈里重复；
+     * [replace] 为 true 表示替换当前页，不留返回记录。
+     */
+    private fun goTo(
+        target: Screen,
+        replace: Boolean = false,
+        transform: (UiState) -> UiState = { it }
+    ) {
+        val from = _ui.value.screen
+        synchronized(navLock) { screenStack.record(from, target, replace) }
+        _ui.update { transform(it).copy(screen = target) }
+    }
+
+    /** 只切页面、不登记返回栈：返回键回退与重启后的兜底跳转用。 */
+    private fun applyScreen(target: Screen) {
+        _ui.update { it.copy(screen = target, error = null) }
+        if (target == Screen.MEAL) {
+            refreshDayReview()
+            maybeRefreshWeekReportBadge()
+        }
+    }
+
     fun navigate(screen: Screen) {
         if (screen == Screen.CONSULT) {
             _aiTopic.value = AiTopic.GENERAL
             // 底部「咨询」tab 走 navigate，不经过 openConsult；空态时同样要刷新开场问题
             if (_generalAi.value.messages.isEmpty()) refreshConsultStarters()
         }
-        _ui.update { it.copy(screen = screen, error = null) }
+        goTo(screen) { it.copy(error = null) }
         if (screen == Screen.MEAL) {
             refreshDayReview()
             maybeRefreshWeekReportBadge()
@@ -1336,16 +1401,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 进入拍照识别前先确认 AI 已配置且支持看图，避免拍完才发现不能识别。 */
+    /**
+     * 扫描页内联提示：AI 未配置或不支持看图时，页内给出「去配置 AI」入口。
+     * 配置完成后这个值会自动变回 false，提示随之消失。
+     */
+    val scanNeedsAiSetup: StateFlow<Boolean> =
+        settings.aiSettingsFlow.map { !it.canRecognize }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** 进入拍照识别。AI 未配置时同样进页，由页内提示引导配置，避免用户拍完才发现不能识别。 */
     fun openScan() {
         viewModelScope.launch {
-            if (!aiReadyForVision()) {
-                showMessage(AI_REQUIRED_HINT, AppMessageTone.WARNING, 5000L)
-                return@launch
-            }
+            if (!aiReadyForVision()) showMessage(AI_REQUIRED_HINT, AppMessageTone.WARNING, 5000L)
             // 每次进入默认拍照识别；扫条码由页内切换
-            _ui.update { it.copy(screen = Screen.SCAN, scanMode = ScanMode.NUTRITION, error = null) }
+            goTo(Screen.SCAN) { it.copy(scanMode = ScanMode.NUTRITION, error = null) }
         }
+    }
+
+    /** 结果页「重新拍照」：替换当前结果页，不把失败的结果留在返回栈里。 */
+    fun retakeScan() {
+        goTo(Screen.SCAN, replace = true) { it.copy(scanMode = ScanMode.NUTRITION, error = null) }
     }
 
     fun openMealScan() {
@@ -1409,7 +1484,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         4000L
                     )
                     _mealDraft.value = null
-                    _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
+                    goTo(Screen.MEAL) { it.copy(processing = false, error = null) }
                     return@launch
                 }
                 val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
@@ -1422,13 +1497,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     mealTime = now
                 )
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
+                goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 scanImages.delete(savedImage)
                 val message = t.message ?: "餐食识别失败，请重试"
                 showMessage(message, AppMessageTone.ERROR, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = message) }
+                goTo(Screen.MEAL) { it.copy(processing = false, error = message) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1485,7 +1560,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         4000L
                     )
                     _mealDraft.value = null
-                    _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
+                    goTo(Screen.MEAL) { it.copy(processing = false, error = null) }
                     return@launch
                 }
                 val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
@@ -1498,12 +1573,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     mealTime = now
                 )
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
+                goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 val message = t.message ?: "餐食识别失败，请重试"
                 showMessage(message, AppMessageTone.ERROR, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = message) }
+                goTo(Screen.MEAL) { it.copy(processing = false, error = message) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1584,7 +1659,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 saveResult.onSuccess {
                     _mealDraft.value = null
-                    _ui.update { it.copy(screen = Screen.MEAL, error = if (editingId != null) "已更新餐食记录" else "已保存餐食记录") }
+                    goTo(Screen.MEAL) { it.copy(error = if (editingId != null) "已更新餐食记录" else "已保存餐食记录") }
                     refreshDayReview()
                 }.onFailure { t -> _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") } }
             } finally {
@@ -1615,7 +1690,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             review = "",
             mealTime = System.currentTimeMillis()
         )
-        _ui.update { it.copy(screen = Screen.MEAL_CONFIRM, error = null) }
+        goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
 
     fun editMeal(meal: MealEntity) {
@@ -1628,13 +1703,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             mealTime = meal.eatenAt,
             editingMealId = meal.id
         )
-        _ui.update { it.copy(screen = Screen.MEAL_CONFIRM, error = null) }
+        goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
 
-    /** 系统返回键：子页面回到上一级；返回 false 表示已在首页，交给系统退出。 */
+    /**
+     * 系统返回键：子页面回到上一级；返回 false 表示已在首页，交给系统退出。
+     * 正常情况下由返回栈决定目标页；栈为空（如应用重启后直接停在二级页）时再按页面语义兜底。
+     */
     fun back(): Boolean {
-        val target = when (_ui.value.screen) {
-            Screen.HOME -> return false
+        val current = _ui.value.screen
+        if (current == Screen.HOME) return false
+        val previous = synchronized(navLock) { screenStack.pop() }
+        if (previous != null && previous != current) {
+            applyScreen(previous)
+            return true
+        }
+        val target = when (current) {
             Screen.MEAL -> Screen.HOME
             Screen.MEAL_WEEK -> Screen.MEAL
             Screen.DIET_SCHOOL -> {
@@ -1642,6 +1726,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _dietSchoolFocusId.value = null
                 Screen.MEAL
             }
+            // 没有栈可依时按草稿来源判断：编辑已有记录回饮食页，新识别的草稿回扫描页
             Screen.MEAL_CONFIRM -> if (_mealDraft.value?.editingMealId != null) Screen.MEAL else Screen.MEAL_SCAN
             Screen.MEAL_SCAN -> Screen.MEAL
             Screen.AI -> when (_aiTopic.value) {
@@ -1650,12 +1735,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 AiTopic.GENERAL -> Screen.HOME
             }
             Screen.SETTINGS -> Screen.HOME
-            Screen.FOOD_STANDARDS -> standardReturn
-            Screen.ADDITIVES -> additiveReturn
             Screen.AI_SETTINGS, Screen.APPEARANCE, Screen.MEMORY, Screen.USAGE, Screen.ABOUT -> Screen.SETTINGS
             else -> Screen.HOME
         }
-        navigate(target)
+        applyScreen(target)
         return true
     }
 
@@ -1666,24 +1749,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _additiveQuery = MutableStateFlow<String?>(null)
     /** 从识别结果点进添加剂百科时预填的名称；首页进入为 null。 */
     val additiveQuery: StateFlow<String?> = _additiveQuery
-    private var additiveReturn: Screen = Screen.HOME
 
     fun openAdditiveLibrary(name: String? = null) {
-        additiveReturn = if (!name.isNullOrBlank()) _ui.value.screen else Screen.HOME
         _additiveQuery.value = name?.trim()?.takeIf { it.isNotEmpty() }
-        _ui.update { it.copy(screen = Screen.ADDITIVES, error = null) }
+        goTo(Screen.ADDITIVES) { it.copy(error = null) }
     }
 
     private val _standardCode = MutableStateFlow<String?>(null)
     /** 从扫描结果点进食品标准百科时要直接展开的标准号；首页进入为 null。 */
     val standardCode: StateFlow<String?> = _standardCode
-    private var standardReturn: Screen = Screen.HOME
 
     fun openFoodStandards(code: String? = null) {
-        standardReturn = if (code != null) _ui.value.screen else Screen.HOME
         _standardCode.value = code
         _standardLookupHint.value = null
-        _ui.update { it.copy(screen = Screen.FOOD_STANDARDS, error = null) }
+        goTo(Screen.FOOD_STANDARDS) { it.copy(error = null) }
         // 结果页点进来的标准号本地没有时，自动联网补一条，避免只显示「没有」
         if (!code.isNullOrBlank() && FoodStandardLibrary.byCode(code) == null) {
             lookupMissingStandard(code)
@@ -1810,7 +1889,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openAi(t: AiTopic) {
         _aiTopic.value = t
-        _ui.update { it.copy(screen = Screen.AI, error = null) }
+        goTo(Screen.AI) { it.copy(error = null) }
         val st = chatFlow(t).value
         if (st.messages.isEmpty() && !st.loading) generateAiInterpretation()
     }
@@ -1851,13 +1930,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         resetSessionAgentState(AiTopic.GENERAL)
         consultSessionId = null
         _currentConsultId.value = null
-        _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
+        goTo(Screen.CONSULT) { it.copy(error = null) }
         askAi(q)
     }
 
     fun openConsult() {
         _aiTopic.value = AiTopic.GENERAL
-        _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
+        goTo(Screen.CONSULT) { it.copy(error = null) }
         if (_generalAi.value.messages.isEmpty()) refreshConsultStarters()
     }
 
@@ -2063,7 +2142,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         resetSessionAgentState(AiTopic.GENERAL)
         consultSessionId = null
         _currentConsultId.value = null
-        _ui.update { it.copy(screen = Screen.CONSULT) }
+        goTo(Screen.CONSULT)
         refreshConsultStarters(force = true)
     }
 
@@ -2080,7 +2159,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _generalAi.value = AiChatState(messages = decoded)
             consultSessionId = s.id
             _currentConsultId.value = s.id
-            _ui.update { it.copy(screen = Screen.CONSULT) }
+            goTo(Screen.CONSULT)
         }
     }
 
@@ -2442,7 +2521,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productReviewError.value = null
                 currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath)
                 computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
-                _ui.update { it.copy(processing = false, screen = Screen.PRODUCT_RESULT, error = null, debugText = null) }
+                goTo(Screen.PRODUCT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 reviewProduct()
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
@@ -2495,10 +2574,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath = null)
                     computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
                     barcodeLookupInFlight = null
-                    _ui.update {
+                    goTo(Screen.PRODUCT_RESULT) {
                         it.copy(
                             processing = false,
-                            screen = Screen.PRODUCT_RESULT,
                             scanMode = ScanMode.NUTRITION,
                             error = null,
                             debugText = null
@@ -2655,7 +2733,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 currentProductName = productHolder
                 _resultTitle.value = productHolder
                 android.util.Log.i("NutriLensLabel", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$debug")
-                _ui.update { it.copy(processing = false, screen = Screen.RESULT, error = null, debugText = null) }
+                goTo(Screen.RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 _ai.value = AiChatState()
                 resetSessionAgentState(AiTopic.NUTRITION)
                 persist(analysis, text, imagePathHolder, productHolder)
@@ -2706,7 +2784,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 persistIngredients(analysis, text, imagePathHolder, productHolder)
                 computeMemoryAlerts(ingredientText = text)
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$debug")
-                _ui.update { it.copy(processing = false, screen = Screen.INGREDIENT_RESULT, error = null, debugText = null) }
+                goTo(Screen.INGREDIENT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
             }
@@ -2734,12 +2812,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 persistIngredients(analysis, text, null)
                 computeMemoryAlerts(ingredientText = text)
             }
-            _ui.update {
-                it.copy(
-                    processing = false,
-                    screen = if (analysis.ok) Screen.INGREDIENT_RESULT else it.screen,
-                    error = if (analysis.ok) null else "未能解析出配料表，请检查文本"
-                )
+            if (analysis.ok) {
+                goTo(Screen.INGREDIENT_RESULT) { it.copy(processing = false, error = null) }
+            } else {
+                _ui.update { it.copy(processing = false, error = "未能解析出配料表，请检查文本") }
             }
         }
     }
@@ -2759,12 +2835,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             currentRawText = text
             currentProductName = null
             _resultTitle.value = null
-            _ui.update {
-                it.copy(
-                    processing = false,
-                    screen = if (analysis.ok) Screen.RESULT else it.screen,
-                    error = if (analysis.ok) null else "未能解析出营养信息，请检查文本"
-                )
+            if (analysis.ok) {
+                goTo(Screen.RESULT) { it.copy(processing = false, error = null) }
+            } else {
+                _ui.update { it.copy(processing = false, error = "未能解析出营养信息，请检查文本") }
             }
             if (analysis.ok) {
                 _ai.value = AiChatState()
@@ -2797,10 +2871,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     productReviewJob?.cancel()
                     _productReviewLoading.value = false
                     _productReview.value = saved
-                    _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
+                    goTo(Screen.PRODUCT_RESULT) { it.copy(error = null) }
                 } else {
                     _productReview.value = null
-                    _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
+                    goTo(Screen.PRODUCT_RESULT) { it.copy(error = null) }
                     reviewProduct()
                 }
             }
@@ -2818,7 +2892,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ingredientAi.value = AiChatState()
                 resetSessionAgentState(AiTopic.INGREDIENTS)
                 computeMemoryAlerts(ingredientText = item.rawText)
-                _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
+                goTo(Screen.INGREDIENT_RESULT) { it.copy(error = null) }
             }
             return
         }
@@ -2833,7 +2907,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _ai.value = AiChatState()
             resetSessionAgentState(AiTopic.NUTRITION)
             computeMemoryAlerts(analysis = analysis)
-            _ui.update { it.copy(screen = Screen.RESULT, error = null) }
+            goTo(Screen.RESULT) { it.copy(error = null) }
         }
     }
 

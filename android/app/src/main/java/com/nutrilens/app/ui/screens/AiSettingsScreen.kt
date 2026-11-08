@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -134,7 +135,8 @@ fun AiSettingsScreen(
         onResetModels(draft())
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // 键盘弹出时按 IME 高度留白，否则底部的保存按钮会被挡住
+    Column(Modifier.fillMaxSize().imePadding()) {
         AppTopBar(title = "AI 设置", subtitle = "识别与解读使用的模型", onBack = onBack)
         Column(
             Modifier

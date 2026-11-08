@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +47,7 @@ import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.data.StoredReview
 import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.DestructiveConfirmDialog
 import com.nutrilens.app.ui.components.DietDimensionLegend
 import com.nutrilens.app.ui.components.DietGapRow
 import com.nutrilens.app.ui.components.DietPlateChart
@@ -118,6 +120,28 @@ fun MealDayScreen(
     val timelineTypes = typeOrder.filter { grouped.containsKey(it) || waterByType.containsKey(it) } +
         (grouped.keys + waterByType.keys).filter { it !in typeOrder }.distinct()
     var selectedMeal by remember { mutableStateOf<MealEntity?>(null) }
+    // 删除先确认：餐食会连带删掉照片与 AI 点评，饮水记录删掉也无法找回
+    var pendingMealDelete by remember { mutableStateOf<MealEntity?>(null) }
+    var pendingWaterDelete by remember { mutableStateOf<WaterEntity?>(null) }
+
+    pendingMealDelete?.let { meal ->
+        DestructiveConfirmDialog(
+            title = "删除这条餐食记录？",
+            text = "照片与 AI 点评会一并删除，无法恢复。",
+            confirmText = "删除",
+            onConfirm = { onDeleteMeal(meal) },
+            onDismiss = { pendingMealDelete = null }
+        )
+    }
+    pendingWaterDelete?.let { water ->
+        DestructiveConfirmDialog(
+            title = "删除这条饮水记录？",
+            text = "删除后今天的饮水量会相应减少，无法恢复。",
+            confirmText = "删除",
+            onConfirm = { onDeleteWater(water) },
+            onDismiss = { pendingWaterDelete = null }
+        )
+    }
 
     selectedMeal?.let { meal ->
         AlertDialog(
@@ -417,11 +441,11 @@ fun MealDayScreen(
                             (waterByType[type]?.map { it.at to (it as Any) } ?: emptyList())
                     entries.sortedBy { it.first }.forEach { (_, item) ->
                         when (item) {
-                            is WaterEntity -> WaterTimelineRow(item, onDelete = { onDeleteWater(item) })
+                            is WaterEntity -> WaterTimelineRow(item, onDelete = { pendingWaterDelete = item })
                             is MealEntity -> MealTimelineCard(
                                 meal = item,
                                 onClick = { selectedMeal = item; onOpenMeal(item) },
-                                onDelete = { onDeleteMeal(item) }
+                                onDelete = { pendingMealDelete = item }
                             )
                         }
                     }
@@ -552,6 +576,8 @@ fun MealDayScreen(
             )
         }
         Spacer(Modifier.height(Spacing.xxxl))
+        // 底部导航叠在内容之上，末尾再留一段导航栏高度，避免周报最后一行被压住
+        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -576,7 +602,7 @@ private fun WaterTimelineRow(water: WaterEntity, onDelete: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.DeleteOutline, contentDescription = "删除饮水", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
             }
         }
@@ -606,7 +632,7 @@ private fun MealTimelineCard(
                     Text(catText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+            IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.DeleteOutline, contentDescription = "删除餐食", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
             }
         }

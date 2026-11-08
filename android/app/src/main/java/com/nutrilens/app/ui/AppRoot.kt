@@ -310,23 +310,28 @@ fun AppRoot(vm: MainViewModel) {
                     modelsError = modelList.error,
                     onLoadModels = vm::loadModels,
                     onResetModels = vm::resetModels,
-                    onBack = { vm.navigate(Screen.SETTINGS) }
+                    onBack = { vm.back() }
                 )
                 Screen.APPEARANCE -> AppearanceScreen(
                     themeMode = themeMode,
                     fontSize = fontSize,
                     onThemeMode = vm::setThemeMode,
                     onFontSize = vm::setFontSize,
-                    onBack = { vm.navigate(Screen.SETTINGS) }
+                    onBack = { vm.back() }
                 )
-                Screen.SCAN -> ScanScreen(vm = vm, onBack = { vm.navigate(Screen.HOME) })
+                Screen.SCAN -> ScanScreen(
+                    vm = vm,
+                    onBack = { vm.back() },
+                    onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) }
+                )
                 Screen.RESULT -> ResultScreen(
                     result = result,
                     imagePath = resultImage,
                     productTitle = resultTitle,
                     source = resultSource,
                     memoryAlerts = memoryAlerts,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
+                    onRetake = vm::retakeScan,
                     aiConfigured = aiCfg.isConfigured,
                     onOpenAi = vm::openProductConsult,
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
@@ -341,7 +346,7 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.MANUAL -> ManualEntryScreen(
                     onSubmit = if (ui.scanMode == ScanMode.INGREDIENTS) vm::processIngredientText else vm::processText,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
                     scanMode = ui.scanMode
                 )
                 Screen.PRODUCT_RESULT -> ProductResultScreen(
@@ -353,7 +358,7 @@ fun AppRoot(vm: MainViewModel) {
                     reviewLoading = productReviewLoading,
                     reviewError = productReviewError,
                     onRetryReview = vm::reviewProduct,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
                     // 必须走 openProductConsult：把当前产品/营养/配料带进咨询，避免 AI 说「没有识别结果」
                     onOpenAi = vm::openProductConsult,
                     aiConfigured = aiCfg.isConfigured,
@@ -367,7 +372,8 @@ fun AppRoot(vm: MainViewModel) {
                     productTitle = ingredientTitle,
                     source = ingredientSource,
                     memoryAlerts = memoryAlerts,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
+                    onRetake = vm::retakeScan,
                     onOpenLibrary = { vm.openAdditiveLibrary() },
                     onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
                     aiConfigured = aiCfg.isConfigured,
@@ -386,19 +392,19 @@ fun AppRoot(vm: MainViewModel) {
                     lookupHint = standardLookupHint,
                     onLookupMissing = vm::lookupMissingStandard
                 )
-                Screen.ABOUT -> AboutScreen(onBack = { vm.navigate(Screen.SETTINGS) })
+                Screen.ABOUT -> AboutScreen(onBack = { vm.back() })
                 Screen.MEMORY -> MemoryScreen(
                     memories = memories,
                     tidySummary = memoryTidySummary,
                     onTidy = vm::tidyMemoriesNow,
-                    onBack = { vm.navigate(Screen.SETTINGS) },
+                    onBack = { vm.back() },
                     onUpdate = vm::updateMemory,
                     onDelete = vm::deleteMemory,
                     onClearAll = vm::clearMemories
                 )
                 Screen.USAGE -> UsageScreen(
                     records = aiUsage,
-                    onBack = { vm.navigate(Screen.SETTINGS) },
+                    onBack = { vm.back() },
                     onClear = vm::clearAiUsage
                 )
                 Screen.AI -> AiAdvisorScreen(
@@ -431,7 +437,7 @@ fun AppRoot(vm: MainViewModel) {
                     title = "健康咨询",
                     capabilities = aiCfg.capabilityLabel,
                     showThinking = aiCfg.showThinking,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
                     onSend = vm::askAi,
                     consultImage = consultImage,
                     onAttachImage = vm::attachConsultImage,

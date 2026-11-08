@@ -13,7 +13,7 @@
 
 | 提示词 | 文件 | 入口 | 用途 |
 | --- | --- | --- | --- |
-| 通用咨询系统提示 | `android/app/src/main/java/com/nutrilens/app/ai/AgentPrompt.kt` | `AgentPrompt.effective(custom, language, systemLang, answerStyle)` | 所有咨询对话的静态系统提示：回答方式、追问卡片 `<cards>`、权威来源、表达方式、图表/徽章/表格/来源标签规则；再拼用户自定义提示、语言规则、风格规则 |
+| 通用咨询系统提示 | `android/app/src/main/java/com/nutrilens/app/ai/AgentPrompt.kt` | `AgentPrompt.effective(custom, language, systemLang, answerStyle)` | 所有咨询对话的静态系统提示：全能营养健康顾问身份、自适应回答深度、追问卡片 `<cards>`、权威来源、表达方式、图表/徽章/表格/来源标签规则；再拼用户自定义提示、语言规则、风格规则 |
 | 营养解读上下文 | `android/app/src/main/java/com/nutrilens/app/ai/HealthAdvisorPrompt.kt` | `contextMessage(result, rawText)` + `interpretationRequest()` + `followUpRequest(q)` | 标签扫描后的「AI 解读」：把标签原文、解析值、本地判定、供能比作为上下文；首次解读用固定请求模板，追问只发问题 |
 | 配料解读上下文 | `android/app/src/main/java/com/nutrilens/app/ai/IngredientAdvisorPrompt.kt` | `contextMessage(a, rawText)` + `interpretationRequest()` | 配料表解读：配料顺序、添加剂匹配结果作为上下文，要求不抛开剂量谈毒性、可指出本地误判 |
 
@@ -64,7 +64,7 @@
    （`LabelVisionTest`、`MealVisionTest`、`MealReviewTest`、`ProductRecordTest` 等）。
 2. **静态段不要放动态内容**（日期、用户名、本次记录），否则每条消息都会 miss 缓存。
 3. **餐食识别不加营养/份量数值字段**：餐食记录只保存「食物名 + 大致分类 + 定性评价」，不再接本地食物库换算营养（`MealLog`/`MealCatalog` 已从餐食链路移除，引擎 `MealLog` 保留但餐食不再使用）。
-4. **回答长度**：咨询 2–5 句 / ≤150 字；点评 2–4 句 / ≤120 字；综合解读 ≤150 字。改长要同时改界面预期。
+4. **回答长度**：咨询用自适应深度——简单题 2–4 句，结合个人情况 4–8 句，流派/原理/生活方式约 300–450 字；细枝末节进追问卡片。点评仍 2–4 句 / ≤120 字；产品「值不值得买」≤150 字。改长要同时改界面预期与 `AgentEvalTest`。
 5. **安全边界**：不诊断疾病、不给药物或剂量；涉及疾病建议咨询医生或注册营养师。所有健康结论附「仅供参考」。
 6. **权威来源**：只认梅奥诊所、默沙东、WHO、中国营养学会/膳食指南、国家卫健委、NHS、CDC、FDA、EFSA、JECFA；
    检索用 `site:` 限定，查不到就说「资料不足」，不编造链接。
@@ -97,3 +97,5 @@
 - 2026-11-05：新增本地膳食结构引擎 `engine/DietQuality`（9 维度 + 特定人群），`DayReviewInput.structureSummary` 把规则结果注入当天总结、`profile` 注入人群/饮食目标/忌口记忆让点评个性化（要求「对你意味着什么」+ 具体补法）；该引擎无提示词、纯本地计算。
 - 2026-11-05：`MealVision` 增加 `tags`（做法/加工属性白名单，映射 engine `FoodTag`），与名称关键词推断的标签合并后进入结构引擎，复合菜拆主要食材；饮食页主图改为膳食餐盘环形图。
 - 2026-11-04：新增 `lookup_standard` 工具；AgentPrompt 与 ProductReview 加入食品标准使用规则（讲区别与怎么挑，不评价品牌、不打分）。
+- 2026-11-08：咨询系统提示改为「全能营养健康顾问」身份；去掉「≤150 字」硬限，改为按问题复杂度自适应深度（简单短答 / 中等 4–8 句 / 流派与生活方式约 300–450 字）；明确饮食流派与健康生活方式能力，安全边界与追问卡片保留。
+- 2026-11-08：落地本地顾问知识库 `AdvisorKnowledgeLibrary`（后扩至约 35 条：14 流派 + 10 生活方式 + 3 指南 + 8 FAQ）与工具 `lookup_advisor_knowledge`；咨询动态 system 注入目录摘要；提示词要求谈流派/生活方式/指南/常见问答时先查库，不够再 `web_search`。

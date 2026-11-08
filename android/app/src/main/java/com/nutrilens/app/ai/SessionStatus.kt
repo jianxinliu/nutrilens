@@ -10,6 +10,7 @@ class SessionStatus {
     private val scans = linkedSetOf<String>()
     private val additives = linkedSetOf<String>()
     private val standards = linkedSetOf<String>()
+    private val advisorKnowledge = linkedSetOf<String>()
     private val memories = linkedSetOf<String>()
     private val consults = linkedSetOf<String>()
     private val meals = linkedSetOf<String>()
@@ -27,6 +28,7 @@ class SessionStatus {
             "list_meals", "get_day_diet" -> meals += clip(q, 40)
             "lookup_additive" -> additives += clip(q, 24)
             "lookup_standard", "save_standard" -> standards += clip(q, 32)
+            "lookup_advisor_knowledge" -> advisorKnowledge += clip(q, 32)
             "list_memories", "save_memory", "update_memory", "delete_memory" ->
                 memories += clip("$toolName $q", 40)
             "list_consults", "get_consult" -> consults += clip(q, 40)
@@ -49,7 +51,7 @@ class SessionStatus {
     @Synchronized
     fun clear() {
         searches.clear(); fetches.clear(); scans.clear()
-        additives.clear(); standards.clear(); memories.clear()
+        additives.clear(); standards.clear(); advisorKnowledge.clear(); memories.clear()
         consults.clear(); meals.clear(); other.clear()
     }
 
@@ -63,6 +65,7 @@ class SessionStatus {
             line("已读饮食", meals)?.let(::add)
             line("已查添加剂", additives)?.let(::add)
             line("已查标准", standards)?.let(::add)
+            line("已查顾问知识", advisorKnowledge)?.let(::add)
             line("已用记忆工具", memories)?.let(::add)
             line("已读咨询", consults)?.let(::add)
             line("其它工具", other)?.let(::add)

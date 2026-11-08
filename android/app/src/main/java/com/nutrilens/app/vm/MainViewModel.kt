@@ -2188,6 +2188,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 "system",
                 listOfNotNull(
                     AdvisorCapabilities.note(requestCfg, hasImage).trim(),
+                    "【本地顾问知识库】\n" + com.nutrilens.engine.AdvisorKnowledgeLibrary.catalogDigest() +
+                        "\n（目录仅作索引；具体内容必须用 lookup_advisor_knowledge 拉取后再写进回答。）",
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
                     mealDigest.takeIf { it.isNotBlank() }
                         ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },

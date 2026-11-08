@@ -628,6 +628,8 @@ object AiClient {
             "list_meals" -> mealToolQuery(args, "查看餐食")
             "get_day_diet" -> mealToolQuery(args, "查看膳食结构")
             "lookup_additive" -> "查添加剂库：" + args?.optString("name").orEmpty()
+            "lookup_advisor_knowledge" -> "查顾问知识库：" + args?.optString("query").orEmpty()
+            "lookup_standard" -> "查食品标准：" + args?.optString("query").orEmpty()
             "nutrient_reference" -> "查营养素参考值：" + args?.optString("name").orEmpty()
             "ask_user_question" -> "向你确认情况"
             "save_memory" -> "记住：" + args?.optString("content").orEmpty()

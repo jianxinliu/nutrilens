@@ -152,11 +152,9 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
 /** 结果页图片下方的识别来源说明，以及疑似错印等备注。 */
 @Composable
 fun SourceNote(src: com.nutrilens.app.vm.RecognitionSource) {
-    val label = "由 AI 看图识别"
-    Text(
-        text = if (src.note.isBlank()) label else "$label · ${src.note}",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    com.nutrilens.app.ui.components.TrustNote(
+        origin = src.origin,
+        note = src.note.takeIf { it.isNotBlank() },
         modifier = Modifier.padding(horizontal = Spacing.xxs)
     )
 }

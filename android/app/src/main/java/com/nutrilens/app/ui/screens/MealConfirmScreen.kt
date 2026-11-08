@@ -92,7 +92,7 @@ fun MealConfirmScreen(
                     Spacer(Modifier.height(Spacing.xs))
                     Text(current.review, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(Spacing.xs))
-                    Text("由 AI 看图识别，仅供参考", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    com.nutrilens.app.ui.components.TrustNote(origin = current.origin)
                 }
             }
 

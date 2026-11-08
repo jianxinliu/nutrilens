@@ -110,7 +110,7 @@ fun ResultScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
         ) {
-            item { VerdictCard(result) }
+            item { VerdictCard(result, source?.origin) }
             item { FocusPointsCard(result) }
 
             if (memoryAlerts.isNotEmpty()) item { MemoryAlertCard(memoryAlerts) }
@@ -182,7 +182,7 @@ private fun toneOn(tone: StatusTone): Color {
 // ── 结论卡 ────────────────────────────────────────────────
 
 @Composable
-private fun VerdictCard(result: AnalysisResult) {
+private fun VerdictCard(result: AnalysisResult, origin: com.nutrilens.app.vm.TrustOrigin?) {
     val tone = severityTone(result.verdict.level)
     val accent = toneAccent(tone)
     val levelText = when (result.verdict.level) {
@@ -211,8 +211,7 @@ private fun VerdictCard(result: AnalysisResult) {
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    StatusBadge("AI 看图识别", StatusTone.INFO)
-                    StatusBadge("仅供参考", StatusTone.NEUTRAL)
+                    com.nutrilens.app.ui.components.TrustBadge(origin)
                 }
                 Spacer(Modifier.height(Spacing.xs))
                 Text(

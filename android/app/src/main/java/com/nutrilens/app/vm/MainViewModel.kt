@@ -124,11 +124,13 @@ data class MealDraft(
     val review: String = "",
     val mealTime: Long = System.currentTimeMillis(),
     /** 非空表示正在编辑一条已保存的记录（保存时更新而不是新增）。 */
-    val editingMealId: Long? = null
+    val editingMealId: Long? = null,
+    /** 这一餐是怎么来的；null 表示判断不出来，界面不给来源标注。 */
+    val origin: TrustOrigin? = null
 )
 
-/** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
-data class RecognitionSource(val note: String = "")
+/** 识别来源：origin=这份结果是怎么来的；note=疑似错印、回退原因等备注。 */
+data class RecognitionSource(val note: String = "", val origin: TrustOrigin = TrustOrigin.AI_VISION)
 
 /** 结果页上按记忆给出的提醒（由本地规则产生，不经过模型）。 */
 data class MemoryAlert(val level: String, val title: String, val detail: String)
@@ -314,7 +316,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val productReviewLoading: StateFlow<Boolean> = _productReviewLoading.asStateFlow()
     private val _productReviewError = MutableStateFlow<String?>(null)
     val productReviewError: StateFlow<String?> = _productReviewError.asStateFlow()
-    private val _productSourceLabel = MutableStateFlow("由 AI 看图识别")
+    // 空串表示还没确认过数据来源，界面不冒称是看图识别
+    private val _productSourceLabel = MutableStateFlow("")
     val productSourceLabel: StateFlow<String> = _productSourceLabel.asStateFlow()
     private var currentProductRecord: com.nutrilens.app.ai.ProductRecord? = null
     /** 当前产品结果对应的 history 行；解读生成后回写 rawText 用。 */
@@ -1494,7 +1497,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     foods = foodEntries,
                     mealType = type,
                     review = parsed.review,
-                    mealTime = now
+                    mealTime = now,
+                    origin = TrustOrigin.AI_VISION
                 )
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
                 goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
@@ -1570,7 +1574,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     foods = foodEntries,
                     mealType = type,
                     review = parsed.review,
-                    mealTime = now
+                    mealTime = now,
+                    origin = TrustOrigin.AI_TEXT
                 )
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
                 goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
@@ -1648,7 +1653,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     id = editingId ?: 0L,
                     eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
                     itemsJson = MealItemsCodec.encode(foods, draft.review),
-                    source = "ai_review",
+                    // 来源随记录保存，饮食页据此决定标不标「AI 看图识别」
+                    source = TrustOrigin.toMealSource(draft.origin),
                     createdAt = editingId?.let { id -> runCatching { mealDao.findById(id)?.createdAt }.getOrNull() }
                         ?: System.currentTimeMillis()
                 )
@@ -1688,7 +1694,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             foods = combo.foods,
             mealType = combo.mealType,
             review = "",
-            mealTime = System.currentTimeMillis()
+            mealTime = System.currentTimeMillis(),
+            origin = TrustOrigin.COMBO
         )
         goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
@@ -1701,7 +1708,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             mealType = meal.mealType,
             review = decoded.review,
             mealTime = meal.eatenAt,
-            editingMealId = meal.id
+            editingMealId = meal.id,
+            // 旧记录的来源可能是早期统一写入的 ai_review，还原不出来就留空
+            origin = TrustOrigin.fromMealSource(meal.source)
         )
         goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
@@ -2514,7 +2523,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productNutrition.value = nutrition
                 _productIngredients.value = ingredients
                 _productImage.value = imagePath
-                _productSourceLabel.value = "由 AI 看图识别"
+                _productSourceLabel.value = TrustOrigin.AI_VISION.badgeText
                 currentProductRecord = record
                 currentProductHistoryId = null
                 _productReview.value = null
@@ -2802,7 +2811,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(text) }
             _ingredientResult.value = analysis
             _ingredientImage.value = null
-            _ingredientSource.value = null
+            // 用户粘贴的配料文本由本地规则解析，没有经过模型
+            _ingredientSource.value = RecognitionSource(origin = TrustOrigin.MANUAL)
             if (analysis.ok) {
                 ingredientRawText = text
                 ingredientProductName = null
@@ -2831,7 +2841,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { analyzeText(text) }
             _result.value = analysis
             _resultImage.value = null
-            _resultSource.value = null
+            // 用户粘贴的营养文本由本地规则解析，没有经过模型
+            _resultSource.value = RecognitionSource(origin = TrustOrigin.MANUAL)
             currentRawText = text
             currentProductName = null
             _resultTitle.value = null
@@ -2885,7 +2896,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(item.rawText) }
                 _ingredientResult.value = analysis
                 _ingredientImage.value = item.imagePath
-                _ingredientSource.value = null
+                _ingredientSource.value = RecognitionSource(origin = TrustOrigin.HISTORY)
                 ingredientRawText = item.rawText
                 ingredientProductName = item.title.takeIf { !it.startsWith("配料表") }
                 _ingredientTitle.value = ingredientProductName
@@ -2900,7 +2911,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { analyzeText(item.rawText) }
             _result.value = analysis
             _resultImage.value = item.imagePath
-            _resultSource.value = null
+            _resultSource.value = RecognitionSource(origin = TrustOrigin.HISTORY)
             currentRawText = item.rawText
             currentProductName = null
             _resultTitle.value = item.title.takeIf { it.isNotBlank() }

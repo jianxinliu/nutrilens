@@ -196,8 +196,10 @@ fun MealDayScreen(
         Spacer(Modifier.height(Spacing.xs))
         Text("今天吃了什么", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         Text(
+            // 来源按最近一餐还原：文字记录、常吃组合不该被说成看图识别
             if (meals.isEmpty()) "记录第一餐后，这里会整理你吃了什么。"
-            else "由 AI 看图识别，仅供参考",
+            else com.nutrilens.app.vm.TrustOrigin.fromMealSource(meals.last().source)?.badgeText
+                ?: "今天记了 ${meals.size} 餐",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -146,3 +146,18 @@
 - [x] 开 PR #8；按 review 修：恢复 CHANGELOG PR#7 节、状态栏移到 history 后、reset 缺口、关键词收紧、成本少算、截断文案、删无效 ingest
 - [x] 新增 docs/AGENT_CONTEXT.md 硬约束（顺序/截断/reset/成本）
 - [x] squash merge #8（`156c7ca`）+ 清理 `agent-context-ch2` / `review-pr8` worktree
+
+## 追加（2026-11-08，饮食模式静态审查 R1–R8）
+
+- [x] R1 咨询注入改 `DietSchoolNote.fit`（三态文案），不再读 UI StateFlow 占位报告
+- [x] R2 列表页点选即生效，删掉恒为真的「设为当前饮食模式」按钮
+- [x] R3 无专属规则的流派走中性 `generic()` 兜底并注明
+- [x] R4 `SELECTABLE_IDS` 白名单 11 个，说明类条目不再进列表；`resolveId` 归一
+- [x] R5 抽 `MealEntity.toDietMeal()`，去掉三处重复转换
+- [x] R6 `completeText` 连接登记到协程 Job，取消即断开；写回前 `ensureActive()`
+- [x] R7 样例错误按 `sample.schoolId == focus.id` 过滤
+- [x] R8 「相对流派」只在有 WARN 时展开行
+- [x] 验证 `:engine:test` `:app:testDebugUnitTest` `:app:assembleDebug`；提交 `6b37926`
+- [ ] 真机验收新版列表页（设备不可用，待插 USB）
+- [ ] PR #15 squash merge
+- [ ] `docs/CODE_REVIEW_2026-11-08.md` 处置（保留归档 / 删除）待用户定

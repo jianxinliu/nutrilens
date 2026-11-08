@@ -240,7 +240,6 @@ fun AppRoot(vm: MainViewModel) {
                     dietSchools = vm.dietSchools,
                     dietSchoolId = dietSchoolId,
                     dietSchoolFit = dietSchoolFit,
-                    onSelectDietSchool = vm::setDietSchoolId,
                     onOpenDietSchool = vm::openDietSchool,
                 )
                 Screen.DIET_SCHOOL -> DietSchoolScreen(

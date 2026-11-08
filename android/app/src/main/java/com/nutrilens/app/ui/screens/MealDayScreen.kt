@@ -2,6 +2,7 @@ package com.nutrilens.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +62,9 @@ import com.nutrilens.app.vm.MealCombos
 import com.nutrilens.app.vm.MealDayStats
 import com.nutrilens.app.vm.MealItemsCodec
 import com.nutrilens.app.vm.MealWeekStats
+import com.nutrilens.engine.AdvisorKnowledgeEntry
+import com.nutrilens.engine.DietSchoolDayReport
+import com.nutrilens.engine.DietSchoolGap
 import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.DietWeekReport
 import com.nutrilens.engine.SpecialGroup
@@ -94,7 +100,12 @@ fun MealDayScreen(
     onAskDiet: (String) -> Unit = {},
     weekReport: DietWeekReport? = null,
     weekReportIsFresh: Boolean = false,
-    onWeekReportSeen: () -> Unit = {}
+    onWeekReportSeen: () -> Unit = {},
+    dietSchools: List<AdvisorKnowledgeEntry> = emptyList(),
+    dietSchoolId: String = "mediterranean",
+    dietSchoolFit: DietSchoolDayReport? = null,
+    onSelectDietSchool: (String) -> Unit = {},
+    onOpenDietSchool: (String) -> Unit = {}
 ) {
     val stats = MealDayStats.compute(meals, waterTodayMl, dietGroups)
     val weekDays = MealWeekStats.byDay(weeklyMeals, System.currentTimeMillis(), dietGroups)
@@ -165,6 +176,15 @@ fun MealDayScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (dietSchools.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.md))
+            DietSchoolSelector(
+                schools = dietSchools,
+                selectedId = dietSchoolId,
+                onSelect = onSelectDietSchool,
+                onLearnMore = { onOpenDietSchool(dietSchoolId) }
+            )
+        }
         Spacer(Modifier.height(Spacing.lg))
 
         val isEmptyDay = meals.isEmpty() && waterToday.isEmpty()
@@ -273,6 +293,31 @@ fun MealDayScreen(
                         Spacer(Modifier.height(Spacing.xs))
                         gaps.forEach { gap ->
                             DietGapRow(gap, tip = tipById[gap.id])
+                        }
+                    }
+
+                    dietSchoolFit?.let { fit ->
+                        val schoolGaps = fit.gaps.filter { it.status != DietStatus.GOOD }
+                        if (schoolGaps.isNotEmpty()) {
+                            Spacer(Modifier.height(Spacing.lg))
+                            Text(
+                                "相对「${fit.schoolTitle}」",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(Spacing.xxs))
+                            Text(
+                                fit.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(Spacing.xs))
+                            schoolGaps.filter { it.status == DietStatus.WARN }.take(3).forEach { gap ->
+                                SchoolGapRow(gap)
+                            }
+                            TextButton(onClick = { onOpenDietSchool(fit.schoolId) }) {
+                                Text("了解这个模式")
+                            }
                         }
                     }
                 } else {
@@ -574,5 +619,60 @@ private fun mealTitle(meal: MealEntity): String {
         "午餐" -> "午餐记录"
         "晚餐" -> "晚餐记录"
         else -> "加餐记录"
+    }
+}
+
+@Composable
+private fun DietSchoolSelector(
+    schools: List<AdvisorKnowledgeEntry>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    onLearnMore: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "饮食模式",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onLearnMore) { Text("了解") }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            schools.forEach { school ->
+                FilterChip(
+                    selected = school.id == selectedId,
+                    onClick = { onSelect(school.id) },
+                    label = { Text(school.title) },
+                    colors = FilterChipDefaults.filterChipColors()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SchoolGapRow(gap: DietSchoolGap) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xxs)) {
+        Text(
+            gap.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = if (gap.status == DietStatus.WARN) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
+        val body = gap.advice.ifBlank { gap.detail }
+        if (body.isNotBlank()) {
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

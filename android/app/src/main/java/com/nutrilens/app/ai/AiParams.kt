@@ -22,6 +22,7 @@ object AiParams {
     private val RESTRAINED = setOf(
         AiPurpose.REVIEW_MEAL,
         AiPurpose.REVIEW_DAY,
+        AiPurpose.DIET_SCHOOL_SAMPLE,
         AiPurpose.REVIEW_PRODUCT,
         AiPurpose.CONSULT_TITLE,
         AiPurpose.CONSULT_STARTERS

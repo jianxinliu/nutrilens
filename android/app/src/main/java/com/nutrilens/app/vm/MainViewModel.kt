@@ -33,8 +33,15 @@ import com.nutrilens.engine.Analyzer
 import com.nutrilens.engine.DietGroupRules
 import com.nutrilens.engine.MemoryCategory
 import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietSchoolDayReport
+import com.nutrilens.engine.DietSchoolFit
 import com.nutrilens.engine.DietWeekReport
 import com.nutrilens.engine.SpecialGroup
+import com.nutrilens.engine.AdvisorKnowledgeEntry
+import com.nutrilens.engine.AdvisorKnowledgeLibrary
+import com.nutrilens.engine.DietFood
+import com.nutrilens.engine.DietMeal
+import com.nutrilens.engine.FoodTag
 import com.nutrilens.engine.IngredientAnalysis
 import com.nutrilens.engine.FoodStandardLibrary
 import com.nutrilens.engine.IngredientParser
@@ -62,7 +69,7 @@ enum class Screen {
     HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
     SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
-    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK
+    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK, DIET_SCHOOL
 }
 
 enum class ScanMode { NUTRITION, INGREDIENTS, BARCODE }
@@ -464,6 +471,114 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFontSize(size: String) {
         viewModelScope.launch { settings.setFontSize(size) }
     }
+
+    // ---------------- 饮食流派偏好 ----------------
+
+    /** 用户当前选择的饮食流派 id；默认地中海。 */
+    val dietSchoolId: StateFlow<String> =
+        settings.dietSchoolIdFlow
+            .map { DietSchoolFit.resolveId(it) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, DietSchoolFit.DEFAULT_SCHOOL_ID)
+
+    val dietSchools: List<AdvisorKnowledgeEntry> = DietSchoolFit.schools()
+
+    fun setDietSchoolId(id: String) {
+        viewModelScope.launch {
+            settings.setDietSchoolId(DietSchoolFit.resolveId(id))
+            showMessage("已切换为「${DietSchoolFit.schoolOrDefault(id).title}」", AppMessageTone.SUCCESS)
+        }
+    }
+
+    private val _dietSchoolFocusId = MutableStateFlow<String?>(null)
+    /** 介绍页当前展示的流派；打开页时写入，返回时清空。 */
+    val dietSchoolFocusId: StateFlow<String?> = _dietSchoolFocusId.asStateFlow()
+
+    fun openDietSchool(id: String? = null) {
+        _dietSchoolFocusId.value = DietSchoolFit.resolveId(id ?: dietSchoolId.value)
+        _ui.update { it.copy(screen = Screen.DIET_SCHOOL, error = null) }
+    }
+
+    /** 介绍页内切换正在阅读的流派（不改当前偏好）。 */
+    fun focusDietSchool(id: String) {
+        _dietSchoolFocusId.value = DietSchoolFit.resolveId(id)
+    }
+
+    data class DietSchoolSampleState(
+        val loading: Boolean = false,
+        val text: String? = null,
+        val error: String? = null,
+        val schoolId: String? = null
+    )
+
+    private val _dietSchoolSample = MutableStateFlow(DietSchoolSampleState())
+    val dietSchoolSample: StateFlow<DietSchoolSampleState> = _dietSchoolSample.asStateFlow()
+    private var dietSchoolSampleJob: Job? = null
+
+    fun generateDietSchoolSample(schoolId: String = dietSchoolId.value) {
+        dietSchoolSampleJob?.cancel()
+        val school = DietSchoolFit.schoolOrDefault(schoolId)
+        _dietSchoolSample.value = DietSchoolSampleState(loading = true, schoolId = school.id)
+        dietSchoolSampleJob = viewModelScope.launch {
+            val cfg = aiSettings.value
+            if (!cfg.isConfigured) {
+                _dietSchoolSample.value = DietSchoolSampleState(
+                    error = "请先在 AI 设置里配置模型",
+                    schoolId = school.id
+                )
+                return@launch
+            }
+            val frequent = frequentFoods.value.map { it.name to it.category }
+            val recent = mealsLast7Days.value
+                .flatMap { MealItemsCodec.decode(it.itemsJson).foods.map { f -> f.name } }
+                .distinct()
+                .filter { name -> frequent.none { it.first == name } }
+            val result = AiClient.completeText(
+                settings = cfg.copy(temperature = AiParams.temperature(com.nutrilens.app.ai.AiPurpose.DIET_SCHOOL_SAMPLE, cfg.temperature)),
+                systemPrompt = com.nutrilens.app.ai.DietSchoolSample.systemPrompt(),
+                userText = com.nutrilens.app.ai.DietSchoolSample.userText(school, frequent, recent),
+                maxTokens = com.nutrilens.app.ai.DietSchoolSample.MAX_TOKENS,
+                timeoutMs = com.nutrilens.app.ai.DietSchoolSample.TIMEOUT_MS,
+                purpose = com.nutrilens.app.ai.AiPurpose.DIET_SCHOOL_SAMPLE,
+                thinking = AiSettings.THINKING_OFF
+            )
+            _dietSchoolSample.value = result.fold(
+                onSuccess = { DietSchoolSampleState(text = it.trim(), schoolId = school.id) },
+                onFailure = {
+                    DietSchoolSampleState(
+                        error = it.message ?: "生成失败",
+                        schoolId = school.id
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearDietSchoolSample() {
+        dietSchoolSampleJob?.cancel()
+        _dietSchoolSample.value = DietSchoolSampleState()
+    }
+
+    /** 相对所选流派的当日缺口（本地规则，不联网）。 */
+    val dietSchoolFit: StateFlow<DietSchoolDayReport> = combine(
+        dietSchoolId,
+        mealsToday,
+        waterToday
+    ) { schoolId, meals, waters ->
+        val dietMeals = meals.sortedBy { it.eatenAt }.map { meal ->
+            DietMeal(
+                mealType = meal.mealType,
+                eatenAt = meal.eatenAt,
+                foods = MealItemsCodec.decode(meal.itemsJson).foods
+                    .filter { it.name.isNotBlank() }
+                    .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
+            )
+        }
+        DietSchoolFit.analyzeDay(schoolId, dietMeals, WaterStats.totalMl(waters))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        DietSchoolFit.analyzeDay(DietSchoolFit.DEFAULT_SCHOOL_ID, emptyList())
+    )
 
     // ---------------- 用户记忆 ----------------
 
@@ -1490,6 +1605,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Screen.HOME -> return false
             Screen.MEAL -> Screen.HOME
             Screen.MEAL_WEEK -> Screen.MEAL
+            Screen.DIET_SCHOOL -> {
+                clearDietSchoolSample()
+                _dietSchoolFocusId.value = null
+                Screen.MEAL
+            }
             Screen.MEAL_CONFIRM -> if (_mealDraft.value?.editingMealId != null) Screen.MEAL else Screen.MEAL_SCAN
             Screen.MEAL_SCAN -> Screen.MEAL
             Screen.AI -> when (_aiTopic.value) {
@@ -2193,6 +2313,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
                     mealDigest.takeIf { it.isNotBlank() }
                         ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
+                    run {
+                        val school = DietSchoolFit.schoolOrDefault(dietSchoolId.value)
+                        val fit = dietSchoolFit.value
+                        val gapLine = fit.gaps.filter { it.status == com.nutrilens.engine.DietStatus.WARN }
+                            .take(3)
+                            .joinToString("；") { "${it.title}：${it.detail}" }
+                            .ifBlank { "暂无明显结构缺口" }
+                        "【饮食流派偏好】当前倾向「${school.title}」（id=${school.id}）。\n" +
+                            "本土化：${DietSchoolFit.localizationNote(school.id)}\n" +
+                            "相对该模式今日提醒：$gapLine\n" +
+                            "给食谱/搭配时优先用用户常吃与国内常见食材；橄榄油可用菜籽油/茶油等替代，不要硬推进口小众货。与问题无关时不必展开流派百科。"
+                    },
                     consultDigest.takeIf { it.isNotBlank() }
                         ?.let { "【历史咨询】\n$it\n（用户过去在「健康咨询」里问过的对话列表。回答与过往相关时可用 get_consult 工具拉取某段问答要点；不要编造列表之外的内容。）" },
                     skippedNote(t).takeIf { it.isNotBlank() },

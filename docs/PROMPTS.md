@@ -44,6 +44,7 @@
 | `RECOGNIZE_PRODUCT` | `recognize_product` | 统一标签识别 |
 | `RECOGNIZE_MEAL` | `recognize_meal` | 餐食照片/文字识别 |
 | `REVIEW_DAY` | `review_day` | 当天饮食总结（`REVIEW_MEAL` 常量保留用于历史用量记录，餐食流程已不再调用） |
+| `DIET_SCHOOL_SAMPLE` | `diet_school_sample` | 介绍页「按我常吃的生成一日样例」（`DietSchoolSample`；优先常吃食物 + 本土化替换） |
 | `REVIEW_PRODUCT` | `review_product` | 值不值得买 |
 | `CONSULT_*` / `TEST` | — | 咨询对话与设置页连通性测试 |
 

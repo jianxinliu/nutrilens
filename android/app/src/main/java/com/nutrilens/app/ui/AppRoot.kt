@@ -60,6 +60,7 @@ import com.nutrilens.app.ui.screens.IngredientResultScreen
 import com.nutrilens.app.ui.screens.ManualEntryScreen
 import com.nutrilens.app.ui.screens.MealConfirmScreen
 import com.nutrilens.app.ui.screens.ProductResultScreen
+import com.nutrilens.app.ui.screens.DietSchoolScreen
 import com.nutrilens.app.ui.screens.MealDayScreen
 import com.nutrilens.app.ui.screens.MealScanScreen
 import com.nutrilens.app.ui.screens.MemoryScreen
@@ -137,6 +138,10 @@ fun AppRoot(vm: MainViewModel) {
     val memoryTidySummary by vm.memoryTidySummary.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val fontSize by vm.fontSize.collectAsStateWithLifecycle()
+    val dietSchoolId by vm.dietSchoolId.collectAsStateWithLifecycle()
+    val dietSchoolFit by vm.dietSchoolFit.collectAsStateWithLifecycle()
+    val dietSchoolFocusId by vm.dietSchoolFocusId.collectAsStateWithLifecycle()
+    val dietSchoolSample by vm.dietSchoolSample.collectAsStateWithLifecycle()
 
     // 回到前台时整理一次记忆（内部按 6 小时节流），等同于「每天闲时整理」。
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -232,6 +237,22 @@ fun AppRoot(vm: MainViewModel) {
                     weekReport = dietWeekReport,
                     weekReportIsFresh = weekReportIsFresh,
                     onWeekReportSeen = vm::markWeekReportSeen,
+                    dietSchools = vm.dietSchools,
+                    dietSchoolId = dietSchoolId,
+                    dietSchoolFit = dietSchoolFit,
+                    onSelectDietSchool = vm::setDietSchoolId,
+                    onOpenDietSchool = vm::openDietSchool,
+                )
+                Screen.DIET_SCHOOL -> DietSchoolScreen(
+                    schools = vm.dietSchools,
+                    selectedId = dietSchoolId,
+                    focusId = dietSchoolFocusId ?: dietSchoolId,
+                    sample = dietSchoolSample,
+                    onSelectSchool = vm::setDietSchoolId,
+                    onFocusSchool = vm::focusDietSchool,
+                    onGenerateSample = vm::generateDietSchoolSample,
+                    onClearSample = vm::clearDietSchoolSample,
+                    onBack = { vm.back() }
                 )
                 Screen.MEAL_WEEK -> MealWeekScreen(
                     days = mealWeekDays,

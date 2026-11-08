@@ -387,6 +387,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 模型发起的写操作（删除/改写记忆、写入标准）在界面上等用户确认。 */
+    data class ToolConfirm(
+        val title: String,
+        val detail: String,
+        val answer: kotlinx.coroutines.CompletableDeferred<Boolean>
+    )
+
+    private val _toolConfirm = MutableStateFlow<ToolConfirm?>(null)
+    val toolConfirm: StateFlow<ToolConfirm?> = _toolConfirm.asStateFlow()
+
+    /**
+     * 供 [com.nutrilens.app.ai.AgentTools] 调用：弹确认卡并等待结果，超时按拒绝处理。
+     * 工具结果里可能混入网页正文，写操作必须经用户过目后再落库。
+     */
+    suspend fun awaitToolConfirm(title: String, detail: String): Boolean {
+        val confirm = ToolConfirm(title, detail, kotlinx.coroutines.CompletableDeferred())
+        _toolConfirm.value = confirm
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(TOOL_CONFIRM_TIMEOUT_MS) { confirm.answer.await() } ?: false
+        } finally {
+            if (_toolConfirm.value === confirm) _toolConfirm.value = null
+        }
+    }
+
+    fun resolveToolConfirm(ok: Boolean) {
+        _toolConfirm.value?.answer?.complete(ok)
+    }
+
     /** App 提供给模型的本地工具（扫描、餐食、添加剂库、营养素参考值、记忆）。 */
     private val agentTools by lazy {
         com.nutrilens.app.ai.AgentTools(
@@ -396,7 +424,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             consultDao = consultDao,
             customStandardDao = customStandardDao,
             mealDao = mealDao,
-            waterDao = waterDao
+            waterDao = waterDao,
+            onConfirmWrite = { title, detail -> awaitToolConfirm(title, detail) }
         )
     }
 
@@ -2896,3 +2925,6 @@ private const val WEEK_REPORT_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000L
 
 /** 新记忆的确认倒计时（秒），无操作自动记住。 */
 private const val CONFIRM_SECONDS = 5
+
+/** 模型发起写操作时等待用户确认的上限；超时按拒绝处理，避免请求一直挂着。 */
+private const val TOOL_CONFIRM_TIMEOUT_MS = 60_000L

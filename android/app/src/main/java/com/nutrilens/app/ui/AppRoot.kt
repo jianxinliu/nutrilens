@@ -160,6 +160,7 @@ fun AppRoot(vm: MainViewModel) {
     val memoryConsentAsked by vm.memoryConsentAsked.collectAsStateWithLifecycle()
     val memoryAlerts by vm.memoryAlerts.collectAsStateWithLifecycle()
     val pendingMemories by vm.pendingMemories.collectAsStateWithLifecycle()
+    val toolConfirm by vm.toolConfirm.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.error) {
@@ -483,6 +484,21 @@ fun AppRoot(vm: MainViewModel) {
                 }
             },
             confirmButton = { TextButton(onClick = vm::dismissDebug) { Text("关闭") } }
+        )
+    }
+
+    // 模型发起的写操作（删/改记忆、写标准）先让用户过目
+    toolConfirm?.let { confirm ->
+        AlertDialog(
+            onDismissRequest = { vm.resolveToolConfirm(false) },
+            title = { Text(confirm.title) },
+            text = { Text(confirm.detail) },
+            confirmButton = {
+                TextButton(onClick = { vm.resolveToolConfirm(true) }) { Text("允许") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.resolveToolConfirm(false) }) { Text("取消") }
+            }
         )
     }
 }

@@ -33,7 +33,12 @@ class AgentTools(
     /** 餐食记录（只读，用于 list_meals / get_day_diet）。 */
     private val mealDao: MealDao? = null,
     /** 饮水记录（只读，与餐食一起按日汇总）。 */
-    private val waterDao: WaterDao? = null
+    private val waterDao: WaterDao? = null,
+    /**
+     * 写操作（删除/改写记忆、写入标准）执行前请用户确认；返回 false 表示拒绝。
+     * 未提供该回调时一律按拒绝处理——工具结果里可能混入网页正文，不能让它直接改本地数据。
+     */
+    private val onConfirmWrite: (suspend (title: String, detail: String) -> Boolean)? = null
 ) {
 
     private val allSpecs: JSONArray = JSONArray()
@@ -229,18 +234,30 @@ class AgentTools(
         return all.joinToString("\n") { "#${it.id} [${com.nutrilens.engine.MemoryCategory.label(it.category)}] ${it.content}（共 ${it.mentions} 次）" }
     }
 
+    /** 写操作统一在这里过确认；未配置回调按拒绝处理。 */
+    private suspend fun confirmWrite(title: String, detail: String): Boolean =
+        onConfirmWrite?.invoke(title, detail) ?: false
+
     private suspend fun updateMemory(id: Long, content: String): String {
         val repo = memoryRepo ?: return "当前没有可用的记忆存储。"
         val text = content.trim()
         if (text.isBlank()) return "内容为空，未修改。"
-        if (repo.allActive().none { it.id == id }) return "没有找到 #$id，先用 list_memories 查一下编号。"
+        val old = repo.allActive().firstOrNull { it.id == id }
+            ?: return "没有找到 #$id，先用 list_memories 查一下编号。"
+        if (!confirmWrite("修改记忆 #$id", "原：「${old.content.take(60)}」\n新：「${text.take(60)}」")) {
+            return "用户没有确认修改，#$id 保持原样。"
+        }
         repo.updateContent(id, text.take(120))
         return "已更新 #$id。"
     }
 
     private suspend fun deleteMemory(id: Long): String {
         val repo = memoryRepo ?: return "当前没有可用的记忆存储。"
-        if (repo.allActive().none { it.id == id }) return "没有找到 #$id，先用 list_memories 查一下编号。"
+        val entry = repo.allActive().firstOrNull { it.id == id }
+            ?: return "没有找到 #$id，先用 list_memories 查一下编号。"
+        if (!confirmWrite("删除记忆 #$id", "「${entry.content.take(80)}」\n删除后无法恢复。")) {
+            return "用户没有确认删除，#$id 仍在。"
+        }
         repo.delete(id)
         return "已删除 #$id。"
     }
@@ -317,6 +334,9 @@ class AgentTools(
         val category = a.optString("category").trim()
         if (title.isBlank() || scope.isBlank() || category.isBlank()) {
             return "标题、品类、适用范围都需要填写。"
+        }
+        if (!confirmWrite("写入本地标准库", "$code $title\n写入后会像内置条目一样在「食品标准百科」里展示。")) {
+            return "用户没有确认写入，标准库未改动。"
         }
         fun list(key: String) = a.optString(key).split("；", ";", "\n")
             .map { it.trim() }.filter { it.isNotEmpty() }

@@ -6,8 +6,9 @@ import java.util.Locale
  * 用户记忆的本地规则模块。
  *
  * 只做「根据用户自己记录过的信息，在扫描食品时给出提示」，不提供医疗建议。
- * 判断依据一律取自 [MemoryEntry.content] 的关键词，而不是 [MemoryEntry.category]：
- * 分类字段只用于界面分组展示，避免因为用户把一条记忆归类到不同分类而漏判。
+ * 判断依据主要取自 [MemoryEntry.content] 的关键词，分类只作补充：
+ * 过敏类提醒还要求内容明确表达过敏/不耐/禁忌（或分类为 allergy），避免把「早餐喝牛奶」当成牛奶过敏；
+ * FAMILY 分类描述的是家人，不参与针对本人的提醒。
  */
 object MemoryCategory {
     const val PROFILE = "profile"      // 用户基本信息：年龄、性别、身高体重、职业等
@@ -74,6 +75,9 @@ object MemoryRules {
     /** 蛋白相关（当前营养维度没有蛋白数值入参，仅用于归类与摘要，不单独产生 Alert）。 */
     @Suppress("unused")
     private val PROTEIN_KEYWORDS = listOf("增肌", "蛋白质")
+
+    /** 过敏相关的显式表达。只有出现这些词，记忆才会被当成「用户过敏史」，见 [ingredientAlerts]。 */
+    private val ALLERGY_HINTS = listOf("过敏", "不耐", "禁忌", "忌口", "不能吃", "禁食")
 
     /** 过敏原词表：contentWords 用于从记忆里识别「对什么过敏」，ingredientWords 用于匹配配料原文。 */
     private data class Allergen(
@@ -235,17 +239,24 @@ object MemoryRules {
         val out = ArrayList<Alert>()
 
         for (entry in entries) {
+            // 家人信息描述的是别人，不能当成用户本人的过敏或饮食限制来提醒
+            if (entry.category == MemoryCategory.FAMILY) continue
             val content = entry.content
             val candidates = ArrayList<Alert>()
 
             // 过敏原：命中的多个过敏原合并成一条。
+            // 只有明确表达过敏/不耐/禁忌的条目才算，否则「早餐喝牛奶」会被当成牛奶过敏。
             val matched = LinkedHashMap<String, List<String>>()
-            for (allergen in ALLERGENS) {
-                if (!hasAny(content, allergen.contentWords, allergen.contentExcludes)) continue
-                val hits = allergen.ingredientWords.filter {
-                    containsToken(ingredientText, it, allergen.ingredientExcludes)
+            val allergyEvidence = entry.category == MemoryCategory.ALLERGY ||
+                ALLERGY_HINTS.any { content.contains(it) }
+            if (allergyEvidence) {
+                for (allergen in ALLERGENS) {
+                    if (!hasAny(content, allergen.contentWords, allergen.contentExcludes)) continue
+                    val hits = allergen.ingredientWords.filter {
+                        containsToken(ingredientText, it, allergen.ingredientExcludes)
+                    }
+                    if (hits.isNotEmpty()) matched[allergen.name] = hits.distinct()
                 }
-                if (hits.isNotEmpty()) matched[allergen.name] = hits.distinct()
             }
             if (matched.isNotEmpty()) {
                 val names = matched.keys.joinToString("、")

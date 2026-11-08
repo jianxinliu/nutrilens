@@ -324,4 +324,17 @@ class MemoryTest {
         val text = MemoryDigest.build(listOf(entry(300, "自定义内容", "custom")))
         assertTrue(text.contains("[custom] 自定义内容"), text)
     }
+
+    @Test
+    fun allergy_needsExplicitAllergyEvidence() {
+        // 只是「常喝牛奶」不是过敏史，不能弹出 bad 级「你记录过对牛奶过敏」
+        val m = listOf(entry(31, "早餐习惯喝牛奶、吃一个鸡蛋", category = MemoryCategory.PROFILE))
+        assertTrue(MemoryRules.ingredientAlerts(m, "生牛乳、全脂乳粉、鸡蛋").none { it.level == "bad" })
+    }
+
+    @Test
+    fun allergy_familyMemoryDoesNotApplyToUser() {
+        val m = listOf(entry(32, "孩子对牛奶过敏", category = MemoryCategory.FAMILY))
+        assertTrue(MemoryRules.ingredientAlerts(m, "全脂乳粉").isEmpty())
+    }
 }

@@ -16,10 +16,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +112,8 @@ private fun DayRow(
     onDeleteMeal: (MealEntity) -> Unit
 ) {
     val hasMeals = day.mealCount > 0
+    // 删除会连照片与点评一起清掉且不可恢复，先让用户确认再执行
+    var pendingDelete by remember { mutableStateOf<MealEntity?>(null) }
     AppCard(contentPadding = Spacing.sm, onClick = if (hasMeals) onToggle else null) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(52.dp)) {
@@ -173,14 +177,42 @@ private fun DayRow(
                             Text(names, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
-                    IconButton(onClick = { onEditMeal(meal) }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { onEditMeal(meal) }) {
                         Icon(Icons.Filled.Edit, contentDescription = "编辑", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { onDeleteMeal(meal) }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { pendingDelete = meal }) {
                         Icon(Icons.Filled.DeleteOutline, contentDescription = "删除", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { meal ->
+        val names = runCatching {
+            MealItemsCodec.decode(meal.itemsJson).foods.joinToString("、") { it.name }
+        }.getOrDefault("")
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除这一餐") },
+            text = {
+                Text(
+                    buildString {
+                        append(meal.mealType)
+                        if (names.isNotBlank()) append("：").append(names)
+                        append("\n照片与 AI 点评会一并删除，无法恢复。")
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteMeal(meal)
+                    pendingDelete = null
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+            }
+        )
     }
 }

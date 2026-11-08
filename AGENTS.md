@@ -204,7 +204,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - **忌口/过敏提醒**：确认页与详情用 `vm/AllergyAdvisor`（纯本地规则，宁可少报）按食物名+分类命中「过敏与不耐受 / 饮食限制与口味」记忆做标红提示，不联网。
 - **备份**：餐食记录与照片仍纳入完整/增量备份与追加式恢复；`itemsJson` 形状变化对备份透明（存原始字符串）。
 - 咨询回答仍支持简单图表：`<chart>` 由 `ui/components/ChartBlock.kt` 解析绘制（bars/progress/donut/line/stacked），`RichAnswer` 统一渲染 `<chart>/<table>/<sources>/<badge>`，解析与限额见 `ui/components/RichBlocks.kt`（有单测）。此项与餐食无关，保留原说明。
-- **饮食流派偏好（2026-11-08）**：用户通过饮食页底部一行入口（`SettingRow`「饮食模式 · 当前名 ›」）进入 `DietSchoolScreen` 用列表单选（默认 `mediterranean`，DataStore 键 `diet_school_id`）；不在饮食页顶部平铺芯片。引擎 `DietSchoolFit.analyzeDay` 对照当日餐食给「相对该模式」缺口（本地规则，不估热量）；UI 在结构卡旁展示 WARN 项。列表页展示 `AdvisorKnowledge` 条目 + `localizationNote`，可「按我常吃的生成一日样例」（`DietSchoolSample` + `AiPurpose.DIET_SCHOOL_SAMPLE`）：优先常吃食物，橄榄油等用菜籽油/茶油等国内常见替换。咨询 `launchAi` 注入【饮食流派偏好】与当日缺口。加新流派：知识库 Data + `DietSchoolFit` when 分支 + 单测。
+- **饮食流派偏好（2026-11-08）**：用户通过饮食页底部一行入口（`SettingRow`「饮食模式 · 当前名 ›」）进入 `DietSchoolScreen` 用列表单选，**点选即生效**（默认 `mediterranean`，DataStore 键 `diet_school_id`）；不在饮食页顶部平铺芯片。可选列表来自 `DietSchoolFit.schools()` 白名单（11 个：地中海 / DASH / 控碳 / 生酮 / 轻断食 / 弹性素 / 高蛋白 / 抗炎 / MIND / 北欧 / 低 FODMAP）；孕期膳食、GLP-1 用药期间饮食、弹性素食怎么吃够营养属说明类条目，只可按 id 解析展示，不进入列表，持久化值由 `resolveId` 归一为默认。引擎 `DietSchoolFit.analyzeDay` 对照当日餐食给「相对该模式」缺口（本地规则，不估热量）；UI 在结构卡旁展示 WARN 项。列表页展示 `AdvisorKnowledge` 条目 + `localizationNote`，可「按我常吃的生成一日样例」（`DietSchoolSample` + `AiPurpose.DIET_SCHOOL_SAMPLE`）：优先常吃食物，橄榄油等用菜籽油/茶油等国内常见替换。咨询 `launchAi` 通过 `vm/DietSchoolNote` 注入【饮食流派偏好】与当日缺口——用本轮查到的餐食计算，不读 UI 层 StateFlow（冷启动会是占位报告）。加新流派：白名单 + `when` 分支 + 知识库条目 + 单测；没有专属规则的条目走中性 `generic()` 兜底并注明，不会套用其他流派标准。
 
 ## 14. 食品标准百科（2026-11-04）
 

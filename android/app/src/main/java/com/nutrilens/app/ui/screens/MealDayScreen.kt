@@ -289,8 +289,9 @@ fun MealDayScreen(
                     }
 
                     dietSchoolFit?.let { fit ->
-                        val schoolGaps = fit.gaps.filter { it.status != DietStatus.GOOD }
-                        if (schoolGaps.isNotEmpty()) {
+                        // gaps 已在引擎侧过滤掉 GOOD；这里只把 WARN 展开成条目，INFO 仅体现在 summary 里
+                        val warnGaps = fit.gaps.filter { it.status == DietStatus.WARN }
+                        if (fit.gaps.isNotEmpty()) {
                             Spacer(Modifier.height(Spacing.lg))
                             Text(
                                 "相对「${fit.schoolTitle}」",
@@ -303,9 +304,9 @@ fun MealDayScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(Modifier.height(Spacing.xs))
-                            schoolGaps.filter { it.status == DietStatus.WARN }.take(3).forEach { gap ->
-                                SchoolGapRow(gap)
+                            if (warnGaps.isNotEmpty()) {
+                                Spacer(Modifier.height(Spacing.xs))
+                                warnGaps.take(3).forEach { gap -> SchoolGapRow(gap) }
                             }
                             TextButton(onClick = { onOpenDietSchool(fit.schoolId) }) {
                                 Text("了解这个模式")

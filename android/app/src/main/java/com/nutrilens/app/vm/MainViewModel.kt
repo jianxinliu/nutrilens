@@ -48,6 +48,7 @@ import com.nutrilens.engine.IngredientParser
 import com.nutrilens.engine.LabelParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -541,6 +542,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 purpose = com.nutrilens.app.ai.AiPurpose.DIET_SCHOOL_SAMPLE,
                 thinking = AiSettings.THINKING_OFF
             )
+            // 被新一次生成或「清除」取消时不要再写回，否则会把新状态覆盖成旧的失败/加载中
+            ensureActive()
             _dietSchoolSample.value = result.fold(
                 onSuccess = { DietSchoolSampleState(text = it.trim(), schoolId = school.id) },
                 onFailure = {
@@ -2315,11 +2318,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
                     run {
                         val school = DietSchoolFit.schoolOrDefault(dietSchoolId.value)
-                        val fit = dietSchoolFit.value
-                        val gapLine = fit.gaps.filter { it.status == com.nutrilens.engine.DietStatus.WARN }
-                            .take(3)
-                            .joinToString("；") { "${it.title}：${it.detail}" }
-                            .ifBlank { "暂无明显结构缺口" }
+                        // 用本轮刚取到的今日餐食直接算，避免读到 StateFlow 冷启动的占位报告
+                        val fit = DietSchoolNote.fit(school.id, todayMeals, todayWaterMl)
+                        val gapLine = DietSchoolNote.gapLine(todayMeals, fit)
                         "【饮食流派偏好】当前倾向「${school.title}」（id=${school.id}）。\n" +
                             "本土化：${DietSchoolFit.localizationNote(school.id)}\n" +
                             "相对该模式今日提醒：$gapLine\n" +

@@ -35,10 +35,34 @@ object DietSchoolFit {
 
     const val DEFAULT_SCHOOL_ID = "mediterranean"
 
-    /** 全部可选饮食流派（与顾问知识库 DIET_SCHOOL 对齐）。 */
-    fun schools(): List<AdvisorKnowledgeEntry> =
-        AdvisorKnowledgeLibrary.byKind(AdvisorTopicKind.DIET_SCHOOL)
+    /**
+     * 可作为「日常饮食模式」选择的条目。
+     *
+     * 知识库里还有孕期膳食要点、减重药/GLP-1 用药期间饮食注意、弹性素食怎么吃够营养这类说明条目，
+     * 它们是特定人群/特定情境的补充内容，不该被当成长期日常模式来对照，因此不进入选择列表。
+     */
+    private val SELECTABLE_IDS = listOf(
+        "mediterranean",
+        "dash",
+        "low_carb",
+        "keto",
+        "intermittent_fasting",
+        "vegetarian_flexitarian",
+        "high_protein",
+        "anti_inflammatory",
+        "mind",
+        "nordic",
+        "low_fodmap"
+    )
 
+    /** 有专属对照规则的流派；其余 id 走中性通用对照。 */
+    private val RULE_IDS = SELECTABLE_IDS.toSet()
+
+    /** 全部可选饮食流派（知识库 DIET_SCHOOL 中可作日常模式的部分）。 */
+    fun schools(): List<AdvisorKnowledgeEntry> =
+        AdvisorKnowledgeLibrary.byKind(AdvisorTopicKind.DIET_SCHOOL).filter { it.id in SELECTABLE_IDS }
+
+    /** 解析任意 DIET_SCHOOL 条目（含不可选的说明条目），用于展示介绍内容。 */
     fun schoolOrDefault(id: String?): AdvisorKnowledgeEntry {
         val raw = id?.trim().orEmpty()
         return AdvisorKnowledgeLibrary.byId(raw)?.takeIf { it.kind == AdvisorTopicKind.DIET_SCHOOL }
@@ -46,7 +70,11 @@ object DietSchoolFit {
             ?: schools().first()
     }
 
-    fun resolveId(id: String?): String = schoolOrDefault(id).id
+    /** 把持久化的 id 归一为可选模式；不在白名单内的一律回落默认。 */
+    fun resolveId(id: String?): String {
+        val raw = id?.trim().orEmpty()
+        return if (raw in SELECTABLE_IDS) raw else DEFAULT_SCHOOL_ID
+    }
 
     /**
      * 对照当日餐食。无餐食时只给 INFO，避免空数据吓用户。
@@ -55,8 +83,16 @@ object DietSchoolFit {
         schoolId: String?,
         meals: List<DietMeal>,
         waterMl: Int = 0
+    ): DietSchoolDayReport = analyzeDayFor(schoolOrDefault(schoolId), meals, waterMl)
+
+    /**
+     * 对照指定的知识条目。抽成独立入口，便于单测覆盖「知识库新增条目但还没写专属规则」的兜底路径。
+     */
+    internal fun analyzeDayFor(
+        school: AdvisorKnowledgeEntry,
+        meals: List<DietMeal>,
+        waterMl: Int = 0
     ): DietSchoolDayReport {
-        val school = schoolOrDefault(schoolId)
         val foods = meals.flatMap { it.foods }
         if (foods.isEmpty()) {
             return DietSchoolDayReport(
@@ -93,7 +129,8 @@ object DietSchoolFit {
             "low_fodmap" -> lowFodmap()
             "pregnancy_diet" -> pregnancy(facts)
             "glp1_diet_notes" -> glp1(facts)
-            else -> mediterranean(facts)
+            // 没有专属规则时给中性提示，不借用其他流派的判断标准
+            else -> generic(facts)
         }
 
         val withWater = gaps + waterHint(waterMl)
@@ -103,6 +140,7 @@ object DietSchoolFit {
             gaps = withWater.filter { it.status != DietStatus.GOOD },
             notes = listOfNotNull(
                 localizationNote(school.id),
+                "该模式暂无专属对照规则，仅按通用膳食结构提示。".takeIf { school.id !in RULE_IDS },
                 school.howToPractice.firstOrNull()?.let { "模式提示：$it" }
             )
         )
@@ -375,6 +413,36 @@ object DietSchoolFit {
             detail = "低 FODMAP 是阶段性医疗营养工具，App 不会根据菜名自动判你「违规」。",
             advice = "若在专业指导下执行，请按营养师清单记录耐受；缓解后应扩大食物多样性。"
         )
+    )
+
+    /**
+     * 没有专属规则时的中性对照：只讲通用膳食结构，且全部用 INFO，不冒充该流派的判断标准。
+     */
+    private fun generic(f: TagFacts): List<DietSchoolGap> = listOf(
+        DietSchoolGap(
+            id = "generic_scope",
+            title = "通用对照",
+            status = DietStatus.INFO,
+            detail = "该模式暂无专属对照规则，下面只按通用膳食结构给提示。",
+            advice = "可在「模式说明」里看它的原则，再自行对照。"
+        ),
+        need(
+            id = "generic_veg",
+            title = "蔬菜",
+            ok = f.any(FoodTag.VEG, FoodTag.DARK_VEG),
+            detailMiss = "还没看到蔬菜。",
+            advice = "每餐尽量留一份蔬菜。",
+            soft = true
+        ),
+        need(
+            id = "generic_protein",
+            title = "蛋白",
+            ok = f.any(FoodTag.EGG, FoodTag.FISH, FoodTag.POULTRY, FoodTag.RED_MEAT, FoodTag.SOY, FoodTag.DAIRY),
+            detailMiss = "还没看到明确的蛋白来源。",
+            advice = "每餐留一份蛋/肉鱼/豆制品。",
+            soft = true
+        ),
+        limitSugarFried(f)
     )
 
     private fun pregnancy(f: TagFacts): List<DietSchoolGap> = listOf(

@@ -10,6 +10,18 @@ import com.nutrilens.engine.FoodTag
 import com.nutrilens.engine.SpecialGroup
 
 /**
+ * 把一条餐食记录转成引擎的 [DietMeal]：只保留有名字的食物，并把做法标签映射成 [FoodTag]。
+ * 三处（当天统计、周统计、咨询注入）都用这一份，避免各写一遍导致口径漂移。
+ */
+internal fun MealEntity.toDietMeal(): DietMeal = DietMeal(
+    mealType = mealType,
+    eatenAt = eatenAt,
+    foods = MealItemsCodec.decode(itemsJson).foods
+        .filter { it.name.isNotBlank() }
+        .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
+)
+
+/**
  * 当天饮食聚合：记录了几餐、出现了哪些食物、覆盖了哪些分类，并给出膳食结构评估。
  * 纯函数，不依赖 Context，便于单测；不计算任何营养或热量。
  */
@@ -33,15 +45,7 @@ internal object MealDayStats {
         groups: Set<SpecialGroup> = emptySet()
     ): Stats {
         val all = meals.flatMap { MealItemsCodec.decode(it.itemsJson).foods }
-        val dietMeals = meals.sortedBy { it.eatenAt }.map { meal ->
-            DietMeal(
-                mealType = meal.mealType,
-                eatenAt = meal.eatenAt,
-                foods = MealItemsCodec.decode(meal.itemsJson).foods
-                    .filter { it.name.isNotBlank() }
-                    .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
-            )
-        }
+        val dietMeals = meals.sortedBy { it.eatenAt }.map { it.toDietMeal() }
         return Stats(
             mealCount = meals.size,
             foods = all,

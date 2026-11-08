@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,7 +49,6 @@ fun DietSchoolScreen(
     onBack: () -> Unit
 ) {
     val focus = schools.firstOrNull { it.id == focusId } ?: DietSchoolFit.schoolOrDefault(focusId)
-    val isCurrent = focus.id == selectedId
 
     Column(Modifier.fillMaxSize()) {
         AppTopBar(title = "饮食模式", subtitle = "选一个作为日常对照", onBack = onBack)
@@ -132,18 +130,12 @@ fun DietSchoolScreen(
             }
 
             Spacer(Modifier.height(Spacing.md))
-            if (isCurrent) {
-                Text(
-                    "当前饮食页已按「${focus.title}」做对照提醒。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else {
-                Button(
-                    onClick = { onSelectSchool(focus.id) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("设为当前饮食模式") }
-            }
+            // 列表点选即生效，这里只回显状态，不再提供第二个写入入口
+            Text(
+                "当前饮食页已按「${focus.title}」做对照提醒。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
 
             Spacer(Modifier.height(Spacing.xl))
             SectionHeader(
@@ -162,7 +154,7 @@ fun DietSchoolScreen(
                     Spacer(Modifier.height(Spacing.md))
                     CircularProgressIndicator()
                 }
-                sample.error != null -> {
+                sample.error != null && sample.schoolId == focus.id -> {
                     Spacer(Modifier.height(Spacing.sm))
                     Text(sample.error, color = MaterialTheme.colorScheme.error)
                 }

@@ -94,8 +94,19 @@ data class DailyLimit(
     val maxServings: Double?
 )
 
-/** 综合判定。 */
-data class Verdict(val level: String, val title: String, val summary: String)
+/**
+ * 综合判定。
+ *
+ * [missingCore] 是 GB 28050 强制标示项（能量、蛋白质、脂肪、碳水化合物、钠）中未读到的项；
+ * [partial] 为 true 表示只缺 1 项、结论基于部分数据，需要向用户标明。
+ */
+data class Verdict(
+    val level: String,
+    val title: String,
+    val summary: String,
+    val missingCore: List<String> = emptyList(),
+    val partial: Boolean = false
+)
 
 /** 分析总结果（对应 JS analyze 返回）。 */
 data class AnalysisResult(

@@ -835,7 +835,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, includeApiKey, since
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, aiUsageDao,
+                    mealReviewStore, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
                     // 系统文件选择器已经建了一个空文件，这里删掉，避免留下空备份
@@ -869,7 +870,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, includeApiKey, since
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, aiUsageDao,
+                    mealReviewStore, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
                     return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
@@ -926,7 +928,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("无法读取所选文件")
                 val st = input.use {
                     com.nutrilens.app.data.Backup.import(
-                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao
+                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, aiUsageDao,
+                        mealReviewStore
                     )
                 }
                 val purged = purgeDuplicateRecordsInternal()
@@ -934,6 +937,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 buildString {
                     append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
                     if (st.customStandards > 0) append("、自定义标准 ${st.customStandards} 条")
+                    if (st.usage > 0) append("、AI 用量 ${st.usage} 条")
                     // 设置与偏好一并恢复；API Key 是否带过来取决于导出时有没有勾选
                     append("；设置与本地偏好已按备份恢复")
                     val skipped = listOf(

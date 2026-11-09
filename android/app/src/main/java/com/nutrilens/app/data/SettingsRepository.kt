@@ -162,7 +162,8 @@ class SettingsRepository(private val context: Context) {
 
     /**
      * 备份内容去重清理的版本号。
-     * 0=未做过；1=仅识别/餐食；2=含记忆/咨询/饮水。低于 [CURRENT_BACKUP_DEDUPE_VERSION] 时再跑一轮。
+     * 0=未做过；1=仅识别/餐食；2=含记忆/咨询/饮水；3=示例记录按内容去重。
+     * 低于 [CURRENT_BACKUP_DEDUPE_VERSION] 时再跑一轮。
      */
     suspend fun backupDedupeVersion(): Int =
         context.dataStore.data.map { prefs ->
@@ -178,7 +179,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     companion object {
-        const val CURRENT_BACKUP_DEDUPE_VERSION = 2
+        const val CURRENT_BACKUP_DEDUPE_VERSION = 3
         const val DEFAULT_DIET_SCHOOL_ID = "mediterranean"
 
         private val KEY_DIET_SCHOOL_ID = stringPreferencesKey("diet_school_id")

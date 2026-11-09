@@ -14,6 +14,13 @@ internal object BackupDedupe {
     fun historyKey(entity: HistoryEntity): String =
         historyKey(entity.createdAt, entity.kind, entity.title, entity.rawText)
 
+    /**
+     * 示例记录的内容键：新设备首次启动会自己播入同样的示例（生成时间不同），
+     * 恢复时按内容去重，避免恢复后看到两份一模一样的示例。
+     */
+    fun sampleHistoryKey(kind: String, title: String, rawText: String): String =
+        "sample\u0000$kind\u0000$title\u0000$rawText"
+
     fun mealKey(eatenAt: Long, mealType: String, itemsJson: String): String =
         "$eatenAt\u0000$mealType\u0000$itemsJson"
 
@@ -33,6 +40,13 @@ internal object BackupDedupe {
     fun consultKey(entity: ConsultSessionEntity): String =
         consultKey(entity.createdAt, entity.title, entity.messagesJson)
 
+    /** 一次 AI 调用：同一时刻、同一用途、同一调用次数视为同一条。 */
+    fun usageKey(createdAt: Long, purpose: String, requests: Int): String =
+        "$createdAt\u0000$purpose\u0000$requests"
+
+    fun usageKey(entity: AiUsageEntity): String =
+        usageKey(entity.createdAt, entity.purpose, entity.requests)
+
     fun waterKey(at: Long, ml: Int): String = "$at\u0000$ml"
 
     fun waterKey(entity: WaterEntity): String = waterKey(entity.at, entity.ml)
@@ -40,8 +54,15 @@ internal object BackupDedupe {
     /**
      * 同一内容键下多于一条时，保留 id 最小的，其余 id 进入返回列表（待删除）。
      */
+    /** 示例记录按内容去重：同一份示例只留一条，不看生成时间。 */
     fun duplicateHistoryIds(records: List<HistoryEntity>): List<Long> =
-        duplicateIds(records, ::historyKey) { it.id }
+        duplicateIds(
+            records,
+            keyOf = { h ->
+                if (h.isSample) sampleHistoryKey(h.kind, h.title, h.rawText) else historyKey(h)
+            },
+            idOf = { it.id }
+        )
 
     fun duplicateMealIds(records: List<MealEntity>): List<Long> =
         duplicateIds(records, ::mealKey) { it.id }

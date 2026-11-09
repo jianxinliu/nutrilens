@@ -54,6 +54,7 @@ object MealWeekStats {
     /** 近 7 天（含今天）每天一条，带上当天记录与结构评估，按时间升序。 */
     fun byDay(meals: List<MealEntity>, now: Long, groups: Set<SpecialGroup> = emptySet()): List<DayDetail> {
         val grouped = meals.groupBy { dayKey(it.eatenAt) }
+        val todayKey = dayKey(now)
         val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(now) }
         cal.add(Calendar.DAY_OF_MONTH, -6)
         return (0 until 7).map {
@@ -70,7 +71,9 @@ object MealWeekStats {
                         .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
                 )
             }
-            DayDetail(key, label(ts), list.size, foods, list, DietQuality.analyzeDay(dietMeals, groups = groups))
+            // 今天可能还没过完：只按已过用餐时间的正餐判断规律，历史日期按完整一天。
+            val report = DietQuality.analyzeDay(dietMeals, groups = groups, now = now.takeIf { key == todayKey })
+            DayDetail(key, label(ts), list.size, foods, list, report)
                 .also { cal.add(Calendar.DAY_OF_MONTH, 1) }
         }
     }

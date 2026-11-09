@@ -258,10 +258,17 @@ object DietQuality {
         fun count(vararg tags: FoodTag) = tagSets.count { s -> tags.any { it in s } }
     }
 
+    /**
+     * 评估一天的膳食结构。
+     *
+     * [now] 非空表示「这一天就是今天、而且还没过完」：规律进餐只按已经过了用餐时间的正餐判断，
+     * 还没到时间的餐次既不算漏餐也不用来下结论。历史日期或完整一天传 null。
+     */
     fun analyzeDay(
         meals: List<DietMeal>,
         waterMl: Int = 0,
-        groups: Set<SpecialGroup> = emptySet()
+        groups: Set<SpecialGroup> = emptySet(),
+        now: Long? = null
     ): DietDayReport {
         if (meals.isEmpty()) {
             return DietDayReport(
@@ -285,7 +292,7 @@ object DietQuality {
         dims += protein(facts.count(FoodTag.EGG, FoodTag.FISH, FoodTag.POULTRY, FoodTag.RED_MEAT, FoodTag.SOY), facts.any(FoodTag.PROCESSED_MEAT))
         dims += oilSalt(foods, facts)
         dims += sugar(facts.any(FoodTag.SUGARY_DRINK, FoodTag.DESSERT))
-        dims += regularity(meals)
+        dims += regularity(meals, now)
         dims += water(waterMl)
 
         return DietDayReport(
@@ -477,13 +484,15 @@ object DietQuality {
         return DietDimension(ID_SUGAR, "添加糖", status, detail, "添加糖每天 <25–50g，少含糖饮料和甜点")
     }
 
-    private fun regularity(meals: List<DietMeal>): DietDimension {
+    private fun regularity(meals: List<DietMeal>, now: Long?): DietDimension {
         val types = meals.map { it.mealType.trim() }.toSet()
         val mainCount = MAIN_MEALS.count { it in types }
         val spanHours = if (meals.size < 2) 0L else {
             val times = meals.map { it.eatenAt }
             (times.maxOrNull()!! - times.minOrNull()!!) / 3_600_000L
         }
+        if (now != null) return partialDayRegularity(meals, types, now)
+
         val status = when {
             mainCount >= 3 -> DietStatus.GOOD
             mainCount == 2 -> DietStatus.INFO
@@ -492,6 +501,32 @@ object DietQuality {
         val detail = if (spanHours > 0) "今天记录了 ${meals.size} 餐，三主餐覆盖 $mainCount 餐，跨约 $spanHours 小时。"
         else "今天记录了 ${meals.size} 餐，三主餐覆盖 $mainCount 餐。"
         return DietDimension(ID_REGULARITY, "规律进餐", status, detail, "三餐规律，定时定量")
+    }
+
+    /**
+     * 今天还没过完时的规律判断：只拿「已经过了用餐时间」的正餐当分母，
+     * 还没过用餐时间的餐次（例如中午看晚餐）不参与判断，也不会被说成没吃。
+     */
+    private fun partialDayRegularity(meals: List<DietMeal>, types: Set<String>, now: Long): DietDimension {
+        val phase = MealClock.phaseOf(now)
+        val due = phase.dueMainMeals
+        val coveredDue = due.count { it in types }
+        val status = when {
+            due.isEmpty() -> DietStatus.INFO
+            coveredDue >= due.size -> DietStatus.GOOD
+            coveredDue == due.size - 1 -> DietStatus.INFO
+            else -> DietStatus.WARN
+        }
+        val recorded = MAIN_MEALS.filter { it in types }
+        val parts = ArrayList<String>()
+        parts += "现在 ${MealClock.timeLabel(now)}（${phase.label}）"
+        parts += if (recorded.isEmpty()) "今天记录 ${meals.size} 餐，还没记录正餐" else "今天已记录${recorded.joinToString("、")}"
+        val missing = due.filter { it !in types }
+        if (missing.isNotEmpty()) parts += "${missing.joinToString("、")}已过用餐时间还没记录"
+        if (phase.upcomingMainMeals.isNotEmpty()) {
+            parts += "${phase.upcomingMainMeals.joinToString("、")}还没到时候，不算漏餐"
+        }
+        return DietDimension(ID_REGULARITY, "规律进餐", status, parts.joinToString("，") + "。", "三餐规律，定时定量")
     }
 
     private fun water(waterMl: Int): DietDimension {

@@ -96,7 +96,7 @@ fun MealDayScreen(
     weekReportIsFresh: Boolean = false,
     onWeekReportSeen: () -> Unit = {}
 ) {
-    val stats = MealDayStats.compute(meals, waterTodayMl, dietGroups)
+    val stats = MealDayStats.compute(meals, waterTodayMl, dietGroups, System.currentTimeMillis())
     val weekDays = MealWeekStats.byDay(weeklyMeals, System.currentTimeMillis(), dietGroups)
     val weekInsights = MealWeekStats.insights(weekDays)
     val report = weekReport ?: MealWeekStats.weekReport(weekDays)

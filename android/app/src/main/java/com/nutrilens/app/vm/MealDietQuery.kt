@@ -133,8 +133,10 @@ internal object MealDietQuery {
         window: Window,
         meals: List<MealEntity>,
         waterByDayMl: Map<String, Int> = emptyMap(),
-        groups: Set<SpecialGroup> = emptySet()
+        groups: Set<SpecialGroup> = emptySet(),
+        now: Long = System.currentTimeMillis()
     ): String {
+        val todayKey = dayKey(now)
         if (window.isSingleDay) {
             val key = window.dayKeys.first()
             val dayMeals = meals.sortedBy { it.eatenAt }
@@ -142,12 +144,14 @@ internal object MealDietQuery {
             if (dayMeals.isEmpty() && water <= 0) {
                 return "【膳食结构｜${window.label}】当天没有餐食或饮水记录。"
             }
+            // 今天可能还没过完：带上当前时刻，未到时间的餐次不算漏餐；历史日期按完整一天。
+            val dayNow = now.takeIf { key == todayKey }
             // 复用 digest，但把「今日」换成具体日期，避免模型误以为总是今天。
-            val body = MealDigest.digest(dayMeals, water, groups)
+            val body = MealDigest.digest(dayMeals, water, groups, dayNow)
                 .replace("今日已记录", "${key} 已记录")
                 .replace("今日暂未记录餐食。", "${key} 暂未记录餐食。")
                 .replace("今日饮水", "${key} 饮水")
-            val stats = MealDayStats.compute(dayMeals, water, groups)
+            val stats = MealDayStats.compute(dayMeals, water, groups, dayNow)
             val warnLines = stats.report.dimensions
                 .filter { it.status == DietStatus.WARN }
                 .joinToString("\n") { "· ${it.title}：${it.detail}；建议：${it.advice}" }
@@ -166,7 +170,7 @@ internal object MealDietQuery {
             val list = grouped[key].orEmpty().sortedBy { it.eatenAt }
             val foods = list.flatMap { MealItemsCodec.decode(it.itemsJson).foods }
             val water = waterByDayMl[key] ?: 0
-            val report = MealDayStats.compute(list, water, groups).report
+            val report = MealDayStats.compute(list, water, groups, now.takeIf { key == todayKey }).report
             MealWeekStats.DayDetail(key, key.substring(5), list.size, foods, list, report)
         }
         val week = MealWeekStats.weekReport(days)

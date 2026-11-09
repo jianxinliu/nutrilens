@@ -3,6 +3,7 @@ package com.nutrilens.app.vm
 import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.data.MealEntity
 import com.nutrilens.engine.DietStatus
+import com.nutrilens.engine.MealClock
 import com.nutrilens.engine.SpecialGroup
 
 /**
@@ -11,9 +12,27 @@ import com.nutrilens.engine.SpecialGroup
  */
 internal object MealDigest {
 
-    fun digest(meals: List<MealEntity>, waterMl: Int = 0, groups: Set<SpecialGroup> = emptySet()): String {
+    /**
+     * [now] 非空表示这是「今天、还没过完」：开头带上当前时刻，规律维度也只按已过用餐时间的正餐判断。
+     * 历史日期传 null。
+     */
+    fun digest(
+        meals: List<MealEntity>,
+        waterMl: Int = 0,
+        groups: Set<SpecialGroup> = emptySet(),
+        now: Long? = null
+    ): String {
         if (meals.isEmpty() && waterMl <= 0) return ""
         val sb = StringBuilder()
+        if (now != null) {
+            // 只写时段、不写分钟：这段会进入咨询的稳定前缀，分钟级变化会让每轮都命中不了前缀缓存。
+            val phase = MealClock.phaseOf(now)
+            sb.append("现在是").append(phase.label).append("时段")
+            if (phase.upcomingMainMeals.isNotEmpty()) {
+                sb.append("，今天还没过完（未到时间的餐次不算漏餐）")
+            }
+            sb.append("。")
+        }
         if (meals.isEmpty()) {
             sb.append("今日暂未记录餐食。")
         } else {
@@ -32,7 +51,7 @@ internal object MealDigest {
             if (cats.isNotEmpty()) sb.append("涉及分类：").append(cats.joinToString("、")).append("。")
 
             // 膳食结构摘要：只报多样性、需注意的维度与特定人群关注点，便于模型有据可依。
-            val report = MealDayStats.compute(meals, waterMl, groups).report
+            val report = MealDayStats.compute(meals, waterMl, groups, now).report
             sb.append("食物种类约 ").append(report.foodKinds).append(" 种（每日建议 12 种以上）。")
             val warn = report.dimensions.filter { it.status == DietStatus.WARN }.map { it.title }
             if (warn.isNotEmpty()) sb.append("需注意：").append(warn.joinToString("、")).append("。")

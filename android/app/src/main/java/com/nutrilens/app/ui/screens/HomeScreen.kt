@@ -157,7 +157,12 @@ fun HomeScreen(
 
 @Composable
 private fun HomeStatusCard(meals: List<MealEntity>, dietGroups: Set<SpecialGroup> = emptySet(), onClick: () -> Unit) {
-    val stats = remember(meals, dietGroups) { MealDayStats.compute(meals, groups = dietGroups) }
+    // 今天还没过完：规律维度只按已过用餐时间的正餐判断，时段变化时重新计算。
+    val now = System.currentTimeMillis()
+    val phase = com.nutrilens.engine.MealClock.phaseOf(now).key
+    val stats = remember(meals, dietGroups, phase) {
+        MealDayStats.compute(meals, groups = dietGroups, now = now)
+    }
     AppCard(onClick = onClick, contentPadding = Spacing.md) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("今日饮食", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)

@@ -32,7 +32,7 @@
 | 标签复核 | `ai/LabelVision.kt` | `LabelVision.recheckText(issues)`（`RECHECK_TIMEOUT_MS = 25s`） | 本地 `LabelCheck` 发现严重矛盾时，用低思考强度让模型复核一次 |
 | 餐食识别与评价（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次返回 `items[{name,category,confidence,evidence,volume_ml,tags}]` + `review` + `notes`（`tags` 为做法/加工属性白名单，供膳食结构引擎用）；**禁止任何营养/热量/份量数值**（克数、少/中/多一律不许）；能看出主要食材的复合菜拆成 2–4 个主要食材项；`category` 仅七类（主食/蛋白质/蔬菜/水果/奶饮/零食甜点/其他）；`review` 为 1–2 句整餐定性评价；水也要识别 |
 | 餐食识别与评价（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述；同样不输出任何营养或份量数值 |
-| 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 汇总当天各餐（食物名+分类）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 9 维膳食结构评估结果，作为点评依据），2–4 句定性；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。膳食结构评估本身在本地规则引擎完成，不调用模型、不产生提示词 |
+| 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 汇总当天各餐（食物名+分类）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 9 维膳食结构评估结果，作为点评依据），2–4 句定性；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。`DayReviewInput.nowMillis` 非空时在用户消息里写明当前时刻与还没到时间的餐次，要求「未到时间不算漏餐、重点说后面几顿怎么补」；缓存签名含 `engine/MealClock` 的时段键，跨过 10/14/21 点后重新生成。膳食结构评估本身在本地规则引擎完成，不调用模型、不产生提示词 |
 | 值不值得买 | `ai/ProductReview.kt` | `ProductReview.SYSTEM_PROMPT` + `userText(...)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 综合营养/配料/添加剂/执行标准/厂家，先给「值得买 / 一般 / 建议少买」+ 2–4 句理由，≤150 字 |
 
 ### 用途枚举（`ai/AiModels.kt` 的 `AiPurpose`）
@@ -99,3 +99,4 @@
 - 2026-11-04：新增 `lookup_standard` 工具；AgentPrompt 与 ProductReview 加入食品标准使用规则（讲区别与怎么挑，不评价品牌、不打分）。
 - 2026-11-08：咨询系统提示改为「全能营养健康顾问」身份；去掉「≤150 字」硬限，改为按问题复杂度自适应深度（简单短答 / 中等 4–8 句 / 流派与生活方式约 300–450 字）；明确饮食流派与健康生活方式能力，安全边界与追问卡片保留。
 - 2026-11-08：落地本地顾问知识库 `AdvisorKnowledgeLibrary`（后扩至约 35 条：14 流派 + 10 生活方式 + 3 指南 + 8 FAQ）与工具 `lookup_advisor_knowledge`；咨询动态 system 注入目录摘要；提示词要求谈流派/生活方式/指南/常见问答时先查库，不够再 `web_search`。
+- 2026-11-09：时间感知。新增 `engine/MealClock`（时段、已过用餐时间的正餐、未到时间的正餐）；`MealReview` 注入当前时刻与「未到时间不算漏餐」，并在缓存签名加入时段键；`MealDigest` 在稳定前缀里只写时段（避免分钟级变化破坏前缀缓存），精确时刻放在 `compact(history)` 之后的 `nowNote()`；`AgentPrompt` 增加「结合当前时间 / 定时服药只在对应时段提」的通用规则。

@@ -4,10 +4,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 
 class MealReviewTest {
 
     private val eatenAt = 1_762_000_000_000L
+
+    private fun at(hour: Int, minute: Int = 0): Long =
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
 
     private fun meal(
         mealType: String = "午餐",
@@ -88,6 +97,43 @@ class MealReviewTest {
             MealReview.daySignature(base),
             MealReview.daySignature(base.copy(structureSummary = "多样性 2 种"))
         )
+    }
+
+    @Test
+    fun partialDayTextNamesCurrentTimeAndFutureMeals() {
+        val input = DayReviewInput(
+            "2026-11-05",
+            listOf(meal(mealType = "早餐", foods = listOf("牛奶"), categories = listOf("奶饮"))),
+            nowMillis = at(12, 30)
+        )
+
+        val text = MealReview.dayUserText(input)
+
+        assertTrue(text.contains("现在是 12:30（午餐），今天还没过完"))
+        assertTrue(text.contains("还没到时间的餐次：午餐、晚餐（不要当成漏餐或没吃）"))
+        assertTrue(text.contains("后面几顿（午餐、晚餐）怎么补"))
+    }
+
+    @Test
+    fun signatureChangesAcrossDayPhasesButNotWithinOne() {
+        val base = DayReviewInput("2026-11-05", listOf(meal()), nowMillis = at(12, 30))
+
+        assertEquals(
+            MealReview.daySignature(base),
+            MealReview.daySignature(base.copy(nowMillis = at(12, 55)))
+        )
+        assertNotEquals(
+            MealReview.daySignature(base),
+            MealReview.daySignature(base.copy(nowMillis = at(15, 10)))
+        )
+    }
+
+    @Test
+    fun systemPromptCoversPartialDayAndMedicationTiming() {
+        val prompt = MealReview.systemPrompt()
+
+        assertTrue(prompt.contains("今天还没过完"))
+        assertTrue(prompt.contains("不要重复提醒服药"))
     }
 
     @Test

@@ -150,6 +150,45 @@ class DietQualityTest {
     }
 
     @Test
+    fun `partial day regularity ignores meals that are not due yet`() {
+        // 中午只有早餐记录：晚餐、午餐都还没到时间，不能算漏餐。
+        val noon = clockAt(12, 30)
+        val one = DietQuality.analyzeDay(
+            listOf(meal("早餐", "牛奶" to "奶饮")), now = noon
+        )
+        val noonDim = dim(one, DietQuality.ID_REGULARITY)
+        assertEquals(DietStatus.GOOD, noonDim.status)
+        assertTrue(noonDim.detail.contains("午餐、晚餐还没到时候，不算漏餐"))
+        assertFalse(noonDim.detail.contains("晚餐已过用餐时间"))
+
+        // 下午已过午餐时间但没记录午餐：提醒漏的这一餐，而不是三餐都不齐。
+        val afternoon = DietQuality.analyzeDay(
+            listOf(meal("早餐", "牛奶" to "奶饮")), now = clockAt(15, 10)
+        )
+        val afternoonDim = dim(afternoon, DietQuality.ID_REGULARITY)
+        assertEquals(DietStatus.INFO, afternoonDim.status)
+        assertTrue(afternoonDim.detail.contains("午餐已过用餐时间还没记录"))
+    }
+
+    @Test
+    fun `partial day regularity becomes good when due meals are covered`() {
+        val r = DietQuality.analyzeDay(
+            listOf(meal("早餐", "牛奶" to "奶饮"), meal("午餐", "米饭" to "主食")),
+            now = clockAt(15, 10)
+        )
+        assertEquals(DietStatus.GOOD, dim(r, DietQuality.ID_REGULARITY).status)
+    }
+
+    @Test
+    fun `after dinner time partial day matches full day rule`() {
+        val late = DietQuality.analyzeDay(
+            listOf(meal("午餐", "米饭" to "主食")), now = clockAt(21, 30)
+        )
+        assertEquals(DietStatus.WARN, dim(late, DietQuality.ID_REGULARITY).status)
+        assertFalse(dim(late, DietQuality.ID_REGULARITY).detail.contains("还没到时候"))
+    }
+
+    @Test
     fun `water thresholds`() {
         assertEquals(DietStatus.INFO, dim(report(listOf(meal("午餐", "米饭" to "主食")), 0), DietQuality.ID_WATER).status)
         assertEquals(DietStatus.WARN, dim(report(listOf(meal("午餐", "米饭" to "主食")), 500), DietQuality.ID_WATER).status)
@@ -256,5 +295,14 @@ class DietQualityTest {
     companion object {
         private const val BASE = 1_700_000_000_000L
         private const val HOUR = 3_600_000L
+
+        /** 今天某一时刻（默认时区），用于「今天还没过完」的用例。 */
+        private fun clockAt(hour: Int, minute: Int = 0): Long =
+            java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, hour)
+                set(java.util.Calendar.MINUTE, minute)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
     }
 }

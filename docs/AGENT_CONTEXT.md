@@ -14,11 +14,11 @@
 2. **稳定动态 system**：能力说明 + MemoryDigest + MealDigest + ConsultDigest + 话题上下文 + 今天日期 + 跳过提醒。
    - 这里只放「本会话内相对稳定」的内容；日期可以在这里，因为每天变一次、可接受。
 3. **压缩历史**：`ChatContext.compact(history)`。
-4. **每轮易变尾注（单独一条 system，必须在 history 之后）**：`SessionStatus.note()` + `SessionCostGuard` 降级说明。
+4. **每轮易变尾注（单独一条 system，必须在 history 之后）**：当前时刻说明（`MainViewModel.nowNote()`，分钟级）+ `SessionStatus.note()` + `SessionCostGuard` 降级说明。
 
 **禁止：**
 
-- 把 `SessionStatus` / 成本说明塞回第 2 条 system，或插到 `compact(history)` 之前——状态栏每轮增长，会让整段历史前缀失效。
+- 把 `SessionStatus` / 成本说明 / 精确时刻塞回第 2 条 system，或插到 `compact(history)` 之前——状态栏每轮增长、时刻每分钟变化，会让整段历史前缀失效。`MealDigest` 进入稳定前缀时只写时段（`engine/MealClock` 的 label），不写 HH:mm。
 - 在第 1 条静态 system 里写日期、用户记忆、标签原文、会话状态。
 - 同一会话中途改 `reasoning_effort` / 工具定义顺序（会打坏已命中的前缀）。
 - 后续轮次重复上传首轮图片。

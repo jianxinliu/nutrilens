@@ -27,10 +27,15 @@ internal object MealDayStats {
         val hasProtein: Boolean get() = MealCategories.PROTEIN in categories
     }
 
+    /**
+     * [now] 非空表示这是「今天、还没过完」：规律进餐只按已过用餐时间的正餐判断。
+     * 历史日期或完整一天传 null。
+     */
     fun compute(
         meals: List<MealEntity>,
         waterMl: Int = 0,
-        groups: Set<SpecialGroup> = emptySet()
+        groups: Set<SpecialGroup> = emptySet(),
+        now: Long? = null
     ): Stats {
         val all = meals.flatMap { MealItemsCodec.decode(it.itemsJson).foods }
         val dietMeals = meals.sortedBy { it.eatenAt }.map { meal ->
@@ -46,7 +51,7 @@ internal object MealDayStats {
             mealCount = meals.size,
             foods = all,
             categories = MealCategories.orderedPresent(all.map { it.category }.toSet()),
-            report = DietQuality.analyzeDay(dietMeals, waterMl, groups)
+            report = DietQuality.analyzeDay(dietMeals, waterMl, groups, now)
         )
     }
 }

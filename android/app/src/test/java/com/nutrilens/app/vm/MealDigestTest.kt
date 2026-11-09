@@ -2,10 +2,20 @@ package com.nutrilens.app.vm
 
 import com.nutrilens.app.data.MealEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 
 class MealDigestTest {
+
+    private fun at(hour: Int, minute: Int = 0): Long =
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
 
     private fun meal(id: Long, type: String, eatenAt: Long, foods: List<MealFoodEntry>) = MealEntity(
         id = id,
@@ -39,6 +49,19 @@ class MealDigestTest {
         assertTrue(text.contains("涉及分类："))
         assertTrue(text.contains("主食"))
         assertTrue(text.contains("蛋白质"))
+    }
+
+    @Test
+    fun partialDayDigestCarriesCurrentTimeAndSkipsFutureMealWarnings() {
+        val now = at(12, 30)
+        val text = MealDigest.digest(
+            listOf(meal(1, "早餐", at(7, 30), listOf(MealFoodEntry("牛奶", "奶饮")))),
+            now = now
+        )
+
+        assertTrue(text.contains("现在是午餐时段，今天还没过完"))
+        // 午餐、晚餐还没到时间，不应因为「三餐不齐」进入需注意。
+        assertFalse(text.contains("需注意：规律进餐"))
     }
 
     @Test

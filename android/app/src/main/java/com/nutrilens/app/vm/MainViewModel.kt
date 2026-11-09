@@ -1078,7 +1078,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val requestId = ++dayReviewRequestId
         dayReviewRefreshPending = false
         dayReviewJob = viewModelScope.launch {
-            _dayReviewLoading.value = true
             _dayReviewError.value = null
             try {
                 val now = java.util.Calendar.getInstance()
@@ -1105,6 +1104,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cfg = settings.aiSettingsFlow.first()
                 if (!cfg.isConfigured) throw IllegalStateException("请先在「我的 → AI 设置」配置模型")
                 if (requestId != dayReviewRequestId) return@launch
+                // 命中缓存或签名未变时不进入加载态，避免切 tab 时闪一下「正在整理」。
+                _dayReviewLoading.value = true
                 dayReviewKey = signature
                 val text = AiClient.completeText(
                     cfg.copy(temperature = AiParams.temperature(com.nutrilens.app.ai.AiPurpose.REVIEW_DAY, cfg.temperature)),
@@ -1138,8 +1139,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshDayReview()
     }
 
-    private fun dayReviewInput(meals: List<MealEntity>, waterMl: Int = 0): DayReviewInput =
-        DayReviewInput(
+    /** 回到前台时若正停在饮食页，按当前时刻重新检查当天点评是否该换一份。 */
+    fun refreshDayReviewIfVisible() {
+        if (_ui.value.screen != Screen.MEAL) return
+        refreshDayReview()
+    }
+
+    private fun dayReviewInput(meals: List<MealEntity>, waterMl: Int = 0): DayReviewInput {
+        val now = System.currentTimeMillis()
+        return DayReviewInput(
             dateLabel = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()),
             meals = meals.sortedBy { it.eatenAt }.map { meal ->
                 val decoded = MealItemsCodec.decode(meal.itemsJson)
@@ -1153,15 +1161,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             waterMl = waterMl,
             profile = personalProfile(),
-            structureSummary = MealDayStats.compute(meals, waterMl, dietGroups.value).report.let { r ->
+            structureSummary = MealDayStats.compute(meals, waterMl, dietGroups.value, now).report.let { r ->
                 buildString {
                     append("食物种类 ").append(r.foodKinds).append(" 种（建议 12 种以上）")
                     val warn = r.dimensions.filter { it.status == com.nutrilens.engine.DietStatus.WARN }.map { it.title }
                     if (warn.isNotEmpty()) append("；需注意：").append(warn.joinToString("、"))
                     if (r.special.isNotEmpty()) append("；特定人群关注：").append(r.special.joinToString("、") { it.title })
                 }
-            }
+            },
+            nowMillis = now
         )
+    }
 
     /** 把本地记忆里的个人情况、饮食目标与忌口汇成一句话，供 AI 做个性化解读。 */
     private fun personalProfile(): String = buildString {
@@ -1731,7 +1741,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             showMessage("先记录一餐，再来问更准")
             return
         }
-        val digest = runCatching { MealDigest.digest(meals, water, dietGroups.value) }.getOrDefault("")
+        val digest = runCatching {
+            MealDigest.digest(meals, water, dietGroups.value, System.currentTimeMillis())
+        }.getOrDefault("")
         val week = dietWeekReport.value
         val weekText = if (week.hasContent) {
             buildString {
@@ -2181,7 +2193,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val (ws, we) = todayRange()
                 WaterStats.totalMl(waterDao.observeBetween(ws, we).first())
             }.getOrDefault(0)
-            val mealDigest = runCatching { MealDigest.digest(todayMeals, todayWaterMl, dietGroups.value) }.getOrDefault("")
+            val mealDigest = runCatching {
+                MealDigest.digest(todayMeals, todayWaterMl, dietGroups.value, System.currentTimeMillis())
+            }.getOrDefault("")
             val consultDigest = runCatching { com.nutrilens.app.ai.ConsultDigest.list(consultDao.observeAll().first()) }.getOrDefault("")
             // 稳定前缀：能力/记忆/饮食/咨询摘要 + 话题 + 日期；状态栏与成本说明每轮会变，放在 compact(history) 之后
             payload += AiMessage(
@@ -2192,7 +2206,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         "\n（目录仅作索引；具体内容必须用 lookup_advisor_knowledge 拉取后再写进回答。）",
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
                     mealDigest.takeIf { it.isNotBlank() }
-                        ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。）" },
+                        ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。摘要若写明「今天还没过完」，评价今天时只算已经到时间的餐次，未到时间的餐次不算漏餐。）" },
                     consultDigest.takeIf { it.isNotBlank() }
                         ?.let { "【历史咨询】\n$it\n（用户过去在「健康咨询」里问过的对话列表。回答与过往相关时可用 get_consult 工具拉取某段问答要点；不要编造列表之外的内容。）" },
                     skippedNote(t).takeIf { it.isNotBlank() },
@@ -2202,12 +2216,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             payload += com.nutrilens.app.ai.ChatContext.compact(history)
             val statusNote = sessionStatus.getValue(t).note()
-            val trailing = listOfNotNull(statusNote.takeIf { it.isNotBlank() }, costNote).joinToString("\n\n")
+            val trailing = listOfNotNull(
+                nowNote(),
+                statusNote.takeIf { it.isNotBlank() },
+                costNote
+            ).joinToString("\n\n")
             if (trailing.isNotBlank()) payload += AiMessage("system", trailing)
             AiClient.converse(requestCfg, payload, purposeOf(t), agentTools, onProgress)
                 .onSuccess(onSuccess)
                 .onFailure(onFailure)
         }
+    }
+
+    /**
+     * 当前时刻说明（放在 compact(history) 之后，分钟级变化不会破坏前缀缓存）：
+     * 让模型知道现在几点、哪些正餐还没到时间，回答「今天吃得怎么样」「现在该吃什么」时有时间概念。
+     */
+    private fun nowNote(): String {
+        val now = System.currentTimeMillis()
+        val phase = com.nutrilens.engine.MealClock.phaseOf(now)
+        val time = com.nutrilens.engine.MealClock.timeLabel(now)
+        val head = "现在是 $time（${phase.label}时段）。"
+        if (phase.upcomingMainMeals.isEmpty()) return head
+        return head + "${phase.upcomingMainMeals.joinToString("、")}还没到时间，评价今天时不算漏餐，重点说接下来怎么补。"
     }
 
     /** 识别单帧位图 → 解析 → 分析（AI 看图识别；未配置或不支持看图时提示去设置）。 */

@@ -146,6 +146,8 @@ fun AppRoot(vm: MainViewModel) {
                 vm.maybeTidyMemories()
                 vm.maybePromptBackup()
                 vm.maybeRefreshWeekReportBadge()
+                // 停在饮食页时按当前时刻检查点评是否该换一份（命中缓存不会重复请求）。
+                vm.refreshDayReviewIfVisible()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

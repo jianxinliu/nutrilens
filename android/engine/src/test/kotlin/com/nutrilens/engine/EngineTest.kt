@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import kotlin.math.abs
 
 /**
- * 引擎单元测试：与 nutriscan/tests/run-tests.mjs 的 17 条断言一一对应。
+ * 引擎单元测试：标签解析、每100g 归一化、判定与警示的基础用例。
  * 纯 JVM，可直接 `kotlinc` + JUnit Console Launcher 运行，无需 Android。
  */
 class EngineTest {

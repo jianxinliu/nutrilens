@@ -22,7 +22,7 @@
 ## 二、已通过的验证
 
 - **纯 Kotlin 引擎**：`nutriscan/android/engine` 编译通过；`EngineTest` + `AdditiveTest` **27/27 通过**
-  （含新增 `case6_valueOnPrevLine`，与 web 原型 `nutriscan/tests/run-tests.mjs` 用例等价）。
+  （含新增 `case6_valueOnPrevLine`，即营养素名称与数值分处两行时的解析用例）。
 - **OCR 模型转换验证（Python `ref_ocr.py`）**：`samples/label_en.png` 检测 10 框，
   识别 `Nutrition Facts / Serving Size 30g / Energy 200 kcal / Protein 5 g / Fat 10 g /
   Saturated Fat 4 g / Carbohydrate 20 g / Sugars 8 g / Dietary Fiber 2 g / Sodium 200 mg`，置信 0.96–1.00。

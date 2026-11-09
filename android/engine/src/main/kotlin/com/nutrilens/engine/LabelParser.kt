@@ -2,7 +2,7 @@ package com.nutrilens.engine
 
 /**
  * 营养成分表解析：把 OCR 原始文本 → 结构化 ParsedLabel。
- * 纯 Kotlin，无 Android 依赖。逻辑与 nutriscan/web/js/parse.js 一致。
+ * 纯 Kotlin，无 Android 依赖。
  */
 object LabelParser {
 

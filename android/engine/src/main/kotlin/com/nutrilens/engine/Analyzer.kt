@@ -4,7 +4,7 @@ import kotlin.math.floor
 
 /**
  * 营养分析引擎：解析结果 → 每100g归一化 / 供能比 / 声称 / 警示 / 每日上限 / 综合判定。
- * 纯 Kotlin，无 Android 依赖。逻辑与 nutriscan/web/js/analysis.js 一致。
+ * 纯 Kotlin，无 Android 依赖。
  */
 object Analyzer {
 

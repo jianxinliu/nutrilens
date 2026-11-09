@@ -5,12 +5,12 @@
 
 ## 1. 项目概况
 
-- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.35`（versionCode 41）。
+- 产品名 NutriLens（早期文档里叫 NutriScan），Android 应用，包名 `com.nutrilens.app`，`versionName 1.3.36`（versionCode 42）。
 - 功能主线：拍食品包装 → 识别「营养成分表」和「配料表」→ 本地规则分析给结论 → 可选调用大模型做 AI 解读 / 健康咨询。
 - 两个模块：
   - `android/engine`：纯 Kotlin JVM 库，放解析、分析、判断、定价等可单测的业务逻辑（`com.nutrilens.engine`）。
   - `android/app`：Android + Jetpack Compose 壳（`com.nutrilens.app`），相机、Room、DataStore、UI、AI 客户端。
-- 仓库根目录还有 `web/`、`tests/`、`package.json`（早期 tesseract.js 原型的残留），不是当前主流程，不要照着改。
+- 仓库只保留 Android 工程与文档。早期 tesseract.js 网页原型（`web/`、`tests/`、根 `package.json`、`eng.traineddata`）已于 2026-11-09 删除，需要时从 git 历史取，不要恢复成主流程。
 
 ## 2. 构建与测试
 

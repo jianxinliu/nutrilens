@@ -32,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,8 +70,11 @@ fun HistoryScreen(
     var showConfirm by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<HistoryEntity?>(null) }
     val sessions = remember(items) { ScanSessions.group(items) }
-    var collapsed by remember { mutableStateOf(setOf<Long>()) }
-    var initialized by remember { mutableStateOf(false) }
+    // 切到别的 tab 再回来仍保留展开状态，不再退回「只展开最新两组」
+    var collapsed by rememberSaveable(
+        stateSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(emptySet<Long>()) }
+    var initialized by rememberSaveable { mutableStateOf(false) }
     if (!initialized && sessions.isNotEmpty()) {
         collapsed = sessions.drop(2).map { it.key }.toSet(); initialized = true
     }

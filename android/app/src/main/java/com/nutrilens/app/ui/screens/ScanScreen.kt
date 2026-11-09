@@ -91,7 +91,8 @@ private const val MAX_SHOTS = 6
 fun ScanScreen(
     vm: MainViewModel,
     onBack: () -> Unit,
-    onOpenAiSettings: () -> Unit = {}
+    onOpenAiSettings: () -> Unit = {},
+    onOpenManual: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -311,7 +312,11 @@ fun ScanScreen(
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(12.dp))
+                // 拍照失败、没有相机、AI 没配都能走这条：本地解析文字，不依赖模型
+                TextButton(onClick = onOpenManual) {
+                    Text("手动输入标签文字", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ZoomSelector(controller)
                     if (controller.hasTorch) {

@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -110,6 +112,7 @@ fun AppRoot(vm: MainViewModel) {
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
+    val waterCupMl by vm.waterCupMl.collectAsStateWithLifecycle()
     val avoidMemos by vm.avoidMemos.collectAsStateWithLifecycle()
     val dietGroups by vm.dietGroups.collectAsStateWithLifecycle()
     val frequentFoods by vm.frequentFoods.collectAsStateWithLifecycle()
@@ -213,7 +216,9 @@ fun AppRoot(vm: MainViewModel) {
             }
         }
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner)) {
+        // 相机页要真全屏：留着内容区 padding 会在刘海与手势条处露出主题色
+        val contentPadding = if (ui.screen == Screen.SCAN) PaddingValues(0.dp) else inner
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
             when (ui.screen) {
                 Screen.MEAL -> MealDayScreen(
                     meals = mealsToday,
@@ -230,6 +235,9 @@ fun AppRoot(vm: MainViewModel) {
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     waterToday = waterToday,
                     onDeleteWater = vm::deleteWater,
+                    waterCupMl = waterCupMl,
+                    onAddWater = vm::addWaterCup,
+                    onChangeCupMl = vm::setWaterCupMl,
                     combos = mealCombos,
                     onApplyCombo = vm::applyMealCombo,
                     onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
@@ -322,7 +330,8 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.SCAN -> ScanScreen(
                     vm = vm,
                     onBack = { vm.back() },
-                    onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) }
+                    onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) },
+                    onOpenManual = { vm.openManual() }
                 )
                 Screen.RESULT -> ResultScreen(
                     result = result,
@@ -332,8 +341,9 @@ fun AppRoot(vm: MainViewModel) {
                     memoryAlerts = memoryAlerts,
                     onBack = { vm.back() },
                     onRetake = vm::retakeScan,
+                    onManualInput = { vm.openManual(com.nutrilens.app.vm.ScanMode.NUTRITION) },
                     aiConfigured = aiCfg.isConfigured,
-                    onOpenAi = vm::openProductConsult,
+                    onOpenAi = vm::openNutritionConsult,
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
                 )
                 Screen.HISTORY -> HistoryScreen(
@@ -374,6 +384,7 @@ fun AppRoot(vm: MainViewModel) {
                     memoryAlerts = memoryAlerts,
                     onBack = { vm.back() },
                     onRetake = vm::retakeScan,
+                    onManualInput = { vm.openManual(com.nutrilens.app.vm.ScanMode.INGREDIENTS) },
                     onOpenLibrary = { vm.openAdditiveLibrary() },
                     onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
                     aiConfigured = aiCfg.isConfigured,
@@ -523,7 +534,17 @@ private fun usageSummary(records: List<com.nutrilens.app.data.AiUsageEntity>): S
 @Composable
 private fun ProcessingOverlay(status: String) {
     Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+            // 遮罩要吃掉触摸事件：识别中点到下面的底栏会切走页面
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Surface(shape = Radius.xlShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {

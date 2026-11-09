@@ -1,5 +1,7 @@
 package com.nutrilens.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -135,9 +137,26 @@ fun AiSettingsScreen(
         onResetModels(draft())
     }
 
+    // 改动是否还没保存：返回时先问一句，避免静默丢掉刚填的 Key 与模型
+    val dirty = provider != ai.provider ||
+        baseUrl != ai.baseUrl ||
+        apiKey != ai.apiKey ||
+        model != ai.model ||
+        temperatureText != ai.temperature.toString() ||
+        maxTokensText != ai.maxTokens.toString() ||
+        thinking != ai.thinking ||
+        webSearch != ai.webSearch ||
+        aiRecognition != ai.aiRecognition ||
+        language != ai.language ||
+        showThinking != ai.showThinking ||
+        answerStyle != ai.answerStyle
+    var showDiscard by remember { mutableStateOf(false) }
+    val requestBack = { if (dirty) showDiscard = true else onBack() }
+    BackHandler(enabled = dirty) { showDiscard = true }
+
     // 键盘弹出时按 IME 高度留白，否则底部的保存按钮会被挡住
     Column(Modifier.fillMaxSize().imePadding()) {
-        AppTopBar(title = "AI 设置", subtitle = "识别与解读使用的模型", onBack = onBack)
+        AppTopBar(title = "AI 设置", subtitle = "识别与解读使用的模型", onBack = requestBack)
         Column(
             Modifier
                 .fillMaxSize()
@@ -434,6 +453,18 @@ fun AiSettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDiscard) {
+        AlertDialog(
+            onDismissRequest = { showDiscard = false },
+            title = { Text("还有改动没保存") },
+            text = { Text("离开后这次填写的设置会丢失。") },
+            confirmButton = {
+                TextButton(onClick = { showDiscard = false; onBack() }) { Text("放弃改动") }
+            },
+            dismissButton = { TextButton(onClick = { showDiscard = false }) { Text("继续编辑") } }
+        )
     }
 }
 

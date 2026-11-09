@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +54,7 @@ import com.nutrilens.app.ui.components.DietGapRow
 import com.nutrilens.app.ui.components.DietPlateChart
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.GradientCta
+import com.nutrilens.app.ui.components.MealDetailDialog
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SettingRow
 import com.nutrilens.app.ui.components.StatusBadge
@@ -94,6 +96,9 @@ fun MealDayScreen(
     waterTodayMl: Int = 0,
     waterToday: List<WaterEntity> = emptyList(),
     onDeleteWater: (WaterEntity) -> Unit = {},
+    waterCupMl: Int = 250,
+    onAddWater: () -> Unit = {},
+    onChangeCupMl: (Int) -> Unit = {},
     combos: List<MealCombos.Combo> = emptyList(),
     onApplyCombo: (MealCombos.Combo) -> Unit = {},
     dietGroups: Set<SpecialGroup> = emptySet(),
@@ -122,6 +127,52 @@ fun MealDayScreen(
     // 删除先确认：餐食会连带删掉照片与 AI 点评，饮水记录删掉也无法找回
     var pendingMealDelete by remember { mutableStateOf<MealEntity?>(null) }
     var pendingWaterDelete by remember { mutableStateOf<WaterEntity?>(null) }
+    var showCupDialog by remember { mutableStateOf(false) }
+
+    if (showCupDialog) {
+        AlertDialog(
+            onDismissRequest = { showCupDialog = false },
+            title = { Text("一杯水多少毫升") },
+            text = {
+                Column {
+                    Text(
+                        "按自己常用的杯子选一个，之后「喝一杯」就按这个量记。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    listOf(150, 250, 350, 500).forEach { ml ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onChangeCupMl(ml)
+                                    showCupDialog = false
+                                }
+                                .padding(vertical = Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "$ml ml",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (ml == waterCupMl) {
+                                Text(
+                                    "当前",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCupDialog = false }) { Text("关闭") }
+            }
+        )
+    }
 
     pendingMealDelete?.let { meal ->
         DestructiveConfirmDialog(
@@ -143,43 +194,11 @@ fun MealDayScreen(
     }
 
     selectedMeal?.let { meal ->
-        AlertDialog(
-            onDismissRequest = { selectedMeal = null },
-            dismissButton = {
-                TextButton(onClick = { selectedMeal = null; onEditMeal(meal) }) { Text("编辑这一餐") }
-            },
-            confirmButton = { TextButton(onClick = { selectedMeal = null }) { Text("关闭") } },
-            title = { Text("${meal.mealType} · ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(meal.eatenAt))}") },
-            text = {
-                val decoded = runCatching { MealItemsCodec.decode(meal.itemsJson) }.getOrDefault(MealItemsCodec.Decoded(emptyList(), ""))
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    if (decoded.foods.isNotEmpty()) {
-                        Text("食物：${decoded.foods.joinToString("、") { it.name }}")
-                        Text(
-                            "分类：${decoded.foods.map { it.category }.distinct().joinToString("、")}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Text("未保存可展示的食物项。")
-                    }
-                    if (decoded.review.isNotBlank()) {
-                        Text("AI 评价", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(decoded.review, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    val avoidHits = decoded.foods.mapNotNull { entry ->
-                        AllergyAdvisor.hitReason(entry.name, entry.category, avoidMemos)?.let { "${entry.name}（$it）" }
-                    }
-                    if (avoidHits.isNotEmpty()) {
-                        Text(
-                            "⚠ 忌口/过敏：${avoidHits.joinToString("、")}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    meal.imagePath?.let { com.nutrilens.app.ui.ScanImagePreview(path = it, modifier = Modifier.fillMaxWidth().height(180.dp)) }
-                }
-            }
+        MealDetailDialog(
+            meal = meal,
+            avoidMemos = avoidMemos,
+            onEdit = { onEditMeal(meal) },
+            onDismiss = { selectedMeal = null }
         )
     }
 
@@ -220,6 +239,7 @@ fun MealDayScreen(
                 icon = Icons.Filled.PhotoCamera,
                 onClick = onAddMeal
             )
+            WaterQuickRow(waterCupMl, onAddWater) { showCupDialog = true }
         } else {
             // 一、膳食结构：多样性 + 9 个维度 + 特定人群关注
             val report = stats.report
@@ -349,7 +369,7 @@ fun MealDayScreen(
                 if (waterTodayMl > 0) {
                     Spacer(Modifier.height(Spacing.sm))
                     Text(
-                        "饮水约 $waterTodayMl ml（拍照识别自动记录）",
+                        "饮水约 $waterTodayMl ml（拍照或手动记录）",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -363,6 +383,7 @@ fun MealDayScreen(
                 icon = Icons.Filled.PhotoCamera,
                 onClick = onAddMeal
             )
+            WaterQuickRow(waterCupMl, onAddWater) { showCupDialog = true }
             // 常吃组合：默认折叠
             if (combos.isNotEmpty()) {
                 var combosExpanded by remember { mutableStateOf(false) }
@@ -639,6 +660,20 @@ private fun mealTitle(meal: MealEntity): String {
         "午餐" -> "午餐记录"
         "晚餐" -> "晚餐记录"
         else -> "加餐记录"
+    }
+}
+
+/**
+ * 喝水不必拍照：一杯水是一天里最高频的动作，给一键记录，杯量可在旁边改。
+ * 无餐食的日子也要能记录，所以空态与非空态共用这一行。
+ */
+@Composable
+private fun WaterQuickRow(cupMl: Int, onAddWater: () -> Unit, onChangeCupMl: () -> Unit) {
+    Spacer(Modifier.height(Spacing.sm))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = onAddWater) { Text("喝一杯 ${cupMl}ml") }
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = onChangeCupMl) { Text("改杯量") }
     }
 }
 

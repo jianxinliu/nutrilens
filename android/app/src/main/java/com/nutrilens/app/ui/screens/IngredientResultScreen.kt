@@ -90,6 +90,7 @@ fun IngredientResultScreen(
     memoryAlerts: List<MemoryAlert> = emptyList(),
     onBack: () -> Unit,
     onRetake: () -> Unit = {},
+    onManualInput: () -> Unit = {},
     onOpenLibrary: () -> Unit,
     onOpenAdditive: (String) -> Unit = {},
     aiConfigured: Boolean = false,
@@ -120,6 +121,7 @@ fun IngredientResultScreen(
                             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             PrimaryButton("重新拍照", onRetake, icon = Icons.Filled.PhotoCamera)
+                            SecondaryButton("手动输入配料表", onManualInput)
                             if (!aiConfigured) {
                                 SecondaryButton("去配置 AI", onOpenSettings, icon = Icons.Filled.Settings)
                             }

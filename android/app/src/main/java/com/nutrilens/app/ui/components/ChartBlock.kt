@@ -28,6 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.MiniJson
@@ -240,8 +242,15 @@ private fun LineChart(spec: ChartSpec) {
     val span = (maxV - minV).takeIf { it > 0 } ?: 1.0
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    // 折线本身读屏读不出，给一串可朗读的数据点作文字替代
+    val chartSummary = spec.points.joinToString("，") { "${it.label} ${fmt(it.value)}${spec.unit}" }
     Column {
-        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(110.dp)
+                .semantics { contentDescription = (spec.title?.let { "$it：" } ?: "") + chartSummary }
+        ) {
             val pad = 10.dp.toPx()
             drawLine(gridColor, Offset(0f, size.height - pad), Offset(size.width, size.height - pad), strokeWidth = 1.dp.toPx())
             val n = values.size

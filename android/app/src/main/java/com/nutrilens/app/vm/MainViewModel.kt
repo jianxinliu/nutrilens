@@ -835,7 +835,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
                     // 系统文件选择器已经建了一个空文件，这里删掉，避免留下空备份
@@ -869,7 +869,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
                     return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
@@ -926,13 +926,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("无法读取所选文件")
                 val st = input.use {
                     com.nutrilens.app.data.Backup.import(
-                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
+                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao
                     )
                 }
                 val purged = purgeDuplicateRecordsInternal()
                 settings.setBackupDedupeVersion(com.nutrilens.app.data.SettingsRepository.CURRENT_BACKUP_DEDUPE_VERSION)
                 buildString {
                     append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
+                    if (st.customStandards > 0) append("、自定义标准 ${st.customStandards} 条")
+                    // 设置与偏好一并恢复；API Key 是否带过来取决于导出时有没有勾选
+                    append("；设置与本地偏好已按备份恢复")
                     val skipped = listOf(
                         "标签" to st.skippedHistory,
                         "餐食" to st.skippedMeals,
@@ -1609,6 +1612,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 把这一餐挪到 [daysAgo] 天前（0=今天），用于凌晨补记昨天、前天。
+     * 日期以「今天」为基准计算、时分沿用原值，所以来回切换能正确回到今天。
+     */
+    fun setMealDateDaysAgo(daysAgo: Int) {
+        _mealDraft.update { d ->
+            if (d == null) d else {
+                val src = java.util.Calendar.getInstance().apply { timeInMillis = d.mealTime }
+                val target = java.util.Calendar.getInstance().apply {
+                    add(java.util.Calendar.DAY_OF_YEAR, -daysAgo.coerceIn(0, 6))
+                    set(java.util.Calendar.HOUR_OF_DAY, src.get(java.util.Calendar.HOUR_OF_DAY))
+                    set(java.util.Calendar.MINUTE, src.get(java.util.Calendar.MINUTE))
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }
+                // 不能记到未来
+                d.copy(mealTime = minOf(target.timeInMillis, System.currentTimeMillis()))
+            }
+        }
+    }
+
     fun setMealFoodName(index: Int, name: String) {
         _mealDraft.update { draft -> draft?.let { d ->
             d.copy(foods = d.foods.mapIndexed { i, e -> if (i == index) e.copy(name = name) else e })
@@ -1668,7 +1692,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 saveResult.onSuccess {
                     _mealDraft.value = null
-                    goTo(Screen.MEAL) { it.copy(error = if (editingId != null) "已更新餐食记录" else "已保存餐食记录") }
+                    goTo(Screen.MEAL) { it.copy(error = null) }
+                    showMessage(
+                        if (editingId != null) "已更新餐食记录" else "已保存餐食记录",
+                        AppMessageTone.SUCCESS
+                    )
                     refreshDayReview()
                 }.onFailure { t -> _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") } }
             } finally {
@@ -1860,7 +1888,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAiSettings(cfg: AiSettings) {
         viewModelScope.launch {
             runCatching { settings.setAiSettings(cfg) }
-                .onSuccess { _ui.update { it.copy(error = "AI 设置已保存") } }
+                .onSuccess { showMessage("AI 设置已保存", AppMessageTone.SUCCESS) }
                 .onFailure { t -> _ui.update { st -> st.copy(error = "保存失败：${t.message ?: "未知错误"}") } }
         }
     }
@@ -1870,7 +1898,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val t = text.trim().takeUnless { it == AgentPrompt.SYSTEM_PROMPT }.orEmpty()
             runCatching { settings.setCustomPrompt(t) }
-                .onSuccess { _ui.update { it.copy(error = if (t.isEmpty()) "已恢复默认提示词" else "提示词已保存，新对话生效") } }
+                .onSuccess {
+                    showMessage(
+                        if (t.isEmpty()) "已恢复默认提示词" else "提示词已保存，新对话生效",
+                        AppMessageTone.SUCCESS
+                    )
+                }
                 .onFailure { e -> _ui.update { it.copy(error = "保存失败：${e.message}") } }
         }
     }
@@ -1937,6 +1970,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (facts.isNotEmpty()) append("\n已知信息：\n").append(facts.joinToString("\n"))
         }
+        startConsultWithQuestion(q)
+    }
+
+    /**
+     * 营养成分表结果页的「AI 解读」。这个页面只有 [AnalysisResult]，产品状态可能还是上一款的，
+     * 所以单独组问题，避免把别的产品带进咨询。
+     */
+    fun openNutritionConsult() {
+        val r = _result.value
+        val title = _resultTitle.value?.takeIf { it.isNotBlank() }
+        val q = buildString {
+            append("请帮我解读刚扫描的")
+            append(title?.let { "「$it」" } ?: "这份营养成分表")
+            append("：这些数据说明了什么，有哪些需要注意的地方。")
+            if (r != null) {
+                val facts = buildList {
+                    add("本地结论：" + r.verdict.title + "。" + r.verdict.summary.trim())
+                    val per100 = r.per100
+                    val numbers = buildList {
+                        per100["energy"]?.let { add("能量 " + (it * 0.239).toInt() + " 千卡/100g") }
+                        per100["protein"]?.let { add("蛋白质 " + it + "g/100g") }
+                        per100["fat"]?.let { add("脂肪 " + it + "g/100g") }
+                        per100["carb"]?.let { add("碳水化合物 " + it + "g/100g") }
+                        per100["sodium"]?.let { add("钠 " + it.toInt() + "mg/100g") }
+                        per100["sugar"]?.let { add("糖 " + it + "g/100g") }
+                    }
+                    if (numbers.isNotEmpty()) add(numbers.joinToString("；"))
+                    if (r.warnings.isNotEmpty()) add("偏高项：" + r.warnings.joinToString("、") { it.name })
+                    if (r.verdict.missingCore.isNotEmpty()) {
+                        add("标签未读到的强制标示项：" + r.verdict.missingCore.joinToString("、"))
+                    }
+                }
+                append("\n已知信息：\n").append(facts.joinToString("\n"))
+            }
+        }
+        startConsultWithQuestion(q)
+    }
+
+    /** 携带一个开场问题进入咨询；产品解读与营养成分解读共用。 */
+    private fun startConsultWithQuestion(q: String) {
         _aiTopic.value = AiTopic.GENERAL
         _generalAi.value = AiChatState()
         resetSessionAgentState(AiTopic.GENERAL)
@@ -1944,6 +2017,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _currentConsultId.value = null
         goTo(Screen.CONSULT) { it.copy(error = null) }
         askAi(q)
+    }
+
+    /**
+     * 手动输入标签文本。本地解析、不依赖 AI，是没相机、识别失败或 AI 未配置时的兜底入口，
+     * 也是「请重拍或手动输入」这句提示真正兑现的地方。
+     */
+    fun openManual(mode: ScanMode = _ui.value.scanMode) {
+        goTo(Screen.MANUAL) { it.copy(scanMode = mode, error = null) }
     }
 
     fun openConsult() {

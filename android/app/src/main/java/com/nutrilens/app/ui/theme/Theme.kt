@@ -171,6 +171,19 @@ fun NutriLensTheme(
     val colors = if (dark) DarkColors else LightColors
     val extra = if (dark) DarkExtra else LightExtra
 
+    // 状态栏/导航栏图标跟着 App 实际主题走：强制深色时不能沿用系统的浅色图标，
+    // 否则透明栏上的图标会在深色背景上看不清。
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+            androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
+
     // 字体缩放：在系统 fontScale 基础上叠加用户选择
     val density = LocalDensity.current
 

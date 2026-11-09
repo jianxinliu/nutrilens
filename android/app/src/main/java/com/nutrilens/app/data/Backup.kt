@@ -219,7 +219,8 @@ object Backup {
             put("aiRecognition", cfg.aiRecognition)
             put("language", cfg.language)
             put("customPrompt", cfg.customPrompt)
-            // API Key 默认不写进备份文件：备份可能被转发或存到云盘
+            // 是否写入 API Key 由导出界面决定（默认写入，便于换机后直接使用）；
+            // 备份文件可能被转发或存进云盘，界面上要提示用户自行保管
             if (includeApiKey) put("apiKey", cfg.apiKey)
             put("themeMode", settings.themeModeFlow.first())
             put("fontSize", settings.fontSizeFlow.first())

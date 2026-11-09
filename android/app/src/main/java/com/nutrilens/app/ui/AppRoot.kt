@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -60,6 +62,7 @@ import com.nutrilens.app.ui.screens.IngredientResultScreen
 import com.nutrilens.app.ui.screens.ManualEntryScreen
 import com.nutrilens.app.ui.screens.MealConfirmScreen
 import com.nutrilens.app.ui.screens.ProductResultScreen
+import com.nutrilens.app.ui.screens.DietSchoolScreen
 import com.nutrilens.app.ui.screens.MealDayScreen
 import com.nutrilens.app.ui.screens.MealScanScreen
 import com.nutrilens.app.ui.screens.MemoryScreen
@@ -109,6 +112,7 @@ fun AppRoot(vm: MainViewModel) {
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
+    val waterCupMl by vm.waterCupMl.collectAsStateWithLifecycle()
     val avoidMemos by vm.avoidMemos.collectAsStateWithLifecycle()
     val dietGroups by vm.dietGroups.collectAsStateWithLifecycle()
     val frequentFoods by vm.frequentFoods.collectAsStateWithLifecycle()
@@ -137,6 +141,10 @@ fun AppRoot(vm: MainViewModel) {
     val memoryTidySummary by vm.memoryTidySummary.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val fontSize by vm.fontSize.collectAsStateWithLifecycle()
+    val dietSchoolId by vm.dietSchoolId.collectAsStateWithLifecycle()
+    val dietSchoolFit by vm.dietSchoolFit.collectAsStateWithLifecycle()
+    val dietSchoolFocusId by vm.dietSchoolFocusId.collectAsStateWithLifecycle()
+    val dietSchoolSample by vm.dietSchoolSample.collectAsStateWithLifecycle()
 
     // 回到前台时整理一次记忆（内部按 6 小时节流），等同于「每天闲时整理」。
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -155,6 +163,7 @@ fun AppRoot(vm: MainViewModel) {
     val memoryConsentAsked by vm.memoryConsentAsked.collectAsStateWithLifecycle()
     val memoryAlerts by vm.memoryAlerts.collectAsStateWithLifecycle()
     val pendingMemories by vm.pendingMemories.collectAsStateWithLifecycle()
+    val toolConfirm by vm.toolConfirm.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(ui.error) {
@@ -207,7 +216,9 @@ fun AppRoot(vm: MainViewModel) {
             }
         }
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner)) {
+        // 相机页要真全屏：留着内容区 padding 会在刘海与手势条处露出主题色
+        val contentPadding = if (ui.screen == Screen.SCAN) PaddingValues(0.dp) else inner
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
             when (ui.screen) {
                 Screen.MEAL -> MealDayScreen(
                     meals = mealsToday,
@@ -224,6 +235,9 @@ fun AppRoot(vm: MainViewModel) {
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     waterToday = waterToday,
                     onDeleteWater = vm::deleteWater,
+                    waterCupMl = waterCupMl,
+                    onAddWater = vm::addWaterCup,
+                    onChangeCupMl = vm::setWaterCupMl,
                     combos = mealCombos,
                     onApplyCombo = vm::applyMealCombo,
                     onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
@@ -232,6 +246,21 @@ fun AppRoot(vm: MainViewModel) {
                     weekReport = dietWeekReport,
                     weekReportIsFresh = weekReportIsFresh,
                     onWeekReportSeen = vm::markWeekReportSeen,
+                    dietSchools = vm.dietSchools,
+                    dietSchoolId = dietSchoolId,
+                    dietSchoolFit = dietSchoolFit,
+                    onOpenDietSchool = vm::openDietSchool,
+                )
+                Screen.DIET_SCHOOL -> DietSchoolScreen(
+                    schools = vm.dietSchools,
+                    selectedId = dietSchoolId,
+                    focusId = dietSchoolFocusId ?: dietSchoolId,
+                    sample = dietSchoolSample,
+                    onSelectSchool = vm::setDietSchoolId,
+                    onFocusSchool = vm::focusDietSchool,
+                    onGenerateSample = vm::generateDietSchoolSample,
+                    onClearSample = vm::clearDietSchoolSample,
+                    onBack = { vm.back() }
                 )
                 Screen.MEAL_WEEK -> MealWeekScreen(
                     days = mealWeekDays,
@@ -289,25 +318,32 @@ fun AppRoot(vm: MainViewModel) {
                     modelsError = modelList.error,
                     onLoadModels = vm::loadModels,
                     onResetModels = vm::resetModels,
-                    onBack = { vm.navigate(Screen.SETTINGS) }
+                    onBack = { vm.back() }
                 )
                 Screen.APPEARANCE -> AppearanceScreen(
                     themeMode = themeMode,
                     fontSize = fontSize,
                     onThemeMode = vm::setThemeMode,
                     onFontSize = vm::setFontSize,
-                    onBack = { vm.navigate(Screen.SETTINGS) }
+                    onBack = { vm.back() }
                 )
-                Screen.SCAN -> ScanScreen(vm = vm, onBack = { vm.navigate(Screen.HOME) })
+                Screen.SCAN -> ScanScreen(
+                    vm = vm,
+                    onBack = { vm.back() },
+                    onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) },
+                    onOpenManual = { vm.openManual() }
+                )
                 Screen.RESULT -> ResultScreen(
                     result = result,
                     imagePath = resultImage,
                     productTitle = resultTitle,
                     source = resultSource,
                     memoryAlerts = memoryAlerts,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
+                    onRetake = vm::retakeScan,
+                    onManualInput = { vm.openManual(com.nutrilens.app.vm.ScanMode.NUTRITION) },
                     aiConfigured = aiCfg.isConfigured,
-                    onOpenAi = vm::openProductConsult,
+                    onOpenAi = vm::openNutritionConsult,
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) }
                 )
                 Screen.HISTORY -> HistoryScreen(
@@ -320,7 +356,7 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.MANUAL -> ManualEntryScreen(
                     onSubmit = if (ui.scanMode == ScanMode.INGREDIENTS) vm::processIngredientText else vm::processText,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
                     scanMode = ui.scanMode
                 )
                 Screen.PRODUCT_RESULT -> ProductResultScreen(
@@ -332,7 +368,7 @@ fun AppRoot(vm: MainViewModel) {
                     reviewLoading = productReviewLoading,
                     reviewError = productReviewError,
                     onRetryReview = vm::reviewProduct,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
                     // 必须走 openProductConsult：把当前产品/营养/配料带进咨询，避免 AI 说「没有识别结果」
                     onOpenAi = vm::openProductConsult,
                     aiConfigured = aiCfg.isConfigured,
@@ -346,7 +382,9 @@ fun AppRoot(vm: MainViewModel) {
                     productTitle = ingredientTitle,
                     source = ingredientSource,
                     memoryAlerts = memoryAlerts,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
+                    onRetake = vm::retakeScan,
+                    onManualInput = { vm.openManual(com.nutrilens.app.vm.ScanMode.INGREDIENTS) },
                     onOpenLibrary = { vm.openAdditiveLibrary() },
                     onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
                     aiConfigured = aiCfg.isConfigured,
@@ -365,19 +403,19 @@ fun AppRoot(vm: MainViewModel) {
                     lookupHint = standardLookupHint,
                     onLookupMissing = vm::lookupMissingStandard
                 )
-                Screen.ABOUT -> AboutScreen(onBack = { vm.navigate(Screen.SETTINGS) })
+                Screen.ABOUT -> AboutScreen(onBack = { vm.back() })
                 Screen.MEMORY -> MemoryScreen(
                     memories = memories,
                     tidySummary = memoryTidySummary,
                     onTidy = vm::tidyMemoriesNow,
-                    onBack = { vm.navigate(Screen.SETTINGS) },
+                    onBack = { vm.back() },
                     onUpdate = vm::updateMemory,
                     onDelete = vm::deleteMemory,
                     onClearAll = vm::clearMemories
                 )
                 Screen.USAGE -> UsageScreen(
                     records = aiUsage,
-                    onBack = { vm.navigate(Screen.SETTINGS) },
+                    onBack = { vm.back() },
                     onClear = vm::clearAiUsage
                 )
                 Screen.AI -> AiAdvisorScreen(
@@ -410,7 +448,7 @@ fun AppRoot(vm: MainViewModel) {
                     title = "健康咨询",
                     capabilities = aiCfg.capabilityLabel,
                     showThinking = aiCfg.showThinking,
-                    onBack = { vm.navigate(Screen.HOME) },
+                    onBack = { vm.back() },
                     onSend = vm::askAi,
                     consultImage = consultImage,
                     onAttachImage = vm::attachConsultImage,
@@ -465,6 +503,21 @@ fun AppRoot(vm: MainViewModel) {
             confirmButton = { TextButton(onClick = vm::dismissDebug) { Text("关闭") } }
         )
     }
+
+    // 模型发起的写操作（删/改记忆、写标准）先让用户过目
+    toolConfirm?.let { confirm ->
+        AlertDialog(
+            onDismissRequest = { vm.resolveToolConfirm(false) },
+            title = { Text(confirm.title) },
+            text = { Text(confirm.detail) },
+            confirmButton = {
+                TextButton(onClick = { vm.resolveToolConfirm(true) }) { Text("允许") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.resolveToolConfirm(false) }) { Text("取消") }
+            }
+        )
+    }
 }
 
 /** 设置页入口的一行摘要：本月费用与调用次数。 */
@@ -481,7 +534,17 @@ private fun usageSummary(records: List<com.nutrilens.app.data.AiUsageEntity>): S
 @Composable
 private fun ProcessingOverlay(status: String) {
     Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+            // 遮罩要吃掉触摸事件：识别中点到下面的底栏会切走页面
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Surface(shape = Radius.xlShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {

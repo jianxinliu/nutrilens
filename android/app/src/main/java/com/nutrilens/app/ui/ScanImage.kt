@@ -5,12 +5,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -38,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.ScanImageStore
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
@@ -54,10 +60,10 @@ private fun rememberScanBitmap(path: String?, maxSide: Int): Bitmap? {
     return state
 }
 
-/** 小缩略图（历史列表用）。图片不存在时不占位。 */
+/** 小缩略图（历史列表用）。多图字段取首张；图片不存在时不占位。 */
 @Composable
 fun ScanThumbnail(path: String?, size: Dp, modifier: Modifier = Modifier) {
-    val bmp = rememberScanBitmap(path, 240) ?: return
+    val bmp = rememberScanBitmap(ImagePaths.primary(path), 240) ?: return
     Image(
         bitmap = bmp.asImageBitmap(),
         contentDescription = "原始图片",
@@ -68,9 +74,59 @@ fun ScanThumbnail(path: String?, size: Dp, modifier: Modifier = Modifier) {
     )
 }
 
-/** 结果页顶部的原图预览，点开可全屏缩放查看。 */
+/** 结果页顶部的原图预览，点开可全屏缩放查看。多图时左右滑。 */
 @Composable
 fun ScanImagePreview(path: String?, modifier: Modifier = Modifier) {
+    val paths = remember(path) { ImagePaths.parse(path) }
+    if (paths.isEmpty()) return
+    if (paths.size == 1) {
+        SingleImagePreview(paths.first(), modifier)
+        return
+    }
+    val pagerState = rememberPagerState(pageCount = { paths.size })
+    Box(modifier = modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .clip(Radius.lgShape)
+        ) { page ->
+            SingleImagePreview(paths[page], Modifier.fillMaxWidth())
+        }
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            repeat(paths.size) { i ->
+                Box(
+                    Modifier
+                        .size(if (i == pagerState.currentPage) 7.dp else 5.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (i == pagerState.currentPage) Color.White
+                            else Color.White.copy(alpha = 0.45f)
+                        )
+                )
+            }
+        }
+        Text(
+            "${pagerState.currentPage + 1}/${paths.size}",
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(Spacing.sm)
+                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(Radius.sm))
+                .padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+        )
+    }
+}
+
+@Composable
+private fun SingleImagePreview(path: String, modifier: Modifier = Modifier) {
     val bmp = rememberScanBitmap(path, 1080) ?: return
     var full by remember { mutableStateOf(false) }
     // 整张图按比例放进 180dp 高的区域并水平居中；竖图两侧留底色，不裁掉内容
@@ -101,7 +157,7 @@ fun ScanImagePreview(path: String?, modifier: Modifier = Modifier) {
                 .padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
         )
     }
-    if (full) FullScreenImage(path = path!!, onDismiss = { full = false })
+    if (full) FullScreenImage(path = path, onDismiss = { full = false })
 }
 
 @Composable
@@ -152,11 +208,9 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
 /** 结果页图片下方的识别来源说明，以及疑似错印等备注。 */
 @Composable
 fun SourceNote(src: com.nutrilens.app.vm.RecognitionSource) {
-    val label = "由 AI 看图识别"
-    Text(
-        text = if (src.note.isBlank()) label else "$label · ${src.note}",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    com.nutrilens.app.ui.components.TrustNote(
+        origin = src.origin,
+        note = src.note.takeIf { it.isNotBlank() },
         modifier = Modifier.padding(horizontal = Spacing.xxs)
     )
 }

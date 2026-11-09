@@ -4,8 +4,8 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- INTERNET 用于 AI 看图识别、AI 解读与健康咨询，
-         只会把营养数据与标签文字发送到用户自己配置的 Provider，绝不上传照片。 -->
+    <!-- INTERNET 用于 AI 看图识别、AI 解读与健康咨询；
+         相关内容会发送到用户自己配置的 Provider。 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature

@@ -125,6 +125,18 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_WATER_CUP_ML] = v }
     }
 
+    /**
+     * 用户当前倾向遵守的饮食流派 id（顾问知识库 DIET_SCHOOL）。
+     * 缺省 / 非法值由 [com.nutrilens.engine.DietSchoolFit] 归一为地中海。
+     */
+    val dietSchoolIdFlow: Flow<String> =
+        context.dataStore.data.map { it[KEY_DIET_SCHOOL_ID] ?: DEFAULT_DIET_SCHOOL_ID }
+
+    suspend fun setDietSchoolId(id: String) {
+        val v = id.trim().ifBlank { DEFAULT_DIET_SCHOOL_ID }
+        context.dataStore.edit { it[KEY_DIET_SCHOOL_ID] = v }
+    }
+
     /** 上次成功备份的时间（0 = 从未备份）。 */
     val lastBackupAtFlow: Flow<Long> = context.dataStore.data.map { it[KEY_LAST_BACKUP] ?: 0L }
 
@@ -167,7 +179,9 @@ class SettingsRepository(private val context: Context) {
 
     companion object {
         const val CURRENT_BACKUP_DEDUPE_VERSION = 2
+        const val DEFAULT_DIET_SCHOOL_ID = "mediterranean"
 
+        private val KEY_DIET_SCHOOL_ID = stringPreferencesKey("diet_school_id")
         private val KEY_WATER_CUP_ML = intPreferencesKey("water_cup_ml")
         private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_at")
         private val KEY_BACKUP_PROMPTED_AT = longPreferencesKey("backup_prompted_at")

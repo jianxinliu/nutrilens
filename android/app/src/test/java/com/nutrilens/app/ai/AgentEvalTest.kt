@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * 行为回归：回答格式、追问卡片、提示词约束。
- * 改提示词或卡片解析后跑这里，防止「简短回答 + 可点卡片」的行为退化。
+ * 改提示词或卡片解析后跑这里，防止「自适应深度 + 可点卡片」的行为退化。
  */
 class AgentEvalTest {
 
@@ -78,9 +78,15 @@ class AgentEvalTest {
 
     // ---------- 提示词约束 ----------
     @Test
-    fun prompt_requiresConciseAnswers() {
-        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("2–5 句话"))
-        assertTrue(AgentPrompt.SYSTEM_PROMPT.contains("150 字"))
+    fun prompt_usesAdaptiveDepth() {
+        val p = AgentPrompt.SYSTEM_PROMPT
+        assertTrue(p.contains("回答深度（自适应"))
+        assertTrue(p.contains("300–450 字"))
+        assertFalse(p.contains("一般不超过 150 字"))
+        assertTrue(p.contains("全能营养健康顾问"))
+        assertTrue(p.contains("饮食流派"))
+        assertTrue(p.contains("健康生活方式"))
+        assertTrue(p.contains("lookup_advisor_knowledge"))
     }
 
     @Test
@@ -118,7 +124,7 @@ class AgentEvalTest {
     fun prompt_limitsScopeToFoodAndHealth() {
         val p = AgentPrompt.SYSTEM_PROMPT
         listOf("编程", "政治", "歧视").forEach { assertTrue("缺少范围限制：$it", p.contains(it)) }
-        assertTrue(p.contains("回答范围仅限"))
+        assertTrue(p.contains("回答范围以饮食、营养、食品标签、食品安全与健康生活方式为主"))
     }
 
     @Test

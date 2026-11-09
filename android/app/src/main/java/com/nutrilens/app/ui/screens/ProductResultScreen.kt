@@ -64,7 +64,8 @@ fun ProductResultScreen(
     aiConfigured: Boolean = true,
     onOpenStandard: (String) -> Unit = {},
     onOpenAdditive: (String) -> Unit = {},
-    sourceLabel: String = "由 AI 看图识别"
+    // 数据来源说明由调用方给出（看图识别、条码库等）；没给就只说页面本身在做什么
+    sourceLabel: String = ""
 ) {
     val standards = remember(product.standardCode) { FoodStandardLibrary.matchLabel(product.standardCode) }
     val buyGuide = remember(product.name, product.standardCode) {
@@ -82,7 +83,7 @@ fun ProductResultScreen(
         Spacer(Modifier.height(Spacing.sm))
         AppTopBar(
             title = product.name.ifBlank { "识别结果" },
-            subtitle = sourceLabel,
+            subtitle = sourceLabel.ifBlank { "营养标签分析" },
             onBack = onBack
         )
         Spacer(Modifier.height(Spacing.md))

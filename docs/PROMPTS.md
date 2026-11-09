@@ -13,7 +13,7 @@
 
 | 提示词 | 文件 | 入口 | 用途 |
 | --- | --- | --- | --- |
-| 通用咨询系统提示 | `android/app/src/main/java/com/nutrilens/app/ai/AgentPrompt.kt` | `AgentPrompt.effective(custom, language, systemLang, answerStyle)` | 所有咨询对话的静态系统提示：回答方式、追问卡片 `<cards>`、权威来源、表达方式、图表/徽章/表格/来源标签规则；再拼用户自定义提示、语言规则、风格规则 |
+| 通用咨询系统提示 | `android/app/src/main/java/com/nutrilens/app/ai/AgentPrompt.kt` | `AgentPrompt.effective(custom, language, systemLang, answerStyle)` | 所有咨询对话的静态系统提示：全能营养健康顾问身份、自适应回答深度、追问卡片 `<cards>`、权威来源、表达方式、图表/徽章/表格/来源标签规则；再拼用户自定义提示、语言规则、风格规则 |
 | 营养解读上下文 | `android/app/src/main/java/com/nutrilens/app/ai/HealthAdvisorPrompt.kt` | `contextMessage(result, rawText)` + `interpretationRequest()` + `followUpRequest(q)` | 标签扫描后的「AI 解读」：把标签原文、解析值、本地判定、供能比作为上下文；首次解读用固定请求模板，追问只发问题 |
 | 配料解读上下文 | `android/app/src/main/java/com/nutrilens/app/ai/IngredientAdvisorPrompt.kt` | `contextMessage(a, rawText)` + `interpretationRequest()` | 配料表解读：配料顺序、添加剂匹配结果作为上下文，要求不抛开剂量谈毒性、可指出本地误判 |
 
@@ -30,7 +30,7 @@
 | --- | --- | --- | --- |
 | 标签转录 | `ai/LabelVision.kt` | `LabelVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次识别整张包装：`product_name/manufacturer/standard_code/net_content/shelf_life/storage/has_nutrition/basis/nutrition[]/has_ingredients/ingredients_raw/ingredients[]/suspect[]/notes`。只转录不解读；支持多张照片合并成一份 |
 | 标签复核 | `ai/LabelVision.kt` | `LabelVision.recheckText(issues)`（`RECHECK_TIMEOUT_MS = 25s`） | 本地 `LabelCheck` 发现严重矛盾时，用低思考强度让模型复核一次 |
-| 餐食识别与评价（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次返回 `items[{name,category,confidence,evidence,volume_ml,tags}]` + `review` + `notes`（`tags` 为做法/加工属性白名单，供膳食结构引擎用）；**禁止任何营养/热量/份量数值**（克数、少/中/多一律不许）；能看出主要食材的复合菜拆成 2–4 个主要食材项；`category` 仅七类（主食/蛋白质/蔬菜/水果/奶饮/零食甜点/其他）；`review` 为 1–2 句整餐定性评价；水也要识别 |
+| 餐食识别与评价（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次返回 `items[{name,category,confidence,evidence,volume_ml,tags}]` + `review` + `notes`（`tags` 为做法/加工属性白名单，供膳食结构引擎用）；**禁止任何营养/热量/份量数值**（克数、少/中/多一律不许）；能看出主要食材的复合菜拆成 2–4 个主要食材项；`category` 仅七类（主食/蛋白质/蔬菜/水果/奶类/零食甜点/其他）；`review` 为 1–2 句整餐定性评价；水也要识别 |
 | 餐食识别与评价（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述；同样不输出任何营养或份量数值 |
 | 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 汇总当天各餐（食物名+分类）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 9 维膳食结构评估结果，作为点评依据），2–4 句定性；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。膳食结构评估本身在本地规则引擎完成，不调用模型、不产生提示词 |
 | 值不值得买 | `ai/ProductReview.kt` | `ProductReview.SYSTEM_PROMPT` + `userText(...)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 综合营养/配料/添加剂/执行标准/厂家，先给「值得买 / 一般 / 建议少买」+ 2–4 句理由，≤150 字 |
@@ -44,6 +44,7 @@
 | `RECOGNIZE_PRODUCT` | `recognize_product` | 统一标签识别 |
 | `RECOGNIZE_MEAL` | `recognize_meal` | 餐食照片/文字识别 |
 | `REVIEW_DAY` | `review_day` | 当天饮食总结（`REVIEW_MEAL` 常量保留用于历史用量记录，餐食流程已不再调用） |
+| `DIET_SCHOOL_SAMPLE` | `diet_school_sample` | 介绍页「按我常吃的生成一日样例」（`DietSchoolSample`；优先常吃食物 + 本土化替换） |
 | `REVIEW_PRODUCT` | `review_product` | 值不值得买 |
 | `CONSULT_*` / `TEST` | — | 咨询对话与设置页连通性测试 |
 
@@ -64,7 +65,7 @@
    （`LabelVisionTest`、`MealVisionTest`、`MealReviewTest`、`ProductRecordTest` 等）。
 2. **静态段不要放动态内容**（日期、用户名、本次记录），否则每条消息都会 miss 缓存。
 3. **餐食识别不加营养/份量数值字段**：餐食记录只保存「食物名 + 大致分类 + 定性评价」，不再接本地食物库换算营养（`MealLog`/`MealCatalog` 已从餐食链路移除，引擎 `MealLog` 保留但餐食不再使用）。
-4. **回答长度**：咨询 2–5 句 / ≤150 字；点评 2–4 句 / ≤120 字；综合解读 ≤150 字。改长要同时改界面预期。
+4. **回答长度**：咨询用自适应深度——简单题 2–4 句，结合个人情况 4–8 句，流派/原理/生活方式约 300–450 字；细枝末节进追问卡片。点评仍 2–4 句 / ≤120 字；产品「值不值得买」≤150 字。改长要同时改界面预期与 `AgentEvalTest`。
 5. **安全边界**：不诊断疾病、不给药物或剂量；涉及疾病建议咨询医生或注册营养师。所有健康结论附「仅供参考」。
 6. **权威来源**：只认梅奥诊所、默沙东、WHO、中国营养学会/膳食指南、国家卫健委、NHS、CDC、FDA、EFSA、JECFA；
    检索用 `site:` 限定，查不到就说「资料不足」，不编造链接。
@@ -97,3 +98,5 @@
 - 2026-11-05：新增本地膳食结构引擎 `engine/DietQuality`（9 维度 + 特定人群），`DayReviewInput.structureSummary` 把规则结果注入当天总结、`profile` 注入人群/饮食目标/忌口记忆让点评个性化（要求「对你意味着什么」+ 具体补法）；该引擎无提示词、纯本地计算。
 - 2026-11-05：`MealVision` 增加 `tags`（做法/加工属性白名单，映射 engine `FoodTag`），与名称关键词推断的标签合并后进入结构引擎，复合菜拆主要食材；饮食页主图改为膳食餐盘环形图。
 - 2026-11-04：新增 `lookup_standard` 工具；AgentPrompt 与 ProductReview 加入食品标准使用规则（讲区别与怎么挑，不评价品牌、不打分）。
+- 2026-11-08：咨询系统提示改为「全能营养健康顾问」身份；去掉「≤150 字」硬限，改为按问题复杂度自适应深度（简单短答 / 中等 4–8 句 / 流派与生活方式约 300–450 字）；明确饮食流派与健康生活方式能力，安全边界与追问卡片保留。
+- 2026-11-08：落地本地顾问知识库 `AdvisorKnowledgeLibrary`（后扩至约 35 条：14 流派 + 10 生活方式 + 3 指南 + 8 FAQ）与工具 `lookup_advisor_knowledge`；咨询动态 system 注入目录摘要；提示词要求谈流派/生活方式/指南/常见问答时先查库，不够再 `web_search`。

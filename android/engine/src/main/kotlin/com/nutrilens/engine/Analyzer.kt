@@ -239,15 +239,66 @@ object Analyzer {
         return DailyLimit(items, binding, servingSize, binding?.maxGrams, maxServings)
     }
 
-    private fun buildVerdict(warnings: List<Advisory>, ratioChecks: List<RatioCheck>, rowsCount: Int): Verdict {
+    /**
+     * GB 28050 对预包装食品强制标示的营养素（业内称「1+4」）。
+     * 缺项过多时剩余数据不足以支撑健康结论，只能说明信息不完整。
+     */
+    private val CORE_NUTRIENTS: List<Pair<String, String>> = listOf(
+        "energy" to "能量",
+        "protein" to "蛋白质",
+        "fat" to "脂肪",
+        "carb" to "碳水化合物",
+        "sodium" to "钠"
+    )
+
+    /** 返回强制标示项中未解析到数值的项目名称，保持 GB 28050 的列出顺序。 */
+    fun missingCoreNutrients(per100: Map<String, Double>): List<String> =
+        CORE_NUTRIENTS.filter { per100[it.first] == null }.map { it.second }
+
+    private fun buildVerdict(
+        warnings: List<Advisory>,
+        ratioChecks: List<RatioCheck>,
+        rowsCount: Int,
+        missingCore: List<String>
+    ): Verdict {
         // 判定只看绝对含量与食材性质，不看供能比：供能比高的天然食物（坚果、可可、主食）不该被判为"不健康"。
         val bad = warnings.count { it.severity == Severity.BAD }
         val warns = warnings.filter { it.severity == Severity.WARN }
-        if (rowsCount == 0) return Verdict("unknown", "无法评估", "未识别到有效营养数据。")
-        if (bad > 0) return Verdict("bad", "有需要特别注意的地方", "有 $bad 项指标确实偏高，注意频率和份量就好；偶尔吃一次不用有负担，整体饮食结构更重要。")
-        if (warns.size >= 2) return Verdict("warn", "适量就好", "有 ${warns.size} 项（${warns.joinToString("、") { it.name }}）偏高，适量吃、注意搭配即可。")
-        if (warns.size == 1) return Verdict("warn", "大体可以", "只有${warns.first().name}一项偏高，平时适量吃没问题，不用因此忌口。")
-        return Verdict("good", "比较均衡 ✅", "各项指标没有明显问题，可以正常吃。")
+        if (rowsCount == 0) {
+            return Verdict("unknown", "无法评估", "未识别到有效营养数据。", missingCore = missingCore)
+        }
+        // 强制标示项缺 2 项及以上：不给健康结论，避免只用个别指标就下「比较均衡」的判断。
+        if (missingCore.size >= 2) {
+            val read = CORE_NUTRIENTS.size - missingCore.size
+            return Verdict(
+                "unknown", "信息不完整",
+                "营养成分表缺少${missingCore.joinToString("、")}，GB 28050 强制标示的能量、蛋白质、脂肪、碳水化合物、钠只读到 $read 项，无法判断整体是否均衡。标签可能没读全，建议重拍或手动输入。",
+                missingCore = missingCore
+            )
+        }
+        // 只缺 1 项：仍按现有规则给结论，但标明基于部分数据。
+        val partial = missingCore.size == 1
+        val partialNote = if (partial) "（基于部分数据：未读到${missingCore.first()}，结论仅供参考。）" else ""
+        if (bad > 0) return Verdict(
+            "bad", "有需要特别注意的地方",
+            "有 $bad 项指标确实偏高，注意频率和份量就好；偶尔吃一次不用有负担，整体饮食结构更重要。$partialNote",
+            missingCore, partial
+        )
+        if (warns.size >= 2) return Verdict(
+            "warn", "适量就好",
+            "有 ${warns.size} 项（${warns.joinToString("、") { it.name }}）偏高，适量吃、注意搭配即可。$partialNote",
+            missingCore, partial
+        )
+        if (warns.size == 1) return Verdict(
+            "warn", "大体可以",
+            "只有${warns.first().name}一项偏高，平时适量吃没问题，不用因此忌口。$partialNote",
+            missingCore, partial
+        )
+        return Verdict(
+            "good", "比较均衡 ✅",
+            "各项指标没有明显问题，可以正常吃。$partialNote",
+            missingCore, partial
+        )
     }
 
     private fun buildSuggestions(
@@ -298,7 +349,8 @@ object Analyzer {
         val natural = naturalFoods(parsed)
         val warnings = buildWarnings(per100, energy, natural, hasAddedFatBlend(parsed))
         val dailyLimit = buildDailyLimit(per100, parsed)
-        val verdict = buildVerdict(warnings, energy.checks, nutrientRows.size)
+        val missingCore = missingCoreNutrients(per100)
+        val verdict = buildVerdict(warnings, energy.checks, nutrientRows.size, missingCore)
         val suggestions = buildSuggestions(warnings, energy.checks, dailyLimit, parsed)
 
         val parseWarnings = ArrayList<String>()

@@ -36,6 +36,15 @@ class SessionStatusTest {
     }
 
     @Test
+    fun record_advisorKnowledge() {
+        val s = SessionStatus()
+        s.record("lookup_advisor_knowledge", "查顾问知识库：生酮")
+        val n = s.note()
+        assertTrue(n.contains("已查顾问知识"))
+        assertTrue(n.contains("生酮"))
+    }
+
+    @Test
     fun clear_resets() {
         val s = SessionStatus()
         s.record("web_search", "糖 限量")

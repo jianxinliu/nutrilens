@@ -33,7 +33,12 @@ class AgentTools(
     /** 餐食记录（只读，用于 list_meals / get_day_diet）。 */
     private val mealDao: MealDao? = null,
     /** 饮水记录（只读，与餐食一起按日汇总）。 */
-    private val waterDao: WaterDao? = null
+    private val waterDao: WaterDao? = null,
+    /**
+     * 写操作（删除/改写记忆、写入标准）执行前请用户确认；返回 false 表示拒绝。
+     * 未提供该回调时一律按拒绝处理——工具结果里可能混入网页正文，不能让它直接改本地数据。
+     */
+    private val onConfirmWrite: (suspend (title: String, detail: String) -> Boolean)? = null
 ) {
 
     private val allSpecs: JSONArray = JSONArray()
@@ -61,6 +66,8 @@ class AgentTools(
             required = listOf("code", "title", "category", "scope", "key_points")))
         .put(fn("nutrient_reference", "查营养素参考值（GB 28050-2011 附录 A 的 NRV），用于换算 NRV% 或比较含量。",
             JSONObject().put("name", prop("string", "营养素名称，如 钠、膳食纤维、维生素C")), required = listOf("name")))
+        .put(fn("lookup_advisor_knowledge", "查本地营养顾问知识库：饮食流派（地中海/DASH/MIND/北欧/控碳/生酮/轻断食/素食/高蛋白/抗炎/低FODMAP/孕期等）、生活方式（睡眠/运动/久坐/屏幕睡眠/应酬/出差/压力/饮水/节律/习惯）、常见问答（早餐/夜宵/代餐/外卖/奶茶/蛋白粉/少油/血压与盐）、以及《中国居民膳食指南》要点。返回原理、适合谁、风险、怎么做与出处。谈这些话题必须先查再答；本地没有或要最新数值再联网。",
+            JSONObject().put("query", prop("string", "流派名、生活方式主题、指南关键词，如 生酮、地中海、轻断食、睡眠、控盐、膳食指南")), required = listOf("query")))
         .put(fn("save_memory", "把用户长期有效的信息记下来，以后回答和扫描提醒都会用到。只在用户明确说出自己的基本信息、疾病/忌口、饮食目标、过敏、饮食限制、家人情况，或反复关心同一个问题时调用；一次只记一条，内容用一句简短的中文陈述，不要把临时话题或一次性的食物记下来。",
             JSONObject()
                 .put("category", prop("string", "profile（年龄/性别/身高体重/职业/地区/家庭构成）、health（疾病/忌口）、goal（饮食目标）、knowledge（反复问的知识）、allergy（过敏与不耐受）、stage（孕期/哺乳/年龄阶段）、diet（素食/清真/口味）、family（家人）"))
@@ -83,7 +90,7 @@ class AgentTools(
             mealRangeProps()))
 
     /** 全量工具名（兼容旧调用方）。 */
-    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "nutrient_reference", "save_memory", "list_memories", "update_memory", "delete_memory", "list_consults", "get_consult", "save_standard", "list_meals", "get_day_diet")
+    val names: Set<String> = setOf("list_scans", "get_scan", "lookup_additive", "lookup_standard", "lookup_advisor_knowledge", "nutrient_reference", "save_memory", "list_memories", "update_memory", "delete_memory", "list_consults", "get_consult", "save_standard", "list_meals", "get_day_diet")
 
     /**
      * 不同用途只暴露真正可能用到的工具，减少工具定义占用的输入 token。
@@ -91,13 +98,14 @@ class AgentTools(
      */
     fun namesFor(purpose: String): Set<String> = when (purpose) {
         AiPurpose.CONSULT_NUTRITION -> setOf(
-            "nutrient_reference", "list_scans", "get_scan", "list_meals", "get_day_diet",
+            "nutrient_reference", "lookup_advisor_knowledge", "list_scans", "get_scan", "list_meals", "get_day_diet",
             "save_memory", "list_memories", "update_memory", "delete_memory"
         )
         AiPurpose.CONSULT_INGREDIENTS -> setOf("lookup_additive", "lookup_standard", "save_standard", "get_scan", "save_memory", "list_memories")
         AiPurpose.CONSULT_GENERAL -> setOf(
             "list_consults", "get_consult", "list_scans", "get_scan", "list_meals", "get_day_diet",
-            "lookup_additive", "lookup_standard", "save_standard", "nutrient_reference", "save_memory", "list_memories"
+            "lookup_additive", "lookup_standard", "save_standard", "lookup_advisor_knowledge",
+            "nutrient_reference", "save_memory", "list_memories"
         )
         else -> names
     }
@@ -121,6 +129,7 @@ class AgentTools(
             "get_scan" -> getScan(a.optLong("id", -1))
             "lookup_additive" -> lookupAdditive(a.optString("name"))
             "lookup_standard" -> lookupStandard(a.optString("query"))
+            "lookup_advisor_knowledge" -> lookupAdvisorKnowledge(a.optString("query"))
             "nutrient_reference" -> nutrientRef(a.optString("name"))
             "save_memory" -> saveMemory(a.optString("category"), a.optString("content"))
             "list_memories" -> listMemories()
@@ -225,18 +234,30 @@ class AgentTools(
         return all.joinToString("\n") { "#${it.id} [${com.nutrilens.engine.MemoryCategory.label(it.category)}] ${it.content}（共 ${it.mentions} 次）" }
     }
 
+    /** 写操作统一在这里过确认；未配置回调按拒绝处理。 */
+    private suspend fun confirmWrite(title: String, detail: String): Boolean =
+        onConfirmWrite?.invoke(title, detail) ?: false
+
     private suspend fun updateMemory(id: Long, content: String): String {
         val repo = memoryRepo ?: return "当前没有可用的记忆存储。"
         val text = content.trim()
         if (text.isBlank()) return "内容为空，未修改。"
-        if (repo.allActive().none { it.id == id }) return "没有找到 #$id，先用 list_memories 查一下编号。"
+        val old = repo.allActive().firstOrNull { it.id == id }
+            ?: return "没有找到 #$id，先用 list_memories 查一下编号。"
+        if (!confirmWrite("修改记忆 #$id", "原：「${old.content.take(60)}」\n新：「${text.take(60)}」")) {
+            return "用户没有确认修改，#$id 保持原样。"
+        }
         repo.updateContent(id, text.take(120))
         return "已更新 #$id。"
     }
 
     private suspend fun deleteMemory(id: Long): String {
         val repo = memoryRepo ?: return "当前没有可用的记忆存储。"
-        if (repo.allActive().none { it.id == id }) return "没有找到 #$id，先用 list_memories 查一下编号。"
+        val entry = repo.allActive().firstOrNull { it.id == id }
+            ?: return "没有找到 #$id，先用 list_memories 查一下编号。"
+        if (!confirmWrite("删除记忆 #$id", "「${entry.content.take(80)}」\n删除后无法恢复。")) {
+            return "用户没有确认删除，#$id 仍在。"
+        }
         repo.delete(id)
         return "已删除 #$id。"
     }
@@ -314,6 +335,9 @@ class AgentTools(
         if (title.isBlank() || scope.isBlank() || category.isBlank()) {
             return "标题、品类、适用范围都需要填写。"
         }
+        if (!confirmWrite("写入本地标准库", "$code $title\n写入后会像内置条目一样在「食品标准百科」里展示。")) {
+            return "用户没有确认写入，标准库未改动。"
+        }
         fun list(key: String) = a.optString(key).split("；", ";", "\n")
             .map { it.trim() }.filter { it.isNotEmpty() }
         dao.insert(
@@ -357,6 +381,15 @@ class AgentTools(
                 }
             })
         }
+    }
+
+    private fun lookupAdvisorKnowledge(q: String): String {
+        if (q.isBlank()) return "请提供流派名、生活方式主题或指南关键词，例如：生酮、地中海、轻断食、睡眠、控盐、膳食指南。"
+        val hits = com.nutrilens.engine.AdvisorKnowledgeLibrary.search(q, limit = 3)
+        if (hits.isEmpty()) {
+            return "本地顾问知识库未收录「$q」。可换关键词再查；若涉及最新限量或本库没有的专题，再用 web_search 限定权威站点核对。"
+        }
+        return com.nutrilens.engine.AdvisorKnowledgeLibrary.formatHits(hits)
     }
 
     private fun nutrientRef(q: String): String {

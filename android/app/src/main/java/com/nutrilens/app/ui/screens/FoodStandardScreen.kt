@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.SecondaryButton
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.theme.Radius
@@ -96,19 +99,10 @@ fun FoodStandardScreen(
             FoodStandardLibrary.byCode(initialCode)?.code?.let { expandedCode = it; query = it }
         }
     }
-    var autoTriedFor by remember { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(query, results.size, lookupLoading) {
-        val q = query.trim()
-        if (onLookupMissing != null && q.length >= 2 && results.isEmpty() && !lookupLoading && autoTriedFor != q) {
-            kotlinx.coroutines.delay(600)
-            if (query.trim() == q && FoodStandardLibrary.search(q, limit = 1).isEmpty()) {
-                autoTriedFor = q
-                onLookupMissing(q)
-            }
-        }
-    }
+    // 联网补库会产生费用，只在用户明确点击时发起，输入过程中不自动调用
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 键盘弹出时按 IME 高度留白，搜索结果不会被输入法挡住
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         AppTopBar(title = "食品标准百科", onBack = onBack)
 
         OutlinedTextField(
@@ -216,11 +210,15 @@ fun FoodStandardScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (onLookupMissing != null) {
+                            SecondaryButton(
+                                text = "用 AI 联网补充",
+                                onClick = { onLookupMissing(query.trim()) },
+                                icon = Icons.Filled.AutoAwesome
+                            )
                             Text(
-                                "用 AI 联网补充 ›",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.clickable { onLookupMissing(query.trim()) }
+                                "会调用你配置的 AI 服务商，可能产生费用。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
                             Text(

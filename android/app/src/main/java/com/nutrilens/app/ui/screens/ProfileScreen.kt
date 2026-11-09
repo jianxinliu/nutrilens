@@ -146,7 +146,7 @@ fun ProfileScreen(
             AppDivider()
             SettingRow(
                 title = "从备份恢复",
-                subtitle = "选择之前导出的 zip，记录与记忆会追加进来",
+                subtitle = "选择之前导出的 zip，记录与记忆会追加进来，设置按备份恢复",
                 icon = Icons.Filled.CloudUpload,
                 onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 showChevron = false
@@ -193,7 +193,7 @@ fun ProfileScreen(
                 Text(
                     (if (lastBackupAt > 0)
                         "增量备份只包含上次备份之后新增的记录和记忆，文件更小、更快。\n\n"
-                    else "会打包全部记录、记忆、标签照片和 AI/外观设置（不含 API Key），之后可改为增量备份。\n\n") +
+                    else "会打包全部记录、记忆、标签照片，以及 AI、外观、记忆开关、饮水杯量、饮食模式与自定义食品标准（不含 API Key），之后可改为增量备份。\n\n") +
                         "默认保存到系统「下载/NutriLens」文件夹，不需要选择位置；如需存到别处，点「另存为…」。"
                 )
             },

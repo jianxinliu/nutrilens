@@ -27,3 +27,6 @@ android/keystore/
 # Kotlin 编译中间产物（engine 模块的 bin/）
 android/engine/bin/
 android/dev.properties
+
+# 子 agent 的临时 worktree（里面是一份完整检出，别被 git add -A 误收）
+.claude/worktrees/

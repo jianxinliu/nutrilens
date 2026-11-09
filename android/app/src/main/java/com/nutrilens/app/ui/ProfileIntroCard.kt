@@ -19,6 +19,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,8 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nutrilens.app.ui.theme.Muted
-import com.nutrilens.app.ui.theme.Teal700
+import com.nutrilens.app.ui.theme.extraColors
 
 /**
  * 首次进入咨询时的「认识你」卡片。
@@ -66,31 +66,34 @@ fun ProfileIntroCard(
     val answers = remember { mutableStateMapOf<String, MutableSet<String>>() }
     var expanded by remember { mutableStateOf(true) }
 
+    // 颜色全部取自主题，深色模式下不会变成一块亮卡
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
-        border = BorderStroke(1.dp, Color(0xFF99F6E4)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.extraColors.brandSoft),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Row {
                 Column(Modifier.weight(1f)) {
-                    Text("先认识一下你？", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Teal700)
+                    Text("先认识一下你？", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = accent)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "告诉我几件小事，之后给建议就不用再问年龄、忌口这些啦。都可以跳过，答案只存在这台手机上。",
-                        fontSize = 12.sp, color = Muted, lineHeight = 18.sp
+                        fontSize = 12.sp, color = muted, lineHeight = 18.sp
                     )
                 }
             }
             Spacer(Modifier.height(10.dp))
             TextButton(onClick = { expanded = !expanded }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                Text(if (expanded) "收起" else "展开填写（5 个问题）", fontSize = 12.sp, color = Teal700)
+                Text(if (expanded) "收起" else "展开填写（5 个问题）", fontSize = 12.sp, color = accent)
             }
             if (expanded) {
                 INTRO_QUESTIONS.forEach { q ->
                     Spacer(Modifier.height(10.dp))
-                    Text(q.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF134E4A))
+                    Text(q.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         q.options.forEach { opt ->
@@ -113,8 +116,8 @@ fun ProfileIntroCard(
                                 },
                                 label = { Text(opt, fontSize = 12.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Teal700,
-                                    selectedLabelColor = Color.White
+                                    selectedContainerColor = accent,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             )
                         }
@@ -126,16 +129,16 @@ fun ProfileIntroCard(
                         onClick = {
                             onSave(answers.mapValues { (_, v) -> v.joinToString("、") })
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Teal700),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) { Text("记下来") }
                     Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = onDismiss) { Text("以后再说", color = Muted, fontSize = 13.sp) }
+                    TextButton(onClick = onDismiss) { Text("以后再说", color = muted, fontSize = 13.sp) }
                 }
             } else {
                 TextButton(onClick = onDismiss, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("以后再说", color = Muted, fontSize = 12.sp)
+                    Text("以后再说", color = muted, fontSize = 12.sp)
                 }
             }
         }

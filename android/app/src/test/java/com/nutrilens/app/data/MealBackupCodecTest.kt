@@ -71,6 +71,30 @@ class MealBackupCodecTest {
     }
 
     @Test
+    fun multiImageEncodesFirstAsImageAndRestAsArray() {
+        val encoded = MealBackupCodec.encode(sample, listOf("meal_1.jpg", "meal_2.jpg"))
+
+        assertEquals(true, encoded.contains("\"image\":\"meal_1.jpg\""))
+        assertEquals(true, encoded.contains("\"images\":[\"meal_1.jpg\",\"meal_2.jpg\"]"))
+    }
+
+    @Test
+    fun singleImageOmitsArray() {
+        val encoded = MealBackupCodec.encode(sample, listOf("meal_1.jpg"))
+
+        assertEquals(true, encoded.contains("\"image\":\"meal_1.jpg\""))
+        assertEquals(false, encoded.contains("\"images\""))
+    }
+
+    @Test
+    fun blankImageNamesAreDropped() {
+        val encoded = MealBackupCodec.encode(sample, listOf("", "  ", "meal_1.jpg"))
+
+        assertEquals(true, encoded.contains("\"image\":\"meal_1.jpg\""))
+        assertEquals(false, encoded.contains("\"images\""))
+    }
+
+    @Test
     fun nonObjectJsonThrows() {
         assertThrows(IllegalArgumentException::class.java) {
             MealBackupCodec.decode("[]", null)

@@ -47,8 +47,8 @@ object Radius {
 object Sizes {
     /** 底部导航栏高度 */
     val tabBar = 64.dp
-    /** 图标触控最小区域 */
-    val touch = 44.dp
+    /** 图标触控最小区域：48dp 是 Material 的可点最小尺寸 */
+    val touch = 48.dp
     /** 列表行最小高度 */
     val rowMin = 56.dp
     /** 主按钮高度 */

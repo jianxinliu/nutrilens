@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.AiPurpose
@@ -306,8 +308,15 @@ private fun DailyChart(days: List<Pair<String, Double>>) {
     val max = days.maxOf { it.second }.takeIf { it > 0 } ?: 1.0
     SectionHeader("近 14 天费用")
     AppCard {
+        // 柱形本身读屏读不出，补一句汇总
         Row(
-            Modifier.fillMaxWidth().height(110.dp),
+            Modifier
+                .fillMaxWidth()
+                .height(110.dp)
+                .semantics {
+                    contentDescription = "近 14 天费用，最高 ${formatYuan(days.maxOf { it.second })}，" +
+                        "最近一天 ${formatYuan(days.last().second)}"
+                },
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.Bottom
         ) {

@@ -87,7 +87,7 @@ class MealDietQueryTest {
             as MealDietQuery.ResolveResult.Ok).window
         val meals = listOf(
             meal(1, "午餐", dayStart(2026, 11, 5) + 12 * 3600_000L, MealFoodEntry("米饭", "主食")),
-            meal(2, "早餐", dayStart(2026, 11, 6) + 8 * 3600_000L, MealFoodEntry("牛奶", "奶饮"))
+            meal(2, "早餐", dayStart(2026, 11, 6) + 8 * 3600_000L, MealFoodEntry("牛奶", "奶类"))
         )
         val water = mapOf("2026-11-05" to 500)
         val text = MealDietQuery.formatList(w, meals, water)
@@ -98,7 +98,7 @@ class MealDietQueryTest {
         assertTrue(text.contains("米饭（主食）"))
         assertTrue(text.contains("饮水约 500 ml"))
         assertTrue(text.contains("— 2026-11-06 —"))
-        assertTrue(text.contains("牛奶（奶饮）"))
+        assertTrue(text.contains("牛奶（奶类）"))
     }
 
     @Test

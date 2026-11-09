@@ -32,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import com.nutrilens.app.data.ScanSessions
 import com.nutrilens.app.ui.ScanThumbnail
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.DestructiveConfirmDialog
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.StatusBadge
@@ -65,9 +68,13 @@ fun HistoryScreen(
     onAskSession: ((List<HistoryEntity>) -> Unit)? = null
 ) {
     var showConfirm by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<HistoryEntity?>(null) }
     val sessions = remember(items) { ScanSessions.group(items) }
-    var collapsed by remember { mutableStateOf(setOf<Long>()) }
-    var initialized by remember { mutableStateOf(false) }
+    // 切到别的 tab 再回来仍保留展开状态，不再退回「只展开最新两组」
+    var collapsed by rememberSaveable(
+        stateSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(emptySet<Long>()) }
+    var initialized by rememberSaveable { mutableStateOf(false) }
     if (!initialized && sessions.isNotEmpty()) {
         collapsed = sessions.drop(2).map { it.key }.toSet(); initialized = true
     }
@@ -120,12 +127,22 @@ fun HistoryScreen(
                     }
                     if (open) {
                         items(s.items, key = { it.id }) { item ->
-                            HistoryCard(item = item, onOpen = { onOpen(item) }, onDelete = { onDelete(item) })
+                            HistoryCard(item = item, onOpen = { onOpen(item) }, onDelete = { pendingDelete = item })
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { item ->
+        DestructiveConfirmDialog(
+            title = "删除这条记录？",
+            text = "「" + item.title.ifBlank { if (item.isIngredients) "配料表" else "食品" } + "」的识别结果会一并删除，无法恢复。",
+            confirmText = "删除",
+            onConfirm = { onDelete(item) },
+            onDismiss = { pendingDelete = null }
+        )
     }
 
     if (showConfirm) {
@@ -210,16 +227,17 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(Spacing.xxs))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (item.verdictTitle.isNotBlank()) {
-                        StatusBadge(text = item.verdictTitle, tone = tone)
-                        Spacer(Modifier.width(Spacing.sm))
-                    }
-                    Text(
-                        formatTime(item.createdAt),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                // 时间单独占一行：与状态徽标同排时宽度不够会被挤成竖排
+                Text(
+                    formatTime(item.createdAt),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (item.verdictTitle.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    StatusBadge(text = item.verdictTitle, tone = tone)
                 }
                 Spacer(Modifier.height(Spacing.xxs))
                 Text(

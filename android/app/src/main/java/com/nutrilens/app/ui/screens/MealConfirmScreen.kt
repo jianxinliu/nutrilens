@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,20 +63,28 @@ fun MealConfirmScreen(
 ) {
     val draft by vm.mealDraft.collectAsStateWithLifecycle()
     var showTimePicker by remember { mutableStateOf(false) }
+    val current = draft
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
+    // 键盘弹出时按 IME 高度留白，避免底部保存按钮被挡住
+    Column(Modifier.fillMaxSize().imePadding()) {
         AppTopBar(
             title = if (draft?.editingMealId != null) "编辑餐食" else "确认餐食",
             subtitle = if (draft?.editingMealId != null) "改完保存即可" else "看看 AI 记的对不对",
             onBack = onBack
         )
-        val current = draft
         if (current == null) {
             AppCard(modifier = Modifier.padding(horizontal = Spacing.screenH)) {
                 Text("暂时没有待确认的餐食", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             return@Column
         }
+        // 内容区可滚动，保存按钮固定在底部：食物再多也不用滚到最后才能保存
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = Spacing.lg)
+        ) {
         Column(Modifier.padding(horizontal = Spacing.screenH), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             current.imagePath?.let { ScanImagePreview(path = it) }
 
@@ -84,7 +94,7 @@ fun MealConfirmScreen(
                     Spacer(Modifier.height(Spacing.xs))
                     Text(current.review, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(Spacing.xs))
-                    Text("由 AI 看图识别，仅供参考", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    com.nutrilens.app.ui.components.TrustNote(origin = current.origin)
                 }
             }
 
@@ -106,7 +116,18 @@ fun MealConfirmScreen(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { showTimePicker = true }) {
-                        Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(java.util.Date(current.mealTime)))
+                        Text(mealTimeLabel(current.mealTime))
+                    }
+                }
+                // 凌晨补记昨天、前天的餐也要能落账
+                Spacer(Modifier.height(Spacing.xxs))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    listOf(0 to "今天", 1 to "昨天", 2 to "前天").forEach { (daysAgo, label) ->
+                        FilterChip(
+                            selected = daysAgoOf(current.mealTime) == daysAgo,
+                            onClick = { vm.setMealDateDaysAgo(daysAgo) },
+                            label = { Text(label) }
+                        )
                     }
                 }
             }
@@ -182,7 +203,7 @@ fun MealConfirmScreen(
             val draftNames = current.foods.map { it.name }.toSet()
             val quickFoods = frequentFoods.filter { it.name !in draftNames }.take(12)
             if (quickFoods.isNotEmpty()) {
-                var frequentExpanded by remember { mutableStateOf(false) }
+                var frequentExpanded by rememberSaveable { mutableStateOf(false) }
                 AppCard {
                     Row(
                         Modifier.fillMaxWidth().clickable { frequentExpanded = !frequentExpanded },
@@ -222,13 +243,42 @@ fun MealConfirmScreen(
             }
 
             AddFoodCard(onAdd = { name, category -> vm.addMealFood(name, category) })
+        }
+        }
 
+        Column(Modifier.padding(horizontal = Spacing.screenH, vertical = Spacing.sm)) {
             PrimaryButton(
                 text = if (current.editingMealId != null) "保存修改" else "保存到今日记录",
                 onClick = vm::saveMeal,
                 enabled = current.foods.any { it.name.isNotBlank() }
             )
         }
+    }
+}
+
+/** 距今天多少天：0=今天，1=昨天……超过 6 天返回 null（不参与「今天/昨天/前天」的选中）。 */
+private fun daysAgoOf(ts: Long): Int? {
+    val target = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+    val cursor = java.util.Calendar.getInstance()
+    repeat(7) { daysAgo ->
+        if (sameDay(cursor, target)) return daysAgo
+        cursor.add(java.util.Calendar.DAY_OF_YEAR, -1)
+    }
+    return null
+}
+
+private fun sameDay(a: java.util.Calendar, b: java.util.Calendar): Boolean =
+    a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
+        a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+
+/** 时间按钮文案带上日期，避免用户以为只改了时分。 */
+private fun mealTimeLabel(ts: Long): String {
+    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(java.util.Date(ts))
+    return when (daysAgoOf(ts)) {
+        0 -> "今天 $time"
+        1 -> "昨天 $time"
+        2 -> "前天 $time"
+        else -> java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(ts))
     }
 }
 

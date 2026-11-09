@@ -93,7 +93,7 @@ class MealDayStatsTest {
 
     @Test
     fun entityTagsFlowIntoStructureReport() {
-        val meals = listOf(
+        val singleFried = listOf(
             meal(
                 1, "午餐", listOf(
                     MealFoodEntry("自制鸡腿", "蛋白质", setOf("fried")),
@@ -101,9 +101,21 @@ class MealDayStatsTest {
                 )
             )
         )
+        // 实体 tags 能流入结构评估；单次炸只 INFO
+        val info = MealDayStats.compute(singleFried).report.dimensions
+            .first { it.id == DietQuality.ID_OIL_SALT }
+        assertTrue(info.status == com.nutrilens.engine.DietStatus.INFO)
 
-        val report = MealDayStats.compute(meals).report
-        val oilSalt = report.dimensions.first { it.id == DietQuality.ID_OIL_SALT }
-        assertTrue(oilSalt.status == com.nutrilens.engine.DietStatus.WARN)
+        val friedAndPickled = listOf(
+            meal(
+                2, "午餐", listOf(
+                    MealFoodEntry("自制鸡腿", "蛋白质", setOf("fried")),
+                    MealFoodEntry("榨菜", "蔬菜", setOf("pickled_salted"))
+                )
+            )
+        )
+        val warn = MealDayStats.compute(friedAndPickled).report.dimensions
+            .first { it.id == DietQuality.ID_OIL_SALT }
+        assertTrue(warn.status == com.nutrilens.engine.DietStatus.WARN)
     }
 }

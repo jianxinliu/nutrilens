@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,6 +89,8 @@ fun IngredientResultScreen(
     source: RecognitionSource? = null,
     memoryAlerts: List<MemoryAlert> = emptyList(),
     onBack: () -> Unit,
+    onRetake: () -> Unit = {},
+    onManualInput: () -> Unit = {},
     onOpenLibrary: () -> Unit,
     onOpenAdditive: (String) -> Unit = {},
     aiConfigured: Boolean = false,
@@ -109,7 +113,20 @@ fun IngredientResultScreen(
                 EmptyState(
                     icon = Icons.Filled.Search,
                     title = "还没有配料表识别结果",
-                    subtitle = "请拍摄配料表，或从相册选择照片。"
+                    subtitle = if (aiConfigured) "请拍摄配料表，或从相册选择照片。"
+                    else "AI 还没有配置好，无法看图识别。",
+                    action = {
+                        Column(
+                            modifier = Modifier.width(220.dp),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            PrimaryButton("重新拍照", onRetake, icon = Icons.Filled.PhotoCamera)
+                            SecondaryButton("手动输入配料表", onManualInput)
+                            if (!aiConfigured) {
+                                SecondaryButton("去配置 AI", onOpenSettings, icon = Icons.Filled.Settings)
+                            }
+                        }
+                    }
                 )
             }
             return@Column
@@ -125,7 +142,7 @@ fun IngredientResultScreen(
             if (imagePath != null) item { ScanImagePreview(imagePath) }
             source?.let { src -> item { SourceNote(src) } }
 
-            item { IngredientVerdictCard(analysis) }
+            item { IngredientVerdictCard(analysis, source?.origin) }
             if (memoryAlerts.isNotEmpty()) item { MemoryAlertCard(memoryAlerts) }
             if (analysis.insights.flags.isNotEmpty()) item { JudgeCard(analysis.insights) }
             item { IngredientAiCard(aiConfigured, onOpenAi, onOpenSettings) }
@@ -175,7 +192,7 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 // ── 结论卡 ────────────────────────────────────────────────
 
 @Composable
-private fun IngredientVerdictCard(a: IngredientAnalysis) {
+private fun IngredientVerdictCard(a: IngredientAnalysis, origin: com.nutrilens.app.vm.TrustOrigin?) {
     val i = a.insights
     val tone = levelTone(i.level)
     AppCard(containerColor = toneContainer(tone), border = false) {
@@ -188,6 +205,10 @@ private fun IngredientVerdictCard(a: IngredientAnalysis) {
             )
         }
         Spacer(Modifier.height(Spacing.xs))
+        if (origin != null) {
+            com.nutrilens.app.ui.components.TrustBadge(origin)
+            Spacer(Modifier.height(Spacing.xs))
+        }
         Text(i.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         if (i.allergens.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.sm))

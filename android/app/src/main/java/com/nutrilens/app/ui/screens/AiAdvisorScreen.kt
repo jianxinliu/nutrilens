@@ -338,12 +338,13 @@ private fun AiAdvisorContent(
         }
 
         if (ai.messages.none { !it.hidden } && !ai.loading && ai.error == null) {
+            // 可滚动：小屏或大字号下，开场问题与「认识你」卡片够得到底部
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.screenH),
-                verticalArrangement = Arrangement.Center,
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screenH, vertical = Spacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -613,6 +614,15 @@ private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
         if (a.sources.isNotEmpty() && !a.live) {
             Spacer(Modifier.height(Spacing.sm))
             SourceList(a.sources)
+        }
+        // 每条回答都带上来源与免责，避免往下翻时看不到顶部说明
+        if (!a.live && a.content.isNotBlank()) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                "AI 生成 · 仅供参考，不替代专业诊疗",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

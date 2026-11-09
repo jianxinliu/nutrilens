@@ -107,6 +107,8 @@ object Backup {
         val images: Int = 0,
         val consults: Int = 0,
         val water: Int = 0,
+        /** 恢复的自定义食品标准条数。 */
+        val customStandards: Int = 0,
         /** 因内容已存在而跳过的识别记录条数。 */
         val skippedHistory: Int = 0,
         /** 因内容已存在而跳过的餐食条数。 */
@@ -124,6 +126,7 @@ object Backup {
         consultDao: ConsultSessionDao,
         waterDao: WaterDao,
         settings: SettingsRepository,
+        customStandardDao: CustomStandardDao,
         includeApiKey: Boolean,
         since: Long = 0L
     ): ExportData {
@@ -152,11 +155,17 @@ object Backup {
                 put("kind", h.kind)
                 put("subtitle", h.subtitle)
                 put("isSample", h.isSample)
-                val path = h.imagePath
-                if (path != null && File(path).isFile) {
-                    val name = File(path).name
-                    put("image", name)
-                    imageEntries[name] = File(path)
+                put("source", h.source)
+                val names = ImagePaths.parse(h.imagePath).mapNotNull { path ->
+                    val file = File(path)
+                    if (!file.isFile) return@mapNotNull null
+                    val name = file.name
+                    imageEntries[name] = file
+                    name
+                }
+                if (names.isNotEmpty()) {
+                    put("image", names.first())
+                    if (names.size > 1) put("images", JSONArray(names))
                 }
             })
         }
@@ -172,11 +181,14 @@ object Backup {
             })
         }
         meals.forEach { meal ->
-            val path = meal.imagePath
-            val imageName = if (path != null && File(path).isFile) {
-                File(path).name.also { imageEntries[it] = File(path) }
-            } else null
-            mealArr.put(JSONObject(MealBackupCodec.encode(meal, imageName)))
+            val names = ImagePaths.parse(meal.imagePath).mapNotNull { path ->
+                val file = File(path)
+                if (!file.isFile) return@mapNotNull null
+                val name = file.name
+                imageEntries[name] = file
+                name
+            }
+            mealArr.put(JSONObject(MealBackupCodec.encode(meal, names)))
         }
         val consultArr = JSONArray()
         consults.forEach { c ->
@@ -211,6 +223,27 @@ object Backup {
             if (includeApiKey) put("apiKey", cfg.apiKey)
             put("themeMode", settings.themeModeFlow.first())
             put("fontSize", settings.fontSizeFlow.first())
+            // 本地偏好：不带上这些，换机恢复后会出现「记忆回来了但记忆开关还是关的」
+            put("memoryEnabled", settings.memoryEnabledFlow.first())
+            put("waterCupMl", settings.waterCupMlFlow.first())
+            put("dietSchoolId", settings.dietSchoolIdFlow.first())
+        }
+        val standardArr = JSONArray()
+        customStandardDao.all().forEach { c ->
+            standardArr.put(JSONObject().apply {
+                put("code", c.code)
+                put("year", c.year)
+                put("title", c.title)
+                put("category", c.category)
+                put("kind", c.kind)
+                put("scope", c.scope)
+                put("keyPointsJson", c.keyPointsJson)
+                put("grades", c.grades)
+                put("howToPick", c.howToPick)
+                put("relatedJson", c.relatedJson)
+                put("sourcesJson", c.sourcesJson)
+                put("createdAt", c.createdAt)
+            })
         }
         val root = JSONObject().apply {
             put("format", FORMAT)
@@ -224,6 +257,7 @@ object Backup {
             put("water", waterArr)
             put("memories", memoryArr)
             put("settings", settingsObj)
+            put("customStandards", standardArr)
         }
 
         return ExportData(
@@ -313,7 +347,8 @@ object Backup {
         mealDao: MealDao,
         consultDao: ConsultSessionDao,
         waterDao: WaterDao,
-        settings: SettingsRepository
+        settings: SettingsRepository,
+        customStandardDao: CustomStandardDao
     ): Stats {
         val tempDir = File(context.cacheDir, "backup-import-${System.currentTimeMillis()}")
         return try {
@@ -325,7 +360,8 @@ object Backup {
                 mealDao = mealDao,
                 consultDao = consultDao,
                 waterDao = waterDao,
-                settings = settings
+                settings = settings,
+                customStandardDao = customStandardDao
             )
         } finally {
             tempDir.deleteRecursively()
@@ -340,7 +376,8 @@ object Backup {
         mealDao: MealDao,
         consultDao: ConsultSessionDao,
         waterDao: WaterDao,
-        settings: SettingsRepository
+        settings: SettingsRepository,
+        customStandardDao: CustomStandardDao
     ): Stats {
         val obj = JSONObject(archive.rootJson)
         require(obj.optString("format") == FORMAT) { "不是本应用的备份文件" }
@@ -367,6 +404,7 @@ object Backup {
         var historyCount = 0
         var skippedHistory = 0
         var imageCount = 0
+        var standardCount = 0
         val existingHistoryKeys = historyDao.all().mapTo(mutableSetOf(), BackupDedupe::historyKey)
         obj.optJSONArray("history")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -380,9 +418,9 @@ object Backup {
                     skippedHistory++
                     continue
                 }
-                val imgName = o.optString("image").takeIf { it.isNotBlank() }
-                val restored = restoreImage(imgName, "scans")
-                if (restored != null) imageCount++
+                val names = backupImageNames(o)
+                val restoredPaths = names.mapNotNull { restoreImage(it, "scans") }
+                imageCount += restoredPaths.size
                 historyDao.insert(
                     HistoryEntity(
                         createdAt = createdAt,
@@ -394,10 +432,11 @@ object Backup {
                         energyKJ = o.optInt("energyKJ"),
                         sodiumMg = o.optInt("sodiumMg"),
                         sugarG = o.optDouble("sugarG", 0.0),
-                        imagePath = restored,
+                        imagePath = ImagePaths.join(restoredPaths),
                         kind = kind,
                         subtitle = o.optString("subtitle"),
-                        isSample = isSampleFlag(o.opt("isSample"))
+                        isSample = isSampleFlag(o.opt("isSample")),
+                        source = o.optString("source")
                     )
                 )
                 historyCount++
@@ -409,16 +448,19 @@ object Backup {
         obj.optJSONArray("meals")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val restored = restoreImage(o.optString("image").takeIf { it.isNotBlank() }, "meals")
-                val meal = runCatching { MealBackupCodec.decode(o.toString(), restored) }.getOrNull() ?: continue
+                val names = backupImageNames(o)
+                val restoredPaths = names.mapNotNull { restoreImage(it, "meals") }
+                val meal = runCatching {
+                    MealBackupCodec.decode(o.toString(), ImagePaths.join(restoredPaths))
+                }.getOrNull() ?: continue
                 val key = BackupDedupe.mealKey(meal)
                 if (!existingMealKeys.add(key)) {
                     skippedMeals++
                     // 跳过时不要留下刚写出的孤立图片
-                    if (restored != null) runCatching { File(restored).delete() }
+                    restoredPaths.forEach { p -> runCatching { File(p).delete() } }
                     continue
                 }
-                if (restored != null) imageCount++
+                imageCount += restoredPaths.size
                 mealDao.insert(meal)
                 mealCount++
             }
@@ -536,6 +578,35 @@ object Backup {
             )
             s.optString("themeMode").takeIf { it.isNotBlank() }?.let { settings.setThemeMode(it) }
             s.optString("fontSize").takeIf { it.isNotBlank() }?.let { settings.setFontSize(it) }
+            // 旧备份没有这几项，缺失时保留本机设置，不要覆盖成默认值
+            if (s.has("memoryEnabled")) settings.setMemoryEnabled(s.optBoolean("memoryEnabled"))
+            if (s.has("waterCupMl")) s.optInt("waterCupMl").takeIf { it > 0 }?.let { settings.setWaterCupMl(it) }
+            s.optString("dietSchoolId").takeIf { it.isNotBlank() }?.let { settings.setDietSchoolId(it) }
+        }
+        obj.optJSONArray("customStandards")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val code = o.optString("code").takeIf { it.isNotBlank() } ?: continue
+                val title = o.optString("title")
+                if (title.isBlank()) continue
+                customStandardDao.insert(
+                    CustomStandardEntity(
+                        code = code,
+                        year = o.optString("year"),
+                        title = title,
+                        category = o.optString("category"),
+                        kind = o.optString("kind", "国家标准"),
+                        scope = o.optString("scope"),
+                        keyPointsJson = o.optString("keyPointsJson", "[]"),
+                        grades = o.optString("grades"),
+                        howToPick = o.optString("howToPick"),
+                        relatedJson = o.optString("relatedJson", "[]"),
+                        sourcesJson = o.optString("sourcesJson", "[]"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+                standardCount++
+            }
         }
         return Stats(
             history = historyCount,
@@ -544,6 +615,7 @@ object Backup {
             images = imageCount,
             consults = consultCount,
             water = waterCount,
+            customStandards = standardCount,
             skippedHistory = skippedHistory,
             skippedMeals = skippedMeals,
             skippedMemories = skippedMemories,
@@ -577,12 +649,12 @@ object Backup {
     ): PurgeResult {
         val histories = historyDao.all()
         val historyDupes = BackupDedupe.duplicateHistoryIds(histories).toSet()
-        val historyPaths = histories.mapNotNull { if (it.id in historyDupes) it.imagePath else null }
+        val historyPaths = histories.filter { it.id in historyDupes }.flatMap { ImagePaths.parse(it.imagePath) }
         historyDupes.forEach { historyDao.deleteById(it) }
 
         val meals = mealDao.all()
         val mealDupes = BackupDedupe.duplicateMealIds(meals).toSet()
-        val mealPaths = meals.mapNotNull { if (it.id in mealDupes) it.imagePath else null }
+        val mealPaths = meals.filter { it.id in mealDupes }.flatMap { ImagePaths.parse(it.imagePath) }
         mealDupes.forEach { mealDao.deleteById(it) }
 
         val memoryDupes = BackupDedupe.duplicateMemoryIds(memoryDao.all())
@@ -603,6 +675,18 @@ object Backup {
             imagePaths = (historyPaths + mealPaths).filter { it.isNotBlank() }
         )
     }
+}
+
+/** 备份里单图用 image，多图用 images 数组；二者并存时合并去重，保留顺序。 */
+private fun backupImageNames(o: JSONObject): List<String> {
+    val out = LinkedHashSet<String>()
+    o.optString("image").takeIf { it.isNotBlank() }?.let { out += it }
+    o.optJSONArray("images")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            arr.optString(i).takeIf { it.isNotBlank() }?.let { out += it }
+        }
+    }
+    return out.toList()
 }
 
 /** 导出写的是布尔值，旧备份可能没有该字段；兼容布尔与数字两种写法。 */

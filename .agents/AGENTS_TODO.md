@@ -2,6 +2,26 @@
 
 按用户消息追加；做完勾掉。避免漏需求。
 
+## 进行中（2026-11-08，饮食流派偏好）
+
+用户原话：饮食页可选流派（如地中海）；记饮食时按所选流派给提醒；介绍页用知识库；按常吃食物生成一日样例；本土化（橄榄油→菜籽油/茶油等）。
+
+- [x] 对齐入口/范围/提醒/介绍页/样例/本土化
+- [x] 引擎 `DietSchoolFit` + 单测
+- [x] DataStore 偏好 + ViewModel + 饮食页选择器 + 介绍页 + 样例 AI + 咨询注入
+- [x] 全量单测 / AGENTS / PROMPTS / CHANGELOG 收尾；准备提交 feat/diet-school-preference
+
+## 已完成（2026-11-08，咨询 AI 身份与提示词）
+
+用户原话：咨询功能里 AI 应是全能营养健康顾问，熟悉饮食流派与健康生活方式；先调研怎么做才能发挥最大效用；觉得现有 AI 有点蠢，怀疑提示词限制过多，希望优化、少限制。后续指出：不能只靠提示词自称，要有实际依据与资料。
+
+- [x] 对齐「蠢」的具体表现与优化目标（先问清再改）→ 主因：太短/太浅；深度：自适应
+- [x] 调研营养顾问型 AI 产品最佳做法（近半年）→ `docs/CONSULT_ADVISOR_RESEARCH.md`
+- [x] 优化 AgentPrompt 身份与约束分层；同步 docs/PROMPTS.md / CHANGELOG / 知识文档
+- [x] 跑 `AgentEvalTest`；不擅自打包
+- [x] 本地顾问知识库 MVP（8 流派 + 6 生活方式 + 指南要点）+ `lookup_advisor_knowledge` + 咨询注入 + 单测
+- [x] 知识库扩展推荐包（+6 流派 +4 生活方式 +8 FAQ → 约 35 条）+ 单测；向量嵌入原理/数据来源/暂缓理由写入 `docs/CONSULT_ADVISOR_RESEARCH.md` §6
+
 ## 进行中（2026-11-04 晚）
 
 - [x] 藏掉扫描页「扫条码」入口（国内 OFF 覆盖不足）；底层代码保留
@@ -126,3 +146,59 @@
 - [x] 开 PR #8；按 review 修：恢复 CHANGELOG PR#7 节、状态栏移到 history 后、reset 缺口、关键词收紧、成本少算、截断文案、删无效 ingest
 - [x] 新增 docs/AGENT_CONTEXT.md 硬约束（顺序/截断/reset/成本）
 - [x] squash merge #8（`156c7ca`）+ 清理 `agent-context-ch2` / `review-pr8` worktree
+
+## 追加（2026-11-07，饮食 UX 四项）
+
+用户（m01593）：时间线不要强制早午晚分组；油盐常偏高；「奶饮」含义不清；多图只存一张。
+
+- [x] 时间线按 `eatenAt`/`at` 排序，卡片自带餐次标签；规律进餐仍看 mealType
+- [x] 油盐：关键词去掉单独「煎」「咸」；炸/腌各计 1，单次 INFO、≥2 WARN
+- [x] 「奶饮」→「奶类」；含糖饮料归「零食甜点」；旧数据兼容
+- [x] `imagePath` 换行多图 + `ImagePaths`；结果/确认/详情可横滑；备份导出 `images` 数组
+- [x] `:engine:test` + `:app:testDebugUnitTest` 全绿；CHANGELOG / AGENTS / PROMPTS 同步
+- [x] 并入 `feat/diet-school-preference`（2026-11-08，cherry-pick 解冲突）
+- [ ] 真机验收（待用户）
+
+## 追加（2026-11-08，饮食模式静态审查 R1–R8）
+
+- [x] R1 咨询注入改 `DietSchoolNote.fit`（三态文案），不再读 UI StateFlow 占位报告
+- [x] R2 列表页点选即生效，删掉恒为真的「设为当前饮食模式」按钮
+- [x] R3 无专属规则的流派走中性 `generic()` 兜底并注明
+- [x] R4 `SELECTABLE_IDS` 白名单 11 个，说明类条目不再进列表；`resolveId` 归一
+- [x] R5 抽 `MealEntity.toDietMeal()`，去掉三处重复转换
+- [x] R6 `completeText` 连接登记到协程 Job，取消即断开；写回前 `ensureActive()`
+- [x] R7 样例错误按 `sample.schoolId == focus.id` 过滤
+- [x] R8 「相对流派」只在有 WARN 时展开行
+- [x] 验证 `:engine:test` `:app:testDebugUnitTest` `:app:assembleDebug`；提交 `6b37926`
+- [ ] 真机验收新版列表页（设备不可用，待插 USB）
+- [ ] PR #15 squash merge
+- [ ] `docs/CODE_REVIEW_2026-11-08.md` 处置（保留归档 / 删除）待用户定
+
+## 追加（2026-11-08，历史记录保留结果来源）
+
+- [x] `history` 加 `source`（photo/text/manual/barcode），持久化时按识别路径写入，含备份导出与导入
+- [x] 打开历史详情按记录来源还原标注；旧记录为空时显示中性标题，不回退成看图识别
+- [x] Room v12→v13 迁移 + `HistoryMigrationTest`；真机确认迁移后旧数据完整（9 条记录，版本 13）
+- [ ] 新记录写入 source 的真机端到端未验（需相机或相册扫描，当前环境没跑通相册选取）
+
+## 追加（2026-11-09，产品/UI 审查 P1 + P2）
+
+设备：`192.168.88.31:37313` 无线真机（v1.3.35-debug）。
+
+- [x] P1-1 咨询上下文注入当日饮食与流派缺口（前一轮已完成）
+- [x] P1-2 备份包含设置（记忆开关/杯量/饮食模式）与自定义标准
+- [x] P1-3 手动输入标签文字的入口：扫描页、结果页失败态、配料表页失败态
+- [x] P1-4 近 7 天页点开某餐进详情（与饮食页共用 `MealDetailDialog`）
+- [x] P2 识别遮罩拦触摸；相机页真正全屏（`PaddingValues(0.dp)`）
+- [x] P2 手动输入页补键盘避让（AI 设置/餐食确认/添加剂/标准页此前已加）
+- [x] P2 饮食页一键饮水 + 杯量选择（空态也可记录）
+- [x] P2 确认页可改日期（今天/昨天/前天）+ 保存按钮固定在底部
+- [x] P2 结果页营养数据默认折叠
+- [x] P2 咨询每条回答带「AI 生成 · 仅供参考」；空态可滚动
+- [x] P2 AI 设置页未保存改动返回提示；成功提示改用成功样式消息
+- [x] P2 标准页联网补库改手动触发并提示费用
+- [x] P2 深色模式状态栏图标跟随主题；`ProfileIntroCard`、`AppMessageHost` 改用主题色
+- [x] P2 折线图/费用柱图补文字替代；`Sizes.touch` 44→48dp；记录页与周视图折叠状态 `rememberSaveable`
+- [x] 全量 `:engine:test :app:testDebugUnitTest`（504 项）与 `:app:assembleDebug` 通过
+- [x] 真机验证：一键饮水、杯量切换、日期切换、固定保存、结果页折叠、设置页未保存提示、深色状态栏
+- [ ] 未做（需产品或更大改动）：系统提醒（要有 POST_NOTIFICATIONS 与 WorkManager）、首页/饮食页信息密度重排、记忆「5 秒自动写入」策略、结构化目标与跨周对比、记录页搜索筛选、可读导出

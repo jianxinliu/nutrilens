@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.DestructiveConfirmDialog
 import com.nutrilens.app.ui.components.DietDimensionRow
+import com.nutrilens.app.ui.components.MealDetailDialog
 import com.nutrilens.app.ui.components.DietStatusDot
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.SectionHeader
@@ -52,7 +55,17 @@ fun MealWeekScreen(
     onDeleteMeal: (MealEntity) -> Unit
 ) {
     val recorded = days.filter { it.mealCount > 0 }
-    var expanded by remember { mutableStateOf<String?>(recorded.lastOrNull()?.dateKey) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(recorded.lastOrNull()?.dateKey) }
+    // 整行可点，点了要真能看详情，不再是无反应的点击暗示
+    var detailMeal by remember { mutableStateOf<MealEntity?>(null) }
+
+    detailMeal?.let { meal ->
+        MealDetailDialog(
+            meal = meal,
+            onEdit = { onEditMeal(meal) },
+            onDismiss = { detailMeal = null }
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
         AppTopBar(title = "近 7 天", subtitle = "只看吃了什么", onBack = onBack)
@@ -88,7 +101,7 @@ fun MealWeekScreen(
                         day = day,
                         expanded = expanded == day.dateKey,
                         onToggle = { expanded = if (expanded == day.dateKey) null else day.dateKey },
-                        onOpenMeal = onOpenMeal,
+                        onOpenMeal = { detailMeal = it; onOpenMeal(it) },
                         onEditMeal = onEditMeal,
                         onDeleteMeal = onDeleteMeal
                     )
@@ -110,6 +123,8 @@ private fun DayRow(
     onDeleteMeal: (MealEntity) -> Unit
 ) {
     val hasMeals = day.mealCount > 0
+    // 删除会连照片与点评一起清掉且不可恢复，先让用户确认再执行
+    var pendingDelete by remember { mutableStateOf<MealEntity?>(null) }
     AppCard(contentPadding = Spacing.sm, onClick = if (hasMeals) onToggle else null) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(52.dp)) {
@@ -173,14 +188,31 @@ private fun DayRow(
                             Text(names, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
-                    IconButton(onClick = { onEditMeal(meal) }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { onEditMeal(meal) }) {
                         Icon(Icons.Filled.Edit, contentDescription = "编辑", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { onDeleteMeal(meal) }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { pendingDelete = meal }) {
                         Icon(Icons.Filled.DeleteOutline, contentDescription = "删除", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { meal ->
+        val names = runCatching {
+            MealItemsCodec.decode(meal.itemsJson).foods.joinToString("、") { it.name }
+        }.getOrDefault("")
+        DestructiveConfirmDialog(
+            title = "删除这一餐？",
+            text = buildString {
+                append(meal.mealType)
+                if (names.isNotBlank()) append("：").append(names)
+                append("\n照片与 AI 点评会一并删除，无法恢复。")
+            },
+            confirmText = "删除",
+            onConfirm = { onDeleteMeal(meal) },
+            onDismiss = { pendingDelete = null }
+        )
     }
 }

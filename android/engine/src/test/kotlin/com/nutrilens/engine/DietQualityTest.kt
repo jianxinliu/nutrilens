@@ -21,7 +21,7 @@ class DietQualityTest {
         assertTrue(FoodTag.DARK_VEG in FoodTagger.tags("清炒菠菜", "蔬菜"))
         assertTrue(FoodTag.VEG in FoodTagger.tags("清炒菠菜", "蔬菜"))
         assertTrue(FoodTag.WHOLE_GRAIN in FoodTagger.tags("糙米饭", "主食"))
-        assertTrue(FoodTag.DAIRY in FoodTagger.tags("无糖酸奶", "奶饮"))
+        assertTrue(FoodTag.DAIRY in FoodTagger.tags("无糖酸奶", "奶类"))
         assertTrue(FoodTag.PROCESSED_MEAT in FoodTagger.tags("香肠", "蛋白质"))
     }
 
@@ -29,14 +29,14 @@ class DietQualityTest {
     fun `tagger falls back to category when name has no keyword`() {
         assertTrue(FoodTag.VEG in FoodTagger.tags("神秘小炒", "蔬菜"))
         assertTrue(FoodTag.FRUIT in FoodTagger.tags("神秘食物", "水果"))
-        assertTrue(FoodTag.DAIRY in FoodTagger.tags("神秘饮品", "奶饮"))
+        assertTrue(FoodTag.DAIRY in FoodTagger.tags("神秘饮品", "奶类"))
         assertTrue(FoodTag.REFINED_GRAIN in FoodTagger.tags("神秘主食", "主食"))
     }
 
     @Test
     fun `tagger flags fried sugary drink and dessert`() {
         assertTrue(FoodTag.FRIED in FoodTagger.tags("炸鸡", "蛋白质"))
-        assertTrue(FoodTag.SUGARY_DRINK in FoodTagger.tags("珍珠奶茶", "奶饮"))
+        assertTrue(FoodTag.SUGARY_DRINK in FoodTagger.tags("珍珠奶茶", "零食甜点"))
         assertTrue(FoodTag.DESSERT in FoodTagger.tags("奶油蛋糕", "零食甜点"))
     }
 
@@ -60,7 +60,7 @@ class DietQualityTest {
                 meal(
                     "午餐",
                     "米饭" to "主食", "炒青菜" to "蔬菜", "鸡胸肉" to "蛋白质",
-                    "苹果" to "水果", "酸奶" to "奶饮", "豆腐" to "蛋白质"
+                    "苹果" to "水果", "酸奶" to "奶类", "豆腐" to "蛋白质"
                 )
             )
         )
@@ -90,10 +90,10 @@ class DietQualityTest {
         val zero = report(listOf(meal("午餐", "米饭" to "主食")))
         assertEquals(DietStatus.WARN, dim(zero, DietQuality.ID_DAIRY_SOY_NUTS).status)
 
-        val one = report(listOf(meal("午餐", "牛奶" to "奶饮")))
+        val one = report(listOf(meal("午餐", "牛奶" to "奶类")))
         assertEquals(DietStatus.INFO, dim(one, DietQuality.ID_DAIRY_SOY_NUTS).status)
 
-        val two = report(listOf(meal("加餐", "牛奶" to "奶饮", "核桃" to "零食甜点")))
+        val two = report(listOf(meal("加餐", "牛奶" to "奶类", "核桃" to "零食甜点")))
         assertEquals(DietStatus.GOOD, dim(two, DietQuality.ID_DAIRY_SOY_NUTS).status)
     }
 
@@ -120,17 +120,23 @@ class DietQualityTest {
         val clean = report(listOf(meal("午餐", "白灼虾" to "蛋白质")))
         assertEquals(DietStatus.GOOD, dim(clean, DietQuality.ID_OIL_SALT).status)
 
-        val one = report(listOf(meal("午餐", "榨菜" to "蔬菜")))
-        assertEquals(DietStatus.INFO, dim(one, DietQuality.ID_OIL_SALT).status)
+        // 单次炸或腌只 INFO；≥2 次才 WARN。不因「煎蛋」「咸菜」这类宽词误伤。
+        val onePickled = report(listOf(meal("午餐", "榨菜" to "蔬菜")))
+        assertEquals(DietStatus.INFO, dim(onePickled, DietQuality.ID_OIL_SALT).status)
 
-        val fried = report(listOf(meal("午餐", "炸鸡" to "蛋白质")))
-        assertEquals(DietStatus.WARN, dim(fried, DietQuality.ID_OIL_SALT).status)
+        val oneFried = report(listOf(meal("午餐", "炸鸡" to "蛋白质")))
+        assertEquals(DietStatus.INFO, dim(oneFried, DietQuality.ID_OIL_SALT).status)
+
+        val both = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "榨菜" to "蔬菜")))
+        assertEquals(DietStatus.WARN, dim(both, DietQuality.ID_OIL_SALT).status)
+
+        assertEquals(DietStatus.GOOD, dim(report(listOf(meal("早餐", "煎蛋" to "蛋白质"))), DietQuality.ID_OIL_SALT).status)
     }
 
     @Test
     fun `sugar warns only when present`() {
         assertEquals(DietStatus.GOOD, dim(report(listOf(meal("午餐", "米饭" to "主食"))), DietQuality.ID_SUGAR).status)
-        assertEquals(DietStatus.WARN, dim(report(listOf(meal("加餐", "奶茶" to "奶饮"))), DietQuality.ID_SUGAR).status)
+        assertEquals(DietStatus.WARN, dim(report(listOf(meal("加餐", "奶茶" to "零食甜点"))), DietQuality.ID_SUGAR).status)
     }
 
     @Test
@@ -140,7 +146,7 @@ class DietQualityTest {
 
         val three = report(
             listOf(
-                meal("早餐", "牛奶" to "奶饮", at = BASE),
+                meal("早餐", "牛奶" to "奶类", at = BASE),
                 meal("午餐", "米饭" to "主食", at = BASE + 4 * HOUR),
                 meal("晚餐", "青菜" to "蔬菜", at = BASE + 9 * HOUR)
             )
@@ -197,7 +203,7 @@ class DietQualityTest {
 
     @Test
     fun `report has nine dimensions and summary reflects warnings`() {
-        val r = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "奶茶" to "奶饮")))
+        val r = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "奶茶" to "零食甜点")))
         assertEquals(9, r.dimensions.size)
         assertTrue(r.hasWarn)
         assertTrue(r.summary.contains("种食物"))
@@ -241,7 +247,7 @@ class DietQualityTest {
     @Test
     fun `pregnancy adds special dimensions when passed`() {
         val r = DietQuality.analyzeDay(
-            listOf(meal("午餐", "牛奶" to "奶饮", "炒菠菜" to "蔬菜")),
+            listOf(meal("午餐", "牛奶" to "奶类", "炒菠菜" to "蔬菜")),
             groups = setOf(SpecialGroup.PREGNANCY)
         )
         assertEquals(2, r.special.size)
@@ -274,8 +280,17 @@ class DietQualityTest {
             )
         )
         val r = DietQuality.analyzeDay(listOf(m))
-        assertEquals(DietStatus.WARN, dim(r, DietQuality.ID_OIL_SALT).status)
+        // tagHints 提供 FRIED；单次炸只 INFO（≥2 才 WARN）
+        assertEquals(DietStatus.INFO, dim(r, DietQuality.ID_OIL_SALT).status)
         assertTrue(dim(r, DietQuality.ID_VEG_FRUIT).status != DietStatus.WARN)
+
+        val withPickled = DietMeal(
+            "午餐", BASE, listOf(
+                DietFood("自制鸡腿", "蛋白质", setOf(FoodTag.FRIED)),
+                DietFood("榨菜", "蔬菜", setOf(FoodTag.PICKLED_SALTED))
+            )
+        )
+        assertEquals(DietStatus.WARN, dim(DietQuality.analyzeDay(listOf(withPickled)), DietQuality.ID_OIL_SALT).status)
     }
 
     @Test

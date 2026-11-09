@@ -30,10 +30,11 @@ class DietWeekTest {
 
     @Test
     fun `warns when same dimension fails on three or more days`() {
+        // 每天炸+腌，油盐才 WARN；奶茶覆盖添加糖维度
         val days = (1..5).map { i ->
             day(
                 "2026-11-0$i",
-                listOf(meal("午餐", "炸鸡" to "蛋白质", "奶茶" to "奶饮", at = BASE + i))
+                listOf(meal("午餐", "炸鸡" to "蛋白质", "榨菜" to "蔬菜", "奶茶" to "零食甜点", at = BASE + i))
             )
         }
         val r = DietWeek.analyze(days)
@@ -56,7 +57,7 @@ class DietWeekTest {
                         "清炒菠菜" to "蔬菜",
                         "清蒸鱼" to "蛋白质",
                         "苹果" to "水果",
-                        "无糖酸奶" to "奶饮",
+                        "无糖酸奶" to "奶类",
                         at = BASE + i
                     )
                 ),

@@ -27,20 +27,29 @@ import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.data.AiSettings
 import com.nutrilens.app.data.HistoryEntity
+import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.MemoryEntity
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.Analyzer
 import com.nutrilens.engine.DietGroupRules
 import com.nutrilens.engine.MemoryCategory
 import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietSchoolDayReport
+import com.nutrilens.engine.DietSchoolFit
 import com.nutrilens.engine.DietWeekReport
 import com.nutrilens.engine.SpecialGroup
+import com.nutrilens.engine.AdvisorKnowledgeEntry
+import com.nutrilens.engine.AdvisorKnowledgeLibrary
+import com.nutrilens.engine.DietFood
+import com.nutrilens.engine.DietMeal
+import com.nutrilens.engine.FoodTag
 import com.nutrilens.engine.IngredientAnalysis
 import com.nutrilens.engine.FoodStandardLibrary
 import com.nutrilens.engine.IngredientParser
 import com.nutrilens.engine.LabelParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -62,7 +71,38 @@ enum class Screen {
     HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
     SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
-    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK
+    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK, DIET_SCHOOL
+}
+
+/**
+ * 页面返回栈：只记录「从哪来」，不持有页面状态，方便单独测试。
+ * 底部 tab 根页面不进栈；切到根页面时清空，tab 之间不叠加历史。
+ * 调用方负责线程同步。
+ */
+internal class ScreenBackStack(private val roots: Set<Screen> = TAB_ROOTS) {
+    private val entries = ArrayDeque<Screen>()
+
+    /** 记录一次 from→target 切换；[replace] 表示替换当前页，不留返回记录。 */
+    fun record(from: Screen, target: Screen, replace: Boolean = false) {
+        if (from == target) return
+        if (replace || target in roots) {
+            entries.clear()
+            return
+        }
+        // 目标页正是栈顶页（A→B→A 的一步回退）：弹栈即可，不必再压一条重复项
+        if (entries.lastOrNull() == target) {
+            entries.removeLast()
+            return
+        }
+        entries.addLast(from)
+    }
+
+    fun pop(): Screen? = entries.removeLastOrNull()
+
+    companion object {
+        /** 底部导航的根页面。 */
+        val TAB_ROOTS = setOf(Screen.HOME, Screen.HISTORY, Screen.MEAL, Screen.CONSULT, Screen.SETTINGS)
+    }
 }
 
 enum class ScanMode { NUTRITION, INGREDIENTS, BARCODE }
@@ -85,11 +125,13 @@ data class MealDraft(
     val review: String = "",
     val mealTime: Long = System.currentTimeMillis(),
     /** 非空表示正在编辑一条已保存的记录（保存时更新而不是新增）。 */
-    val editingMealId: Long? = null
+    val editingMealId: Long? = null,
+    /** 这一餐是怎么来的；null 表示判断不出来，界面不给来源标注。 */
+    val origin: TrustOrigin? = null
 )
 
-/** 识别来源：byAi=AI 看图；note=疑似错印、回退原因等备注。 */
-data class RecognitionSource(val note: String = "")
+/** 识别来源：origin=这份结果是怎么来的；note=疑似错印、回退原因等备注。 */
+data class RecognitionSource(val note: String = "", val origin: TrustOrigin = TrustOrigin.AI_VISION)
 
 /** 结果页上按记忆给出的提醒（由本地规则产生，不经过模型）。 */
 data class MemoryAlert(val level: String, val title: String, val detail: String)
@@ -275,7 +317,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val productReviewLoading: StateFlow<Boolean> = _productReviewLoading.asStateFlow()
     private val _productReviewError = MutableStateFlow<String?>(null)
     val productReviewError: StateFlow<String?> = _productReviewError.asStateFlow()
-    private val _productSourceLabel = MutableStateFlow("由 AI 看图识别")
+    // 空串表示还没确认过数据来源，界面不冒称是看图识别
+    private val _productSourceLabel = MutableStateFlow("")
     val productSourceLabel: StateFlow<String> = _productSourceLabel.asStateFlow()
     private var currentProductRecord: com.nutrilens.app.ai.ProductRecord? = null
     /** 当前产品结果对应的 history 行；解读生成后回写 rawText 用。 */
@@ -379,6 +422,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 模型发起的写操作（删除/改写记忆、写入标准）在界面上等用户确认。 */
+    data class ToolConfirm(
+        val title: String,
+        val detail: String,
+        val answer: kotlinx.coroutines.CompletableDeferred<Boolean>
+    )
+
+    private val _toolConfirm = MutableStateFlow<ToolConfirm?>(null)
+    val toolConfirm: StateFlow<ToolConfirm?> = _toolConfirm.asStateFlow()
+
+    /**
+     * 供 [com.nutrilens.app.ai.AgentTools] 调用：弹确认卡并等待结果，超时按拒绝处理。
+     * 工具结果里可能混入网页正文，写操作必须经用户过目后再落库。
+     */
+    suspend fun awaitToolConfirm(title: String, detail: String): Boolean {
+        val confirm = ToolConfirm(title, detail, kotlinx.coroutines.CompletableDeferred())
+        _toolConfirm.value = confirm
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(TOOL_CONFIRM_TIMEOUT_MS) { confirm.answer.await() } ?: false
+        } finally {
+            if (_toolConfirm.value === confirm) _toolConfirm.value = null
+        }
+    }
+
+    fun resolveToolConfirm(ok: Boolean) {
+        _toolConfirm.value?.answer?.complete(ok)
+    }
+
     /** App 提供给模型的本地工具（扫描、餐食、添加剂库、营养素参考值、记忆）。 */
     private val agentTools by lazy {
         com.nutrilens.app.ai.AgentTools(
@@ -388,7 +459,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             consultDao = consultDao,
             customStandardDao = customStandardDao,
             mealDao = mealDao,
-            waterDao = waterDao
+            waterDao = waterDao,
+            onConfirmWrite = { title, detail -> awaitToolConfirm(title, detail) }
         )
     }
 
@@ -464,6 +536,116 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFontSize(size: String) {
         viewModelScope.launch { settings.setFontSize(size) }
     }
+
+    // ---------------- 饮食流派偏好 ----------------
+
+    /** 用户当前选择的饮食流派 id；默认地中海。 */
+    val dietSchoolId: StateFlow<String> =
+        settings.dietSchoolIdFlow
+            .map { DietSchoolFit.resolveId(it) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, DietSchoolFit.DEFAULT_SCHOOL_ID)
+
+    val dietSchools: List<AdvisorKnowledgeEntry> = DietSchoolFit.schools()
+
+    fun setDietSchoolId(id: String) {
+        viewModelScope.launch {
+            settings.setDietSchoolId(DietSchoolFit.resolveId(id))
+            showMessage("已切换为「${DietSchoolFit.schoolOrDefault(id).title}」", AppMessageTone.SUCCESS)
+        }
+    }
+
+    private val _dietSchoolFocusId = MutableStateFlow<String?>(null)
+    /** 介绍页当前展示的流派；打开页时写入，返回时清空。 */
+    val dietSchoolFocusId: StateFlow<String?> = _dietSchoolFocusId.asStateFlow()
+
+    fun openDietSchool(id: String? = null) {
+        _dietSchoolFocusId.value = DietSchoolFit.resolveId(id ?: dietSchoolId.value)
+        _ui.update { it.copy(screen = Screen.DIET_SCHOOL, error = null) }
+    }
+
+    /** 介绍页内切换正在阅读的流派（不改当前偏好）。 */
+    fun focusDietSchool(id: String) {
+        _dietSchoolFocusId.value = DietSchoolFit.resolveId(id)
+    }
+
+    data class DietSchoolSampleState(
+        val loading: Boolean = false,
+        val text: String? = null,
+        val error: String? = null,
+        val schoolId: String? = null
+    )
+
+    private val _dietSchoolSample = MutableStateFlow(DietSchoolSampleState())
+    val dietSchoolSample: StateFlow<DietSchoolSampleState> = _dietSchoolSample.asStateFlow()
+    private var dietSchoolSampleJob: Job? = null
+
+    fun generateDietSchoolSample(schoolId: String = dietSchoolId.value) {
+        dietSchoolSampleJob?.cancel()
+        val school = DietSchoolFit.schoolOrDefault(schoolId)
+        _dietSchoolSample.value = DietSchoolSampleState(loading = true, schoolId = school.id)
+        dietSchoolSampleJob = viewModelScope.launch {
+            val cfg = aiSettings.value
+            if (!cfg.isConfigured) {
+                _dietSchoolSample.value = DietSchoolSampleState(
+                    error = "请先在 AI 设置里配置模型",
+                    schoolId = school.id
+                )
+                return@launch
+            }
+            val frequent = frequentFoods.value.map { it.name to it.category }
+            val recent = mealsLast7Days.value
+                .flatMap { MealItemsCodec.decode(it.itemsJson).foods.map { f -> f.name } }
+                .distinct()
+                .filter { name -> frequent.none { it.first == name } }
+            val result = AiClient.completeText(
+                settings = cfg.copy(temperature = AiParams.temperature(com.nutrilens.app.ai.AiPurpose.DIET_SCHOOL_SAMPLE, cfg.temperature)),
+                systemPrompt = com.nutrilens.app.ai.DietSchoolSample.systemPrompt(),
+                userText = com.nutrilens.app.ai.DietSchoolSample.userText(school, frequent, recent),
+                maxTokens = com.nutrilens.app.ai.DietSchoolSample.MAX_TOKENS,
+                timeoutMs = com.nutrilens.app.ai.DietSchoolSample.TIMEOUT_MS,
+                purpose = com.nutrilens.app.ai.AiPurpose.DIET_SCHOOL_SAMPLE,
+                thinking = AiSettings.THINKING_OFF
+            )
+            // 被新一次生成或「清除」取消时不要再写回，否则会把新状态覆盖成旧的失败/加载中
+            ensureActive()
+            _dietSchoolSample.value = result.fold(
+                onSuccess = { DietSchoolSampleState(text = it.trim(), schoolId = school.id) },
+                onFailure = {
+                    DietSchoolSampleState(
+                        error = it.message ?: "生成失败",
+                        schoolId = school.id
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearDietSchoolSample() {
+        dietSchoolSampleJob?.cancel()
+        _dietSchoolSample.value = DietSchoolSampleState()
+    }
+
+    /** 相对所选流派的当日缺口（本地规则，不联网）。 */
+    val dietSchoolFit: StateFlow<DietSchoolDayReport> = combine(
+        dietSchoolId,
+        mealsToday,
+        waterToday
+    ) { schoolId, meals, waters ->
+        val dietMeals = meals.sortedBy { it.eatenAt }.map { meal ->
+            DietMeal(
+                mealType = meal.mealType,
+                eatenAt = meal.eatenAt,
+                foods = MealItemsCodec.decode(meal.itemsJson).foods
+                    .filter { it.name.isNotBlank() }
+                    .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
+            )
+        }
+        DietSchoolFit.analyzeDay(schoolId, dietMeals, WaterStats.totalMl(waters))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        DietSchoolFit.analyzeDay(DietSchoolFit.DEFAULT_SCHOOL_ID, emptyList())
+    )
 
     // ---------------- 用户记忆 ----------------
 
@@ -653,7 +835,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
                     // 系统文件选择器已经建了一个空文件，这里删掉，避免留下空备份
@@ -687,7 +869,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, includeApiKey, since
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
                     return@runCatching "没有新增的记录、餐食、咨询或记忆，无需备份"
@@ -744,13 +926,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("无法读取所选文件")
                 val st = input.use {
                     com.nutrilens.app.data.Backup.import(
-                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings
+                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao
                     )
                 }
                 val purged = purgeDuplicateRecordsInternal()
                 settings.setBackupDedupeVersion(com.nutrilens.app.data.SettingsRepository.CURRENT_BACKUP_DEDUPE_VERSION)
                 buildString {
                     append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
+                    if (st.customStandards > 0) append("、自定义标准 ${st.customStandards} 条")
+                    // 设置与偏好一并恢复；API Key 是否带过来取决于导出时有没有勾选
+                    append("；设置与本地偏好已按备份恢复")
                     val skipped = listOf(
                         "标签" to st.skippedHistory,
                         "餐食" to st.skippedMeals,
@@ -1028,13 +1213,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 页面返回栈。应用只有一个 Activity，页面切换全部经过 [goTo] 登记来源页，
+     * 返回时按进来的顺序回退，不再依赖一张写死的「哪个页面回哪个页面」映射表。
+     */
+    private val screenStack = ScreenBackStack()
+
+    /** 保存餐食等流程在 IO 线程收尾时也会切页，返回栈的读写统一用这把锁保护。 */
+    private val navLock = Any()
+
+    /**
+     * 统一的页面切换入口：先登记来源页，再更新状态。
+     * 直接写 `_ui.update { it.copy(screen = ...) }` 会让返回栈与当前页脱节，所以切换都走这里。
+     * 目标页恰好是栈顶页（A→B→A 的一步回退）时直接弹栈，避免同一页在栈里重复；
+     * [replace] 为 true 表示替换当前页，不留返回记录。
+     */
+    private fun goTo(
+        target: Screen,
+        replace: Boolean = false,
+        transform: (UiState) -> UiState = { it }
+    ) {
+        val from = _ui.value.screen
+        synchronized(navLock) { screenStack.record(from, target, replace) }
+        _ui.update { transform(it).copy(screen = target) }
+    }
+
+    /** 只切页面、不登记返回栈：返回键回退与重启后的兜底跳转用。 */
+    private fun applyScreen(target: Screen) {
+        _ui.update { it.copy(screen = target, error = null) }
+        if (target == Screen.MEAL) {
+            refreshDayReview()
+            maybeRefreshWeekReportBadge()
+        }
+    }
+
     fun navigate(screen: Screen) {
         if (screen == Screen.CONSULT) {
             _aiTopic.value = AiTopic.GENERAL
             // 底部「咨询」tab 走 navigate，不经过 openConsult；空态时同样要刷新开场问题
             if (_generalAi.value.messages.isEmpty()) refreshConsultStarters()
         }
-        _ui.update { it.copy(screen = screen, error = null) }
+        goTo(screen) { it.copy(error = null) }
         if (screen == Screen.MEAL) {
             refreshDayReview()
             maybeRefreshWeekReportBadge()
@@ -1199,16 +1418,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 进入拍照识别前先确认 AI 已配置且支持看图，避免拍完才发现不能识别。 */
+    /**
+     * 扫描页内联提示：AI 未配置或不支持看图时，页内给出「去配置 AI」入口。
+     * 配置完成后这个值会自动变回 false，提示随之消失。
+     */
+    val scanNeedsAiSetup: StateFlow<Boolean> =
+        settings.aiSettingsFlow.map { !it.canRecognize }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** 进入拍照识别。AI 未配置时同样进页，由页内提示引导配置，避免用户拍完才发现不能识别。 */
     fun openScan() {
         viewModelScope.launch {
-            if (!aiReadyForVision()) {
-                showMessage(AI_REQUIRED_HINT, AppMessageTone.WARNING, 5000L)
-                return@launch
-            }
+            if (!aiReadyForVision()) showMessage(AI_REQUIRED_HINT, AppMessageTone.WARNING, 5000L)
             // 每次进入默认拍照识别；扫条码由页内切换
-            _ui.update { it.copy(screen = Screen.SCAN, scanMode = ScanMode.NUTRITION, error = null) }
+            goTo(Screen.SCAN) { it.copy(scanMode = ScanMode.NUTRITION, error = null) }
         }
+    }
+
+    /** 结果页「重新拍照」：替换当前结果页，不把失败的结果留在返回栈里。 */
+    fun retakeScan() {
+        goTo(Screen.SCAN, replace = true) { it.copy(scanMode = ScanMode.NUTRITION, error = null) }
     }
 
     fun openMealScan() {
@@ -1245,7 +1474,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ).getOrElse { throw IllegalStateException("餐食识别失败：${it.message ?: "请求错误"}") }
                 val parsed = MealVision.parse(result) ?: throw IllegalStateException("识别结果无法解析，请重拍或手动记录")
                 if (parsed.items.isEmpty()) throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物或饮水，请重拍或手动记录" })
-                savedImage = withContext(Dispatchers.IO) { scanImages.saveForMeal(bitmaps.first()) }
+                savedImage = withContext(Dispatchers.IO) {
+                    ImagePaths.join(scanImages.saveAllForMeal(bitmaps))
+                }
                 val now = System.currentTimeMillis()
                 // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
                 val waterItems = parsed.items.filter { WaterIntake.isWaterName(it.name) }
@@ -1272,7 +1503,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         4000L
                     )
                     _mealDraft.value = null
-                    _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
+                    goTo(Screen.MEAL) { it.copy(processing = false, error = null) }
                     return@launch
                 }
                 val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
@@ -1282,16 +1513,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     foods = foodEntries,
                     mealType = type,
                     review = parsed.review,
-                    mealTime = now
+                    mealTime = now,
+                    origin = TrustOrigin.AI_VISION
                 )
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
+                goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 scanImages.delete(savedImage)
                 val message = t.message ?: "餐食识别失败，请重试"
                 showMessage(message, AppMessageTone.ERROR, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = message) }
+                goTo(Screen.MEAL) { it.copy(processing = false, error = message) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1348,7 +1580,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         4000L
                     )
                     _mealDraft.value = null
-                    _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = null) }
+                    goTo(Screen.MEAL) { it.copy(processing = false, error = null) }
                     return@launch
                 }
                 val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
@@ -1358,15 +1590,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     foods = foodEntries,
                     mealType = type,
                     review = parsed.review,
-                    mealTime = now
+                    mealTime = now,
+                    origin = TrustOrigin.AI_TEXT
                 )
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL_CONFIRM, error = null) }
+                goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 val message = t.message ?: "餐食识别失败，请重试"
                 showMessage(message, AppMessageTone.ERROR, 4000L)
-                _ui.update { it.copy(processing = false, screen = Screen.MEAL, error = message) }
+                goTo(Screen.MEAL) { it.copy(processing = false, error = message) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1385,6 +1618,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     set(java.util.Calendar.MILLISECOND, 0)
                 }
                 d.copy(mealTime = c.timeInMillis)
+            }
+        }
+    }
+
+    /**
+     * 把这一餐挪到 [daysAgo] 天前（0=今天），用于凌晨补记昨天、前天。
+     * 日期以「今天」为基准计算、时分沿用原值，所以来回切换能正确回到今天。
+     */
+    fun setMealDateDaysAgo(daysAgo: Int) {
+        _mealDraft.update { d ->
+            if (d == null) d else {
+                val src = java.util.Calendar.getInstance().apply { timeInMillis = d.mealTime }
+                val target = java.util.Calendar.getInstance().apply {
+                    add(java.util.Calendar.DAY_OF_YEAR, -daysAgo.coerceIn(0, 6))
+                    set(java.util.Calendar.HOUR_OF_DAY, src.get(java.util.Calendar.HOUR_OF_DAY))
+                    set(java.util.Calendar.MINUTE, src.get(java.util.Calendar.MINUTE))
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }
+                // 不能记到未来
+                d.copy(mealTime = minOf(target.timeInMillis, System.currentTimeMillis()))
             }
         }
     }
@@ -1436,7 +1690,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     id = editingId ?: 0L,
                     eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
                     itemsJson = MealItemsCodec.encode(foods, draft.review),
-                    source = "ai_review",
+                    // 来源随记录保存，饮食页据此决定标不标「AI 看图识别」
+                    source = TrustOrigin.toStoredSource(draft.origin),
                     createdAt = editingId?.let { id -> runCatching { mealDao.findById(id)?.createdAt }.getOrNull() }
                         ?: System.currentTimeMillis()
                 )
@@ -1447,7 +1702,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 saveResult.onSuccess {
                     _mealDraft.value = null
-                    _ui.update { it.copy(screen = Screen.MEAL, error = if (editingId != null) "已更新餐食记录" else "已保存餐食记录") }
+                    goTo(Screen.MEAL) { it.copy(error = null) }
+                    showMessage(
+                        if (editingId != null) "已更新餐食记录" else "已保存餐食记录",
+                        AppMessageTone.SUCCESS
+                    )
                     refreshDayReview()
                 }.onFailure { t -> _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") } }
             } finally {
@@ -1476,9 +1735,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             foods = combo.foods,
             mealType = combo.mealType,
             review = "",
-            mealTime = System.currentTimeMillis()
+            mealTime = System.currentTimeMillis(),
+            origin = TrustOrigin.COMBO
         )
-        _ui.update { it.copy(screen = Screen.MEAL_CONFIRM, error = null) }
+        goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
 
     fun editMeal(meal: MealEntity) {
@@ -1489,17 +1749,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             mealType = meal.mealType,
             review = decoded.review,
             mealTime = meal.eatenAt,
-            editingMealId = meal.id
+            editingMealId = meal.id,
+            // 旧记录的来源可能是早期统一写入的 ai_review，还原不出来就留空
+            origin = TrustOrigin.fromStoredSource(meal.source)
         )
-        _ui.update { it.copy(screen = Screen.MEAL_CONFIRM, error = null) }
+        goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
 
-    /** 系统返回键：子页面回到上一级；返回 false 表示已在首页，交给系统退出。 */
+    /**
+     * 系统返回键：子页面回到上一级；返回 false 表示已在首页，交给系统退出。
+     * 正常情况下由返回栈决定目标页；栈为空（如应用重启后直接停在二级页）时再按页面语义兜底。
+     */
     fun back(): Boolean {
-        val target = when (_ui.value.screen) {
-            Screen.HOME -> return false
+        val current = _ui.value.screen
+        if (current == Screen.HOME) return false
+        val previous = synchronized(navLock) { screenStack.pop() }
+        if (previous != null && previous != current) {
+            applyScreen(previous)
+            return true
+        }
+        val target = when (current) {
             Screen.MEAL -> Screen.HOME
             Screen.MEAL_WEEK -> Screen.MEAL
+            Screen.DIET_SCHOOL -> {
+                clearDietSchoolSample()
+                _dietSchoolFocusId.value = null
+                Screen.MEAL
+            }
+            // 没有栈可依时按草稿来源判断：编辑已有记录回饮食页，新识别的草稿回扫描页
             Screen.MEAL_CONFIRM -> if (_mealDraft.value?.editingMealId != null) Screen.MEAL else Screen.MEAL_SCAN
             Screen.MEAL_SCAN -> Screen.MEAL
             Screen.AI -> when (_aiTopic.value) {
@@ -1508,12 +1785,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 AiTopic.GENERAL -> Screen.HOME
             }
             Screen.SETTINGS -> Screen.HOME
-            Screen.FOOD_STANDARDS -> standardReturn
-            Screen.ADDITIVES -> additiveReturn
             Screen.AI_SETTINGS, Screen.APPEARANCE, Screen.MEMORY, Screen.USAGE, Screen.ABOUT -> Screen.SETTINGS
             else -> Screen.HOME
         }
-        navigate(target)
+        applyScreen(target)
         return true
     }
 
@@ -1524,24 +1799,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _additiveQuery = MutableStateFlow<String?>(null)
     /** 从识别结果点进添加剂百科时预填的名称；首页进入为 null。 */
     val additiveQuery: StateFlow<String?> = _additiveQuery
-    private var additiveReturn: Screen = Screen.HOME
 
     fun openAdditiveLibrary(name: String? = null) {
-        additiveReturn = if (!name.isNullOrBlank()) _ui.value.screen else Screen.HOME
         _additiveQuery.value = name?.trim()?.takeIf { it.isNotEmpty() }
-        _ui.update { it.copy(screen = Screen.ADDITIVES, error = null) }
+        goTo(Screen.ADDITIVES) { it.copy(error = null) }
     }
 
     private val _standardCode = MutableStateFlow<String?>(null)
     /** 从扫描结果点进食品标准百科时要直接展开的标准号；首页进入为 null。 */
     val standardCode: StateFlow<String?> = _standardCode
-    private var standardReturn: Screen = Screen.HOME
 
     fun openFoodStandards(code: String? = null) {
-        standardReturn = if (code != null) _ui.value.screen else Screen.HOME
         _standardCode.value = code
         _standardLookupHint.value = null
-        _ui.update { it.copy(screen = Screen.FOOD_STANDARDS, error = null) }
+        goTo(Screen.FOOD_STANDARDS) { it.copy(error = null) }
         // 结果页点进来的标准号本地没有时，自动联网补一条，避免只显示「没有」
         if (!code.isNullOrBlank() && FoodStandardLibrary.byCode(code) == null) {
             lookupMissingStandard(code)
@@ -1627,7 +1898,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAiSettings(cfg: AiSettings) {
         viewModelScope.launch {
             runCatching { settings.setAiSettings(cfg) }
-                .onSuccess { _ui.update { it.copy(error = "AI 设置已保存") } }
+                .onSuccess { showMessage("AI 设置已保存", AppMessageTone.SUCCESS) }
                 .onFailure { t -> _ui.update { st -> st.copy(error = "保存失败：${t.message ?: "未知错误"}") } }
         }
     }
@@ -1637,7 +1908,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val t = text.trim().takeUnless { it == AgentPrompt.SYSTEM_PROMPT }.orEmpty()
             runCatching { settings.setCustomPrompt(t) }
-                .onSuccess { _ui.update { it.copy(error = if (t.isEmpty()) "已恢复默认提示词" else "提示词已保存，新对话生效") } }
+                .onSuccess {
+                    showMessage(
+                        if (t.isEmpty()) "已恢复默认提示词" else "提示词已保存，新对话生效",
+                        AppMessageTone.SUCCESS
+                    )
+                }
                 .onFailure { e -> _ui.update { it.copy(error = "保存失败：${e.message}") } }
         }
     }
@@ -1668,7 +1944,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openAi(t: AiTopic) {
         _aiTopic.value = t
-        _ui.update { it.copy(screen = Screen.AI, error = null) }
+        goTo(Screen.AI) { it.copy(error = null) }
         val st = chatFlow(t).value
         if (st.messages.isEmpty() && !st.loading) generateAiInterpretation()
     }
@@ -1704,18 +1980,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (facts.isNotEmpty()) append("\n已知信息：\n").append(facts.joinToString("\n"))
         }
+        startConsultWithQuestion(q)
+    }
+
+    /**
+     * 营养成分表结果页的「AI 解读」。这个页面只有 [AnalysisResult]，产品状态可能还是上一款的，
+     * 所以单独组问题，避免把别的产品带进咨询。
+     */
+    fun openNutritionConsult() {
+        val r = _result.value
+        val title = _resultTitle.value?.takeIf { it.isNotBlank() }
+        val q = buildString {
+            append("请帮我解读刚扫描的")
+            append(title?.let { "「$it」" } ?: "这份营养成分表")
+            append("：这些数据说明了什么，有哪些需要注意的地方。")
+            if (r != null) {
+                val facts = buildList {
+                    add("本地结论：" + r.verdict.title + "。" + r.verdict.summary.trim())
+                    val per100 = r.per100
+                    val numbers = buildList {
+                        per100["energy"]?.let { add("能量 " + (it * 0.239).toInt() + " 千卡/100g") }
+                        per100["protein"]?.let { add("蛋白质 " + it + "g/100g") }
+                        per100["fat"]?.let { add("脂肪 " + it + "g/100g") }
+                        per100["carb"]?.let { add("碳水化合物 " + it + "g/100g") }
+                        per100["sodium"]?.let { add("钠 " + it.toInt() + "mg/100g") }
+                        per100["sugar"]?.let { add("糖 " + it + "g/100g") }
+                    }
+                    if (numbers.isNotEmpty()) add(numbers.joinToString("；"))
+                    if (r.warnings.isNotEmpty()) add("偏高项：" + r.warnings.joinToString("、") { it.name })
+                    if (r.verdict.missingCore.isNotEmpty()) {
+                        add("标签未读到的强制标示项：" + r.verdict.missingCore.joinToString("、"))
+                    }
+                }
+                append("\n已知信息：\n").append(facts.joinToString("\n"))
+            }
+        }
+        startConsultWithQuestion(q)
+    }
+
+    /** 携带一个开场问题进入咨询；产品解读与营养成分解读共用。 */
+    private fun startConsultWithQuestion(q: String) {
         _aiTopic.value = AiTopic.GENERAL
         _generalAi.value = AiChatState()
         resetSessionAgentState(AiTopic.GENERAL)
         consultSessionId = null
         _currentConsultId.value = null
-        _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
+        goTo(Screen.CONSULT) { it.copy(error = null) }
         askAi(q)
+    }
+
+    /**
+     * 手动输入标签文本。本地解析、不依赖 AI，是没相机、识别失败或 AI 未配置时的兜底入口，
+     * 也是「请重拍或手动输入」这句提示真正兑现的地方。
+     */
+    fun openManual(mode: ScanMode = _ui.value.scanMode) {
+        goTo(Screen.MANUAL) { it.copy(scanMode = mode, error = null) }
     }
 
     fun openConsult() {
         _aiTopic.value = AiTopic.GENERAL
-        _ui.update { it.copy(screen = Screen.CONSULT, error = null) }
+        goTo(Screen.CONSULT) { it.copy(error = null) }
         if (_generalAi.value.messages.isEmpty()) refreshConsultStarters()
     }
 
@@ -1807,7 +2131,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return
                 }
                 // 第一条消息附带标签原图（视觉模型可直接核对），界面上不显示这条指令
-                AiMessage("user", AgentPrompt.INGREDIENT_REQUEST, imagePath = _ingredientImage.value, hidden = true)
+                AiMessage("user", AgentPrompt.INGREDIENT_REQUEST, imagePath = ImagePaths.primary(_ingredientImage.value), hidden = true)
             }
             AiTopic.NUTRITION -> {
                 val result = _result.value
@@ -1815,7 +2139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     chat.update { it.copy(error = "没有可解读的分析结果，请先扫描营养成分表。") }
                     return
                 }
-                AiMessage("user", AgentPrompt.NUTRITION_REQUEST, imagePath = _resultImage.value, hidden = true)
+                AiMessage("user", AgentPrompt.NUTRITION_REQUEST, imagePath = ImagePaths.primary(_resultImage.value), hidden = true)
             }
         }
         chat.value = AiChatState(messages = listOf(first), loading = true)
@@ -1923,7 +2247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         resetSessionAgentState(AiTopic.GENERAL)
         consultSessionId = null
         _currentConsultId.value = null
-        _ui.update { it.copy(screen = Screen.CONSULT) }
+        goTo(Screen.CONSULT)
         refreshConsultStarters(force = true)
     }
 
@@ -1940,7 +2264,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _generalAi.value = AiChatState(messages = decoded)
             consultSessionId = s.id
             _currentConsultId.value = s.id
-            _ui.update { it.copy(screen = Screen.CONSULT) }
+            goTo(Screen.CONSULT)
         }
     }
 
@@ -2207,6 +2531,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     memoryDigest.takeIf { it.isNotBlank() }?.let { "【用户记忆】\n$it\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）" },
                     mealDigest.takeIf { it.isNotBlank() }
                         ?.let { "【今日饮食】$it\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。摘要若写明「今天还没过完」，评价今天时只算已经到时间的餐次，未到时间的餐次不算漏餐。）" },
+                    run {
+                        val school = DietSchoolFit.schoolOrDefault(dietSchoolId.value)
+                        // 用本轮刚取到的今日餐食直接算，避免读到 StateFlow 冷启动的占位报告
+                        val fit = DietSchoolNote.fit(school.id, todayMeals, todayWaterMl)
+                        val gapLine = DietSchoolNote.gapLine(todayMeals, fit)
+                        "【饮食流派偏好】当前倾向「${school.title}」（id=${school.id}）。\n" +
+                            "本土化：${DietSchoolFit.localizationNote(school.id)}\n" +
+                            "相对该模式今日提醒：$gapLine\n" +
+                            "给食谱/搭配时优先用用户常吃与国内常见食材；橄榄油可用菜籽油/茶油等替代，不要硬推进口小众货。与问题无关时不必展开流派百科。"
+                    },
                     consultDigest.takeIf { it.isNotBlank() }
                         ?.let { "【历史咨询】\n$it\n（用户过去在「健康咨询」里问过的对话列表。回答与过往相关时可用 get_consult 工具拉取某段问答要点；不要编造列表之外的内容。）" },
                     skippedNote(t).takeIf { it.isNotBlank() },
@@ -2293,7 +2627,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         shelfLife = vision.shelfLife,
                         storage = vision.storage
                     )
-                    val imagePath = withContext(Dispatchers.IO) { scanImages.saveForHistory(bitmaps.first()) }
+                    val imagePath = withContext(Dispatchers.IO) {
+                        ImagePaths.join(scanImages.saveAllForHistory(bitmaps))
+                    }
                     val record = com.nutrilens.app.ai.ProductRecord(info, nutritionText, ingredientText)
                     Triple(record, nutrition, ingredients) to imagePath
                 }
@@ -2304,14 +2640,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productNutrition.value = nutrition
                 _productIngredients.value = ingredients
                 _productImage.value = imagePath
-                _productSourceLabel.value = "由 AI 看图识别"
+                _productSourceLabel.value = TrustOrigin.AI_VISION.badgeText
                 currentProductRecord = record
                 currentProductHistoryId = null
                 _productReview.value = null
                 _productReviewError.value = null
-                currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath)
+                currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath, TrustOrigin.AI_VISION)
                 computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
-                _ui.update { it.copy(processing = false, screen = Screen.PRODUCT_RESULT, error = null, debugText = null) }
+                goTo(Screen.PRODUCT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 reviewProduct()
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
@@ -2361,13 +2697,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     currentProductHistoryId = null
                     _productReview.value = null
                     _productReviewError.value = null
-                    currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath = null)
+                    currentProductHistoryId = persistProduct(
+                        record, nutrition, ingredients, imagePath = null, origin = TrustOrigin.BARCODE
+                    )
                     computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
                     barcodeLookupInFlight = null
-                    _ui.update {
+                    goTo(Screen.PRODUCT_RESULT) {
                         it.copy(
                             processing = false,
-                            screen = Screen.PRODUCT_RESULT,
                             scanMode = ScanMode.NUTRITION,
                             error = null,
                             debugText = null
@@ -2450,7 +2787,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         record: com.nutrilens.app.ai.ProductRecord,
         nutrition: AnalysisResult?,
         ingredients: IngredientAnalysis?,
-        imagePath: String?
+        imagePath: String?,
+        origin: TrustOrigin? = null
     ): Long = withContext(Dispatchers.IO) {
         val per100 = nutrition?.per100 ?: emptyMap()
         val title = record.product.name.takeIf { it.isNotBlank() }?.take(30) ?: "食品标签"
@@ -2472,7 +2810,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sugarG = per100["sugar"] ?: 0.0,
                 imagePath = imagePath,
                 kind = HistoryEntity.KIND_PRODUCT,
-                subtitle = subtitle
+                subtitle = subtitle,
+                source = TrustOrigin.toStoredSource(origin)
             )
         )
     }
@@ -2524,10 +2863,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 currentProductName = productHolder
                 _resultTitle.value = productHolder
                 android.util.Log.i("NutriLensLabel", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$debug")
-                _ui.update { it.copy(processing = false, screen = Screen.RESULT, error = null, debugText = null) }
+                goTo(Screen.RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 _ai.value = AiChatState()
                 resetSessionAgentState(AiTopic.NUTRITION)
-                persist(analysis, text, imagePathHolder, productHolder)
+                persist(analysis, text, imagePathHolder, productHolder, sourceHolder?.origin)
                 computeMemoryAlerts(analysis = analysis)
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
@@ -2572,10 +2911,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _ingredientTitle.value = productHolder
                 _ingredientAi.value = AiChatState()
                 resetSessionAgentState(AiTopic.INGREDIENTS)
-                persistIngredients(analysis, text, imagePathHolder, productHolder)
+                persistIngredients(analysis, text, imagePathHolder, productHolder, sourceHolder?.origin)
                 computeMemoryAlerts(ingredientText = text)
                 android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$debug")
-                _ui.update { it.copy(processing = false, screen = Screen.INGREDIENT_RESULT, error = null, debugText = null) }
+                goTo(Screen.INGREDIENT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
             }
@@ -2593,22 +2932,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(text) }
             _ingredientResult.value = analysis
             _ingredientImage.value = null
-            _ingredientSource.value = null
+            // 用户粘贴的配料文本由本地规则解析，没有经过模型
+            _ingredientSource.value = RecognitionSource(origin = TrustOrigin.MANUAL)
             if (analysis.ok) {
                 ingredientRawText = text
                 ingredientProductName = null
                 _ingredientTitle.value = null
                 _ingredientAi.value = AiChatState()
                 resetSessionAgentState(AiTopic.INGREDIENTS)
-                persistIngredients(analysis, text, null)
+                persistIngredients(analysis, text, null, origin = TrustOrigin.MANUAL)
                 computeMemoryAlerts(ingredientText = text)
             }
-            _ui.update {
-                it.copy(
-                    processing = false,
-                    screen = if (analysis.ok) Screen.INGREDIENT_RESULT else it.screen,
-                    error = if (analysis.ok) null else "未能解析出配料表，请检查文本"
-                )
+            if (analysis.ok) {
+                goTo(Screen.INGREDIENT_RESULT) { it.copy(processing = false, error = null) }
+            } else {
+                _ui.update { it.copy(processing = false, error = "未能解析出配料表，请检查文本") }
             }
         }
     }
@@ -2624,21 +2962,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { analyzeText(text) }
             _result.value = analysis
             _resultImage.value = null
-            _resultSource.value = null
+            // 用户粘贴的营养文本由本地规则解析，没有经过模型
+            _resultSource.value = RecognitionSource(origin = TrustOrigin.MANUAL)
             currentRawText = text
             currentProductName = null
             _resultTitle.value = null
-            _ui.update {
-                it.copy(
-                    processing = false,
-                    screen = if (analysis.ok) Screen.RESULT else it.screen,
-                    error = if (analysis.ok) null else "未能解析出营养信息，请检查文本"
-                )
+            if (analysis.ok) {
+                goTo(Screen.RESULT) { it.copy(processing = false, error = null) }
+            } else {
+                _ui.update { it.copy(processing = false, error = "未能解析出营养信息，请检查文本") }
             }
             if (analysis.ok) {
                 _ai.value = AiChatState()
                 resetSessionAgentState(AiTopic.NUTRITION)
-                persist(analysis, text)
+                persist(analysis, text, origin = TrustOrigin.MANUAL)
                 computeMemoryAlerts(analysis = analysis)
             }
         }
@@ -2658,6 +2995,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productNutrition.value = nutrition
                 _productIngredients.value = ingredients
                 _productImage.value = item.imagePath
+                // 来源随记录保存：旧记录没有来源，留空由界面显示中性标题，不再默认写成看图识别
+                _productSourceLabel.value = TrustOrigin.fromStoredSource(item.source)?.badgeText.orEmpty()
                 currentProductRecord = record
                 currentProductHistoryId = item.id
                 _productReviewError.value = null
@@ -2666,10 +3005,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     productReviewJob?.cancel()
                     _productReviewLoading.value = false
                     _productReview.value = saved
-                    _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
+                    goTo(Screen.PRODUCT_RESULT) { it.copy(error = null) }
                 } else {
                     _productReview.value = null
-                    _ui.update { it.copy(screen = Screen.PRODUCT_RESULT, error = null) }
+                    goTo(Screen.PRODUCT_RESULT) { it.copy(error = null) }
                     reviewProduct()
                 }
             }
@@ -2680,14 +3019,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val analysis = withContext(Dispatchers.Default) { IngredientParser.parse(item.rawText) }
                 _ingredientResult.value = analysis
                 _ingredientImage.value = item.imagePath
-                _ingredientSource.value = null
+                _ingredientSource.value = RecognitionSource(
+                    origin = TrustOrigin.fromStoredSource(item.source) ?: TrustOrigin.HISTORY
+                )
                 ingredientRawText = item.rawText
                 ingredientProductName = item.title.takeIf { !it.startsWith("配料表") }
                 _ingredientTitle.value = ingredientProductName
                 _ingredientAi.value = AiChatState()
                 resetSessionAgentState(AiTopic.INGREDIENTS)
                 computeMemoryAlerts(ingredientText = item.rawText)
-                _ui.update { it.copy(screen = Screen.INGREDIENT_RESULT, error = null) }
+                goTo(Screen.INGREDIENT_RESULT) { it.copy(error = null) }
             }
             return
         }
@@ -2695,14 +3036,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val analysis = withContext(Dispatchers.Default) { analyzeText(item.rawText) }
             _result.value = analysis
             _resultImage.value = item.imagePath
-            _resultSource.value = null
+            _resultSource.value = RecognitionSource(
+                origin = TrustOrigin.fromStoredSource(item.source) ?: TrustOrigin.HISTORY
+            )
             currentRawText = item.rawText
             currentProductName = null
             _resultTitle.value = item.title.takeIf { it.isNotBlank() }
             _ai.value = AiChatState()
             resetSessionAgentState(AiTopic.NUTRITION)
             computeMemoryAlerts(analysis = analysis)
-            _ui.update { it.copy(screen = Screen.RESULT, error = null) }
+            goTo(Screen.RESULT) { it.copy(error = null) }
         }
     }
 
@@ -2730,7 +3073,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analysis: AnalysisResult,
         rawText: String,
         imagePath: String? = null,
-        productName: String? = null
+        productName: String? = null,
+        origin: TrustOrigin? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val firstLine = productName?.takeIf { it.isNotBlank() }?.take(30)
@@ -2748,7 +3092,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     energyKJ = (per100["energy"] ?: 0.0).toInt(),
                     sodiumMg = (per100["sodium"] ?: 0.0).toInt(),
                     sugarG = per100["sugar"] ?: 0.0,
-                    imagePath = imagePath
+                    imagePath = imagePath,
+                    source = TrustOrigin.toStoredSource(origin)
                 )
             )
         }
@@ -2758,7 +3103,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         a: IngredientAnalysis,
         rawText: String,
         imagePath: String?,
-        productName: String? = null
+        productName: String? = null,
+        origin: TrustOrigin? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val ins = a.insights
@@ -2776,7 +3122,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     energyKJ = 0, sodiumMg = 0, sugarG = 0.0,
                     imagePath = imagePath,
                     kind = HistoryEntity.KIND_INGREDIENTS,
-                    subtitle = "配料 ${a.items.size} 项 · 添加剂 ${a.additives.size} 种"
+                    subtitle = "配料 ${a.items.size} 项 · 添加剂 ${a.additives.size} 种",
+                    source = TrustOrigin.toStoredSource(origin)
                 )
             )
         }
@@ -2794,3 +3141,6 @@ private const val WEEK_REPORT_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000L
 
 /** 新记忆的确认倒计时（秒），无操作自动记住。 */
 private const val CONFIRM_SECONDS = 5
+
+/** 模型发起写操作时等待用户确认的上限；超时按拒绝处理，避免请求一直挂着。 */
+private const val TOOL_CONFIRM_TIMEOUT_MS = 60_000L

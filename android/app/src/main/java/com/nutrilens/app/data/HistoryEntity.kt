@@ -24,7 +24,9 @@ data class HistoryEntity(
     /** 列表里的摘要行（配料表记录用，如「配料 6 项 · 添加剂 0 种」）。 */
     @ColumnInfo(defaultValue = "") val subtitle: String = "",
     /** 是否为新用户预置的示例记录（有真实记录后列表不再展示）。 */
-    @ColumnInfo(defaultValue = "0") val isSample: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isSample: Boolean = false,
+    /** 这份结果是怎么来的：photo 看图 / text 文字 / manual 手填 / barcode 商品库；旧记录为空。 */
+    @ColumnInfo(defaultValue = "") val source: String = ""
 ) {
     val isIngredients: Boolean get() = kind == KIND_INGREDIENTS
 

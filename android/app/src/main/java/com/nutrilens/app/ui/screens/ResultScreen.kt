@@ -18,10 +18,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,10 +69,14 @@ fun ResultScreen(
     source: RecognitionSource? = null,
     memoryAlerts: List<MemoryAlert> = emptyList(),
     onBack: () -> Unit,
+    onRetake: () -> Unit = {},
+    onManualInput: () -> Unit = {},
     aiConfigured: Boolean,
     onOpenAi: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    // 原始营养数值默认收起，避免一屏堆满数字
+    var showDetails by rememberSaveable { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         AppTopBar(
             title = productTitle?.takeIf { it.isNotBlank() }?.take(24) ?: "分析结果",
@@ -82,7 +93,20 @@ fun ResultScreen(
                 EmptyState(
                     icon = Icons.Filled.Search,
                     title = "未能识别到营养成分信息",
-                    subtitle = "请重拍，或从相册选一张更清晰的照片。"
+                    subtitle = if (aiConfigured) "请重拍，或从相册选一张更清晰的照片。"
+                    else "AI 还没有配置好，无法看图识别。",
+                    action = {
+                        Column(
+                            modifier = Modifier.width(220.dp),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            PrimaryButton("重新拍照", onRetake, icon = Icons.Filled.PhotoCamera)
+                            SecondaryButton("手动输入标签文字", onManualInput)
+                            if (!aiConfigured) {
+                                SecondaryButton("去配置 AI", onOpenSettings, icon = Icons.Filled.Settings)
+                            }
+                        }
+                    }
                 )
             }
             return@Column
@@ -95,7 +119,7 @@ fun ResultScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
         ) {
-            item { VerdictCard(result) }
+            item { VerdictCard(result, source?.origin) }
             item { FocusPointsCard(result) }
 
             if (memoryAlerts.isNotEmpty()) item { MemoryAlertCard(memoryAlerts) }
@@ -117,9 +141,21 @@ fun ResultScreen(
                 item { SectionCard("风险提示") { WarningsBlock(result.warnings) } }
             }
 
-            item { SectionCard("每日建议上限") { DailyLimitBlock(result) } }
-
-            item { SectionCard("营养成分（每100g）") { NutrientTable(result.nutrientRows) } }
+            // 结论与风险已经在上方说清；原始数值属于证据层，默认收起，需要时再展开
+            item {
+                TextButton(onClick = { showDetails = !showDetails }) {
+                    Text(
+                        if (showDetails) "收起营养数据" else
+                            "查看完整营养数据（${result.nutrientRows.size} 项）",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (showDetails) {
+                item { SectionCard("每日建议上限") { DailyLimitBlock(result) } }
+                item { SectionCard("营养成分（每100g）") { NutrientTable(result.nutrientRows) } }
+            }
 
             item { SectionCard("给您的建议") { SuggestionsBlock(result.suggestions) } }
         }
@@ -167,7 +203,7 @@ private fun toneOn(tone: StatusTone): Color {
 // ── 结论卡 ────────────────────────────────────────────────
 
 @Composable
-private fun VerdictCard(result: AnalysisResult) {
+private fun VerdictCard(result: AnalysisResult, origin: com.nutrilens.app.vm.TrustOrigin?) {
     val tone = severityTone(result.verdict.level)
     val accent = toneAccent(tone)
     val levelText = when (result.verdict.level) {
@@ -196,8 +232,7 @@ private fun VerdictCard(result: AnalysisResult) {
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    StatusBadge("AI 看图识别", StatusTone.INFO)
-                    StatusBadge("仅供参考", StatusTone.NEUTRAL)
+                    com.nutrilens.app.ui.components.TrustBadge(origin)
                 }
                 Spacer(Modifier.height(Spacing.xs))
                 Text(

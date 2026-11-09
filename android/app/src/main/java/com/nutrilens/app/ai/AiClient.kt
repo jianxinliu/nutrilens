@@ -3,10 +3,12 @@ package com.nutrilens.app.ai
 import android.graphics.Bitmap
 import android.util.Base64
 import com.nutrilens.app.data.AiSettings
+import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.ScanImageStore
 import com.nutrilens.engine.AiPricing
 import com.nutrilens.engine.AiUsage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -396,7 +398,18 @@ object AiClient {
                     .put(JSONObject().put("role", "system").put("content", systemPrompt))
                     .put(JSONObject().put("role", "user").put("content", userText)))
             }
-            val body = post(settings, "/chat/completions", payload, readTimeoutMs = timeoutMs, connectTimeoutMs = minOf(timeoutMs, 8_000))
+            val job = currentCoroutineContext()[Job]
+            val body = post(
+                settings,
+                "/chat/completions",
+                payload,
+                readTimeoutMs = timeoutMs,
+                connectTimeoutMs = minOf(timeoutMs, 8_000),
+                onConnection = { conn ->
+                    // 阻塞读不响应协程取消：调用方取消时主动断开，避免白等到超时还照常计费
+                    job?.invokeOnCompletion { runCatching { conn.disconnect() } }
+                }
+            )
             usage = parseUsage(JSONObject(body).optJSONObject("usage"))
             val message = JSONObject(body).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
             val content = message?.optStringOrNull("content").orEmpty().trim()
@@ -544,7 +557,7 @@ object AiClient {
         val o = JSONObject().put("role", m.role)
         when (m.role) {
             "user" -> {
-                val img = m.imagePath?.takeIf { settings.supportsVision }?.let { path ->
+                val img = ImagePaths.primary(m.imagePath)?.takeIf { settings.supportsVision }?.let { path ->
                     imageCache.getOrPut(path) { ScanImageStore.decode(path, CHAT_IMAGE_SIDE)?.let { encodeBitmap(it, CHAT_IMAGE_SIDE) } }
                 }
                 if (img != null) {
@@ -762,9 +775,12 @@ object AiClient {
         payload: JSONObject,
         readTimeoutMs: Int,
         connectTimeoutMs: Int = 15_000,
-        root: Boolean = false
+        root: Boolean = false,
+        /** 拿到连接后的回调，用于注册「协程取消时断开连接」，否则阻塞读会跑完整个超时。 */
+        onConnection: ((HttpURLConnection) -> Unit)? = null
     ): String {
         val conn = open(settings, path, readTimeoutMs, connectTimeoutMs, root)
+        onConnection?.invoke(conn)
         try {
             conn.setRequestProperty("Accept", "application/json")
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }

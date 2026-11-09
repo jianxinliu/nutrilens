@@ -38,6 +38,22 @@ object LabelParser {
         return fixOcrConfusions(sb.toString())
     }
 
+    /**
+     * 短拉丁别名（k / ca / fe / zn）必须自成词。
+     *
+     * 否则「维生素K 25μg」会先被钾的别名 k 命中，把 25μg 换算成钾 0.025mg，
+     * 真正的维生素 K 行反而读不到。判定：前一个字符不能是字母或数字，
+     * 后一个字符不能是拉丁字母（避免把「kcal」「cafe」这类词内部当成别名）。
+     */
+    private fun isStandaloneShortAlias(line: String, idx: Int, alias: String): Boolean {
+        if (alias.length > 2 || alias.any { it.code > 127 }) return true
+        val before = line.getOrNull(idx - 1)
+        if (before != null && before.isLetterOrDigit()) return false
+        val after = line.getOrNull(idx + alias.length)
+        if (after != null && after.code < 128 && after.isLetter()) return false
+        return true
+    }
+
     /** OCR 常见形近字误识（如「千焦」→「干焦」、「毫克」→「亳克」），在解析前纠正。 */
     private val OCR_CONFUSIONS = listOf(
         Regex("(\\d\\s*)[干于千午]\\s*[焦集]") to "$1千焦",
@@ -152,6 +168,7 @@ object LabelParser {
                     if (key == "carb" && line.contains("糖") && !line.contains("碳水")) continue
                     val idx = line.indexOf(alias, ignoreCase = true)
                     if (idx == -1) continue
+                    if (!isStandaloneShortAlias(line, idx, alias)) continue
                     val after = line.substring(idx + alias.length)
                     var found = findValueWithUnit(after)
                     var nrvText = after

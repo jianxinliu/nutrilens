@@ -28,10 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nutrilens.app.ui.theme.Danger600
-import com.nutrilens.app.ui.theme.Success600
+import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.app.ui.theme.Spacing
-import com.nutrilens.app.ui.theme.Warning600
 import com.nutrilens.app.vm.AppMessage
 import com.nutrilens.app.vm.AppMessageTone
 
@@ -84,7 +82,20 @@ private fun style(tone: AppMessageTone): MessageStyle = when (tone) {
         MaterialTheme.colorScheme.onSecondaryContainer,
         Icons.Filled.Info
     )
-    AppMessageTone.SUCCESS -> MessageStyle(Success600.copy(alpha = 0.12f), Success600, Icons.Filled.CheckCircle)
-    AppMessageTone.WARNING -> MessageStyle(Warning600.copy(alpha = 0.14f), Warning600, Icons.Filled.WarningAmber)
-    AppMessageTone.ERROR -> MessageStyle(Danger600.copy(alpha = 0.12f), Danger600, Icons.Filled.ErrorOutline)
+    // 用主题里的状态色容器，深色模式下同样有足够对比
+    AppMessageTone.SUCCESS -> MessageStyle(
+        MaterialTheme.extraColors.successContainer,
+        MaterialTheme.extraColors.success,
+        Icons.Filled.CheckCircle
+    )
+    AppMessageTone.WARNING -> MessageStyle(
+        MaterialTheme.extraColors.warningContainer,
+        MaterialTheme.extraColors.warning,
+        Icons.Filled.WarningAmber
+    )
+    AppMessageTone.ERROR -> MessageStyle(
+        MaterialTheme.extraColors.dangerContainer,
+        MaterialTheme.extraColors.danger,
+        Icons.Filled.ErrorOutline
+    )
 }

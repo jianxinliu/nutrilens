@@ -3,13 +3,10 @@ package com.nutrilens.app.vm
 import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.data.MealEntity
 import com.nutrilens.engine.DietDayReport
-import com.nutrilens.engine.DietFood
-import com.nutrilens.engine.DietMeal
 import com.nutrilens.engine.DietQuality
 import com.nutrilens.engine.DietWeek
 import com.nutrilens.engine.DietWeekDay
 import com.nutrilens.engine.DietWeekReport
-import com.nutrilens.engine.FoodTag
 import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.SpecialGroup
 import java.text.SimpleDateFormat
@@ -62,15 +59,7 @@ object MealWeekStats {
             val key = dayKey(ts)
             val list = grouped[key].orEmpty().sortedBy { it.eatenAt }
             val foods = list.flatMap { MealItemsCodec.decode(it.itemsJson).foods }
-            val dietMeals = list.map { meal ->
-                DietMeal(
-                    mealType = meal.mealType,
-                    eatenAt = meal.eatenAt,
-                    foods = MealItemsCodec.decode(meal.itemsJson).foods
-                        .filter { it.name.isNotBlank() }
-                        .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
-                )
-            }
+            val dietMeals = list.map { it.toDietMeal() }
             // 今天可能还没过完：只按已过用餐时间的正餐判断规律，历史日期按完整一天。
             val report = DietQuality.analyzeDay(dietMeals, groups = groups, now = now.takeIf { key == todayKey })
             DayDetail(key, label(ts), list.size, foods, list, report)

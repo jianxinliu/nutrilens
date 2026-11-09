@@ -99,8 +99,10 @@ object FoodTagger {
     private val FISH = listOf("鱼", "虾", "蟹", "贝", "蛤", "鱿鱼", "三文鱼", "鳕鱼", "牡蛎", "扇贝")
     private val RED_MEAT = listOf("猪", "牛", "羊", "肉")
     private val PROCESSED_MEAT = listOf("香肠", "火腿", "培根", "腊肠", "腊肉", "午餐肉", "热狗", "肉干", "肉脯", "贡丸")
-    private val FRIED = listOf("炸", "油条", "薯条", "薯片", "天妇罗", "煎", "酥", "麻花", "春卷", "锅贴")
-    private val PICKLED_SALTED = listOf("腌", "咸", "酱菜", "榨菜", "泡菜", "腊", "卤", "咸鱼", "梅干菜", "酸菜")
+    // 只认明确油炸/煎炸制品；不放「煎」——煎蛋、煎饺等日常轻烹也会误伤。
+    private val FRIED = listOf("炸", "油条", "薯条", "薯片", "天妇罗", "酥炸", "麻花", "春卷", "油炸")
+    // 不放单独的「咸」——咸味炒菜、咸鸭蛋也会误伤；保留腌制/酱腌类明确词。
+    private val PICKLED_SALTED = listOf("腌", "酱菜", "榨菜", "泡菜", "腊", "卤", "咸鱼", "梅干菜", "酸菜", "腌制")
     private val SUGARY_DRINK = listOf("奶茶", "果汁", "可乐", "雪碧", "汽水", "含糖", "饮料", "蜂蜜", "糖水", "酸梅汤", "果茶")
     private val DESSERT = listOf("蛋糕", "饼干", "甜点", "冰淇淋", "雪糕", "糖果", "巧克力", "布丁", "蛋挞", "派", "泡芙", "甜甜圈", "糖")
 
@@ -144,7 +146,7 @@ object FoodTagger {
             when (category.trim()) {
                 "蔬菜" -> tags += FoodTag.VEG
                 "水果" -> tags += FoodTag.FRUIT
-                "奶饮" -> tags += FoodTag.DAIRY
+                "奶类", "奶饮" -> tags += FoodTag.DAIRY
                 "蛋白质" -> tags += FoodTag.RED_MEAT
                 "主食" -> tags += FoodTag.REFINED_GRAIN
             }
@@ -465,8 +467,11 @@ object DietQuality {
         var score = 0
         foods.forEachIndexed { i, f ->
             val s = facts.tagSets[i]
-            if (FoodTag.FRIED in s) { score += 2; offenders += f.name }
-            else if (FoodTag.PICKLED_SALTED in s) { score += 1; offenders += f.name }
+            // 炸与腌各计 1；单次出现只提示，≥2 次才标「注意」，避免一顿煎炸或一份酱菜就整日告警。
+            when {
+                FoodTag.FRIED in s -> { score += 1; offenders += f.name }
+                FoodTag.PICKLED_SALTED in s -> { score += 1; offenders += f.name }
+            }
         }
         val status = when {
             score >= 2 -> DietStatus.WARN

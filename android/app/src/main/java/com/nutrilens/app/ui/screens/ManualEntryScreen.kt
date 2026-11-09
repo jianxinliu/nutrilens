@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,7 +45,8 @@ fun ManualEntryScreen(
     var text by remember { mutableStateOf("") }
     val isIngredient = scanMode == ScanMode.INGREDIENTS
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 键盘弹出时按 IME 高度留白，否则底部按钮被挡住
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         AppTopBar(
             title = if (isIngredient) "手动输入配料表" else "手动输入营养成分",
             onBack = onBack

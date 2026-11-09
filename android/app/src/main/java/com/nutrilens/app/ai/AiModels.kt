@@ -82,6 +82,8 @@ object AiPurpose {
     const val CONSULT_STARTERS = "consult_starters"
     const val REVIEW_MEAL = "review_meal"
     const val REVIEW_DAY = "review_day"
+    /** 按常吃食物生成所选饮食流派的一日样例。 */
+    const val DIET_SCHOOL_SAMPLE = "diet_school_sample"
     const val CONSULT_NUTRITION = "consult_nutrition"
     const val CONSULT_INGREDIENTS = "consult_ingredients"
     const val CONSULT_GENERAL = "consult_general"
@@ -98,6 +100,7 @@ object AiPurpose {
         CONSULT_STARTERS -> "咨询开场问题"
         REVIEW_MEAL -> "单餐饮食点评"
         REVIEW_DAY -> "当日饮食总结"
+        DIET_SCHOOL_SAMPLE -> "饮食流派一日样例"
         CONSULT_NUTRITION -> "营养解读 / 追问"
         CONSULT_INGREDIENTS -> "配料表解读 / 追问"
         CONSULT_GENERAL -> "健康咨询"

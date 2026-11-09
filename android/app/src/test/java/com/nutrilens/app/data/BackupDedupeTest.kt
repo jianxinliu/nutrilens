@@ -75,13 +75,29 @@ class BackupDedupeTest {
         assertEquals(listOf(9L), BackupDedupe.duplicateWaterIds(listOf(drop, keep, other)))
     }
 
+    @Test
+    fun duplicateSampleHistoryIdsIgnoreCreatedAt() {
+        // 新设备启动会自动播入同样的示例，恢复时不该因为生成时间不同留下两份
+        val seeded = history(id = 1, createdAt = 100, kind = "nutrition", title = "示例", rawText = "raw", isSample = true)
+        val imported = history(id = 5, createdAt = 900, kind = "nutrition", title = "示例", rawText = "raw", isSample = true)
+        assertEquals(listOf(5L), BackupDedupe.duplicateHistoryIds(listOf(seeded, imported)))
+    }
+
+    @Test
+    fun duplicateSampleHistoryIdsKeepDifferentContent() {
+        val a = history(id = 1, createdAt = 100, kind = "nutrition", title = "示例A", rawText = "raw", isSample = true)
+        val b = history(id = 2, createdAt = 200, kind = "nutrition", title = "示例B", rawText = "raw", isSample = true)
+        assertTrue(BackupDedupe.duplicateHistoryIds(listOf(a, b)).isEmpty())
+    }
+
     private fun history(
         id: Long,
         createdAt: Long,
         kind: String,
         title: String,
         rawText: String,
-        imagePath: String? = null
+        imagePath: String? = null,
+        isSample: Boolean = false
     ) = HistoryEntity(
         id = id,
         createdAt = createdAt,
@@ -94,7 +110,8 @@ class BackupDedupeTest {
         sodiumMg = 0,
         sugarG = 0.0,
         imagePath = imagePath,
-        kind = kind
+        kind = kind,
+        isSample = isSample
     )
 
     private fun meal(

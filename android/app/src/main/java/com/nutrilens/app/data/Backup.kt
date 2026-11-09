@@ -19,7 +19,8 @@ import kotlinx.coroutines.flow.first
 /**
  * 本地数据备份 / 恢复。
  *
- * 打包成一个 zip：`backup.json`（历史、记忆、AI 设置、外观设置）+ `images/` 下的原始标签照片。
+ * 打包成一个 zip：`backup.json`（历史、餐食、咨询、饮水、记忆、AI 用量、AI 点评、设置与偏好）
+ * + `images/` 下的原始标签照片。
  * 全部在设备内完成，不上传任何数据。导入采用「新增」语义：不会删除现有数据；
  * 识别/餐食/记忆/咨询/饮水若内容键已存在则跳过，避免覆盖安装后再导入翻倍。
  */
@@ -55,9 +56,10 @@ object Backup {
         val meals: Int = 0,
         val consults: Int = 0,
         val water: Int = 0,
-        val memories: Int = 0
+        val memories: Int = 0,
+        val usage: Int = 0
     ) {
-        val total: Int get() = history + meals + consults + water + memories
+        val total: Int get() = history + meals + consults + water + memories + usage
     }
 
     /** 读取归档的结果：backup.json 原文 + 已解压到临时目录的图片。 */
@@ -115,7 +117,10 @@ object Backup {
         val skippedMeals: Int = 0,
         val skippedMemories: Int = 0,
         val skippedConsults: Int = 0,
-        val skippedWater: Int = 0
+        val skippedWater: Int = 0,
+        /** 恢复的 AI 用量记录条数。 */
+        val usage: Int = 0,
+        val skippedUsage: Int = 0
     )
 
     /** 收集要导出的数据（不写文件）。增量备份若 counts.total == 0，调用方可直接跳过写文件。 */
@@ -127,6 +132,8 @@ object Backup {
         waterDao: WaterDao,
         settings: SettingsRepository,
         customStandardDao: CustomStandardDao,
+        aiUsageDao: AiUsageDao,
+        reviewStore: MealReviewStore,
         includeApiKey: Boolean,
         since: Long = 0L
     ): ExportData {
@@ -136,6 +143,7 @@ object Backup {
         val meals = mealDao.observeAll().first().filter { it.createdAt > since }
         val consults = consultDao.observeAll().first().filter { it.updatedAt > since }
         val water = waterDao.observeAll().first().filter { it.at > since }
+        val usage = aiUsageDao.observeAll().first().filter { it.createdAt > since }
         val cfg = settings.aiSettingsFlow.first()
 
         val historyArr = JSONArray()
@@ -206,6 +214,27 @@ object Backup {
                 put("ml", w.ml)
             })
         }
+        val usageArr = JSONArray()
+        usage.forEach { u ->
+            usageArr.put(JSONObject().apply {
+                put("createdAt", u.createdAt)
+                put("purpose", u.purpose)
+                put("provider", u.provider)
+                put("model", u.model)
+                put("requests", u.requests)
+                put("promptTokens", u.promptTokens)
+                put("cacheHitTokens", u.cacheHitTokens)
+                put("cacheMissTokens", u.cacheMissTokens)
+                put("completionTokens", u.completionTokens)
+                put("reasoningTokens", u.reasoningTokens)
+                put("searchCalls", u.searchCalls)
+                put("fetchCalls", u.fetchCalls)
+                put("costYuan", u.costYuan ?: JSONObject.NULL)
+                put("elapsedMs", u.elapsedMs)
+                put("ok", u.ok)
+                put("note", u.note)
+            })
+        }
         val settingsObj = JSONObject().apply {
             put("provider", cfg.provider)
             put("baseUrl", cfg.baseUrl)
@@ -219,7 +248,8 @@ object Backup {
             put("aiRecognition", cfg.aiRecognition)
             put("language", cfg.language)
             put("customPrompt", cfg.customPrompt)
-            // API Key 默认不写进备份文件：备份可能被转发或存到云盘
+            // 是否写入 API Key 由导出界面决定（默认写入，便于换机后直接使用）；
+            // 备份文件可能被转发或存进云盘，界面上要提示用户自行保管
             if (includeApiKey) put("apiKey", cfg.apiKey)
             put("themeMode", settings.themeModeFlow.first())
             put("fontSize", settings.fontSizeFlow.first())
@@ -227,6 +257,16 @@ object Backup {
             put("memoryEnabled", settings.memoryEnabledFlow.first())
             put("waterCupMl", settings.waterCupMlFlow.first())
             put("dietSchoolId", settings.dietSchoolIdFlow.first())
+            // 「认识你」和记忆授权只问一次的引导状态，恢复后不该重弹
+            put("profileIntroDone", settings.profileIntroDoneFlow.first())
+            put("memoryConsentAsked", settings.memoryConsentAskedFlow.first())
+            // 记忆整理的时间与摘要：界面上会显示「上次整理…」，换机后应保留
+            put("memoryTidyAt", settings.memoryLastTidyAt())
+            put("memoryTidySummary", settings.memoryTidySummaryFlow.first())
+            // 提醒节流用的时间点，跟着用户走，换机后不会立刻又被提醒一遍
+            put("lastBackupAt", settings.lastBackupAtFlow.first())
+            put("backupPromptedAt", settings.backupPromptedAt())
+            put("weekReportShownAt", settings.lastWeekReportShownAt())
         }
         val standardArr = JSONArray()
         customStandardDao.all().forEach { c ->
@@ -245,6 +285,18 @@ object Backup {
                 put("createdAt", c.createdAt)
             })
         }
+        // 按天点评：AI 生成过的内容，重新生成要再花一次调用费用，备份时一并带走
+        val reviewArr = JSONArray()
+        reviewStore.allDays()
+            .filterValues { it.createdAt > since }
+            .forEach { (dateKey, r) ->
+                reviewArr.put(JSONObject().apply {
+                    put("dateKey", dateKey)
+                    put("signature", r.signature)
+                    put("createdAt", r.createdAt)
+                    put("text", r.text)
+                })
+            }
         val root = JSONObject().apply {
             put("format", FORMAT)
             put("version", VERSION)
@@ -256,6 +308,8 @@ object Backup {
             put("consults", consultArr)
             put("water", waterArr)
             put("memories", memoryArr)
+            put("usage", usageArr)
+            put("reviews", reviewArr)
             put("settings", settingsObj)
             put("customStandards", standardArr)
         }
@@ -268,7 +322,8 @@ object Backup {
                 meals = meals.size,
                 consults = consults.size,
                 water = water.size,
-                memories = memories.size
+                memories = memories.size,
+                usage = usage.size
             )
         )
     }
@@ -348,7 +403,9 @@ object Backup {
         consultDao: ConsultSessionDao,
         waterDao: WaterDao,
         settings: SettingsRepository,
-        customStandardDao: CustomStandardDao
+        customStandardDao: CustomStandardDao,
+        aiUsageDao: AiUsageDao,
+        reviewStore: MealReviewStore
     ): Stats {
         val tempDir = File(context.cacheDir, "backup-import-${System.currentTimeMillis()}")
         return try {
@@ -361,7 +418,9 @@ object Backup {
                 consultDao = consultDao,
                 waterDao = waterDao,
                 settings = settings,
-                customStandardDao = customStandardDao
+                customStandardDao = customStandardDao,
+                aiUsageDao = aiUsageDao,
+                reviewStore = reviewStore
             )
         } finally {
             tempDir.deleteRecursively()
@@ -377,7 +436,9 @@ object Backup {
         consultDao: ConsultSessionDao,
         waterDao: WaterDao,
         settings: SettingsRepository,
-        customStandardDao: CustomStandardDao
+        customStandardDao: CustomStandardDao,
+        aiUsageDao: AiUsageDao,
+        reviewStore: MealReviewStore
     ): Stats {
         val obj = JSONObject(archive.rootJson)
         require(obj.optString("format") == FORMAT) { "不是本应用的备份文件" }
@@ -405,7 +466,10 @@ object Backup {
         var skippedHistory = 0
         var imageCount = 0
         var standardCount = 0
-        val existingHistoryKeys = historyDao.all().mapTo(mutableSetOf(), BackupDedupe::historyKey)
+        val existingHistoryKeys = historyDao.all().mapTo(mutableSetOf()) { h ->
+            if (h.isSample) BackupDedupe.sampleHistoryKey(h.kind, h.title, h.rawText)
+            else BackupDedupe.historyKey(h)
+        }
         obj.optJSONArray("history")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
@@ -413,7 +477,10 @@ object Backup {
                 val title = o.optString("title")
                 val rawText = o.optString("rawText")
                 val kind = o.optString("kind", HistoryEntity.KIND_NUTRITION)
-                val key = BackupDedupe.historyKey(createdAt, kind, title, rawText)
+                val isSample = isSampleFlag(o.opt("isSample"))
+                // 示例记录按内容去重：新设备启动时自动播入的示例与本机生成时间不同，内容一致
+                val key = if (isSample) BackupDedupe.sampleHistoryKey(kind, title, rawText)
+                else BackupDedupe.historyKey(createdAt, kind, title, rawText)
                 if (!existingHistoryKeys.add(key)) {
                     skippedHistory++
                     continue
@@ -435,7 +502,7 @@ object Backup {
                         imagePath = ImagePaths.join(restoredPaths),
                         kind = kind,
                         subtitle = o.optString("subtitle"),
-                        isSample = isSampleFlag(o.opt("isSample")),
+                        isSample = isSample,
                         source = o.optString("source")
                     )
                 )
@@ -542,6 +609,48 @@ object Backup {
                 }
             }
         }
+        // AI 用量与费用历史：属于用户数据，换机后应一起带过去
+        var usageCount = 0
+        var skippedUsage = 0
+        obj.optJSONArray("usage")?.let { arr ->
+            val existingUsageKeys = aiUsageDao.observeAll().first()
+                .mapTo(mutableSetOf(), BackupDedupe::usageKey)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val createdAt = o.optLong("createdAt", 0L)
+                if (createdAt <= 0L) continue
+                val purpose = o.optString("purpose")
+                val requests = o.optInt("requests", 1)
+                val key = BackupDedupe.usageKey(createdAt, purpose, requests)
+                if (!existingUsageKeys.add(key)) {
+                    skippedUsage++
+                    continue
+                }
+                runCatching {
+                    aiUsageDao.insert(
+                        AiUsageEntity(
+                            createdAt = createdAt,
+                            purpose = purpose,
+                            provider = o.optString("provider"),
+                            model = o.optString("model"),
+                            requests = requests,
+                            promptTokens = o.optLong("promptTokens"),
+                            cacheHitTokens = o.optLong("cacheHitTokens"),
+                            cacheMissTokens = o.optLong("cacheMissTokens"),
+                            completionTokens = o.optLong("completionTokens"),
+                            reasoningTokens = o.optLong("reasoningTokens"),
+                            searchCalls = o.optInt("searchCalls"),
+                            fetchCalls = o.optInt("fetchCalls"),
+                            costYuan = if (o.isNull("costYuan")) null else o.optDouble("costYuan"),
+                            elapsedMs = o.optLong("elapsedMs"),
+                            ok = o.optBoolean("ok", true),
+                            note = o.optString("note")
+                        )
+                    )
+                    usageCount++
+                }
+            }
+        }
         obj.optJSONObject("settings")?.let { s ->
             val current = settings.aiSettingsFlow.first()
             val importedBaseUrl = s.optString("baseUrl", current.baseUrl)
@@ -582,6 +691,37 @@ object Backup {
             if (s.has("memoryEnabled")) settings.setMemoryEnabled(s.optBoolean("memoryEnabled"))
             if (s.has("waterCupMl")) s.optInt("waterCupMl").takeIf { it > 0 }?.let { settings.setWaterCupMl(it) }
             s.optString("dietSchoolId").takeIf { it.isNotBlank() }?.let { settings.setDietSchoolId(it) }
+            // 引导状态：恢复后不该再弹一次「认识你」或记忆授权说明
+            if (s.has("profileIntroDone")) settings.setProfileIntroDone(s.optBoolean("profileIntroDone"))
+            if (s.has("memoryConsentAsked")) settings.setMemoryConsentAsked(s.optBoolean("memoryConsentAsked"))
+            // 记忆整理记录只有备份里带了才写回，避免把本机的整理摘要清空
+            if (s.has("memoryTidySummary") || s.has("memoryTidyAt")) {
+                settings.setMemoryTidy(
+                    at = s.optLong("memoryTidyAt", 0L),
+                    summary = s.optString("memoryTidySummary")
+                )
+            }
+            // 提醒节流时间点：取两边更晚的一个，避免恢复旧备份把本机已有的记录往回拨
+            val localLastBackup = settings.lastBackupAtFlow.first()
+            val importedLastBackup = s.optLong("lastBackupAt", 0L)
+            if (importedLastBackup > localLastBackup) settings.setLastBackupAt(importedLastBackup)
+            settings.setBackupPromptedAt(maxOf(settings.backupPromptedAt(), s.optLong("backupPromptedAt", 0L)))
+            settings.setLastWeekReportShownAt(maxOf(settings.lastWeekReportShownAt(), s.optLong("weekReportShownAt", 0L)))
+        }
+        // 按天点评：本地没有或备份里的更新时才写回，避免覆盖新生成的内容
+        obj.optJSONArray("reviews")?.let { arr ->
+            val imported = (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                ImportedReview(
+                    dateKey = o.optString("dateKey"),
+                    signature = o.optString("signature"),
+                    createdAt = o.optLong("createdAt", 0L),
+                    text = o.optString("text")
+                )
+            }
+            mergeReviews(imported, reviewStore.allDays()).forEach { r ->
+                runCatching { reviewStore.saveDay(r.dateKey, StoredReview(r.text, r.signature, r.createdAt)) }
+            }
         }
         obj.optJSONArray("customStandards")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -616,13 +756,36 @@ object Backup {
             consults = consultCount,
             water = waterCount,
             customStandards = standardCount,
+            usage = usageCount,
             skippedHistory = skippedHistory,
             skippedMeals = skippedMeals,
             skippedMemories = skippedMemories,
             skippedConsults = skippedConsults,
-            skippedWater = skippedWater
+            skippedWater = skippedWater,
+            skippedUsage = skippedUsage
         )
     }
+
+    /** 备份文件里的一条按天点评。 */
+    internal data class ImportedReview(
+        val dateKey: String,
+        val signature: String,
+        val createdAt: Long,
+        val text: String
+    )
+
+    /**
+     * 决定哪些按天点评要写回本地：本地没有、或备份里的更新时间更晚。
+     * 备份文件来自外部，日期键只接受字母、数字、下划线与连字符，避免被拼成路径写到别处。
+     */
+    internal fun mergeReviews(
+        imported: List<ImportedReview>,
+        existing: Map<String, StoredReview>
+    ): List<ImportedReview> =
+        imported.filter { it.dateKey.matches(REVIEW_KEY_PATTERN) && it.text.isNotBlank() }
+            .filter { (existing[it.dateKey]?.createdAt ?: -1L) < it.createdAt }
+
+    private val REVIEW_KEY_PATTERN = Regex("[0-9A-Za-z_-]{1,32}")
 
     data class PurgeResult(
         val historyRemoved: Int,

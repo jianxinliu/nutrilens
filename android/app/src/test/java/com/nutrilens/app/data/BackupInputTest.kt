@@ -90,6 +90,33 @@ class BackupInputTest {
         }
 
     @Test
+    fun mergeReviewsKeepsOnlyNewerAndValidEntries() {
+        val existing = mapOf("20261101" to StoredReview("旧点评", "s", 500L))
+        val imported = listOf(
+            // 本地已有更新的同一天点评：跳过
+            Backup.ImportedReview("20261101", "s", 400L, "更旧的点评"),
+            // 本地没有的日期：写入
+            Backup.ImportedReview("20261102", "s2", 600L, "第二天"),
+            // 日期键非法（可能是路径拼接）：丢弃
+            Backup.ImportedReview("../evil", "s3", 700L, "不该写"),
+            // 空正文：丢弃
+            Backup.ImportedReview("20261103", "s4", 800L, "  ")
+        )
+        val merged = Backup.mergeReviews(imported, existing)
+        assertEquals(listOf("20261102"), merged.map { it.dateKey })
+    }
+
+    @Test
+    fun mergeReviewsWritesWhenLocalIsMissing() {
+        val merged = Backup.mergeReviews(
+            listOf(Backup.ImportedReview("20261105", "s", 100L, "内容")),
+            emptyMap()
+        )
+        assertEquals(1, merged.size)
+        assertEquals("内容", merged.first().text)
+    }
+
+    @Test
     fun sampleFlagAcceptsBooleanAndLegacyNumbers() {
         assertTrue(isSampleFlag(true))
         assertTrue(isSampleFlag(1))

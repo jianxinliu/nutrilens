@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -68,11 +69,13 @@ fun ProfileScreen(
 ) {
     var showMemoryConsent by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    // 备份默认带上 API Key：换机后不用重填，文件由用户自己保管
+    var includeApiKeyInBackup by remember { mutableStateOf(true) }
     var pendingIncremental by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri -> uri?.let { onExportBackup(it, false, pendingIncremental) } }
+    ) { uri -> uri?.let { onExportBackup(it, includeApiKeyInBackup, pendingIncremental) } }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { onImportBackup(it) } }
@@ -190,18 +193,31 @@ fun ProfileScreen(
             onDismissRequest = { showExportDialog = false },
             title = { Text("导出备份") },
             text = {
-                Text(
-                    (if (lastBackupAt > 0)
-                        "增量备份只包含上次备份之后新增的记录和记忆，文件更小、更快。\n\n"
-                    else "会打包全部记录、记忆、标签照片，以及 AI、外观、记忆开关、饮水杯量、饮食模式与自定义食品标准（不含 API Key），之后可改为增量备份。\n\n") +
-                        "默认保存到系统「下载/NutriLens」文件夹，不需要选择位置；如需存到别处，点「另存为…」。"
-                )
+                Column {
+                    Text(
+                        (if (lastBackupAt > 0)
+                            "增量备份只包含上次备份之后新增的记录和记忆，文件更小、更快。\n\n"
+                        else "会打包全部记录、记忆、照片、AI 用量与费用、AI 点评、AI 设置、外观、记忆开关与整理记录、饮水杯量、饮食模式与自定义食品标准，之后可改为增量备份。\n\n") +
+                            "默认保存到系统「下载/NutriLens」文件夹，不需要选择位置；如需存到别处，点「另存为…」。"
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = includeApiKeyInBackup,
+                            onCheckedChange = { includeApiKeyInBackup = it }
+                        )
+                        Text(
+                            "把 API Key 一起写进备份（换机后免重填；文件请勿外传）",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     showExportDialog = false
                     val inc = lastBackupAt > 0
-                    onPrepareExport(inc) { onExportBackupDefault(false, inc) }
+                    onPrepareExport(inc) { onExportBackupDefault(includeApiKeyInBackup, inc) }
                 }) { Text(if (lastBackupAt > 0) "仅导出新增" else "全量导出") }
             },
             dismissButton = {
@@ -209,7 +225,7 @@ fun ProfileScreen(
                     if (lastBackupAt > 0) {
                         TextButton(onClick = {
                             showExportDialog = false
-                            onExportBackupDefault(false, false)
+                            onExportBackupDefault(includeApiKeyInBackup, false)
                         }) { Text("全量导出") }
                     }
                     TextButton(onClick = {

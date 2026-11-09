@@ -22,6 +22,16 @@ internal object EndpointPolicy {
         normalize(imported) == normalize(current)
 
     fun merge(current: Destination, imported: Destination): Destination {
+        // 本机还没配过地址（全新安装、换机后第一次恢复）：没有本地配置需要保护，
+        // 直接采用备份里的端点；否则换机后 AI 配置永远恢复不回来。
+        if (current.baseUrl.isBlank()) {
+            return Destination(
+                provider = imported.provider.ifBlank { current.provider },
+                baseUrl = imported.baseUrl,
+                model = imported.model.ifBlank { current.model },
+                apiKey = imported.apiKey.ifBlank { current.apiKey }
+            )
+        }
         if (!sameEndpoint(imported.baseUrl, current.baseUrl)) return current
         return Destination(
             provider = imported.provider.ifBlank { current.provider },

@@ -65,6 +65,39 @@ class EndpointPolicyTest {
     }
 
     @Test
+    fun blankLocalEndpointAdoptsImportedConfig() {
+        val fresh = EndpointPolicy.Destination(
+            provider = "off",
+            baseUrl = "",
+            model = "",
+            apiKey = ""
+        )
+        val imported = current.copy(apiKey = "")
+
+        val merged = EndpointPolicy.merge(fresh, imported)
+
+        assertEquals("deepseek", merged.provider)
+        assertEquals("https://api.deepseek.com/v1", merged.baseUrl)
+        assertEquals("deepseek-flash", merged.model)
+        assertEquals("", merged.apiKey)
+    }
+
+    @Test
+    fun blankLocalEndpointKeepsLocalKeyWhenBackupHasNone() {
+        val fresh = EndpointPolicy.Destination(
+            provider = "off",
+            baseUrl = "",
+            model = "",
+            apiKey = "local-key"
+        )
+
+        val merged = EndpointPolicy.merge(fresh, current.copy(apiKey = ""))
+
+        assertEquals("local-key", merged.apiKey)
+        assertEquals("https://api.deepseek.com/v1", merged.baseUrl)
+    }
+
+    @Test
     fun endpointComparisonIgnoresWhitespaceAndTrailingSlash() {
         assertTrue(EndpointPolicy.sameEndpoint(" https://a.com/v1/ ", "https://a.com/v1"))
         assertFalse(EndpointPolicy.sameEndpoint("https://a.com/v1", "https://a.com/v2"))

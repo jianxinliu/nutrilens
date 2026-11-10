@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -113,6 +114,7 @@ fun AppRoot(vm: MainViewModel) {
     val mealsToday by vm.mealsToday.collectAsStateWithLifecycle()
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
+    val mealRecognizing by vm.mealRecognizing.collectAsStateWithLifecycle()
     val waterCupMl by vm.waterCupMl.collectAsStateWithLifecycle()
     val avoidMemos by vm.avoidMemos.collectAsStateWithLifecycle()
     val dietGroups by vm.dietGroups.collectAsStateWithLifecycle()
@@ -195,7 +197,7 @@ fun AppRoot(vm: MainViewModel) {
                 val tabs = listOf(
                     TabItem(Screen.HOME, "首页", Icons.Filled.Home),
                     TabItem(Screen.HISTORY, "记录", Icons.AutoMirrored.Filled.List),
-                    TabItem(Screen.MEAL, "饮食", Icons.Filled.Add),
+                    TabItem(Screen.MEAL, "饮食", Icons.Filled.Restaurant),
                     TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
                     TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
                 )
@@ -244,9 +246,6 @@ fun AppRoot(vm: MainViewModel) {
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     waterToday = waterToday,
                     onDeleteWater = vm::deleteWater,
-                    waterCupMl = waterCupMl,
-                    onAddWater = vm::addWaterCup,
-                    onChangeCupMl = vm::setWaterCupMl,
                     combos = mealCombos,
                     onApplyCombo = vm::applyMealCombo,
                     onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
@@ -291,6 +290,11 @@ fun AppRoot(vm: MainViewModel) {
                     mealsToday = mealsToday,
                     onOpenMeal = { vm.navigate(Screen.MEAL) },
                     onAddMeal = { vm.openMealScan() },
+                    onAddMealText = { vm.recognizeMealText(it, failScreen = Screen.HOME) },
+                    onAddWater = vm::addWaterCup,
+                    onChangeCupMl = vm::setWaterCupMl,
+                    waterCupMl = waterCupMl,
+                    mealRecognizing = mealRecognizing,
                     dietGroups = dietGroups,
                 )
                 Screen.SETTINGS -> ProfileScreen(

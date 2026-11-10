@@ -25,11 +25,9 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,9 +91,6 @@ fun MealDayScreen(
     waterTodayMl: Int = 0,
     waterToday: List<WaterEntity> = emptyList(),
     onDeleteWater: (WaterEntity) -> Unit = {},
-    waterCupMl: Int = 250,
-    onAddWater: () -> Unit = {},
-    onChangeCupMl: (Int) -> Unit = {},
     combos: List<MealCombos.Combo> = emptyList(),
     onApplyCombo: (MealCombos.Combo) -> Unit = {},
     dietGroups: Set<SpecialGroup> = emptySet(),
@@ -124,52 +119,6 @@ fun MealDayScreen(
     // 删除先确认：餐食会连带删掉照片与 AI 点评，饮水记录删掉也无法找回
     var pendingMealDelete by remember { mutableStateOf<MealEntity?>(null) }
     var pendingWaterDelete by remember { mutableStateOf<WaterEntity?>(null) }
-    var showCupDialog by remember { mutableStateOf(false) }
-
-    if (showCupDialog) {
-        AlertDialog(
-            onDismissRequest = { showCupDialog = false },
-            title = { Text("一杯水多少毫升") },
-            text = {
-                Column {
-                    Text(
-                        "按自己常用的杯子选一个，之后「喝一杯」就按这个量记。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(Spacing.sm))
-                    listOf(150, 250, 350, 500).forEach { ml ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onChangeCupMl(ml)
-                                    showCupDialog = false
-                                }
-                                .padding(vertical = Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "$ml ml",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (ml == waterCupMl) {
-                                Text(
-                                    "当前",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCupDialog = false }) { Text("关闭") }
-            }
-        )
-    }
 
     pendingMealDelete?.let { meal ->
         DestructiveConfirmDialog(
@@ -229,8 +178,6 @@ fun MealDayScreen(
                     subtitle = "去首页点「记录一餐」，拍照或描述后保存。"
                 )
             }
-            Spacer(Modifier.height(Spacing.md))
-            WaterQuickRow(waterCupMl, onAddWater) { showCupDialog = true }
         } else {
             // 一、膳食结构：多样性 + 9 个维度 + 特定人群关注
             val report = stats.report
@@ -329,11 +276,26 @@ fun MealDayScreen(
                         val warnGaps = fit.gaps.filter { it.status == DietStatus.WARN }
                         if (fit.gaps.isNotEmpty()) {
                             Spacer(Modifier.height(Spacing.lg))
-                            Text(
-                                "相对「${fit.schoolTitle}」",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            // 模式详情统一收进流派名：点名字进模式和样本，不再单独占一行按钮
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onOpenDietSchool(fit.schoolId) }
+                                    .padding(end = Spacing.xxs)
+                            ) {
+                                Text(
+                                    "相对「${fit.schoolTitle}」",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    Icons.Filled.ChevronRight,
+                                    contentDescription = "查看该饮食模式",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                             Spacer(Modifier.height(Spacing.xxs))
                             Text(
                                 fit.summary,
@@ -343,9 +305,6 @@ fun MealDayScreen(
                             if (warnGaps.isNotEmpty()) {
                                 Spacer(Modifier.height(Spacing.xs))
                                 warnGaps.take(3).forEach { gap -> SchoolGapRow(gap) }
-                            }
-                            TextButton(onClick = { onOpenDietSchool(fit.schoolId) }) {
-                                Text("了解这个模式")
                             }
                         }
                     }
@@ -367,8 +326,6 @@ fun MealDayScreen(
                 }
             }
 
-            Spacer(Modifier.height(Spacing.md))
-            WaterQuickRow(waterCupMl, onAddWater) { showCupDialog = true }
             // 常吃组合：默认折叠
             if (combos.isNotEmpty()) {
                 var combosExpanded by remember { mutableStateOf(false) }
@@ -645,20 +602,6 @@ private fun mealTitle(meal: MealEntity): String {
         "午餐" -> "午餐记录"
         "晚餐" -> "晚餐记录"
         else -> "加餐记录"
-    }
-}
-
-/**
- * 喝水不必拍照：一杯水是一天里最高频的动作，给一键记录，杯量可在旁边改。
- * 无餐食的日子也要能记录，所以空态与非空态共用这一行。
- */
-@Composable
-private fun WaterQuickRow(cupMl: Int, onAddWater: () -> Unit, onChangeCupMl: () -> Unit) {
-    Spacer(Modifier.height(Spacing.sm))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = onAddWater) { Text("喝一杯 ${cupMl}ml") }
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = onChangeCupMl) { Text("改杯量") }
     }
 }
 

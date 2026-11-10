@@ -19,18 +19,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,9 +80,19 @@ fun HomeScreen(
     mealsToday: List<MealEntity> = emptyList(),
     dietGroups: Set<SpecialGroup> = emptySet(),
     onOpenMeal: () -> Unit = {},
-    onAddMeal: () -> Unit = {}
+    onAddMeal: () -> Unit = {},
+    onAddMealText: (String) -> Unit = {},
+    onAddWater: () -> Unit = {},
+    onChangeCupMl: (Int) -> Unit = {},
+    waterCupMl: Int = 250,
+    mealRecognizing: Boolean = false
 ) {
     val recent = history.take(3)
+    // 「记录一餐」先问方式：拍照 / 文字 / 喝一杯，三条入口共用同一个动作
+    var showRecordMenu by remember { mutableStateOf(false) }
+    var showTextDialog by remember { mutableStateOf(false) }
+    var showCupDialog by remember { mutableStateOf(false) }
+    var manualText by remember { mutableStateOf("") }
 
     Column(
         Modifier
@@ -111,7 +128,7 @@ fun HomeScreen(
                 title = "记录一餐",
                 subtitle = "拍照或描述今天吃的",
                 icon = Icons.Filled.Restaurant,
-                onClick = onAddMeal,
+                onClick = { showRecordMenu = true },
                 compact = true,
                 modifier = Modifier.weight(1f)
             )
@@ -170,6 +187,179 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showRecordMenu) {
+        AlertDialog(
+            onDismissRequest = { showRecordMenu = false },
+            title = { Text("记录一餐") },
+            text = {
+                Column {
+                    RecordMenuRow(
+                        icon = Icons.Filled.CameraAlt,
+                        title = "拍照记录",
+                        subtitle = "拍下这一餐，帮你看吃了什么",
+                        onClick = {
+                            showRecordMenu = false
+                            onAddMeal()
+                        }
+                    )
+                    RecordMenuRow(
+                        icon = Icons.Filled.Edit,
+                        title = "文字记录",
+                        subtitle = "直接描述吃了什么",
+                        onClick = {
+                            showRecordMenu = false
+                            showTextDialog = true
+                        }
+                    )
+                    RecordMenuRow(
+                        icon = Icons.Filled.LocalDrink,
+                        title = "喝一杯",
+                        subtitle = "按常用杯量 $waterCupMl ml 记一杯水",
+                        onClick = {
+                            showRecordMenu = false
+                            onAddWater()
+                        },
+                        trailing = {
+                            TextButton(onClick = {
+                                showRecordMenu = false
+                                showCupDialog = true
+                            }) { Text("改杯量") }
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRecordMenu = false }) { Text("取消") }
+            }
+        )
+    }
+
+    if (showTextDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!mealRecognizing) showTextDialog = false },
+            title = { Text("文字记录这一餐") },
+            text = {
+                Column {
+                    Text(
+                        "不拍照，直接描述吃了什么，例如「一碗米饭、一份番茄炒蛋、一杯牛奶」。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    OutlinedTextField(
+                        value = manualText,
+                        onValueChange = { manualText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("例如：一碗米饭、番茄炒蛋、一杯牛奶") },
+                        minLines = 3,
+                        maxLines = 6,
+                        enabled = !mealRecognizing
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val text = manualText.trim()
+                        if (text.isNotEmpty()) onAddMealText(text)
+                    },
+                    enabled = manualText.isNotBlank() && !mealRecognizing
+                ) { Text(if (mealRecognizing) "识别中…" else "开始识别") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTextDialog = false }, enabled = !mealRecognizing) { Text("取消") }
+            }
+        )
+    }
+
+    if (showCupDialog) {
+        AlertDialog(
+            onDismissRequest = { showCupDialog = false },
+            title = { Text("一杯水多少毫升") },
+            text = {
+                Column {
+                    Text(
+                        "按自己常用的杯子选一个，之后「喝一杯」就按这个量记。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    listOf(150, 250, 350, 500).forEach { ml ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onChangeCupMl(ml)
+                                    showCupDialog = false
+                                }
+                                .padding(vertical = Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "$ml ml",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (ml == waterCupMl) {
+                                Text(
+                                    "当前",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCupDialog = false }) { Text("关闭") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RecordMenuRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(Radius.smShape)
+            .clickable(onClick = onClick)
+            .padding(vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(Modifier.width(Spacing.sm))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        trailing?.invoke()
     }
 }
 

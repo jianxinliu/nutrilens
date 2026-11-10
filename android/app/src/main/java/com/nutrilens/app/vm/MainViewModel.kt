@@ -1538,7 +1538,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * 用手动文字记录一餐：把用户描述交给模型按 MealVision 的 JSON 约定解析，
      * 再复用与拍照识别相同的匹配、饮水判定与确认流程。图片路径为空。
      */
-    fun recognizeMealText(text: String) {
+    fun recognizeMealText(text: String, failScreen: Screen = Screen.MEAL) {
         val description = text.trim()
         if (description.isEmpty() || _mealRecognizing.value) return
         _mealRecognizing.value = true
@@ -1603,7 +1603,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 val message = t.message ?: "餐食识别失败，请重试"
                 showMessage(message, AppMessageTone.ERROR, 4000L)
-                goTo(Screen.MEAL) { it.copy(processing = false, error = message) }
+                goTo(failScreen) { it.copy(processing = false, error = message) }
             } finally {
                 _mealRecognizing.value = false
             }

@@ -80,7 +80,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - **顾问知识库（2026-11-08）**：引擎 `AdvisorKnowledge.kt` + `AdvisorKnowledgeData.kt`（约 35 条：14 流派、10 生活方式、3 指南、8 FAQ；含原理/适合谁/风险/怎么做/证据口径/出处）。咨询动态 system 注入 `catalogDigest()`；谈这些话题时提示词要求先 `lookup_advisor_knowledge`，本地没有再 `web_search`。扩容只改 Data + 单测。向量嵌入方案与数据来源见 `docs/CONSULT_ADVISOR_RESEARCH.md` §6（条目未到漏检痛点前不做）。
 - **按用途区分温度**（2026-11-04）：`ai/AiParams.kt` 给定各用途的 temperature——识别/查证 0.0、点评与标题 0.2、标签解读在 0.2–0.4 之间夹取、通用咨询 0.5–1.0，其余沿用设置值。新增用途时先在此决定温度，不要在调用处写死。
 - **按用途裁剪工具（2026-11-04）**：`AgentTools.namesFor(purpose)` 决定该用途可用的工具，`AiClient.converse` 用 `specsFor(purpose)` 只把需要的工具定义放进请求，减少无关工具占用的输入 token；`handles(purpose, name)` 才执行。映射：营养咨询=nutrient_reference/list_scans/get_scan/list_meals/get_day_diet/save_memory/list_memories；配料咨询=lookup_additive/lookup_standard/save_standard/get_scan/save_memory/list_memories；通用咨询=咨询历史+扫描+餐食+添加剂+食品标准+save_standard+营养素+记忆；`ask_user_question` 仅咨询类用途附加。未列出的用途回退全量，保证不退化。
-- 资料只认权威：提示词要求引用梅奥诊所、默沙东诊疗手册、WHO、NHS、CDC、FDA、EFSA 及国内卫健委/中国营养学会，搜索时用 `site:` 限定，不采信自媒体/电商/论坛；渲染层 `stripHtml()` 会清掉模型偶尔带出的 `<table>` 等 HTML。
+- 资料只认权威：提示词要求引用梅奥诊所、默沙东诊疗手册、WHO、NHS、CDC、FDA、EFSA、JECFA 及国内卫健委/中国营养学会，以及《柳叶刀》（thelancet.com）可核验的综述或指南性文章；搜索时用 `site:` 限定，不采信自媒体/电商/论坛；渲染层 `stripHtml()` 会清掉模型偶尔带出的 `<table>` 等 HTML。
 - 回答表达：平实中立、少堆单位，必要时用日常类比（两块方糖、一碗米饭）帮助理解；不要 Markdown 表格。语气不是写死的，设置里可选「回答风格/人格」：平实中立（默认）/亲切耐心/严谨专业/简洁直接，由 `AgentPrompt.styleRule()` 注入。
 - 思考过程默认**不展示**（`AiSettings.showThinking = false`），思考本身照常进行（`thinking` 默认 low）；用户可在设置里打开「显示思考过程」。
 - 咨询支持附图：输入框左侧图片按钮走系统相册，VM 复制到 `cacheDir/consult/` 后随下一条消息作为 `imagePath` 发送。

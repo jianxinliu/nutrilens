@@ -15,7 +15,7 @@ object AdvisorCapabilities {
         }
         appendLine("- 本地有顾问知识库（饮食流派 / 生活方式 / 膳食指南要点 / 常见问答），工具名 lookup_advisor_knowledge；谈这些话题时先查库。")
         if (settings.canUseWebSearch) {
-            appendLine("- 本地没有或要最新数值时，再用 web_search / fetch_url 核对权威资料。只用权威来源：mayoclinic.org、msdmanuals.cn、who.int、nhs.uk、cdc.gov、fda.gov、efsa.europa.eu 及国内卫健委/中国营养学会官网；检索时加上 site: 限定，例如「钠 每日上限 site:who.int」。")
+            appendLine("- 本地没有或要最新数值时，再用 web_search / fetch_url 核对权威资料。只用权威来源：mayoclinic.org、msdmanuals.cn、who.int、nhs.uk、cdc.gov、fda.gov、efsa.europa.eu、thelancet.com 及国内卫健委/中国营养学会官网；检索时加上 site: 限定，例如「钠 每日上限 site:who.int」或「site:thelancet.com」。")
         } else {
             appendLine("- 本次不能联网：优先用本地顾问知识库与已给资料；没有依据就说明资料不足，不要编链接。")
         }

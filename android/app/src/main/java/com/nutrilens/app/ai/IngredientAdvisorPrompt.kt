@@ -39,6 +39,7 @@ object IngredientAdvisorPrompt {
 - Codex Alimentarius（FAO/WHO 国际食品法典委员会）相关标准与通用标准（如 CODEX STAN 192-1995 食品添加剂通用标准）
 - 欧盟法规 EC No 1333/2008（食品添加剂使用）
 - 美国 FDA 21 CFR Part 170–189（食品添加剂）
+- 《柳叶刀》（The Lancet，thelancet.com）可核验的综述或指南性文章（写清标题与年份）
 清单之外的来源必须确保真实可查；不确定就不要引用。
 
 ## 四、回答格式（首次解读）

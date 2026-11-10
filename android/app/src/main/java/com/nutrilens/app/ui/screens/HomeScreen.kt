@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -58,8 +59,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 首页：一个明确的主行动（拍照识别），加两个快捷入口与最近记录。
- * 目标是打开就能直接开始，其余功能一屏可达。
+ * 首页：标签扫描仍是主工具入口；记一餐与今日饮食并列可达。
  */
 @Composable
 fun HomeScreen(
@@ -72,7 +72,8 @@ fun HomeScreen(
     onOpenRecord: (HistoryEntity) -> Unit,
     mealsToday: List<MealEntity> = emptyList(),
     dietGroups: Set<SpecialGroup> = emptySet(),
-    onOpenMeal: () -> Unit = {}
+    onOpenMeal: () -> Unit = {},
+    onAddMeal: () -> Unit = {}
 ) {
     val recent = history.take(3)
 
@@ -97,7 +98,24 @@ fun HomeScreen(
         )
 
         Spacer(Modifier.height(Spacing.lg))
-        ScanCta(onClick = onScan)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            GradientCta(
+                title = "拍照识别",
+                subtitle = "营养成分表 · 配料表",
+                icon = Icons.Filled.CameraAlt,
+                onClick = onScan,
+                compact = true,
+                modifier = Modifier.weight(1f)
+            )
+            GradientCta(
+                title = "记录一餐",
+                subtitle = "拍照或描述今天吃的",
+                icon = Icons.Filled.Restaurant,
+                onClick = onAddMeal,
+                compact = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
 
         Spacer(Modifier.height(Spacing.md))
         HomeStatusCard(meals = mealsToday, dietGroups = dietGroups, onClick = onOpenMeal)
@@ -221,16 +239,6 @@ private fun mealHint(stats: MealDayStats.Stats): String {
         warn.size <= 3 -> "需注意：${warn.joinToString("、")}"
         else -> "需注意：${warn.take(3).joinToString("、")} 等 ${warn.size} 项"
     }
-}
-
-@Composable
-private fun ScanCta(onClick: () -> Unit) {
-    GradientCta(
-        title = "拍照识别",
-        subtitle = "营养成分表 · 配料表",
-        icon = Icons.Filled.CameraAlt,
-        onClick = onClick
-    )
 }
 
 @Composable

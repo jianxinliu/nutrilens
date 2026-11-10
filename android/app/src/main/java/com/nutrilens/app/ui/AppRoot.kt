@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -17,8 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -136,7 +137,6 @@ fun AppRoot(vm: MainViewModel) {
     val aiTopic by vm.aiTopic.collectAsStateWithLifecycle()
     val aiCfg by vm.aiSettings.collectAsStateWithLifecycle()
     val aiUsage by vm.aiUsage.collectAsStateWithLifecycle()
-    val modelList by vm.modelList.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
     val memoryTidySummary by vm.memoryTidySummary.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
@@ -195,17 +195,25 @@ fun AppRoot(vm: MainViewModel) {
                 val tabs = listOf(
                     TabItem(Screen.HOME, "首页", Icons.Filled.Home),
                     TabItem(Screen.HISTORY, "记录", Icons.AutoMirrored.Filled.List),
-                    TabItem(Screen.MEAL, "饮食", Icons.Filled.Restaurant),
+                    TabItem(Screen.MEAL, "饮食", Icons.Filled.Add),
                     TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
                     TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
                 )
                 Column {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     tabs.forEach { tab ->
+                        val isMealTab = tab.screen == Screen.MEAL
                         NavigationBarItem(
-                            selected = ui.screen == tab.screen,
+                            selected = ui.screen == tab.screen ||
+                                (isMealTab && (ui.screen == Screen.MEAL_SCAN || ui.screen == Screen.MEAL_CONFIRM)),
                             onClick = { vm.navigate(tab.screen) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            icon = {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = tab.label,
+                                    modifier = if (isMealTab) Modifier.size(32.dp) else Modifier
+                                )
+                            },
                             label = { Text(tab.label) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -228,7 +236,6 @@ fun AppRoot(vm: MainViewModel) {
                     dayReviewLoading = dayReviewLoading,
                     dayReviewError = dayReviewError,
                     onRetryDayReview = vm::retryDayReview,
-                    onAddMeal = { vm.openMealScan() },
                     onEditMeal = vm::editMeal,
                     onOpenMeal = {},
                     onDeleteMeal = vm::deleteMeal,
@@ -283,6 +290,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenRecord = vm::openHistory,
                     mealsToday = mealsToday,
                     onOpenMeal = { vm.navigate(Screen.MEAL) },
+                    onAddMeal = { vm.openMealScan() },
                     dietGroups = dietGroups,
                 )
                 Screen.SETTINGS -> ProfileScreen(
@@ -309,17 +317,7 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.AI_SETTINGS -> AiSettingsScreen(
                     ai = aiCfg,
-                    testingAi = ui.aiTesting,
-                    testMessage = ui.aiTestMessage,
-                    onSave = vm::saveAiSettings,
-                    onTest = vm::testAiSettings,
-                    onDismissTest = vm::dismissAiTest,
-                    onSavePrompt = vm::saveCustomPrompt,
-                    models = modelList.models,
-                    modelsLoading = modelList.loading,
-                    modelsError = modelList.error,
-                    onLoadModels = vm::loadModels,
-                    onResetModels = vm::resetModels,
+                    onChange = vm::saveAiSettings,
                     onBack = { vm.back() }
                 )
                 Screen.APPEARANCE -> AppearanceScreen(

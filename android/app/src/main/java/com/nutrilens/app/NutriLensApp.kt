@@ -42,7 +42,7 @@ class NutriLensApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        seedDebugDevKey()
+        seedBakedAiKey()
         // 每次 AI 调用结束都记一条 token / 费用
         AiClient.usageListener = { r ->
             appScope.launch {
@@ -62,24 +62,25 @@ class NutriLensApp : Application() {
         }
     }
 
-    /** Debug 包内置开发用 Key：未配置时自动填好 DeepSeek，省去手动输入。 */
-    private fun seedDebugDevKey() {
-        if (!BuildConfig.DEBUG) return
+    /**
+     * 编译期内置 Key：仅在「未配置」或「Key 为空」时写入 DeepSeek 默认，
+     * 已有有效配置绝不覆盖（避免冷启动把用户自配的服务商改回去）。
+     */
+    private fun seedBakedAiKey() {
         val key = BuildConfig.DEV_AI_KEY
         if (key.isBlank()) return
         appScope.launch {
             runCatching {
                 val cur = settings.aiSettingsFlow.first()
-                if (cur.provider != AiProviders.DEEPSEEK || cur.apiKey.isBlank()) {
-                    settings.setAiSettings(
-                        cur.copy(
-                            provider = AiProviders.DEEPSEEK,
-                            baseUrl = "https://api.deepseek.com/v1",
-                            model = "deepseek-flash",
-                            apiKey = key
-                        )
+                if (cur.isConfigured && cur.apiKey.isNotBlank()) return@runCatching
+                settings.setAiSettings(
+                    cur.copy(
+                        provider = AiProviders.DEEPSEEK,
+                        baseUrl = "https://api.deepseek.com/v1",
+                        model = "deepseek-flash",
+                        apiKey = key
                     )
-                }
+                )
             }
         }
     }

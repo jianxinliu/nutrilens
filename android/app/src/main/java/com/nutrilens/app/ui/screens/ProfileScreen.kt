@@ -121,7 +121,7 @@ fun ProfileScreen(
         AppCard(contentPadding = 0.dp) {
             SettingRow(
                 title = "AI 设置",
-                subtitle = if (aiConfigured) aiProviderLabel else "未配置 · 点此选择模型",
+                subtitle = if (aiConfigured) "$aiProviderLabel · 回答方式" else "尚未就绪 · 私用构建需内置 Key",
                 icon = Icons.Filled.AutoAwesome,
                 onClick = onOpenAiSettings
             )

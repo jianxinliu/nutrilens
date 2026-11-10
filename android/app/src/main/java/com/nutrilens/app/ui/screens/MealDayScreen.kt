@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalDrink
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.AlertDialog
@@ -53,7 +52,6 @@ import com.nutrilens.app.ui.components.DietDimensionLegend
 import com.nutrilens.app.ui.components.DietGapRow
 import com.nutrilens.app.ui.components.DietPlateChart
 import com.nutrilens.app.ui.components.EmptyState
-import com.nutrilens.app.ui.components.GradientCta
 import com.nutrilens.app.ui.components.MealDetailDialog
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SettingRow
@@ -87,7 +85,6 @@ fun MealDayScreen(
     dayReviewLoading: Boolean,
     dayReviewError: String?,
     onRetryDayReview: () -> Unit,
-    onAddMeal: () -> Unit,
     onEditMeal: (MealEntity) -> Unit,
     onOpenMeal: (MealEntity) -> Unit,
     onDeleteMeal: (MealEntity) -> Unit,
@@ -229,16 +226,10 @@ fun MealDayScreen(
                 EmptyState(
                     icon = Icons.Filled.Restaurant,
                     title = "今天还没有记录",
-                    subtitle = "拍照或描述，AI 识别出食物和分类后保存。"
+                    subtitle = "去首页点「记录一餐」，拍照或描述后保存。"
                 )
             }
             Spacer(Modifier.height(Spacing.md))
-            GradientCta(
-                title = "记录第一餐",
-                subtitle = "拍照、描述或从相册选，吃的喝的都能记",
-                icon = Icons.Filled.PhotoCamera,
-                onClick = onAddMeal
-            )
             WaterQuickRow(waterCupMl, onAddWater) { showCupDialog = true }
         } else {
             // 一、膳食结构：多样性 + 9 个维度 + 特定人群关注
@@ -377,12 +368,6 @@ fun MealDayScreen(
             }
 
             Spacer(Modifier.height(Spacing.md))
-            GradientCta(
-                title = "记录一餐",
-                subtitle = "拍照、描述或从相册选，吃的喝的都能记",
-                icon = Icons.Filled.PhotoCamera,
-                onClick = onAddMeal
-            )
             WaterQuickRow(waterCupMl, onAddWater) { showCupDialog = true }
             // 常吃组合：默认折叠
             if (combos.isNotEmpty()) {

@@ -225,7 +225,9 @@ fun AiAdvisorScreen(
             onAttachImage, onClearImage, onRetry, onStop, onOpenSettings, onClear, onSendMany,
             showBack, starters, placeholder, pendingMemories, onConfirmMemory, onUndoMemory,
             onSubmitAsk, onSkipAsk, showThinking, showProfileIntro, onSaveProfileIntro, onDismissProfileIntro,
-            showHistory = true, onOpenHistory = { scope.launch { drawerState.open() } }
+            showHistory = true,
+            onOpenHistory = { scope.launch { drawerState.open() } },
+            onNewConsult = onNewConsult
         )
     }
 }
@@ -260,7 +262,8 @@ private fun AiAdvisorContent(
     onSaveProfileIntro: (Map<String, String>) -> Unit = {},
     onDismissProfileIntro: () -> Unit = {},
     showHistory: Boolean = false,
-    onOpenHistory: () -> Unit = {}
+    onOpenHistory: () -> Unit = {},
+    onNewConsult: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     // 最新一次回答的追问卡片；没有对话时用开场卡片
@@ -285,6 +288,9 @@ private fun AiAdvisorContent(
             onBack = if (showBack) onBack else null,
             actions = {
                 if (showHistory) {
+                    IconButton(onClick = onNewConsult) {
+                        Icon(Icons.Filled.Add, contentDescription = "新会话")
+                    }
                     IconButton(onClick = onOpenHistory) {
                         Icon(Icons.Filled.Menu, contentDescription = "咨询记录")
                     }

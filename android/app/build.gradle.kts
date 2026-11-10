@@ -23,7 +23,7 @@ android {
 
     defaultConfig {
         applicationId = "com.nutrilens.app"
-        // 正式包不含开发 Key；仅 debug 构建会在下面对该字段赋真实值
+        // 默认空；debug/release 各自从 android/dev.properties 覆盖。Key 会嵌入 APK，只适合私用。
         buildConfigField("String", "DEV_AI_KEY", "\"\"")
         minSdk = 24
         targetSdk = 34
@@ -55,9 +55,9 @@ android {
             versionNameSuffix = "-debug"
             // 桌面名称也区分，避免和日常使用的正式包混淆
             resValue("string", "app_name", "食鉴测试版")
-            // 仅 Debug 包内置开发用 Key（来自本地 dev.properties，不进仓库）
-            val devKey = devProps.getProperty("devAiKey", "")
-            buildConfigField("String", "DEV_AI_KEY", "\"${devKey}\"")
+            // 测试包用开发 Key
+            val debugKey = devProps.getProperty("devAiKey", "")
+            buildConfigField("String", "DEV_AI_KEY", "\"${debugKey}\"")
         }
         release {
             isMinifyEnabled = true
@@ -67,6 +67,9 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+            // 小米日常 release 用 prodJxKey；没有该键时为空，启动不自动配置
+            val releaseKey = devProps.getProperty("prodJxKey", "")
+            buildConfigField("String", "DEV_AI_KEY", "\"${releaseKey}\"")
         }
     }
 

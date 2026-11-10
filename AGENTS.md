@@ -27,6 +27,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - 腾讯云 maven 镜像已在 `settings.gradle.kts` 配好；`local.properties` 里的 `sdk.dir` 是本机路径，已被 gitignore。
 - 测试数量基线：engine 约 61+ 个（`EngineTest` / `AdditiveTest` / `RealOcrFixtureTest` / `AiLabelTextTest` / `AiPricingTest` / `LabelCheckTest`）。
 - 包名区分（2026-11-03）：debug 测试包 `applicationIdSuffix = ".debug"`，包名 `com.nutrilens.app.debug`、桌面名「食鉴测试版」、versionName 带 `-debug`；release 正式包仍为 `com.nutrilens.app`（日常使用）。两者可同时安装，数据互不影响。
+- **私用 AI Key（编译期注入）**：在 `android/dev.properties`（已 gitignore）分别写 `devAiKey=...`（debug 测试包）与 `prodJxKey=...`（本机小米日常 release）。`app/build.gradle.kts` 按 buildType 打进 `BuildConfig.DEV_AI_KEY`。启动时 `NutriLensApp.seedBakedAiKey()` **仅当未配置或 Key 为空** 才写入 DeepSeek + `deepseek-flash`；已有有效配置不覆盖。Key 会嵌入 APK，只适合私用分发，勿公开上传带 Key 的包。缺对应键时行为与「未配置 AI」相同。
 - **更新用户日常使用的 release 包前，必须先备份再恢复**（用户明确要求）：①在 release App 内「我的 → 备份与恢复 → 导出备份 → 全量导出」保存 zip；②安装新 release（若签名变化需先卸载）；③打开后「从备份恢复」。未备份前不要卸载或覆盖 release 包。
 - **不要每次改完就打包**。用户明确要求：他说打包才打包（2026-11-02）。编译 + 单测够用就停。
 - release 包需要 `keystore.properties`（不进仓库）；没有时 release 不签名。
@@ -91,8 +92,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
   - 加工油脂（配料含植脂末/代可可脂/起酥油/人造奶油/氢化）才给 warn。
   - 钠 ≥1000mg bad、≥600mg warn；糖 ≥22.5g warn、10–22.5g info；反式脂肪 >0.3g bad；能量 ≥2000kJ 只作 info。
   - 结论分档：bad「有需要特别注意的地方」/ ≥2 项 warn「适量就好」/ 1 项 warn「大体可以」/ 无「比较均衡」。
-- `AiSettingsScreen` 的 API Key 输入框带「小眼睛」可切换明文/掩码（`showApiKey` 本地状态，不落盘）。
-- 安全与合规：API Key 只存本机（DataStore），只发往所配置的服务商；绝不写进代码或日志。不做疾病诊断，不给药物/剂量。
+- `AiSettingsScreen` 只保留思考深度 / 显示思考过程 / 回答风格，改动即时保存（对齐外观页）；连接信息由编译期内置 Key 负责，设置页不再贴 Key。
+- 安全与合规：API Key 只存本机（DataStore），只发往所配置的服务商；绝不写进代码仓库或日志。私用包可通过 `dev.properties` 编译注入，嵌入 APK 后勿公开分发。不做疾病诊断，不给药物/剂量。
 
 ## 6. 数据与存储
 
@@ -117,7 +118,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ## 7. UI
 
 - Compose + Material3，`AppRoot` 管 `Screen` 枚举导航（HOME/HISTORY/CONSULT/SETTINGS/SCAN/RESULT/MANUAL/ABOUT/AI/INGREDIENT_RESULT/ADDITIVES/USAGE/MEMORY/AI_SETTINGS/APPEARANCE），`MainViewModel.back()` 统一处理系统返回键（`BackHandler`）。
-- 信息架构（2026-11-02 重构，餐食记录后）：底部 5 tab = 首页 / 记录 / 饮食 / 咨询 / 我的。首页 `HomeScreen` 聚合包装食品拍照识别大按钮、健康咨询/添加剂百科快捷入口、「今日饮食」摘要卡（定性：餐数 + 食物名 + 分类 + 蔬菜/蛋白质结构提示，点击进「饮食」tab）、最近记录；「饮食」`MealDayScreen` 提供当日餐食拍照、确认、时间线；设置收进「我的」`ProfileScreen` 枢纽，拆成 AI 设置 `AiSettingsScreen`、外观 `AppearanceScreen`、我的记忆、AI 用量、关于等子页；添加剂库不再占 tab，从首页工具与配料结果进入。
+- 信息架构：底部 5 tab = 首页 / 记录 / 饮食(+) / 咨询 / 我的。中心「饮食」tab 图标是醒目 `+`，点按进入饮食页（看今日结构/时间线/点评）；记一餐走首页并排小卡「记录一餐」。饮食页不再放主记录 CTA。咨询顶栏并排放「新会话」与「历史」（历史仍按今天/昨天/近7天/更早分组）。
 - 拍照入口为首页「拍照识别」按钮，进入扫描页后自动开启相机（`ScanScreen` 内 `LaunchedEffect` 自动开/申请权限），无需再点一次开启按钮。
 - 设计系统（`ui/theme/`）：`Color.kt` 令牌色板（主色 BrandGreen700=#0E7C6B，语义色 success/warning/danger/info + 深色暗色面板）、`Type.kt` 自定义完整字阶、`Dimens.kt` 间距 Spacing / 圆角 Radius / 尺寸 Sizes、`Theme.kt` `NutriLensTheme(themeMode, fontSize)` 支持跟随系统/浅色/深色与四档字号。共享组件在 `ui/components/Components.kt`（AppCard / StatusBadge / SegmentedControl / AppTopBar / SettingRow / EmptyState 等）。新页面一律用这些令牌与组件，不再直接写死颜色/圆角/间距；禁止再用旧色常量（Teal700/Muted/BgColor/Surf/CardBorder 等，已作废弃别名保留）。设计规范见 `docs/UI_REDESIGN.md`。
 - 全局轻提示统一走 `vm/AppMessage.kt`（`AppMessageTone` 四级：信息/成功/警告/错误）+ `ui/components/AppMessageHost.kt`（浮层，不参与布局，出现/消失不推动内容），由 `AppRoot` 的 `Scaffold.snackbarHost` 渲染；页面内不要再内嵌顶端提示条，也不要用 `Toast`。
@@ -195,7 +196,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - **一次调用同时给「识别结果 + 评价」**：`ai/MealVision.kt` 单次返回 `items[{name,category,confidence,evidence,volume_ml,tags}]` + `review` + `notes`；`tags` 是做法/加工等属性标签白名单（映射 engine `FoodTag`），能看出主要食材的复合菜拆成 2–4 个主要食材项。`category` 只取七类（`MealCategories`：主食 / 蛋白质 / 蔬菜 / 水果 / 奶类 / 零食甜点 / 其他，`normalize(raw)` 归一，`orderedPresent` 按固定顺序取出现过的）；`review` 是 1–2 句整餐定性评价。提示词明确禁止输出任何营养/热量/克数/「少/中/多」份量数值，`parse` 严格校验根键（`items`/`review`/`notes`）与每项键，含未知数值字段（如偷加 kcal/grams）的整项丢弃。照片走 `AiClient.recognize`（`AiPurpose.RECOGNIZE_MEAL`，DeepSeek 低思考）；纯文字走 `AiClient.completeText(MealVision.TEXT_SYSTEM_PROMPT)`。
 - **确认页 `ui/screens/MealConfirmScreen.kt`（轻量核对）**：顶部 AI 评价卡 → 餐次 `SegmentedControl` + 用餐时间选择 → 每个食物卡可改名（`OutlinedTextField`）、改分类（`CategoryPicker` 七个 `FilterChip`）、删除 → 「常吃」折叠区按名称一键添加 → `AddFoodCard` 自由文本名称+分类，**可添加任何食物**（不再依赖本地食物库，彻底解决「库里没有无法添加」）。保存只写 `itemsJson = {"items":[{name,category}],"review":...}`（`vm/MealItemsCodec.encode`），`source="ai_review"`，`meal` 表营养列（kcalMid/proteinG/...）留空。
 - **饮水**：拍照/文字识别到水（`vm/WaterIntake.isWaterName`）直接写 `water_log`，不进食物确认页；能读到 `volume_ml` 按容量记，否则按记住的 `water_cup_ml`（默认 250ml）。饮水不参与热量统计。
-- **饮食页 `ui/screens/MealDayScreen.kt`**：空态引导（无餐且无水时只显示「记录第一餐」）→ **膳食结构卡**（`DietPlateChart` 膳食餐盘环形图：按食物种类数划分主色扇区 + 图例，中心显示种类数；下方 `DietDimensionLegend` 色点+短标签展示 9 维状态，只对 WARN/缺项用 `DietGapRow` 写标题+一句补法；命中特定人群时先显示「特别关注」且同样只列缺项）→ 记录 CTA → 常吃组合折叠 → **按时间一条线**（餐食+饮水按 `eatenAt`/`at` 排序；卡片副文案带餐次标签+分类，不按早/午/晚分组；点开详情看名称/分类/AI 评价/忌口命中/可横滑多图，可编辑删除）→ AI 今日点评（`ai/MealReview.kt` 当天定性总结；`DayReviewInput.structureSummary` 注入规则结果、`profile` 注入人群/饮食目标/忌口等本地记忆，要求结合「对你意味着什么」并给 1–2 条具体补法）→ **近 7 天周报**（`engine/DietWeek.analyze` + `MealWeekStats.weekReport`：亮点/需注意/下周补法；满 7 天静默标「新」，不推送系统通知；点开进周视图）。整页 `verticalScroll`。AI 点评卡下有三个快捷入口「怎么补 / 配一餐 / 看趋势」，点一下由 `MainViewModel.askAboutDayDiet(kind)` 把当天膳食结构（`MealDigest` + `MealWeekStats.insights`）带入「咨询」并自动发问。**规律进餐**仍看记录上的 `mealType`（早/午/晚是否齐），与时间线排序无关。
+- **饮食页 `ui/screens/MealDayScreen.kt`**：空态提示去首页「记录一餐」→ **膳食结构卡**（`DietPlateChart` 膳食餐盘环形图：按食物种类数划分主色扇区 + 图例，中心显示种类数；下方 `DietDimensionLegend` 色点+短标签展示 9 维状态，只对 WARN/缺项用 `DietGapRow` 写标题+一句补法；命中特定人群时先显示「特别关注」且同样只列缺项）→ 饮水快捷 → 常吃组合折叠 → **按时间一条线**（餐食+饮水按 `eatenAt`/`at` 排序；卡片副文案带餐次标签+分类，不按早/午/晚分组；点开详情看名称/分类/AI 评价/忌口命中/可横滑多图，可编辑删除）→ AI 今日点评（`ai/MealReview.kt` 当天定性总结；`DayReviewInput.structureSummary` 注入规则结果、`profile` 注入人群/饮食目标/忌口等本地记忆，要求结合「对你意味着什么」并给 1–2 条具体补法）→ **近 7 天周报**（`engine/DietWeek.analyze` + `MealWeekStats.weekReport`：亮点/需注意/下周补法；满 7 天静默标「新」，不推送系统通知；点开进周视图）。页内不再放主记录 CTA。整页 `verticalScroll`。AI 点评卡下有三个快捷入口「怎么补 / 配一餐 / 看趋势」，点一下由 `MainViewModel.askAboutDayDiet(kind)` 把当天膳食结构（`MealDigest` + `MealWeekStats.insights`）带入「咨询」并自动发问。**规律进餐**仍看记录上的 `mealType`（早/午/晚是否齐），与时间线排序无关。
 - **首页 `HomeStatusCard`（`ui/screens/HomeScreen.kt`）定性**：显示今日餐数、食物名、分类、「食物种类 X / 12 种」与命中特定人群的「特别关注」；`mealHint` 依据 `report` 中 WARN 维度标题给结构建议；不再有能量进度条或 kcal。**周视图 `ui/screens/MealWeekScreen.kt`** 按天列食物名+分类+维度圆点（需注意项数），展开看当天 9 维依据/建议与各餐。
 - **膳食结构评估引擎（核心专业能力，`android/engine/.../DietQuality.kt`）**：纯 Kotlin 规则引擎，把当天已记录的食物（名称+分类）映射为属性标签并给出 9 个维度评估。`FoodTagger.tags(name,category)` 用关键词表判 `FoodTag`（并与识别模型给出的 `DietFood.tagHints` 合并，做法标签比纯菜名猜更准）（18 项：全谷/精制/薯类/深色蔬菜/蔬菜/水果/奶/大豆/坚果/蛋/鱼/禽/红肉/加工肉/油炸/腌制/含糖饮料/甜点，先判加工烹饪再食材，名称判不出用分类兜底）；`DietQuality.analyzeDay(meals,waterMl,groups)` 返回 `DietDayReport(foodKinds,foodKindTarget=12,dimensions,special)`，9 维：食物多样性(每日≥12 种)、蔬菜与水果(含深色蔬菜/水果)、奶类·大豆·坚果、全谷与薯类、鱼禽蛋瘦肉(来源是否多样/加工肉)、油盐倾向(油炸/腌制：炸与腌各计 1，单次 INFO、≥2 WARN；关键词不含单独的「煎」「咸」)、添加糖(含糖饮料/甜点)、规律进餐(三餐是否齐/时间跨度)、饮水；每维给 `DietStatus{GOOD,INFO,WARN}` + `detail`(依据) + `advice`(指南建议)。
 - **特定人群指导**：`DietGroupRules.detect(memoryEntries)` 从「个人信息/身体阶段/饮食限制」记忆本地识别 `SpecialGroup{PREGNANCY,LACTATION,ELDERLY,CHILD,TEEN,VEGETARIAN}`（年龄 65+ 老年、12–17 青少年、1–11 儿童，18–64 不命中；孕/哺乳/素食关键词；不看家人信息防误判），命中后 `analyzeDay` 追加对应 `special` 维度（孕期营养+安全、哺乳、老年蛋白、儿童、青少年、素食）。`MainViewModel.dietGroups` 作为 StateFlow 供饮食页/首页使用。均纯本地、不联网。

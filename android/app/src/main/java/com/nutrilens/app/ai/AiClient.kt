@@ -607,7 +607,7 @@ object AiClient {
     private val TOOLS: JSONArray = JSONArray()
         .put(JSONObject().put("type", "function").put("function", JSONObject()
             .put("name", "web_search")
-            .put("description", "联网搜索，用于核实或引用权威资料：食品安全国家标准原文、国家卫健委/国家食品安全风险评估中心公告、WHO、JECFA、EFSA、中国营养学会指南、同行评议研究。返回标题、链接、发布日期、权威度(0-4，≥3 为高权威)和摘要。支持 site:、after: 等搜索语法。")
+            .put("description", "联网搜索，用于核实或引用权威资料：食品安全国家标准原文、国家卫健委/国家食品安全风险评估中心公告、WHO、JECFA、EFSA、中国营养学会指南、《柳叶刀》（thelancet.com）等同行评议研究。返回标题、链接、发布日期、权威度(0-4，≥3 为高权威)和摘要。支持 site:、after: 等搜索语法。")
             .put("parameters", JSONObject().put("type", "object")
                 .put("properties", JSONObject()
                     .put("query", JSONObject().put("type", "string").put("description", "搜索词，128 字以内，中文或英文")))

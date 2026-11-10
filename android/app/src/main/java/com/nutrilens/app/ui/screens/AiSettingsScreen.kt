@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,7 +16,6 @@ import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SegmentedControl
-import com.nutrilens.app.ui.components.SettingRow
 import com.nutrilens.app.ui.theme.Spacing
 
 /**
@@ -70,19 +68,12 @@ fun AiSettingsScreen(
             )
 
             Spacer(Modifier.height(Spacing.xl))
-            AppCard {
-                SettingRow(
-                    title = "显示思考过程",
-                    subtitle = "默认不显示；思考本身照常进行",
-                    showChevron = false,
-                    trailing = {
-                        Switch(
-                            checked = ai.showThinking,
-                            onCheckedChange = { onChange(ai.copy(showThinking = it)) }
-                        )
-                    }
-                )
-            }
+            SectionHeader(title = "思考过程", subtitle = "默认不显示；思考本身照常进行")
+            SegmentedControl(
+                options = listOf("关闭", "显示"),
+                selectedIndex = if (ai.showThinking) 1 else 0,
+                onSelect = { idx -> onChange(ai.copy(showThinking = idx == 1)) }
+            )
 
             Spacer(Modifier.height(Spacing.xl))
             SectionHeader(title = "回答风格", subtitle = "同样的判断，不同的说话方式")

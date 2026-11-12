@@ -36,10 +36,13 @@ object MealFoodTags {
     const val PICKLED_SALTED = "pickled_salted"
     const val SUGARY_DRINK = "sugary_drink"
     const val DESSERT = "dessert"
+    /** 清水类饮品（白开水/淡茶/蜂蜜水等），仅用于计入水分，不参与膳食结构维度。 */
+    const val HYDRATING = "hydrating"
 
     val ALL = setOf(
         WHOLE_GRAIN, REFINED_GRAIN, POTATO, DARK_VEG, VEG, FRUIT, DAIRY, SOY, NUTS,
-        EGG, FISH, POULTRY, RED_MEAT, PROCESSED_MEAT, FRIED, PICKLED_SALTED, SUGARY_DRINK, DESSERT
+        EGG, FISH, POULTRY, RED_MEAT, PROCESSED_MEAT, FRIED, PICKLED_SALTED, SUGARY_DRINK, DESSERT,
+        HYDRATING
     )
 
     /** 归一：小写、去空白，只保留白名单内的标签。 */
@@ -70,6 +73,7 @@ object MealFoodTags {
         PICKLED_SALTED -> "腌制/偏咸"
         SUGARY_DRINK -> "含糖饮料"
         DESSERT -> "甜点"
+        HYDRATING -> "计作饮水"
         else -> key
     }
 
@@ -163,14 +167,14 @@ object MealVision {
     private const val COMMON_RULES = """
 规则：
 - 根对象必须包含 items 数组、review 字符串、notes 字符串。
-- 每项必须包含 name、category、confidence、evidence；volume_ml 可选，只在能看清瓶/杯容量时填水的毫升数，其余一律 null。
+- 每项必须包含 name、category、confidence、evidence；volume_ml 可选，只在能看清瓶/杯容量时填清水类饮品的毫升数，其余一律 null。
 - category 只能从这七类里选一个：主食、蛋白质、蔬菜、水果、奶类、零食甜点、其他。拿不准就填「其他」。
 - name 用日常叫法，尽量具体（如「番茄炒蛋」「白米饭」「全麦面包」），不要猜品牌或配方。
 - 能看出主要食材的复合菜（如青椒肉丝、番茄炒蛋、牛肉面），拆成 2–4 个主要食材项分别输出（如「青椒」「肉丝」「面条」「牛肉」），同一食材不要重复出现；看不出主要成分时保留整体菜名，不要硬拆。
-- tags 是可选数组，用来标注做法与食材属性，只能从这些 key 里选：whole_grain(全谷粗粮) refined_grain(精制米面) potato(薯类) dark_veg(深色蔬菜) veg(其他蔬菜) fruit(水果) dairy(奶类) soy(大豆制品) nuts(坚果) egg(蛋) fish(鱼虾水产) poultry(禽肉) red_meat(红肉) processed_meat(加工肉) fried(油炸/煎炸) pickled_salted(腌制/咸) sugary_drink(含糖饮料) dessert(甜点)。例如「炸鸡」tags 写 ["fried","poultry"]。判断不了就留空数组。
+- tags 是可选数组，用来标注做法与食材属性，只能从这些 key 里选：whole_grain(全谷粗粮) refined_grain(精制米面) potato(薯类) dark_veg(深色蔬菜) veg(其他蔬菜) fruit(水果) dairy(奶类) soy(大豆制品) nuts(坚果) egg(蛋) fish(鱼虾水产) poultry(禽肉) red_meat(红肉) processed_meat(加工肉) fried(油炸/煎炸) pickled_salted(腌制/咸) sugary_drink(含糖饮料) dessert(甜点) hydrating(清水类饮品，可计入水分)。例如「炸鸡」tags 写 ["fried","poultry"]；「蜂蜜水」tags 写 ["hydrating","sugary_drink"]；「淡茶」tags 写 ["hydrating"]。判断不了就留空数组。
 - review 用 1–2 句中文，直接给出这一餐的整体评价：结构是否均衡、有没有蔬菜和蛋白质、是否偏油或偏咸，语气温和具体；不写热量数字，不做疾病诊断，不给药物或剂量。
 - 不要输出任何营养或份量数值：不要输出热量、能量、蛋白质克数、脂肪、碳水、糖、纤维、钠等营养数据，也不要输出克数、重量或「少/中/多」这类份量档位，不要新增数值字段。
-- 水或饮品同样作为一项输出：白开水、瓶装水等用常用名（水/矿泉水/纯净水），category 填「其他」；牛奶/酸奶填「奶类」；奶茶、果汁、汽水等含糖饮料填「零食甜点」。能看清容量时把水的毫升数填进 volume_ml。
+- 水或饮品同样作为一项输出：白开水、瓶装水、淡茶、蜂蜜水、柠檬水等清水基质饮品用常用名，category 填「其他」，并在 tags 里加 hydrating；蜂蜜水等带糖的另加 sugary_drink。牛奶/酸奶填「奶类」，不要加 hydrating。奶茶、果汁、汽水、咖啡、汤、粥等不算清水类，不要加 hydrating；含糖饮料填「零食甜点」并加 sugary_drink。能看清容量时把清水类饮品的毫升数填进 volume_ml。
 - evidence 简短写明依据；notes 只说明整体识别限制，没有则为空字符串。
 """
 

@@ -136,8 +136,26 @@ class MealVisionTest {
     }
 
     @Test
+    fun parsesHydratingTagForClearDrinks() {
+        val json = """{"items":[{"name":"蜂蜜水","category":"其他","confidence":0.9,"tags":["hydrating","sugary_drink"],"volume_ml":250}],"review":"","notes":""}"""
+        val item = MealVision.parse(json)!!.items.single()
+
+        assertEquals(listOf("hydrating", "sugary_drink"), item.tags)
+        assertEquals(250, item.volumeMl)
+    }
+
+    @Test
+    fun promptsDescribeHydratingDrinkRules() {
+        assertTrue(MealVision.SYSTEM_PROMPT.contains("hydrating"))
+        assertTrue(MealVision.SYSTEM_PROMPT.contains("蜂蜜水"))
+        assertTrue(MealVision.TEXT_SYSTEM_PROMPT.contains("hydrating"))
+    }
+
+    @Test
     fun tagHighlightsOnlyShowMeaningfulPrepTags() {
         assertEquals(listOf("油炸/煎炸"), MealFoodTags.highlights(listOf("fried", "egg")))
         assertTrue(MealFoodTags.highlights(listOf("egg", "veg")).isEmpty())
+        // hydrating 只用于计水分，不在确认页高亮堆叠
+        assertTrue(MealFoodTags.highlights(listOf("hydrating")).isEmpty())
     }
 }

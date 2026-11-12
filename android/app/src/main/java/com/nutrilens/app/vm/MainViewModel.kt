@@ -114,7 +114,9 @@ data class MealFoodEntry(
     val name: String,
     val category: String,
     /** 属性标签（MealFoodTags 的 key），供膳食结构评估使用；识别不到时为空。 */
-    val tags: Set<String> = emptySet()
+    val tags: Set<String> = emptySet(),
+    /** 清水类饮品可见容量时保留，供保存时写入饮水；固态食物一般为 null。 */
+    val volumeMl: Int? = null
 )
 
 data class MealDraft(
@@ -1482,25 +1484,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ImagePaths.join(scanImages.saveAllForMeal(bitmaps))
                 }
                 val now = System.currentTimeMillis()
-                // 清水类饮品计入 water_log：纯水从餐食剔除；蜂蜜水等双记（水分 + 餐食项）
-                val hydrationItems = parsed.items.filter {
-                    WaterIntake.countsAsHydration(it.name, it.tags)
-                }
-                // 有印刷容量就按容量记；看不清容量时退回用户记住的杯子容量（默认 250ml），不打断用户
-                val waterMlToRecord = hydrationItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
-                if (waterMlToRecord.isNotEmpty()) {
+                // 纯水立刻写 water_log；蜂蜜水等非纯水留到确认保存后再记，避免放弃仍入账
+                val split = MealHydration.splitRecognition(parsed.items, waterCupMl.value)
+                if (split.immediateWaterMl.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
-                        waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
+                        split.immediateWaterMl.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
                     }
                     refreshDayReview()
                 }
-                val usedCupFallback = hydrationItems.any { it.volumeMl == null }
-                val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
-                    "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
-                val foodEntries = parsed.items
-                    .filterNot { WaterIntake.isWaterName(it.name) }
-                    .map { MealFoodEntry(it.name, it.category, it.tags.toSet()) }
-                if (foodEntries.isEmpty()) {
+                val waterNoticeText = if (split.immediateWaterMl.isEmpty()) null else
+                    "已记录饮水 ${split.immediateWaterMl.sum()} ml" +
+                        (if (split.usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
+                if (split.foodEntries.isEmpty()) {
                     // 只识别到纯水：直接入账，回到饮食页
                     scanImages.delete(savedImage)
                     showMessage(
@@ -1516,7 +1511,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val type = when (calendar.get(java.util.Calendar.HOUR_OF_DAY)) { in 5..10 -> "早餐"; in 11..14 -> "午餐"; in 17..21 -> "晚餐"; else -> "加餐" }
                 _mealDraft.value = MealDraft(
                     imagePath = savedImage,
-                    foods = foodEntries,
+                    foods = split.foodEntries,
                     mealType = type,
                     review = parsed.review,
                     mealTime = now,
@@ -1564,24 +1559,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物，请补充食物名称或手动记录" })
                 }
                 val now = System.currentTimeMillis()
-                // 清水类饮品计入 water_log：纯水从餐食剔除；蜂蜜水等双记（水分 + 餐食项）
-                val hydrationItems = parsed.items.filter {
-                    WaterIntake.countsAsHydration(it.name, it.tags)
-                }
-                val waterMlToRecord = hydrationItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
-                if (waterMlToRecord.isNotEmpty()) {
+                // 纯水立刻写 water_log；蜂蜜水等非纯水留到确认保存后再记，避免放弃仍入账
+                val split = MealHydration.splitRecognition(parsed.items, waterCupMl.value)
+                if (split.immediateWaterMl.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
-                        waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
+                        split.immediateWaterMl.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
                     }
                     refreshDayReview()
                 }
-                val usedCupFallback = hydrationItems.any { it.volumeMl == null }
-                val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
-                    "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
-                val foodEntries = parsed.items
-                    .filterNot { WaterIntake.isWaterName(it.name) }
-                    .map { MealFoodEntry(it.name, it.category, it.tags.toSet()) }
-                if (foodEntries.isEmpty()) {
+                val waterNoticeText = if (split.immediateWaterMl.isEmpty()) null else
+                    "已记录饮水 ${split.immediateWaterMl.sum()} ml" +
+                        (if (split.usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
+                if (split.foodEntries.isEmpty()) {
                     showMessage(
                         waterNoticeText ?: "没有识别到可记录的食物或饮水，请补充食物名称",
                         if (waterNoticeText != null) AppMessageTone.SUCCESS else AppMessageTone.WARNING,
@@ -1595,7 +1584,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val type = when (calendar.get(java.util.Calendar.HOUR_OF_DAY)) { in 5..10 -> "早餐"; in 11..14 -> "午餐"; in 17..21 -> "晚餐"; else -> "加餐" }
                 _mealDraft.value = MealDraft(
                     imagePath = null,
-                    foods = foodEntries,
+                    foods = split.foodEntries,
                     mealType = type,
                     review = parsed.review,
                     mealTime = now,
@@ -1709,6 +1698,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { mealDao.insert(entity) }
                 }
                 saveResult.onSuccess {
+                    // 新餐才把仍留在草稿里的清水类计入饮水；编辑旧餐不再重复加算
+                    if (editingId == null) {
+                        val deferred = MealHydration.deferredWaterMl(foods, waterCupMl.value)
+                        if (deferred.isNotEmpty()) {
+                            deferred.forEach { ml -> waterDao.insert(WaterEntity(at = draft.mealTime, ml = ml)) }
+                        }
+                    }
                     _mealDraft.value = null
                     goTo(Screen.MEAL) { it.copy(error = null) }
                     showMessage(

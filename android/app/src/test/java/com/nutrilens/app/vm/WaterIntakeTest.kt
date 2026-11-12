@@ -56,10 +56,33 @@ class WaterIntakeTest {
         assertFalse(WaterIntake.countsAsHydration("番茄汤"))
         assertFalse(WaterIntake.countsAsHydration("小米粥"))
         assertFalse(WaterIntake.countsAsHydration("豆浆"))
-        // 已知非清水类名优先于 AI 误标的 hydrating
+        // 奶茶等硬排除优先于 AI 误标
         assertFalse(
             WaterIntake.countsAsHydration(
                 "珍珠奶茶",
+                tags = listOf(MealFoodTags.HYDRATING)
+            )
+        )
+    }
+
+    @Test
+    fun teaNamedSolidsAreNotHydrationByLocalFallback() {
+        assertFalse(WaterIntake.countsAsHydration("绿茶饼干"))
+        assertFalse(WaterIntake.countsAsHydration("红茶蛋糕"))
+        // AI 明确标了 hydrating 时仍可信（罕见固态误标由提示词约束）
+        assertTrue(
+            WaterIntake.countsAsHydration(
+                "温杯草本",
+                tags = listOf(MealFoodTags.HYDRATING)
+            )
+        )
+    }
+
+    @Test
+    fun soupWordDoesNotBlockExplicitHydratingTag() {
+        assertTrue(
+            WaterIntake.countsAsHydration(
+                "柠檬水汤",
                 tags = listOf(MealFoodTags.HYDRATING)
             )
         )

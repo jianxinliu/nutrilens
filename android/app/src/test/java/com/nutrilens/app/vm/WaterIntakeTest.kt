@@ -1,5 +1,6 @@
 package com.nutrilens.app.vm
 
+import com.nutrilens.app.ai.MealFoodTags
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,5 +24,44 @@ class WaterIntakeTest {
         assertFalse(WaterIntake.isWaterName("水果沙拉"))
         assertFalse(WaterIntake.isWaterName("水煮牛肉"))
         assertFalse(WaterIntake.isWaterName("西瓜"))
+    }
+
+    @Test
+    fun honeyWaterAndLightTeaCountAsHydrationButAreNotPureWater() {
+        assertFalse(WaterIntake.isWaterName("蜂蜜水"))
+        assertFalse(WaterIntake.isWaterName("柠檬水"))
+        assertFalse(WaterIntake.isWaterName("淡茶"))
+        assertTrue(WaterIntake.countsAsHydration("蜂蜜水"))
+        assertTrue(WaterIntake.countsAsHydration("一杯柠檬水"))
+        assertTrue(WaterIntake.countsAsHydration("淡茶"))
+        assertTrue(WaterIntake.countsAsHydration("无糖绿茶"))
+    }
+
+    @Test
+    fun hydratingTagFromAiCountsEvenWithoutLocalNameMatch() {
+        assertTrue(
+            WaterIntake.countsAsHydration(
+                "温杯草本冲剂",
+                tags = listOf(MealFoodTags.HYDRATING)
+            )
+        )
+    }
+
+    @Test
+    fun milkyCoffeeJuiceSoupDoNotCountAsHydration() {
+        assertFalse(WaterIntake.countsAsHydration("珍珠奶茶"))
+        assertFalse(WaterIntake.countsAsHydration("果茶"))
+        assertFalse(WaterIntake.countsAsHydration("拿铁咖啡"))
+        assertFalse(WaterIntake.countsAsHydration("橙汁"))
+        assertFalse(WaterIntake.countsAsHydration("番茄汤"))
+        assertFalse(WaterIntake.countsAsHydration("小米粥"))
+        assertFalse(WaterIntake.countsAsHydration("豆浆"))
+        // 已知非清水类名优先于 AI 误标的 hydrating
+        assertFalse(
+            WaterIntake.countsAsHydration(
+                "珍珠奶茶",
+                tags = listOf(MealFoodTags.HYDRATING)
+            )
+        )
     }
 }

@@ -1482,24 +1482,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ImagePaths.join(scanImages.saveAllForMeal(bitmaps))
                 }
                 val now = System.currentTimeMillis()
-                // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
-                val waterItems = parsed.items.filter { WaterIntake.isWaterName(it.name) }
+                // 清水类饮品计入 water_log：纯水从餐食剔除；蜂蜜水等双记（水分 + 餐食项）
+                val hydrationItems = parsed.items.filter {
+                    WaterIntake.countsAsHydration(it.name, it.tags)
+                }
                 // 有印刷容量就按容量记；看不清容量时退回用户记住的杯子容量（默认 250ml），不打断用户
-                val waterMlToRecord = waterItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
+                val waterMlToRecord = hydrationItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
                 if (waterMlToRecord.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
                         waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
                     }
+                    refreshDayReview()
                 }
-                if (waterMlToRecord.isNotEmpty()) refreshDayReview()
-                val usedCupFallback = waterItems.any { it.volumeMl == null }
+                val usedCupFallback = hydrationItems.any { it.volumeMl == null }
                 val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
                     "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
                 val foodEntries = parsed.items
                     .filterNot { WaterIntake.isWaterName(it.name) }
                     .map { MealFoodEntry(it.name, it.category, it.tags.toSet()) }
                 if (foodEntries.isEmpty()) {
-                    // 只识别到水：直接入账，回到饮食页；没有容量时提示用饮水卡
+                    // 只识别到纯水：直接入账，回到饮食页
                     scanImages.delete(savedImage)
                     showMessage(
                         waterNoticeText ?: "没有识别到可记录的食物或饮水，请重拍",
@@ -1562,16 +1564,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     throw IllegalStateException(parsed.notes.ifBlank { "没有识别到食物，请补充食物名称或手动记录" })
                 }
                 val now = System.currentTimeMillis()
-                // 瓶装水/瓶装饮料：能读到容量就直接记成饮水，不进入食物确认流程
-                val waterItems = parsed.items.filter { WaterIntake.isWaterName(it.name) }
-                val waterMlToRecord = waterItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
+                // 清水类饮品计入 water_log：纯水从餐食剔除；蜂蜜水等双记（水分 + 餐食项）
+                val hydrationItems = parsed.items.filter {
+                    WaterIntake.countsAsHydration(it.name, it.tags)
+                }
+                val waterMlToRecord = hydrationItems.map { it.volumeMl?.takeIf { v -> v in 50..5000 } ?: waterCupMl.value }
                 if (waterMlToRecord.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
                         waterMlToRecord.forEach { ml -> waterDao.insert(WaterEntity(at = now, ml = ml)) }
                     }
                     refreshDayReview()
                 }
-                val usedCupFallback = waterItems.any { it.volumeMl == null }
+                val usedCupFallback = hydrationItems.any { it.volumeMl == null }
                 val waterNoticeText = if (waterMlToRecord.isEmpty()) null else
                     "已记录饮水 ${waterMlToRecord.sum()} ml" + (if (usedCupFallback) "（按水杯约 ${waterCupMl.value} ml 估算）" else "")
                 val foodEntries = parsed.items

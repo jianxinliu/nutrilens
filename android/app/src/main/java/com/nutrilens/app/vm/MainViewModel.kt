@@ -1297,6 +1297,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 只切页面、不登记返回栈：返回键回退与重启后的兜底跳转用。 */
     private fun applyScreen(target: Screen) {
+        if (_ui.value.screen == Screen.MEAL_CONFIRM && target != Screen.MEAL_CONFIRM) {
+            discardUnsavedMealDraft()
+        }
         _ui.update { it.copy(screen = target, error = null) }
         if (target == Screen.MEAL) {
             refreshDayReview()
@@ -1888,8 +1891,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }.getOrNull()
         }
-        val defaultGrams = analysis?.servingSize?.takeIf { it.isFinite() && it in 5.0..600.0 }
-            ?: MealCompanion.parseNetContentGrams(info.netContent)?.takeIf { it >= 5.0 }
+        val defaultGrams = analysis?.servingSize?.takeIf { it.isFinite() && it in 5.0..2000.0 }
+            ?: MealCompanion.parseNetContentGrams(info.netContent)?.takeIf { it in 5.0..2000.0 }
             ?: 100.0
         val est = MealNutritionEstimator.estimateItem(
             name = name,
@@ -2057,6 +2060,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             journal = decoded.journal
         )
         goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
+    }
+
+    /** 新餐还没保存就离开确认页时，删掉这次复制出来的照片。编辑已有餐不删。 */
+    private fun discardUnsavedMealDraft() {
+        val draft = _mealDraft.value ?: return
+        if (draft.editingMealId == null) scanImages.delete(draft.imagePath)
+        _mealDraft.value = null
     }
 
     /**

@@ -70,12 +70,8 @@ object MealCompanion {
             if (!raw.isFinite() || raw <= 0.0) return null
             val unit = single.groupValues[2].lowercase()
             val grams = if (unit in setOf("kg", "千克", "公斤", "l", "升")) raw * 1000.0 else raw
-            // 小包装放宽至 1g（咖啡粉/海苔等），超过 500g 的大包装默认给 100g 吃一份
-            return when {
-                grams in 1.0..500.0 -> grams
-                grams > 500.0 -> 100.0
-                else -> null
-            }
+            // 小包装放宽至 1g（咖啡粉/海苔等）。大包装保留真实克数，确认页再让用户改成实际吃了多少。
+            return grams.takeIf { it in 1.0..5000.0 }
         }
         return null
     }

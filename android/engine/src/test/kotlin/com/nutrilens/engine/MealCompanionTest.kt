@@ -17,7 +17,8 @@ class MealCompanionTest {
         assertEquals(30.0, MealCompanion.parseNetContentGrams("6×30g"))
         assertEquals(25.0, MealCompanion.parseNetContentGrams("10袋*25克"))
         assertEquals(3.0, MealCompanion.parseNetContentGrams("3g"))
-        assertEquals(100.0, MealCompanion.parseNetContentGrams("5kg"))
+        assertEquals(5000.0, MealCompanion.parseNetContentGrams("5kg"))
+        assertEquals(1000.0, MealCompanion.parseNetContentGrams("1L"))
         assertNull(MealCompanion.parseNetContentGrams("无规格说明"))
     }
 

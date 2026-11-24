@@ -12,3 +12,8 @@ internal const val MIGRATION_5_6_SQL: String =
         "`mealType` TEXT NOT NULL, `imagePath` TEXT, `itemsJson` TEXT NOT NULL, " +
         "`kcalMid` REAL, `proteinG` REAL, `fatG` REAL, `carbG` REAL, `fiberG` REAL, " +
         "`sodiumMg` REAL, `source` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+
+/** v14 追加 updatedAt，旧行回填为 createdAt。单测直接断言这段 SQL，避免读不到内部 Migration 对象。 */
+internal const val MIGRATION_13_14_SQL: String =
+    "ALTER TABLE meal ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0;" +
+        "UPDATE meal SET updatedAt = createdAt WHERE updatedAt = 0"

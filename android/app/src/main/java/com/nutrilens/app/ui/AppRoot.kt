@@ -119,7 +119,6 @@ fun AppRoot(vm: MainViewModel) {
     val avoidMemos by vm.avoidMemos.collectAsStateWithLifecycle()
     val dietGroups by vm.dietGroups.collectAsStateWithLifecycle()
     val frequentFoods by vm.frequentFoods.collectAsStateWithLifecycle()
-    val mealsLast7Days by vm.mealsLast7Days.collectAsStateWithLifecycle()
     val mealWeekDays by vm.mealWeekDays.collectAsStateWithLifecycle()
     val dietWeekReport by vm.dietWeekReport.collectAsStateWithLifecycle()
     val weekReportIsFresh by vm.weekReportIsFresh.collectAsStateWithLifecycle()
@@ -147,6 +146,9 @@ fun AppRoot(vm: MainViewModel) {
     val dietSchoolFit by vm.dietSchoolFit.collectAsStateWithLifecycle()
     val dietSchoolFocusId by vm.dietSchoolFocusId.collectAsStateWithLifecycle()
     val dietSchoolSample by vm.dietSchoolSample.collectAsStateWithLifecycle()
+    val dailyNutritionTarget by vm.dailyNutritionTarget.collectAsStateWithLifecycle()
+    val personalPatterns by vm.personalPatterns.collectAsStateWithLifecycle()
+    val mealStreakDays by vm.mealStreakDays.collectAsStateWithLifecycle()
 
     // 回到前台时整理一次记忆（内部按 6 小时节流），等同于「每天闲时整理」。
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -202,7 +204,14 @@ fun AppRoot(vm: MainViewModel) {
                     TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
                 )
                 Column {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
                     tabs.forEach { tab ->
                         val isMealTab = tab.screen == Screen.MEAL
                         NavigationBarItem(
@@ -213,12 +222,15 @@ fun AppRoot(vm: MainViewModel) {
                                 Icon(
                                     tab.icon,
                                     contentDescription = tab.label,
-                                    modifier = if (isMealTab) Modifier.size(32.dp) else Modifier
+                                    modifier = if (isMealTab) Modifier.size(26.dp) else Modifier.size(22.dp)
                                 )
                             },
-                            label = { Text(tab.label) },
+                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer
                             )
                         )
@@ -234,30 +246,31 @@ fun AppRoot(vm: MainViewModel) {
             when (ui.screen) {
                 Screen.MEAL -> MealDayScreen(
                     meals = mealsToday,
-                    dayReview = dayReview,
+                    waterLogs = waterToday,
+                    waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
+                    combos = mealCombos,
+                    avoidMemos = avoidMemos,
+                    dietGroups = dietGroups,
+                    dailyTarget = dailyNutritionTarget,
+                    personalPatterns = personalPatterns,
+                    streakDays = mealStreakDays,
+                    dayReviewText = dayReview?.text,
                     dayReviewLoading = dayReviewLoading,
                     dayReviewError = dayReviewError,
-                    onRetryDayReview = vm::retryDayReview,
-                    onEditMeal = vm::editMeal,
-                    onOpenMeal = {},
-                    onDeleteMeal = vm::deleteMeal,
-                    avoidMemos = avoidMemos,
-                    weeklyMeals = mealsLast7Days,
-                    waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
-                    waterToday = waterToday,
-                    onDeleteWater = vm::deleteWater,
-                    combos = mealCombos,
-                    onApplyCombo = vm::applyMealCombo,
-                    onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
-                    dietGroups = dietGroups,
-                    onAskDiet = vm::askAboutDayDiet,
+                    aiConfigured = aiCfg.isConfigured,
                     weekReport = dietWeekReport,
-                    weekReportIsFresh = weekReportIsFresh,
+                    weekReportHasNew = weekReportIsFresh,
                     onWeekReportSeen = vm::markWeekReportSeen,
-                    dietSchools = vm.dietSchools,
-                    dietSchoolId = dietSchoolId,
                     dietSchoolFit = dietSchoolFit,
                     onOpenDietSchool = vm::openDietSchool,
+                    onRefreshDayReview = vm::retryDayReview,
+                    onAskDayDiet = vm::askAboutDayDiet,
+                    onApplyCombo = vm::applyMealCombo,
+                    onDeleteMeal = vm::deleteMeal,
+                    onEditMeal = vm::editMeal,
+                    onUpdateMealJournal = vm::updateMealJournal,
+                    onDeleteWater = vm::deleteWater,
+                    onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) }
                 )
                 Screen.DIET_SCHOOL -> DietSchoolScreen(
                     schools = vm.dietSchools,
@@ -272,9 +285,15 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.MEAL_WEEK -> MealWeekScreen(
                     days = mealWeekDays,
+                    weekReport = dietWeekReport,
+                    patterns = personalPatterns,
+                    dailyTarget = dailyNutritionTarget,
+                    streakDays = mealStreakDays,
+                    avoidMemos = avoidMemos,
                     onBack = { vm.back() },
                     onOpenMeal = {},
                     onEditMeal = vm::editMeal,
+                    onUpdateMealJournal = vm::updateMealJournal,
                     onDeleteMeal = vm::deleteMeal,
                 )
                 Screen.MEAL_SCAN -> MealScanScreen(vm = vm, onBack = { vm.navigate(Screen.MEAL) })
@@ -288,6 +307,9 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenStandards = { vm.openFoodStandards() },
                     onOpenRecord = vm::openHistory,
                     mealsToday = mealsToday,
+                    waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
+                    dailyTarget = dailyNutritionTarget,
+                    streakDays = mealStreakDays,
                     onOpenMeal = { vm.navigate(Screen.MEAL) },
                     onAddMeal = { vm.openMealScan() },
                     onAddMealText = { vm.recognizeMealText(it, failScreen = Screen.HOME) },
@@ -378,6 +400,7 @@ fun AppRoot(vm: MainViewModel) {
                     aiConfigured = aiCfg.isConfigured,
                     onOpenStandard = { code -> vm.openFoodStandards(code) },
                     onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
+                    onLogAsMeal = vm::logScannedProductAsMeal,
                     sourceLabel = productSourceLabel
                 )
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(

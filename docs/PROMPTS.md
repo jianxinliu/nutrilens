@@ -30,9 +30,9 @@
 | --- | --- | --- | --- |
 | 标签转录 | `ai/LabelVision.kt` | `LabelVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次识别整张包装：`product_name/manufacturer/standard_code/net_content/shelf_life/storage/has_nutrition/basis/nutrition[]/has_ingredients/ingredients_raw/ingredients[]/suspect[]/notes`。只转录不解读；支持多张照片合并成一份 |
 | 标签复核 | `ai/LabelVision.kt` | `LabelVision.recheckText(issues)`（`RECHECK_TIMEOUT_MS = 25s`） | 本地 `LabelCheck` 发现严重矛盾时，用低思考强度让模型复核一次 |
-| 餐食识别与评价（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次返回 `items[{name,category,confidence,evidence,volume_ml,tags}]` + `review` + `notes`（`tags` 为做法/加工属性白名单，含 `hydrating` 表示清水类可计水分；供膳食结构与饮水分流用）；**禁止任何营养/热量/份量数值**（克数、少/中/多一律不许）；能看出主要食材的复合菜拆成 2–4 个主要食材项；`category` 仅七类（主食/蛋白质/蔬菜/水果/奶类/零食甜点/其他）；`review` 为 1–2 句整餐定性评价；清水类饮品（白开水/淡茶/蜂蜜水等）要识别并标 `hydrating`，奶咖/汽水/汤粥不算 |
-| 餐食识别与评价（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述；同样不输出任何营养或份量数值 |
-| 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 汇总当天各餐（食物名+分类）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 9 维膳食结构评估结果，作为点评依据），2–4 句定性；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。`DayReviewInput.nowMillis` 非空时在用户消息里写明当前时刻与还没到时间的餐次，要求「未到时间不算漏餐、重点说后面几顿怎么补」；缓存签名含 `engine/MealClock` 的时段键，跨过 10/14/21 点后重新生成。膳食结构评估本身在本地规则引擎完成，不调用模型、不产生提示词 |
+| 餐食识别与评价（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次返回 `items[{name,category,confidence,evidence,volume_ml,tags,grams,cooking,kcal,protein_g,fat_g,carb_g,fiber_g,sodium_mg}]` + `review` + `notes`（`tags` 为做法/加工属性白名单，含 `hydrating` 表示清水类可计水分；`cooking` 为 `steamed/stir_fry/braised/fried`）；按餐具/掌心等视觉参照估算克数并遵守 4/9/4 宏量自洽，后续再由本地 `MealNutritionEstimator` 交叉校验；`category` 仅七类；`review` 为 1–2 句整餐评价 |
+| 餐食识别与评价（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述，按常见单人份或用户给出的份量给出克数与营养估算 |
+| 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 400`） | 汇总当天各餐（食物名+分类+可选体感/场景+估算热量/宏量）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 9 维膳食结构评估结果），2–4 句温和务实小结；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。`DayReviewInput.nowMillis` 非空时写明当前时刻与未到时间餐次；缓存签名含 `engine/MealClock` 时段键、营养估算与体感摘要 |
 | 值不值得买 | `ai/ProductReview.kt` | `ProductReview.SYSTEM_PROMPT` + `userText(...)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 综合营养/配料/添加剂/执行标准/厂家，先给「值得买 / 一般 / 建议少买」+ 2–4 句理由，≤150 字 |
 
 ### 用途枚举（`ai/AiModels.kt` 的 `AiPurpose`）
@@ -64,7 +64,7 @@
 1. **改 schema 必须同时改**：提示词里的 JSON 示例 → `parse` 里的键校验 → 对应单测
    （`LabelVisionTest`、`MealVisionTest`、`MealReviewTest`、`ProductRecordTest` 等）。
 2. **静态段不要放动态内容**（日期、用户名、本次记录），否则每条消息都会 miss 缓存。
-3. **餐食识别不加营养/份量数值字段**：餐食记录只保存「食物名 + 大致分类 + 定性评价」，不再接本地食物库换算营养（`MealLog`/`MealCatalog` 已从餐食链路移除，引擎 `MealLog` 保留但餐食不再使用）。
+3. **餐食估算校验规则**：`MealVision` 仅输出白名单字段（`grams`/`cooking`/`kcal`/`protein_g`/`fat_g`/`carb_g`/`fiber_g`/`sodium_mg`），实际展示与落库前必须经过 `engine/MealNutritionEstimator` 做四层校准与区间计算，不可直接把模型单点数值当精确测量值展示。
 4. **回答长度**：咨询用自适应深度——简单题 2–4 句，结合个人情况 4–8 句，流派/原理/生活方式约 300–450 字；细枝末节进追问卡片。点评仍 2–4 句 / ≤120 字；产品「值不值得买」≤150 字。改长要同时改界面预期与 `AgentEvalTest`。
 5. **安全边界**：不诊断疾病、不给药物或剂量；涉及疾病建议咨询医生或注册营养师。所有健康结论附「仅供参考」。
 6. **权威来源**：只认梅奥诊所、默沙东、WHO、中国营养学会/膳食指南、国家卫健委、NHS、CDC、FDA、EFSA、JECFA，以及《柳叶刀》（thelancet.com）可核验的综述或指南性文章；

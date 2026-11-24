@@ -1,59 +1,91 @@
 package com.nutrilens.app.ui.screens
 
+import android.app.TimePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import com.nutrilens.app.ai.MealFoodTags
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.ui.ScanImagePreview
 import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ai.MealCategories
+import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.EditorialNoteCard
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SegmentedControl
+import com.nutrilens.app.ui.components.StatusBadge
+import com.nutrilens.app.ui.components.StatusTone
+import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.app.vm.AllergyAdvisor
 import com.nutrilens.app.vm.MainViewModel
+import com.nutrilens.app.vm.MealDraft
+import com.nutrilens.app.vm.MealFoodEntry
 import com.nutrilens.app.vm.MealFrequentFoods
+import com.nutrilens.app.vm.MealJournalMeta
+import com.nutrilens.app.vm.TrustOrigin
+import com.nutrilens.engine.FoodNutrition
+import com.nutrilens.engine.NutritionSource
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val MEAL_TYPES = listOf("早餐", "午餐", "晚餐", "加餐")
+private fun timeLabel(millis: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
+private fun dateLabel(millis: Long) = SimpleDateFormat("M月d日", Locale.getDefault()).format(Date(millis))
 
 /**
- * 轻量确认页：模型已给出食物名称、大致分类和整餐评价，这里只让用户快速核对与增删，
- * 不出现热量、营养素或「少/中/多」这类份量档位。
+ * ViewModel 便捷入口，供 AppRoot 直接调用。
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MealConfirmScreen(
     vm: MainViewModel,
@@ -61,261 +93,586 @@ fun MealConfirmScreen(
     frequentFoods: List<MealFrequentFoods.FrequentFood> = emptyList(),
     onBack: () -> Unit
 ) {
-    val draft by vm.mealDraft.collectAsStateWithLifecycle()
-    var showTimePicker by remember { mutableStateOf(false) }
-    val current = draft
+    val draft by vm.mealDraft.collectAsState()
+    val d = draft ?: return
+    MealConfirmScreen(
+        draft = d,
+        frequentFoods = frequentFoods,
+        avoidMemos = avoidMemos,
+        onMealType = vm::setMealType,
+        onMealTime = vm::setMealTimeMillis,
+        onRenameFood = vm::setMealFoodName,
+        onCategoryChange = vm::setMealFoodCategory,
+        onGramsChange = vm::setMealFoodGrams,
+        onJournalContext = vm::setMealJournalContext,
+        onJournalSatiety = vm::setMealJournalSatiety,
+        onJournalFeelingToggle = vm::toggleMealJournalFeeling,
+        onJournalNote = vm::setMealJournalNote,
+        onRemoveFood = vm::removeMealFood,
+        onAddFood = vm::addMealFood,
+        onSave = vm::saveMeal,
+        onBack = onBack
+    )
+}
 
-    // 键盘弹出时按 IME 高度留白，避免底部保存按钮被挡住
-    Column(Modifier.fillMaxSize().imePadding()) {
-        AppTopBar(
-            title = if (draft?.editingMealId != null) "编辑餐食" else "确认餐食",
-            subtitle = if (draft?.editingMealId != null) "改完保存即可" else "看看 AI 记的对不对",
-            onBack = onBack
+/**
+ * 餐食确认页：
+ * 1. 顶部整餐热量区间 + 宏量营养概览（校准估算，默认零修改即可保存）；
+ * 2. AI 评价卡 + 餐次与时间；
+ * 3. 食物清单：每项支持一键微调克数（-25g / +25g 或半份/1.5份）与改名/分类；
+ * 4. 可选的「用餐情境与餐后体感」胶囊区（全选填，0 负担）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MealConfirmScreen(
+    draft: MealDraft,
+    frequentFoods: List<MealFrequentFoods.FrequentFood> = emptyList(),
+    avoidMemos: List<String> = emptyList(),
+    onMealType: (String) -> Unit,
+    onMealTime: (Long) -> Unit,
+    onRenameFood: (Int, String) -> Unit,
+    onCategoryChange: (Int, String) -> Unit,
+    onGramsChange: (Int, Double) -> Unit = { _, _ -> },
+    onJournalContext: (String) -> Unit = {},
+    onJournalSatiety: (String) -> Unit = {},
+    onJournalFeelingToggle: (String) -> Unit = {},
+    onJournalNote: (String) -> Unit = {},
+    onRemoveFood: (Int) -> Unit,
+    onAddFood: (String, String) -> Unit,
+    onSave: () -> Unit,
+    onBack: () -> Unit
+) {
+    var addingName by remember { mutableStateOf("") }
+    var addingCategory by remember { mutableStateOf(MealCategories.OTHER) }
+    var showFrequent by remember { mutableStateOf(false) }
+    var showJournal by remember {
+        mutableStateOf(
+            draft.journal.context.isNotBlank() ||
+                draft.journal.satiety.isNotBlank() ||
+                draft.journal.feelings.isNotEmpty() ||
+                draft.journal.note.isNotBlank()
         )
-        if (current == null) {
-            AppCard(modifier = Modifier.padding(horizontal = Spacing.screenH)) {
-                Text("暂时没有待确认的餐食", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            return@Column
-        }
-        // 内容区可滚动，保存按钮固定在底部：食物再多也不用滚到最后才能保存
+    }
+
+    val totalNut = remember(draft.foods) {
+        val list = draft.foods.mapNotNull { it.nutrition }.filter { it.kcal > 0.0 }
+        if (list.isEmpty()) null else list.fold(FoodNutrition.ZERO) { a, b -> a + b }
+    }
+    val totalMin = remember(draft.foods) { draft.foods.mapNotNull { it.kcalMin }.sum() }
+    val totalMax = remember(draft.foods) { draft.foods.mapNotNull { it.kcalMax }.sum() }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = Spacing.lg)
+                .padding(horizontal = Spacing.screenH)
         ) {
-        Column(Modifier.padding(horizontal = Spacing.screenH), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            current.imagePath?.let { ScanImagePreview(path = it) }
+            Spacer(Modifier.height(Spacing.sm))
+            AppTopBar(
+                title = if (draft.editingMealId != null) "编辑这一餐" else "核对这一餐",
+                subtitle = draft.origin?.label ?: "看看准不准，直接保存即可",
+                onBack = onBack
+            )
+            Spacer(Modifier.height(Spacing.md))
 
-            if (current.review.isNotBlank()) {
-                AppCard {
-                    Text("AI 对这一餐的评价", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(Spacing.xs))
-                    Text(current.review, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(Spacing.xs))
-                    com.nutrilens.app.ui.components.TrustNote(origin = current.origin)
+            if (draft.imagePath != null) {
+                AppCard(contentPadding = Spacing.xs) {
+                    ScanImagePreview(draft.imagePath, Modifier.fillMaxWidth())
                 }
+                Spacer(Modifier.height(Spacing.md))
             }
 
-            val mealTypes = listOf("早餐", "午餐", "晚餐", "加餐")
+            // 整餐热量与宏量估算汇总卡
+            if (totalNut != null) {
+                MealEstimateSummaryCard(totalNut, totalMin, totalMax, draft.foods)
+                Spacer(Modifier.height(Spacing.md))
+            }
+
+            if (draft.review.isNotBlank()) {
+                EditorialNoteCard {
+                    Text(
+                        "AI 整餐评价",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        draft.review,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Spacer(Modifier.height(Spacing.md))
+            }
+
+            // 餐次与时间
             AppCard {
-                Text("记为哪一餐", style = MaterialTheme.typography.titleMedium)
+                Text("餐次与时间", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(Spacing.sm))
                 SegmentedControl(
-                    options = mealTypes,
-                    selectedIndex = mealTypes.indexOf(current.mealType).coerceAtLeast(0),
-                    onSelect = { vm.setMealType(mealTypes[it]) }
+                    options = MEAL_TYPES,
+                    selectedIndex = MEAL_TYPES.indexOf(draft.mealType).coerceAtLeast(0),
+                    onSelect = { onMealType(MEAL_TYPES[it]) }
                 )
                 Spacer(Modifier.height(Spacing.sm))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                MealTimeRow(mealTime = draft.mealTime, onChange = onMealTime)
+            }
+            Spacer(Modifier.height(Spacing.md))
+
+            // 食物清单
+            SectionHeader(
+                title = "食物清单 · ${draft.foods.size} 项",
+                subtitle = "份量可按需微调，不改也能直接保存"
+            )
+            Spacer(Modifier.height(Spacing.sm))
+
+            if (draft.foods.isEmpty()) {
+                AppCard(containerColor = MaterialTheme.extraColors.editorialSurface, elevated = false) {
                     Text(
-                        "用餐时间",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        "还没有列出具体食物，可以在下方手动添加。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TextButton(onClick = { showTimePicker = true }) {
-                        Text(mealTimeLabel(current.mealTime))
-                    }
                 }
-                // 凌晨补记昨天、前天的餐也要能落账
-                Spacer(Modifier.height(Spacing.xxs))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    listOf(0 to "今天", 1 to "昨天", 2 to "前天").forEach { (daysAgo, label) ->
-                        FilterChip(
-                            selected = daysAgoOf(current.mealTime) == daysAgo,
-                            onClick = { vm.setMealDateDaysAgo(daysAgo) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-            }
-            if (showTimePicker) {
-                val cal = java.util.Calendar.getInstance().apply { timeInMillis = current.mealTime }
-                val state = androidx.compose.material3.rememberTimePickerState(
-                    initialHour = cal.get(java.util.Calendar.HOUR_OF_DAY),
-                    initialMinute = cal.get(java.util.Calendar.MINUTE),
-                    is24Hour = true
-                )
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showTimePicker = false },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            vm.setMealTime(state.hour, state.minute)
-                            showTimePicker = false
-                        }) { Text("确定") }
-                    },
-                    dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("取消") } },
-                    text = { androidx.compose.material3.TimePicker(state = state) }
-                )
-            }
-
-            SectionHeader(title = "吃了什么", subtitle = "改动名称或分类即可，不确定就选「其他」")
-
-            current.foods.forEachIndexed { index, entry ->
-                val avoidReason = AllergyAdvisor.hitReason(entry.name, entry.category, avoidMemos)
-                AppCard(contentPadding = Spacing.md) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = entry.name,
-                            onValueChange = { vm.setMealFoodName(index, it) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            label = { Text("食物名称") }
-                        )
-                        IconButton(
-                            onClick = { vm.removeMealFood(index) },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.DeleteOutline,
-                                contentDescription = "移除${entry.name}",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(Spacing.xs))
-                    CategoryPicker(selected = entry.category, onSelect = { vm.setMealFoodCategory(index, it) })
-                    val highlights = MealFoodTags.highlights(entry.tags)
-                    if (highlights.isNotEmpty()) {
-                        Spacer(Modifier.height(Spacing.xxs))
-                        Text(
-                            "识别到：" + highlights.joinToString("、"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (avoidReason != null) {
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("⚠ $avoidReason", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                draft.foods.forEachIndexed { idx, entry ->
+                    key(entry.name + "#" + idx) {
+                    val avoidHit = AllergyAdvisor.hitReason(entry.name, entry.category, avoidMemos)
+                    MealFoodCard(
+                        entry = entry,
+                        avoidHits = listOfNotNull(avoidHit),
+                        onRename = { onRenameFood(idx, it) },
+                        onCategoryChange = { onCategoryChange(idx, it) },
+                        onGramsChange = { onGramsChange(idx, it) },
+                        onRemove = { onRemoveFood(idx) }
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
                     }
                 }
             }
 
-            if (current.foods.isEmpty()) {
-                AppCard {
-                    Text("还没有食物，在下面补充吧。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            val draftNames = current.foods.map { it.name }.toSet()
-            val quickFoods = frequentFoods.filter { it.name !in draftNames }.take(12)
-            if (quickFoods.isNotEmpty()) {
-                var frequentExpanded by rememberSaveable { mutableStateOf(false) }
-                AppCard {
+            // 常吃快捷添加
+            if (frequentFoods.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.xs))
+                AppCard(elevated = false, border = true) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { frequentExpanded = !frequentExpanded },
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { showFrequent = !showFrequent },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("常吃", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (frequentExpanded) "点添加即可" else "${quickFoods.size} 项 · 点开选用",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text("常吃食物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("点一下直接加入本餐", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(if (frequentExpanded) "收起" else "展开", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            if (showFrequent) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (showFrequent) "收起" else "展开",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    if (frequentExpanded) {
+                    if (showFrequent) {
                         Spacer(Modifier.height(Spacing.sm))
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 180.dp)
-                                .verticalScroll(rememberScrollState())
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            quickFoods.forEach { food ->
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(food.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
-                                    Text(food.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    TextButton(onClick = { vm.addMealFood(food.name, food.category) }) { Text("添加") }
-                                }
+                            frequentFoods.take(12).forEach { freq ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onAddFood(freq.name, freq.category) },
+                                    label = { Text(freq.name, style = MaterialTheme.typography.labelMedium) }
+                                )
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(Spacing.md))
             }
 
-            AddFoodCard(onAdd = { name, category -> vm.addMealFood(name, category) })
-        }
+            // 自由添加食物
+            AddFoodCard(
+                name = addingName,
+                category = addingCategory,
+                onNameChange = { addingName = it },
+                onCategoryChange = { addingCategory = it },
+                onAdd = {
+                    val trimmed = addingName.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onAddFood(trimmed, addingCategory)
+                        addingName = ""
+                    }
+                }
+            )
+            Spacer(Modifier.height(Spacing.md))
+
+            // 选填：用餐情境与餐后体感
+            MealJournalCard(
+                journal = draft.journal,
+                expanded = showJournal,
+                onToggleExpand = { showJournal = !showJournal },
+                onContext = onJournalContext,
+                onSatiety = onJournalSatiety,
+                onFeelingToggle = onJournalFeelingToggle,
+                onNoteChange = onJournalNote
+            )
+
+            Spacer(Modifier.height(Spacing.xxl))
         }
 
-        Column(Modifier.padding(horizontal = Spacing.screenH, vertical = Spacing.sm)) {
-            PrimaryButton(
-                text = if (current.editingMealId != null) "保存修改" else "保存到今日记录",
-                onClick = vm::saveMeal,
-                enabled = current.foods.any { it.name.isNotBlank() }
+        // 底部固定保存栏
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 4.dp
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.screenH, vertical = Spacing.md)
+            ) {
+                PrimaryButton(
+                    text = if (draft.editingMealId != null) "保存修改" else "保存这一餐",
+                    onClick = onSave,
+                    enabled = draft.foods.any { it.name.isNotBlank() },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MealEstimateSummaryCard(
+    total: FoodNutrition,
+    kcalMin: Double,
+    kcalMax: Double,
+    foods: List<MealFoodEntry>
+) {
+    val sources = foods.mapNotNull { it.nutritionSource }.distinct()
+    val sourceBadge = when {
+        NutritionSource.PACKAGED_EXACT in sources -> "包装精确标示"
+        NutritionSource.LOCAL_TABLE_CALIBRATED in sources -> "本地食物表校准"
+        NutritionSource.AI_ESTIMATED in sources -> "AI 视觉估算"
+        else -> "参考估算"
+    }
+    AppCard(containerColor = MaterialTheme.extraColors.editorialSurface, elevated = false) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("本餐热量参考", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        "${total.kcal.roundToInt()}",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "kcal",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 3.dp)
+                    )
+                    if (kcalMin > 0 && kcalMax > kcalMin) {
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(
+                            "区间 ${kcalMin.roundToInt()}–${kcalMax.roundToInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
+                }
+            }
+            StatusBadge(
+                text = sourceBadge,
+                tone = if (NutritionSource.PACKAGED_EXACT in sources) StatusTone.SUCCESS else StatusTone.NEUTRAL
+            )
+        }
+        Spacer(Modifier.height(Spacing.md))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            MacroPill("蛋白", "${total.protein.roundToInt()}g", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+            MacroPill("碳水", "${total.carbs.roundToInt()}g", MaterialTheme.extraColors.warmContainer, MaterialTheme.extraColors.onWarmContainer, Modifier.weight(1f))
+            MacroPill("脂肪", "${total.fat.roundToInt()}g", MaterialTheme.extraColors.infoContainer, MaterialTheme.extraColors.onInfoContainer, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            "估算已考虑烹饪吸油与常见份量，微调下方克数会实时重算。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun MacroPill(
+    label: String,
+    value: String,
+    bg: androidx.compose.ui.graphics.Color,
+    fg: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.sm))
+            .background(bg)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fg)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.8f))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MealFoodCard(
+    entry: MealFoodEntry,
+    avoidHits: List<String>,
+    onRename: (String) -> Unit,
+    onCategoryChange: (String) -> Unit,
+    onGramsChange: (Double) -> Unit,
+    onRemove: () -> Unit
+) {
+    var editingMeta by remember(entry.name, entry.category) { mutableStateOf(false) }
+    val grams = entry.grams ?: 100.0
+    val nut = entry.nutrition
+
+    AppCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        entry.name.ifBlank { "未命名食物" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        entry.category,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = Spacing.xs, vertical = 2.dp)
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                val detailLine = buildString {
+                    append("约 ${grams.roundToInt()} g")
+                    if (nut != null && nut.kcal > 0) {
+                        append(" · ${nut.kcal.roundToInt()} kcal")
+                        append("（蛋 ${nut.protein.roundToInt()}g · 碳 ${nut.carbs.roundToInt()}g · 脂 ${nut.fat.roundToInt()}g）")
+                    }
+                }
+                Text(detailLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = { editingMeta = !editingMeta }) {
+                Text(if (editingMeta) "收起" else "改名", style = MaterialTheme.typography.labelMedium)
+            }
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        // 一键克数微调条（低摩擦，无需弹键盘）
+        Spacer(Modifier.height(Spacing.sm))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                StepIconBtn(Icons.Outlined.Remove, "减少 25g") { onGramsChange((grams - 25.0).coerceAtLeast(10.0)) }
+                Text(
+                    "${grams.roundToInt()} g",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = Spacing.xs)
+                )
+                StepIconBtn(Icons.Outlined.Add, "增加 25g") { onGramsChange((grams + 25.0).coerceAtMost(2000.0)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                QuickPortionChip("×0.5") { onGramsChange((grams * 0.5).coerceAtLeast(10.0)) }
+                QuickPortionChip("×1.5") { onGramsChange((grams * 1.5).coerceAtMost(2000.0)) }
+            }
+        }
+
+        if (entry.nutritionNote.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                entry.nutritionNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (avoidHits.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                "注意：命中你的忌口记录（${avoidHits.joinToString("、")}）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.extraColors.danger,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        if (editingMeta) {
+            Spacer(Modifier.height(Spacing.sm))
+            AppDivider()
+            Spacer(Modifier.height(Spacing.sm))
+            OutlinedTextField(
+                value = entry.name,
+                onValueChange = onRename,
+                label = { Text("食物名称") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            CategoryPicker(selected = entry.category, onSelect = onCategoryChange)
+        }
+    }
+}
+
+@Composable
+private fun StepIconBtn(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun QuickPortionChip(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(Radius.pill))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(Radius.pill))
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.sm, vertical = 4.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MealJournalCard(
+    journal: MealJournalMeta,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onContext: (String) -> Unit,
+    onSatiety: (String) -> Unit,
+    onFeelingToggle: (String) -> Unit,
+    onNoteChange: (String) -> Unit
+) {
+    AppCard(elevated = false, border = true) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpand),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("用餐情境与体感（选填）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    journal.shortSummary().ifBlank { "记一下外卖/自制或饱腹感，帮 AI 发现你的规律" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(Spacing.md))
+            Text("怎么吃的", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Spacing.xs))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                MealJournalMeta.CONTEXTS.forEach { ctx ->
+                    FilterChip(
+                        selected = journal.context == ctx,
+                        onClick = { onContext(ctx) },
+                        label = { Text(ctx, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Text("饱腹程度", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Spacing.xs))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                MealJournalMeta.SATIETY_OPTIONS.forEach { sat ->
+                    FilterChip(
+                        selected = journal.satiety == sat,
+                        onClick = { onSatiety(sat) },
+                        label = { Text(sat, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Text("餐后体感（可多选，饭后也可补记）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Spacing.xs))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                MealJournalMeta.FEELING_OPTIONS.forEach { feel ->
+                    FilterChip(
+                        selected = feel in journal.feelings,
+                        onClick = { onFeelingToggle(feel) },
+                        label = { Text(feel, style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.extraColors.warmContainer,
+                            selectedLabelColor = MaterialTheme.extraColors.onWarmContainer
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            OutlinedTextField(
+                value = journal.note,
+                onValueChange = onNoteChange,
+                label = { Text("一句话备注（选填）") },
+                placeholder = { Text("比如：聚餐多吃了两块甜品") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
 }
 
-/** 距今天多少天：0=今天，1=昨天……超过 6 天返回 null（不参与「今天/昨天/前天」的选中）。 */
-private fun daysAgoOf(ts: Long): Int? {
-    val target = java.util.Calendar.getInstance().apply { timeInMillis = ts }
-    val cursor = java.util.Calendar.getInstance()
-    repeat(7) { daysAgo ->
-        if (sameDay(cursor, target)) return daysAgo
-        cursor.add(java.util.Calendar.DAY_OF_YEAR, -1)
-    }
-    return null
-}
-
-private fun sameDay(a: java.util.Calendar, b: java.util.Calendar): Boolean =
-    a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
-        a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
-
-/** 时间按钮文案带上日期，避免用户以为只改了时分。 */
-private fun mealTimeLabel(ts: Long): String {
-    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(java.util.Date(ts))
-    return when (daysAgoOf(ts)) {
-        0 -> "今天 $time"
-        1 -> "昨天 $time"
-        2 -> "前天 $time"
-        else -> java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(ts))
-    }
-}
-
-@Composable
-private fun AddFoodCard(onAdd: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(MealCategories.OTHER) }
-    AppCard {
-        SectionHeader(title = "还有别的？", subtitle = "输入名称加进来，任何食物都行")
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("食物名称") }
-        )
-        Spacer(Modifier.height(Spacing.xs))
-        CategoryPicker(selected = category, onSelect = { category = it })
-        Spacer(Modifier.height(Spacing.sm))
-        TextButton(
-            onClick = {
-                if (name.isNotBlank()) {
-                    onAdd(name.trim(), category)
-                    name = ""
-                    category = MealCategories.OTHER
-                }
-            },
-            enabled = name.isNotBlank()
-        ) { Text("添加这项") }
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryPicker(selected: String, onSelect: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         MealCategories.ALL.forEach { cat ->
             FilterChip(
@@ -325,4 +682,108 @@ private fun CategoryPicker(selected: String, onSelect: (String) -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun AddFoodCard(
+    name: String,
+    category: String,
+    onNameChange: (String) -> Unit,
+    onCategoryChange: (String) -> Unit,
+    onAdd: () -> Unit
+) {
+    AppCard(elevated = false, border = true) {
+        Text("补充食物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(Spacing.xs))
+        OutlinedTextField(
+            value = name,
+            onValueChange = onNameChange,
+            label = { Text("食物名称") },
+            placeholder = { Text("比如：水煮蛋、清炒生菜") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        CategoryPicker(selected = category, onSelect = onCategoryChange)
+        Spacer(Modifier.height(Spacing.sm))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onAdd, enabled = name.isNotBlank()) {
+                Text("添加到本餐")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MealTimeRow(mealTime: Long, onChange: (Long) -> Unit) {
+    val ctx = LocalContext.current
+    val cal = remember(mealTime) { Calendar.getInstance().apply { timeInMillis = mealTime } }
+    val today = Calendar.getInstance()
+    val dayOffset = remember(mealTime) { dayOffsetFromToday(cal, today) }
+
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        listOf(0 to "今天", -1 to "昨天", -2 to "前天").forEach { (offset, label) ->
+            FilterChip(
+                selected = dayOffset == offset,
+                onClick = { onChange(withDayOffset(mealTime, offset)) },
+                label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(Radius.pill))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable {
+                    TimePickerDialog(
+                        ctx,
+                        { _, h, m ->
+                            val next = Calendar.getInstance().apply {
+                                timeInMillis = mealTime
+                                set(Calendar.HOUR_OF_DAY, h)
+                                set(Calendar.MINUTE, m)
+                            }
+                            onChange(next.timeInMillis)
+                        },
+                        cal.get(Calendar.HOUR_OF_DAY),
+                        cal.get(Calendar.MINUTE),
+                        true
+                    ).show()
+                }
+                .padding(horizontal = Spacing.sm, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.AccessTime, contentDescription = "选择时间", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                if (dayOffset !in -2..0) "${dateLabel(mealTime)} ${timeLabel(mealTime)}"
+                else timeLabel(mealTime),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+private fun dayOffsetFromToday(target: Calendar, today: Calendar): Int {
+    fun startOfDay(c: Calendar): Long = Calendar.getInstance().apply {
+        set(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    return ((startOfDay(target) - startOfDay(today)) / 86_400_000L).toInt()
+}
+
+private fun withDayOffset(currentTime: Long, offsetDays: Int): Long {
+    val src = Calendar.getInstance().apply { timeInMillis = currentTime }
+    return Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, offsetDays)
+        set(Calendar.HOUR_OF_DAY, src.get(Calendar.HOUR_OF_DAY))
+        set(Calendar.MINUTE, src.get(Calendar.MINUTE))
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
 }

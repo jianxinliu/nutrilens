@@ -27,6 +27,28 @@ internal object BackupDedupe {
     fun mealKey(entity: MealEntity): String =
         mealKey(entity.eatenAt, entity.mealType, entity.itemsJson)
 
+    /**
+     * 餐食稳定身份键：同一条记录改过内容后仍能对上，避免重复导入产生双份。
+     * 只靠创建时间、用餐时间和餐次会把同一次连续记下的两餐合成一条，所以带上首项食物名。
+     */
+    fun mealIdentityKey(createdAt: Long, eatenAt: Long, mealType: String, firstFoodName: String): String =
+        "$createdAt\u0000$eatenAt\u0000$mealType\u0000$firstFoodName"
+
+    fun mealIdentityKey(entity: MealEntity): String =
+        mealIdentityKey(entity.createdAt, entity.eatenAt, entity.mealType, firstFoodName(entity.itemsJson))
+
+    /** 身份键只取第一项食物名。解析失败时退回空名，不再把两条不同的餐合成一条。 */
+    internal fun firstFoodName(itemsJson: String): String {
+        val marker = "\"name\":"
+        val at = itemsJson.indexOf(marker)
+        if (at < 0) return ""
+        val start = at + marker.length
+        if (start >= itemsJson.length || itemsJson[start] != '"') return ""
+        val end = itemsJson.indexOf('"', start + 1)
+        if (end <= start) return ""
+        return itemsJson.substring(start + 1, end).trim()
+    }
+
     /** 与本地 findSimilar 一致：同分类同内容视为一条。 */
     fun memoryKey(category: String, content: String): String =
         "$category\u0000${content.trim()}"

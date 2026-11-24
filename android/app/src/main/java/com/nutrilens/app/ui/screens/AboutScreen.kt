@@ -29,7 +29,13 @@ fun AboutScreen(onBack: () -> Unit) {
                 .padding(bottom = Spacing.xxxl)
         ) {
             Spacer(Modifier.height(Spacing.sm))
-            Text("食鉴 NutriLens", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+            Text(
+                "食鉴 · NUTRILENS",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(Spacing.xxs))
+            Text("食鉴 NutriLens", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
             Spacer(Modifier.height(Spacing.xxs))
             Text(
                 "版本 ${BuildConfig.VERSION_NAME}",

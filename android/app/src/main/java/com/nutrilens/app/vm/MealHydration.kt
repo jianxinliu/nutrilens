@@ -1,11 +1,12 @@
 package com.nutrilens.app.vm
 
 import com.nutrilens.app.ai.MealFoodItem
+import com.nutrilens.engine.MealNutritionEstimator
 
 /**
- * 识别结果里的饮水分流：
+ * 识别结果里的饮水分流 + 四层营养校准：
  * - 纯水：识别后立刻写 [immediateWaterMl]，并从餐食项剔除；
- * - 蜂蜜水等清水类：留在 [foodEntries]，等用户确认保存后再记饮水，避免放弃/删除仍入账。
+ * - 蜂蜜水等清水类与其他食物：留在 [foodEntries]，并通过 [MealNutritionEstimator] 生成校准后的克数与营养区间。
  */
 internal object MealHydration {
 
@@ -25,11 +26,26 @@ internal object MealHydration {
                 if (volume == null) usedCupFallback = true
                 immediate += volume ?: cupMl
             } else {
+                val estimate = MealNutritionEstimator.estimateItem(
+                    name = item.name,
+                    category = item.category,
+                    grams = item.grams,
+                    tags = item.tags.toSet(),
+                    cookingKey = item.cooking,
+                    aiTotal = item.aiNutrition
+                )
                 foods += MealFoodEntry(
                     name = item.name,
                     category = item.category,
                     tags = item.tags.toSet(),
-                    volumeMl = volume
+                    volumeMl = volume,
+                    grams = estimate.grams,
+                    cooking = item.cooking,
+                    nutrition = estimate.nutrition,
+                    kcalMin = estimate.kcalMin,
+                    kcalMax = estimate.kcalMax,
+                    nutritionSource = estimate.source,
+                    nutritionNote = estimate.note
                 )
             }
         }

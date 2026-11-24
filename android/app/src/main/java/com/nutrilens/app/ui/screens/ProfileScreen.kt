@@ -1,5 +1,6 @@
 package com.nutrilens.app.ui.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +13,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -30,15 +31,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.BuildConfig
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
+import com.nutrilens.app.ui.components.EditorialNoteCard
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SettingRow
+import com.nutrilens.app.ui.components.StatusBadge
+import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.theme.FontSize
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.ThemeMode
+import com.nutrilens.app.ui.theme.extraColors
 
 /**
  * 「我的」设置枢纽：记忆、AI 设置、外观、用量、关于。
@@ -88,10 +94,27 @@ fun ProfileScreen(
             .padding(bottom = Spacing.xxxl)
     ) {
         Spacer(Modifier.height(Spacing.lg))
-        Text("我的", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         Text(
-            "记忆、模型与外观",
-            style = MaterialTheme.typography.bodyMedium,
+            "食鉴 · 个人中心",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "我的",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+            StatusBadge(
+                text = if (aiConfigured) "AI 已就绪" else "待配置 AI",
+                tone = if (aiConfigured) StatusTone.SUCCESS else StatusTone.WARNING
+            )
+        }
+        Text(
+            "记忆、模型偏好与数据备份",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = Spacing.xxs)
         )
@@ -103,6 +126,8 @@ fun ProfileScreen(
                 title = "我的记忆",
                 subtitle = if (memoryCount > 0) "已记住 $memoryCount 条 · 点此查看修改" else "记住你的健康状况、饮食目标与忌口",
                 icon = Icons.Filled.Psychology,
+                iconTint = MaterialTheme.colorScheme.primary,
+                iconContainer = MaterialTheme.colorScheme.primaryContainer,
                 onClick = onOpenMemory,
                 showChevron = false,
                 trailing = {
@@ -123,6 +148,8 @@ fun ProfileScreen(
                 title = "AI 设置",
                 subtitle = if (aiConfigured) "$aiProviderLabel · 回答方式" else "尚未就绪 · 私用构建需内置 Key",
                 icon = Icons.Filled.AutoAwesome,
+                iconTint = MaterialTheme.extraColors.warmAccent,
+                iconContainer = MaterialTheme.extraColors.warmContainer,
                 onClick = onOpenAiSettings
             )
             AppDivider()
@@ -130,6 +157,8 @@ fun ProfileScreen(
                 title = "AI 费用与用量",
                 subtitle = usageSummary.ifBlank { "查看每次调用的 token 与估算费用" },
                 icon = Icons.Filled.BarChart,
+                iconTint = MaterialTheme.extraColors.info,
+                iconContainer = MaterialTheme.extraColors.infoContainer,
                 onClick = onOpenUsage
             )
         }
@@ -141,26 +170,39 @@ fun ProfileScreen(
                 title = "导出备份",
                 subtitle = if (lastBackupAt > 0)
                     "上次备份：${java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(lastBackupAt))} · 支持增量"
-                else "记录、记忆、照片与设置打包成 zip，默认存到「下载/NutriLens」，也可另存到其他位置",
+                else "打包记录、记忆、照片与设置，默认存到「下载/NutriLens」",
                 icon = Icons.Filled.CloudUpload,
+                iconTint = MaterialTheme.colorScheme.primary,
+                iconContainer = MaterialTheme.colorScheme.primaryContainer,
                 onClick = { showExportDialog = true },
                 showChevron = false
             )
             AppDivider()
             SettingRow(
                 title = "从备份恢复",
-                subtitle = "选择之前导出的 zip，记录与记忆会追加进来，设置按备份恢复",
-                icon = Icons.Filled.CloudUpload,
+                subtitle = "选择之前导出的 zip，追加记录与记忆并恢复设置",
+                icon = Icons.Filled.CloudDownload,
+                iconTint = MaterialTheme.extraColors.warmAccent,
+                iconContainer = MaterialTheme.extraColors.warmContainer,
                 onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 showChevron = false
             )
         }
         Spacer(Modifier.height(Spacing.sm))
-        Text(
-            "卸载或换手机前请先导出备份：卸载会清空本地记录、记忆和照片，且无法恢复。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        EditorialNoteCard(containerColor = MaterialTheme.extraColors.warmContainer.copy(alpha = 0.45f)) {
+            Text(
+                "卸载或换机前请先导出备份",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.extraColors.onWarmContainer
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "卸载会清空本地记录、记忆和照片且无法恢复，建议定期导出。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         Spacer(Modifier.height(Spacing.lg))
         SectionHeader("通用")
@@ -169,6 +211,8 @@ fun ProfileScreen(
                 title = "外观",
                 subtitle = "${ThemeMode.fromKey(themeMode).label} · 字体${FontSize.fromKey(fontSize).label}",
                 icon = Icons.Filled.Palette,
+                iconTint = MaterialTheme.extraColors.info,
+                iconContainer = MaterialTheme.extraColors.infoContainer,
                 onClick = onOpenAppearance
             )
             AppDivider()
@@ -176,16 +220,20 @@ fun ProfileScreen(
                 title = "关于食鉴",
                 subtitle = "版本 ${BuildConfig.VERSION_NAME}",
                 icon = Icons.Filled.Info,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
                 onClick = onOpenAbout
             )
         }
 
         Spacer(Modifier.height(Spacing.lg))
-        Text(
-            "记忆只存本机；咨询内容会发给所配置的 AI 服务商。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        EditorialNoteCard {
+            Text(
+                "记忆与记录只存本机；咨询内容会发给所配置的 AI 服务商。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 
     if (showExportDialog) {

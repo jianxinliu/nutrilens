@@ -14,6 +14,20 @@ class BackupDedupeTest {
     }
 
     @Test
+    fun mealIdentityKeySeparatesTwoMealsCreatedTogether() {
+        val rice = meal(id = 1, eatenAt = 20, mealType = "午餐", itemsJson = "{\"items\":[{\"name\":\"米饭\"}]}")
+        val noodles = meal(id = 2, eatenAt = 20, mealType = "午餐", itemsJson = "{\"items\":[{\"name\":\"面条\"}]}")
+        org.junit.Assert.assertNotEquals(BackupDedupe.mealIdentityKey(rice), BackupDedupe.mealIdentityKey(noodles))
+    }
+
+    @Test
+    fun mealIdentityKeyKeepsSameMealAfterJournalEdit() {
+        val before = meal(id = 1, eatenAt = 20, mealType = "午餐", itemsJson = "{\"items\":[{\"name\":\"米饭\"}],\"journal\":{}}")
+        val after = meal(id = 1, eatenAt = 20, mealType = "午餐", itemsJson = "{\"items\":[{\"name\":\"米饭\"}],\"journal\":{\"satiety\":\"刚好\"}}")
+        org.junit.Assert.assertEquals(BackupDedupe.mealIdentityKey(before), BackupDedupe.mealIdentityKey(after))
+    }
+
+    @Test
     fun mealKeyIgnoresImagePathAndNutritionColumns() {
         val a = meal(id = 1, eatenAt = 20, mealType = "午餐", itemsJson = "{\"items\":[]}", imagePath = "/a.jpg", kcal = 100.0)
         val b = meal(id = 2, eatenAt = 20, mealType = "午餐", itemsJson = "{\"items\":[]}", imagePath = null, kcal = null)

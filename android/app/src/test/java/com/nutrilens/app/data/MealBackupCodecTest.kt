@@ -40,7 +40,18 @@ class MealBackupCodecTest {
         assertEquals(sample.sodiumMg, decoded.sodiumMg)
         assertEquals(sample.source, decoded.source)
         assertEquals(sample.createdAt, decoded.createdAt)
+        assertEquals(sample.createdAt, decoded.updatedAt)
         assertEquals("/restored/meal_1.jpg", decoded.imagePath)
+    }
+
+    @Test
+    fun updatedAtRoundTripsAndNeverPrecedesCreatedAt() {
+        val edited = sample.copy(updatedAt = sample.createdAt + 5_000)
+        val decoded = MealBackupCodec.decode(MealBackupCodec.encode(edited), null)
+        assertEquals(edited.updatedAt, decoded.updatedAt)
+
+        val stale = """{"createdAt":200,"updatedAt":100,"eatenAt":50,"mealType":"午餐","itemsJson":"{}"}"""
+        assertEquals(200L, MealBackupCodec.decode(stale, null).updatedAt)
     }
 
     @Test
@@ -64,6 +75,7 @@ class MealBackupCodecTest {
         val decoded = MealBackupCodec.decode("{\"eatenAt\":42}", null, now = 999L)
         assertEquals(42L, decoded.eatenAt)
         assertEquals(999L, decoded.createdAt)
+        assertEquals(999L, decoded.updatedAt)
         assertEquals("加餐", decoded.mealType)
         assertEquals("backup", decoded.source)
         assertEquals("{\"items\":[]}", decoded.itemsJson)

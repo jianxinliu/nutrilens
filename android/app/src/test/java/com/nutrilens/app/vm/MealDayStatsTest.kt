@@ -118,4 +118,24 @@ class MealDayStatsTest {
             .first { it.id == DietQuality.ID_OIL_SALT }
         assertTrue(warn.status == com.nutrilens.engine.DietStatus.WARN)
     }
+
+    @Test
+    fun zeroKcalDrinkKeepsSodiumAndRangeContainsTotal() {
+        val coffee = com.nutrilens.engine.FoodNutrition(
+            kcal = 0.0, protein = 0.0, fat = 0.0, carbs = 0.0, fiber = 0.0, sodium = 8.0
+        )
+        val rice = com.nutrilens.engine.FoodNutrition(
+            kcal = 200.0, protein = 4.0, fat = 0.5, carbs = 44.0, fiber = 0.6, sodium = 2.0
+        )
+        val meals = listOf(
+            // 合计列有值时以列为准：覆盖「零热量但含钠」不能被热量过滤掉。
+            meal(1, "加餐", emptyList()).copy(kcalMid = 0.0, sodiumMg = 8.0),
+            meal(2, "午餐", listOf(MealFoodEntry("米饭", "主食", nutrition = rice, kcalMin = 180.0, kcalMax = 220.0)))
+        )
+        val stats = MealDayStats.compute(meals)
+        // 咖啡 8 + 米饭 2，零热量饮品的钠不能被丢掉。
+        assertEquals(10.0, stats.nutrition!!.sodium, 0.01)
+        val total = stats.nutrition!!.kcal
+        assertTrue(total >= stats.kcalMin!! && total <= stats.kcalMax!!)
+    }
 }

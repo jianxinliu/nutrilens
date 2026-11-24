@@ -21,5 +21,7 @@ data class MealEntity(
     val sodiumMg: Double? = null,
     /** Origin marker, for example AI-assisted or manually entered. */
     val source: String,
-    val createdAt: Long
+    val createdAt: Long,
+    /** 最后更新时间（编辑或补记餐后体感时更新；旧记录与 createdAt 对齐）。 */
+    val updatedAt: Long = createdAt
 )

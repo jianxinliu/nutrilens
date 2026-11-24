@@ -17,6 +17,7 @@ import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SegmentedControl
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
 
 /**
  * AI 偏好：只调回答方式。连接信息由编译期内置 Key 负责，改动即时保存。
@@ -50,12 +51,12 @@ fun AiSettingsScreen(
                 .padding(bottom = Spacing.xxxl)
         ) {
             Spacer(Modifier.height(Spacing.sm))
-            AppCard(containerColor = MaterialTheme.colorScheme.secondaryContainer, border = false) {
+            AppCard(containerColor = MaterialTheme.extraColors.editorialSurface, elevated = false) {
                 Text(
                     if (ai.isConfigured) "DeepSeek 已就绪，这里只调回答方式。"
                     else "当前还没有可用模型。请在 android/dev.properties 写入对应 Key 后重新编译（debug=devAiKey，小米 release=prodJxKey）。",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

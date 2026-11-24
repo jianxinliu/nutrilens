@@ -34,10 +34,12 @@ import com.nutrilens.app.ui.ScanImagePreview
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.SecondaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.severityTone
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.BuyGuide
 import com.nutrilens.engine.BuyGuideLibrary
@@ -64,6 +66,7 @@ fun ProductResultScreen(
     aiConfigured: Boolean = true,
     onOpenStandard: (String) -> Unit = {},
     onOpenAdditive: (String) -> Unit = {},
+    onLogAsMeal: (() -> Unit)? = null,
     // 数据来源说明由调用方给出（看图识别、条码库等）；没给就只说页面本身在做什么
     sourceLabel: String = ""
 ) {
@@ -133,8 +136,16 @@ fun ProductResultScreen(
             }
         }
 
-        if (aiConfigured) {
+        if (onLogAsMeal != null) {
             Spacer(Modifier.height(Spacing.md))
+            SecondaryButton(
+                text = "吃了这个？一键记入今日饮食",
+                onClick = onLogAsMeal,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (aiConfigured) {
+            Spacer(Modifier.height(Spacing.sm))
             PrimaryButton(text = "继续问 AI", onClick = onOpenAi, modifier = Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(Spacing.xxxl))
@@ -150,8 +161,8 @@ private fun ConclusionCard(
     reviewError: String?,
     onRetryReview: () -> Unit
 ) {
-    AppCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-        Text("值不值得买", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    AppCard(containerColor = MaterialTheme.extraColors.editorialSurface, elevated = false) {
+        Text("综合判断 · 值不值得买", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(Spacing.xs))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             nutrition?.let { StatusBadge(it.verdict.title, severityTone(it.verdict.level)) }
@@ -159,10 +170,10 @@ private fun ConclusionCard(
         }
         Spacer(Modifier.height(Spacing.sm))
         when {
-            reviewLoading -> Text("正在综合分析…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            review != null -> Text(review.replace("**", "").trim(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            reviewError != null -> Text(reviewError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            else -> Text("根据营养、配料、标准与厂家信息给出简短判断", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            reviewLoading -> Text("正在综合分析…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            review != null -> Text(review.replace("**", "").trim(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            reviewError != null -> Text(reviewError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.extraColors.danger)
+            else -> Text("根据营养、配料、标准与厂家信息给出简短判断", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!reviewLoading && (review == null || reviewError != null)) {
             TextButton(onClick = onRetryReview, modifier = Modifier.padding(top = Spacing.xs)) {
@@ -173,7 +184,7 @@ private fun ConclusionCard(
         Text(
             "识别与解读仅供参考，不构成医疗或营养建议；数值以包装标示为准。",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

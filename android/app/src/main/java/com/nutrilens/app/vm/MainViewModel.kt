@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.nutrilens.app.NutriLensApp
 import com.nutrilens.app.ai.AdvisorCapabilities
 import com.nutrilens.app.ai.AgentPrompt
@@ -31,12 +32,19 @@ import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.MemoryEntity
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.Analyzer
+import com.nutrilens.engine.DailyNutritionTarget
+import com.nutrilens.engine.DailyNutritionTargets
 import com.nutrilens.engine.DietGroupRules
 import com.nutrilens.engine.MemoryCategory
 import com.nutrilens.engine.DietQuality
 import com.nutrilens.engine.DietSchoolDayReport
 import com.nutrilens.engine.DietSchoolFit
 import com.nutrilens.engine.DietWeekReport
+import com.nutrilens.engine.FoodNutrition
+import com.nutrilens.engine.MealCompanion
+import com.nutrilens.engine.MealNutritionEstimator
+import com.nutrilens.engine.NutritionSource
+import com.nutrilens.engine.PersonalPattern
 import com.nutrilens.engine.SpecialGroup
 import com.nutrilens.engine.AdvisorKnowledgeEntry
 import com.nutrilens.engine.AdvisorKnowledgeLibrary
@@ -109,27 +117,43 @@ enum class ScanMode { NUTRITION, INGREDIENTS, BARCODE }
 
 enum class AiTopic { NUTRITION, INGREDIENTS, GENERAL }
 
-/** 一餐里的一条食物：名称、大致分类与可选属性标签，不记录份量或营养数值。 */
+/** 一餐里的一条食物：名称、分类、属性标签与校准后的份量/营养估算。 */
 data class MealFoodEntry(
     val name: String,
     val category: String,
     /** 属性标签（MealFoodTags 的 key），供膳食结构评估使用；识别不到时为空。 */
     val tags: Set<String> = emptySet(),
     /** 清水类饮品可见容量时保留，供保存时写入饮水；固态食物一般为 null。 */
-    val volumeMl: Int? = null
+    val volumeMl: Int? = null,
+    /** 估算或用户微调后的可食部克数。 */
+    val grams: Double? = null,
+    /** 烹饪方式 key（steamed/stir_fry/braised/fried）。 */
+    val cooking: String? = null,
+    /** 校准后的该份营养估算。 */
+    val nutrition: FoodNutrition? = null,
+    /** 热量合理区间下限（kcal）。 */
+    val kcalMin: Double? = null,
+    /** 热量合理区间上限（kcal）。 */
+    val kcalMax: Double? = null,
+    /** 营养估算来源（包装精确 / 本地食物表校准 / AI 估算 / 分类默认）。 */
+    val nutritionSource: NutritionSource? = null,
+    /** 校准依据简短说明。 */
+    val nutritionNote: String = ""
 )
 
 data class MealDraft(
     val imagePath: String?,
     val foods: List<MealFoodEntry>,
     val mealType: String,
-    /** 模型对这一餐的整体定性评价，保存后写入 itemsJson。 */
+    /** 模型对这一餐的整体评价，保存后写入 itemsJson。 */
     val review: String = "",
     val mealTime: Long = System.currentTimeMillis(),
     /** 非空表示正在编辑一条已保存的记录（保存时更新而不是新增）。 */
     val editingMealId: Long? = null,
     /** 这一餐是怎么来的；null 表示判断不出来，界面不给来源标注。 */
-    val origin: TrustOrigin? = null
+    val origin: TrustOrigin? = null,
+    /** 可选的用餐情境、饱腹感与餐后体感标签。 */
+    val journal: MealJournalMeta = MealJournalMeta()
 )
 
 /** 识别来源：origin=这份结果是怎么来的；note=疑似错印、回退原因等备注。 */
@@ -215,6 +239,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val settings = application.settings
     private val scanImages = application.scanImages
+    private val db = application.database
     private val mealDao = application.mealDao
     private val mealReviewStore = MealReviewStore(application)
 
@@ -595,7 +620,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val frequent = frequentFoods.value.map { it.name to it.category }
-            val recent = mealsLast7Days.value
+            val recent = mealsLast14Days.value
                 .flatMap { MealItemsCodec.decode(it.itemsJson).foods.map { f -> f.name } }
                 .distinct()
                 .filter { name -> frequent.none { it.first == name } }
@@ -724,22 +749,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         MealFrequentFoods.top(meals.map { it.itemsJson })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** 近 7 天（含今天）的餐食记录，用于周视图与本地洞察。 */
-    val mealsLast7Days: StateFlow<List<MealEntity>> = mealDao.observeAll().map { all ->
+    /** 近 14 天（含今天）的餐食记录。周视图仍只展示 7 天，连续天数和个人规律用满 14 天。 */
+    val mealsLast14Days: StateFlow<List<MealEntity>> = mealDao.observeAll().map { all ->
         val cal = java.util.Calendar.getInstance()
         cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
         cal.set(java.util.Calendar.MINUTE, 0)
         cal.set(java.util.Calendar.SECOND, 0)
         cal.set(java.util.Calendar.MILLISECOND, 0)
-        cal.add(java.util.Calendar.DAY_OF_MONTH, -6)
+        cal.add(java.util.Calendar.DAY_OF_MONTH, -13)
         val start = cal.timeInMillis
         all.filter { it.eatenAt >= start }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** 近 7 天按天聚合（含当天餐食），供周视图展开；本地计算，不联网。 */
-    val mealWeekDays: StateFlow<List<MealWeekStats.DayDetail>> = combine(mealsLast7Days, dietGroups) { all, groups ->
-        MealWeekStats.byDay(all, System.currentTimeMillis(), groups)
+    val mealWeekDays: StateFlow<List<MealWeekStats.DayDetail>> = combine(mealsLast14Days, dietGroups) { all, groups ->
+        MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 7)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 近 14 天按天聚合，只给连续天数和个人规律，避免今天未过完时把 7 天窗口当成上限。 */
+    private val mealCompanionDays: StateFlow<List<MealWeekStats.DayDetail>> = combine(mealsLast14Days, dietGroups) { all, groups ->
+        MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 14)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 根据本地记忆里的身高/体重/年龄/性别/目标推算的每日营养参考目标（缺关键项时为 null）。 */
+    val dailyNutritionTarget: StateFlow<DailyNutritionTarget?> = memories.map { list ->
+        val text = list.filter {
+            it.status == MemoryEntity.STATUS_ACTIVE &&
+                it.category in setOf(MemoryCategory.PROFILE, MemoryCategory.GOAL, MemoryCategory.HEALTH)
+        }.joinToString("；") { it.content }
+        if (text.isBlank()) null else DailyNutritionTargets.fromText(text)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** 近 7 天膳食结构周报（亮点 / 需注意 / 下周补法），纯本地。 */
     val dietWeekReport: StateFlow<DietWeekReport> = mealWeekDays.map { days ->
@@ -749,6 +788,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SharingStarted.WhileSubscribed(5_000),
         com.nutrilens.engine.DietWeek.analyze(emptyList())
     )
+
+    /** 近 14 天个人体感/场景与能量规律发现（纯本地规则）。今天未过完时不计入多日均值。 */
+    val personalPatterns: StateFlow<List<PersonalPattern>> = combine(mealCompanionDays, dailyNutritionTarget) { days, target ->
+        val now = System.currentTimeMillis()
+        val todayKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
+        MealWeekStats.personalPatterns(days, target, todayKey, now)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 近 14 天连续记录天数（Streak）。 */
+    val mealStreakDays: StateFlow<Int> = mealCompanionDays.map { days ->
+        MealWeekStats.streakDays(days)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /**
      * 是否把周报当成「新周报」展示（距上次看过 ≥7 天，且本周有记录）。
@@ -1246,6 +1297,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 只切页面、不登记返回栈：返回键回退与重启后的兜底跳转用。 */
     private fun applyScreen(target: Screen) {
+        if (_ui.value.screen == Screen.MEAL_CONFIRM && target != Screen.MEAL_CONFIRM) {
+            discardUnsavedMealDraft()
+        }
         _ui.update { it.copy(screen = target, error = null) }
         if (target == Screen.MEAL) {
             refreshDayReview()
@@ -1295,6 +1349,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshDayReview() {
         // 已有请求在跑时不重复触发（切 tab、回到前台都会调用到这里）。
+        // 这些状态只在主线程读写，避免 IO 保存回调和前台刷新互相改写。
         if (_dayReviewLoading.value) {
             dayReviewRefreshPending = true
             return
@@ -1372,6 +1427,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun dayReviewInput(meals: List<MealEntity>, waterMl: Int = 0): DayReviewInput {
         val now = System.currentTimeMillis()
+        val stats = MealDayStats.compute(meals, waterMl, dietGroups.value, now)
+        val target = dailyNutritionTarget.value
+        val nutritionSummary = stats.nutrition?.takeIf { it.kcal > 0 }?.let { n ->
+            buildString {
+                append("已摄入约 ${n.kcal.roundToInt()} kcal")
+                if (target != null) append("（参考 ${target.kcal.roundToInt()} kcal）")
+                append("，蛋白 ${n.protein.roundToInt()}g")
+                if (target != null) append("/${target.proteinGrams.roundToInt()}g")
+                append("，碳水 ${n.carbs.roundToInt()}g，脂肪 ${n.fat.roundToInt()}g")
+            }
+        }.orEmpty()
         return DayReviewInput(
             dateLabel = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()),
             meals = meals.sortedBy { it.eatenAt }.map { meal ->
@@ -1381,12 +1447,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     eatenAt = meal.eatenAt,
                     foods = decoded.foods.map { it.name },
                     categories = MealCategories.orderedPresent(decoded.foods.map { it.category }.toSet()),
-                    review = decoded.review
+                    review = decoded.review,
+                    kcal = meal.resolvedNutrition()?.kcal?.roundToInt(),
+                    context = decoded.journal.context,
+                    satiety = decoded.journal.satiety,
+                    feelings = decoded.journal.feelings
                 )
             },
             waterMl = waterMl,
             profile = personalProfile(),
-            structureSummary = MealDayStats.compute(meals, waterMl, dietGroups.value, now).report.let { r ->
+            nutritionSummary = nutritionSummary,
+            structureSummary = stats.report.let { r ->
                 buildString {
                     append("食物种类 ").append(r.foodKinds).append(" 种（建议 12 种以上）")
                     val warn = r.dimensions.filter { it.status == com.nutrilens.engine.DietStatus.WARN }.map { it.title }
@@ -1546,7 +1617,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cfg = settings.aiSettingsFlow.first()
                 if (!cfg.canRecognize) throw IllegalStateException(AI_REQUIRED_HINT)
                 val userText = "用户用文字描述了这一餐：\n$description\n\n" +
-                    "请据此按约定 JSON 输出食物名称与大致分类，并给出这一餐的整体定性评价；不要输出任何热量或营养素数值。"
+                    "请据此按约定 JSON 输出食物名称、分类、估算克数与烹饪方式、该份宏量营养参考以及整餐评价。"
                 val result = AiClient.completeText(
                     cfg.copy(temperature = 0.0), MealVision.TEXT_SYSTEM_PROMPT, userText,
                     maxTokens = 1500, timeoutMs = 25_000,
@@ -1603,6 +1674,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 直接设置用餐时间戳（供日期/时间选择器使用）。 */
+    fun setMealTimeMillis(millis: Long) {
+        _mealDraft.update { d -> d?.copy(mealTime = millis) }
+    }
+
     /** 记录时间只是预填值，用户可改成实际用餐时间。 */
     fun setMealTime(hour: Int, minute: Int) {
         _mealDraft.update { d ->
@@ -1642,15 +1718,118 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMealFoodName(index: Int, name: String) {
         _mealDraft.update { draft -> draft?.let { d ->
-            d.copy(foods = d.foods.mapIndexed { i, e -> if (i == index) e.copy(name = name) else e })
+            d.copy(foods = d.foods.mapIndexed { i, e ->
+                if (i == index) reestimateFood(e.copy(name = name)) else e
+            })
         } }
     }
 
     fun setMealFoodCategory(index: Int, category: String) {
         val normalized = MealCategories.normalize(category)
         _mealDraft.update { draft -> draft?.let { d ->
-            d.copy(foods = d.foods.mapIndexed { i, e -> if (i == index) e.copy(category = normalized) else e })
+            d.copy(foods = d.foods.mapIndexed { i, e ->
+                if (i == index) reestimateFood(e.copy(category = normalized)) else e
+            })
         } }
+    }
+
+    /** 调整某项食物的克数。已有营养按比例缩放，包装精确值不会被重新估掉。 */
+    fun setMealFoodGrams(index: Int, grams: Double) {
+        if (!grams.isFinite()) return
+        val clamped = grams.coerceIn(1.0, 2000.0)
+        _mealDraft.update { draft -> draft?.let { d ->
+            d.copy(foods = d.foods.mapIndexed { i, e ->
+                if (i != index) e else scaleFoodGrams(e, clamped)
+            })
+        } }
+    }
+
+    private fun scaleFoodGrams(entry: MealFoodEntry, grams: Double): MealFoodEntry {
+        if (WaterIntake.isWaterName(entry.name)) return reestimateFood(entry, grams)
+        val oldGrams = entry.grams
+        val oldNutrition = entry.nutrition
+        if (oldGrams == null || oldGrams <= 0.0 || oldNutrition == null) {
+            return reestimateFood(entry, grams)
+        }
+        val scaled = MealNutritionEstimator.scaleNutrition(oldNutrition, oldGrams, grams)
+        val ratio = (grams / oldGrams).coerceIn(0.05, 20.0)
+        fun scaleBound(value: Double?): Double? =
+            value?.takeIf { it.isFinite() }?.let { (it * ratio).coerceAtLeast(0.0) }
+        return entry.copy(
+            grams = grams,
+            nutrition = scaled,
+            kcalMin = scaleBound(entry.kcalMin),
+            kcalMax = scaleBound(entry.kcalMax)
+        )
+    }
+
+    private fun reestimateFood(entry: MealFoodEntry, grams: Double? = entry.grams): MealFoodEntry {
+        if (WaterIntake.isWaterName(entry.name)) {
+            return entry.copy(
+                grams = null,
+                nutrition = null,
+                kcalMin = null,
+                kcalMax = null,
+                nutritionSource = null,
+                nutritionNote = ""
+            )
+        }
+        val est = MealNutritionEstimator.estimateItem(
+            name = entry.name,
+            category = entry.category,
+            grams = grams,
+            tags = entry.tags,
+            cookingKey = entry.cooking,
+            aiTotal = entry.nutrition
+        )
+        return entry.copy(
+            grams = est.grams,
+            nutrition = est.nutrition,
+            kcalMin = est.kcalMin,
+            kcalMax = est.kcalMax,
+            nutritionSource = est.source,
+            nutritionNote = est.note
+        )
+    }
+
+    /** 按常用倍数（半份/标准/加大）微调某项食物份量。 */
+    fun setMealJournalContext(context: String) {
+        _mealDraft.update { d -> d?.copy(journal = d.journal.copy(context = if (d.journal.context == context) "" else context)) }
+    }
+
+    fun setMealJournalSatiety(satiety: String) {
+        _mealDraft.update { d -> d?.copy(journal = d.journal.copy(satiety = if (d.journal.satiety == satiety) "" else satiety)) }
+    }
+
+    fun toggleMealJournalFeeling(feeling: String) {
+        _mealDraft.update { d ->
+            if (d == null) null else {
+                val next = if (feeling in d.journal.feelings) d.journal.feelings - feeling else d.journal.feelings + feeling
+                d.copy(journal = d.journal.copy(feelings = next))
+            }
+        }
+    }
+
+    fun setMealJournalNote(note: String) {
+        _mealDraft.update { d -> d?.copy(journal = d.journal.copy(note = note.take(120))) }
+    }
+
+    /** 在饮食时间线或详情里快捷补记餐后体感，无需重新走确认页。 */
+    fun updateMealJournal(meal: MealEntity, journal: MealJournalMeta) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = runCatching { mealDao.findById(meal.id) }.getOrNull() ?: meal
+            val decoded = MealItemsCodec.decode(current.itemsJson)
+            val updated = current.copy(
+                itemsJson = MealItemsCodec.encode(decoded.foods, decoded.review, journal),
+                updatedAt = System.currentTimeMillis()
+            )
+            runCatching { mealDao.update(updated) }
+                .onSuccess {
+                    showMessage("已更新餐后体感", AppMessageTone.SUCCESS, 2200L)
+                    withContext(Dispatchers.Main) { refreshDayReview() }
+                }
+                .onFailure { t -> showMessage("更新失败：${t.message ?: "未知错误"}", AppMessageTone.ERROR) }
+        }
     }
 
     fun removeMealFood(index: Int) {
@@ -1660,9 +1839,101 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addMealFood(name: String, category: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        if (WaterIntake.isWaterName(trimmed)) {
+            viewModelScope.launch {
+                val ml = waterCupMl.value
+                runCatching { waterDao.insert(WaterEntity(at = System.currentTimeMillis(), ml = ml)) }
+                    .onSuccess { showMessage("已记一杯水（${ml} ml）", AppMessageTone.SUCCESS, 1800L) }
+                    .onFailure { t -> showMessage("记水失败：${t.message ?: "未知错误"}", AppMessageTone.ERROR) }
+            }
+            return
+        }
+        val normalizedCat = MealCategories.normalize(category)
+        val est = MealNutritionEstimator.estimateItem(name = trimmed, category = normalizedCat)
         _mealDraft.update { draft -> draft?.let {
-            it.copy(foods = it.foods + MealFoodEntry(trimmed, MealCategories.normalize(category)))
+            it.copy(
+                foods = it.foods + MealFoodEntry(
+                    name = trimmed,
+                    category = normalizedCat,
+                    grams = est.grams,
+                    nutrition = est.nutrition,
+                    kcalMin = est.kcalMin,
+                    kcalMax = est.kcalMax,
+                    nutritionSource = est.source,
+                    nutritionNote = est.note
+                )
+            )
         } }
+    }
+
+    /**
+     * 包装扫描联动：把当前识别出的包装食品一键转入餐食确认页，
+     * 营养表按精确值进入第 1 层估算，默认吃一份（从净含量/单份规格推断，可调克数）。
+     */
+    fun logScannedProductAsMeal() {
+        val info = _productInfo.value
+        val analysis = _productNutrition.value
+        val name = info.name.trim().ifBlank { "包装食品" }
+        val category = MealCategories.normalize(name)
+        // 只有能折算成每 100g 的营养表才能当精确值。每份表缺能量时，退回总能量行。
+        val packagedPer100 = analysis?.takeIf { it.normalizable }?.per100?.takeIf { it.isNotEmpty() }?.let { per100 ->
+            val energyKj = per100["energy"]?.takeIf { it.isFinite() && it > 0.0 }
+                ?: analysis.energy.totalKJ.takeIf { it.isFinite() && it > 0.0 }
+                ?: 0.0
+            runCatching {
+                FoodNutrition(
+                    kcal = (energyKj / 4.184).coerceAtLeast(0.0),
+                    protein = (per100["protein"] ?: 0.0).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                    fat = (per100["fat"] ?: 0.0).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                    carbs = (per100["carb"] ?: 0.0).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                    fiber = (per100["fiber"] ?: 0.0).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                    sodium = (per100["sodium"] ?: 0.0).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
+                )
+            }.getOrNull()
+        }
+        val defaultGrams = analysis?.servingSize?.takeIf { it.isFinite() && it in 5.0..2000.0 }
+            ?: MealCompanion.parseNetContentGrams(info.netContent)?.takeIf { it in 5.0..2000.0 }
+            ?: 100.0
+        val est = MealNutritionEstimator.estimateItem(
+            name = name,
+            category = category,
+            grams = defaultGrams,
+            exactPer100g = packagedPer100
+        )
+        val now = System.currentTimeMillis()
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val mealType = when (cal.get(java.util.Calendar.HOUR_OF_DAY)) {
+            in 5..10 -> "早餐"
+            in 11..14 -> "午餐"
+            in 17..21 -> "晚餐"
+            else -> "加餐"
+        }
+        val entry = MealFoodEntry(
+            name = name,
+            category = category,
+            grams = est.grams,
+            nutrition = est.nutrition,
+            kcalMin = est.kcalMin,
+            kcalMax = est.kcalMax,
+            nutritionSource = est.source,
+            nutritionNote = est.note
+        )
+        val sourceImage = _productImage.value
+        val mealImage = sourceImage?.let { scanImages.copyToMeal(it) }
+        if (sourceImage != null && mealImage == null) {
+            showMessage("照片没能单独保存，这次没有记入餐食", AppMessageTone.ERROR)
+            return
+        }
+        _mealDraft.value = MealDraft(
+            imagePath = mealImage,
+            foods = listOf(entry),
+            mealType = mealType,
+            review = analysis?.verdict?.summary.orEmpty(),
+            mealTime = now,
+            origin = TrustOrigin.AI_VISION,
+            journal = MealJournalMeta(context = if (mealType == "加餐") "加餐" else "")
+        )
+        goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
     }
 
     fun setMealType(type: String) {
@@ -1683,36 +1954,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val editingId = draft.editingMealId
+                val itemNuts = foods.mapNotNull { it.nutrition }
+                val totalNut = if (itemNuts.isNotEmpty()) itemNuts.fold(FoodNutrition.ZERO) { a, b -> a + b } else null
+                val nowSaved = System.currentTimeMillis()
+                val existing = editingId?.let { id -> runCatching { mealDao.findById(id) }.getOrNull() }
                 val entity = MealEntity(
                     id = editingId ?: 0L,
                     eatenAt = draft.mealTime, mealType = draft.mealType, imagePath = draft.imagePath,
-                    itemsJson = MealItemsCodec.encode(foods, draft.review),
+                    itemsJson = MealItemsCodec.encode(foods, draft.review, draft.journal),
+                    kcalMid = totalNut?.kcal,
+                    proteinG = totalNut?.protein,
+                    fatG = totalNut?.fat,
+                    carbG = totalNut?.carbs,
+                    fiberG = totalNut?.fiber,
+                    sodiumMg = totalNut?.sodium,
                     // 来源随记录保存，饮食页据此决定标不标「AI 看图识别」
                     source = TrustOrigin.toStoredSource(draft.origin),
-                    createdAt = editingId?.let { id -> runCatching { mealDao.findById(id)?.createdAt }.getOrNull() }
-                        ?: System.currentTimeMillis()
+                    createdAt = existing?.createdAt ?: nowSaved,
+                    updatedAt = nowSaved
                 )
                 val saveResult = if (editingId != null) {
                     runCatching { mealDao.update(entity) }.map { editingId }
                 } else {
-                    runCatching { mealDao.insert(entity) }
-                }
-                saveResult.onSuccess {
-                    // 新餐才把仍留在草稿里的清水类计入饮水；编辑旧餐不再重复加算
-                    if (editingId == null) {
-                        val deferred = MealHydration.deferredWaterMl(foods, waterCupMl.value)
-                        if (deferred.isNotEmpty()) {
+                    runCatching {
+                        db.withTransaction {
+                            val id = mealDao.insert(entity)
+                            val deferred = MealHydration.deferredWaterMl(foods, waterCupMl.value)
                             deferred.forEach { ml -> waterDao.insert(WaterEntity(at = draft.mealTime, ml = ml)) }
+                            id
                         }
                     }
-                    _mealDraft.value = null
-                    goTo(Screen.MEAL) { it.copy(error = null) }
-                    showMessage(
-                        if (editingId != null) "已更新餐食记录" else "已保存餐食记录",
-                        AppMessageTone.SUCCESS
-                    )
-                    refreshDayReview()
-                }.onFailure { t -> _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") } }
+                }
+                saveResult.onSuccess {
+                    withContext(Dispatchers.Main) {
+                        _mealDraft.value = null
+                        goTo(Screen.MEAL) { it.copy(error = null) }
+                        showMessage(
+                            if (editingId != null) "已更新餐食记录" else "已保存餐食记录",
+                            AppMessageTone.SUCCESS
+                        )
+                        refreshDayReview()
+                    }
+                }.onFailure { t ->
+                    withContext(Dispatchers.Main) {
+                        _ui.update { it.copy(error = "${if (editingId != null) "更新" else "保存"}餐食失败：${t.message ?: "未知错误"}") }
+                    }
+                }
             } finally {
                 mealSaving = false
             }
@@ -1734,9 +2021,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 用一条常吃组合开一份新草稿（不改动历史记录），直接进确认页。 */
     fun applyMealCombo(combo: MealCombos.Combo) {
         if (combo.foods.isEmpty()) return
+        val enriched = combo.foods.map { f ->
+            if (f.nutrition != null) f
+            else {
+                val est = MealNutritionEstimator.estimateItem(name = f.name, category = f.category, tags = f.tags)
+                f.copy(
+                    grams = est.grams,
+                    nutrition = est.nutrition,
+                    kcalMin = est.kcalMin,
+                    kcalMax = est.kcalMax,
+                    nutritionSource = est.source,
+                    nutritionNote = est.note
+                )
+            }
+        }
         _mealDraft.value = MealDraft(
             imagePath = null,
-            foods = combo.foods,
+            foods = enriched,
             mealType = combo.mealType,
             review = "",
             mealTime = System.currentTimeMillis(),
@@ -1755,9 +2056,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             mealTime = meal.eatenAt,
             editingMealId = meal.id,
             // 旧记录的来源可能是早期统一写入的 ai_review，还原不出来就留空
-            origin = TrustOrigin.fromStoredSource(meal.source)
+            origin = TrustOrigin.fromStoredSource(meal.source),
+            journal = decoded.journal
         )
         goTo(Screen.MEAL_CONFIRM) { it.copy(error = null) }
+    }
+
+    /** 新餐还没保存就离开确认页时，删掉这次复制出来的照片。编辑已有餐不删。 */
+    private fun discardUnsavedMealDraft() {
+        val draft = _mealDraft.value ?: return
+        if (draft.editingMealId == null) scanImages.delete(draft.imagePath)
+        _mealDraft.value = null
     }
 
     /**

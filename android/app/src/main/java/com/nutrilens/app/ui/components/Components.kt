@@ -2,7 +2,6 @@ package com.nutrilens.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,14 +17,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,27 +48,65 @@ import com.nutrilens.app.ui.theme.Sizes
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
 
-/** 通用卡片：统一圆角、描边、内边距。onClick 非空时可点击。 */
+/**
+ * 通用卡片：温暖杂志风默认采用无硬边框的柔和浮起白卡（浅色轻阴影 + 暖底色反差；深色轻描边）。
+ * 传入 [border]=true 可保留细描边用于需要明确边界的表单或嵌套区；[elevated]=false 则呈扁平暖色面。
+ */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     contentPadding: Dp = Spacing.lg,
     containerColor: Color = MaterialTheme.colorScheme.surface,
-    border: Boolean = true,
+    border: Boolean = false,
+    elevated: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = Radius.lgShape
+    val isDark = MaterialTheme.extraColors.isDark
+    val isDefaultSurface = containerColor == MaterialTheme.colorScheme.surface
+    val elevation = when {
+        !elevated || isDark -> 0.dp
+        isDefaultSurface -> 2.dp
+        else -> 0.dp
+    }
+    val stroke = when {
+        border -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        isDark && isDefaultSurface -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        !isDark && isDefaultSurface && elevated -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        else -> null
+    }
     val base = modifier.fillMaxWidth()
     val m = if (onClick != null) base.clip(shape).clickable { onClick() } else base
     Surface(
         modifier = m,
         shape = shape,
         color = containerColor,
-        border = if (border) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+        shadowElevation = elevation,
+        border = stroke
     ) {
         Column(Modifier.padding(contentPadding), content = content)
     }
+}
+
+/** 杂志风扁平批注卡：用于温和贴士、AI 评价摘要与非强打扰提示。 */
+@Composable
+fun EditorialNoteCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.extraColors.editorialSurface,
+    contentPadding: Dp = Spacing.md,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AppCard(
+        modifier = modifier,
+        onClick = onClick,
+        contentPadding = contentPadding,
+        containerColor = containerColor,
+        border = false,
+        elevated = false,
+        content = content
+    )
 }
 
 /** 分组标题：主标题 + 可选副标题 + 右侧操作。 */
@@ -102,7 +146,7 @@ fun IconTile(
     size: Dp = Sizes.iconTile
 ) {
     Box(
-        Modifier.size(size).clip(Radius.smShape).background(container),
+        modifier.size(size).clip(Radius.smShape).background(container),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
@@ -158,7 +202,7 @@ fun SettingRow(
     }
 }
 
-/** 分段控制器：用于少量互斥选项（如主题模式）。 */
+/** 分段控制器：暖燕麦底轨 + 象牙白浮起胶囊。 */
 @Composable
 fun SegmentedControl(
     options: List<String>,
@@ -171,22 +215,27 @@ fun SegmentedControl(
             .fillMaxWidth()
             .clip(Radius.mdShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(3.dp)
+            .padding(4.dp)
     ) {
         options.forEachIndexed { i, label ->
             val selected = i == selectedIndex
             val bg = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
             val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            Box(
-                Modifier
+            Surface(
+                modifier = Modifier
                     .weight(1f)
                     .clip(Radius.smShape)
-                    .background(bg)
-                    .clickable { onSelect(i) }
-                    .padding(vertical = Spacing.sm),
-                contentAlignment = Alignment.Center
+                    .clickable { onSelect(i) },
+                shape = Radius.smShape,
+                color = bg,
+                shadowElevation = if (selected && !MaterialTheme.extraColors.isDark) 1.dp else 0.dp
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                Box(
+                    Modifier.padding(vertical = Spacing.sm),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                }
             }
         }
     }
@@ -203,25 +252,30 @@ fun PrimaryButton(
 ) {
     val bg = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
     val fg = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier
+    Surface(
+        modifier = modifier
             .fillMaxWidth()
             .height(Sizes.button)
             .clip(Radius.mdShape)
-            .background(bg)
             .clickable(enabled = enabled) { onClick() },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        shape = Radius.mdShape,
+        color = bg,
+        shadowElevation = if (enabled && !MaterialTheme.extraColors.isDark) 2.dp else 0.dp
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(Spacing.sm))
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(Spacing.sm))
+            }
+            Text(text, style = MaterialTheme.typography.labelLarge, color = fg)
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = fg)
     }
 }
 
-/** 次按钮：描边、透明底。 */
+/** 次按钮：柔和暖底，避免生硬透明描边。 */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -230,13 +284,14 @@ fun SecondaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
+    val bg = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer
     val fg = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier
             .fillMaxWidth()
             .height(Sizes.button)
             .clip(Radius.mdShape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, Radius.mdShape)
+            .background(bg)
             .clickable(enabled = enabled) { onClick() },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -266,9 +321,9 @@ fun StatusBadge(text: String, tone: StatusTone, modifier: Modifier = Modifier) {
     val fg: Color
     val bg: Color
     when (tone) {
-        StatusTone.SUCCESS -> { fg = extra.success; bg = extra.successContainer }
-        StatusTone.WARNING -> { fg = extra.warning; bg = extra.warningContainer }
-        StatusTone.DANGER -> { fg = extra.danger; bg = extra.dangerContainer }
+        StatusTone.SUCCESS -> { fg = extra.onSuccessContainer; bg = extra.successContainer }
+        StatusTone.WARNING -> { fg = extra.onWarningContainer; bg = extra.warningContainer }
+        StatusTone.DANGER -> { fg = extra.onDangerContainer; bg = extra.dangerContainer }
         StatusTone.INFO -> { fg = extra.info; bg = extra.infoContainer }
         StatusTone.NEUTRAL -> { fg = MaterialTheme.colorScheme.onSurfaceVariant; bg = MaterialTheme.colorScheme.surfaceContainerHigh }
     }
@@ -297,12 +352,21 @@ fun AppTopBar(
     ) {
         if (onBack != null) {
             Box(
-                Modifier.size(Sizes.touch).clip(CircleShape).clickable { onBack() },
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.extraColors.editorialSurface)
+                    .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onBackground)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(20.dp)
+                )
             }
-            Spacer(Modifier.width(Spacing.xs))
+            Spacer(Modifier.width(Spacing.sm))
         } else {
             Spacer(Modifier.width(Spacing.sm))
         }
@@ -322,7 +386,7 @@ fun AppTopBar(
     }
 }
 
-/** 空状态：大图标 + 标题 + 说明 + 可选操作。 */
+/** 空状态：柔和圆底图标 + 标题 + 说明 + 可选操作。 */
 @Composable
 fun EmptyState(
     icon: ImageVector,
@@ -336,10 +400,10 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.height(Spacing.md))
         Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
@@ -362,5 +426,48 @@ fun EmptyState(
 /** 细分隔线 */
 @Composable
 fun AppDivider(modifier: Modifier = Modifier) {
-    HorizontalDivider(modifier.fillMaxWidth(), thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(modifier.fillMaxWidth(), thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
+}
+
+/** 温暖杂志风搜索框：象牙白软面、轻轮廓，自带清除按钮。 */
+@Composable
+fun EditorialSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        singleLine = true,
+        shape = Radius.lgShape,
+        leadingIcon = {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "清除",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else null,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
+    )
 }

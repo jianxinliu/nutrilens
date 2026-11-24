@@ -50,13 +50,28 @@ class MealVisionTest {
     fun extraItemFieldDropsOnlyThatItem() {
         val parsed = MealVision.parse(
             """{"items":[
-                {"name":"鸡胸肉","category":"蛋白质","confidence":0.8,"kcal":250},
+                {"name":"鸡胸肉","category":"蛋白质","confidence":0.8,"unknown_field":250},
                 {"name":"米饭","category":"主食","confidence":0.9}
             ],"review":"","notes":""}"""
         )!!
 
         assertEquals(1, parsed.items.size)
         assertEquals("米饭", parsed.items.single().name)
+    }
+
+    @Test
+    fun parsesNutritionAndCookingFields() {
+        val parsed = MealVision.parse(
+            """{"items":[
+                {"name":"清炒西兰花","category":"蔬菜","confidence":0.9,"grams":150,"cooking":"stir_fry","kcal":95,"protein_g":4.2,"fat_g":5.5,"carb_g":7.5,"fiber_g":3.5,"sodium_mg":320}
+            ],"review":"清爽均衡","notes":""}"""
+        )!!
+        val item = parsed.items.single()
+        assertEquals(150.0, item.grams!!, 0.01)
+        assertEquals("stir_fry", item.cooking)
+        assertEquals(95.0, item.aiNutrition!!.kcal, 0.01)
+        assertEquals(4.2, item.aiNutrition!!.protein, 0.01)
+        assertEquals(320.0, item.aiNutrition!!.sodium, 0.01)
     }
 
     @Test
@@ -121,9 +136,10 @@ class MealVisionTest {
     }
 
     @Test
-    fun promptsDescribeStrictSchemaAndProhibitNutritionNumbers() {
+    fun promptsDescribeStrictSchemaAndNutritionCalibration() {
         assertTrue(MealVision.SYSTEM_PROMPT.contains("items"))
-        assertTrue(MealVision.SYSTEM_PROMPT.contains("不要输出任何营养"))
+        assertTrue(MealVision.SYSTEM_PROMPT.contains("grams"))
+        assertTrue(MealVision.SYSTEM_PROMPT.contains("cooking"))
         assertTrue(MealVision.TEXT_SYSTEM_PROMPT.isNotBlank())
     }
 
@@ -133,6 +149,14 @@ class MealVisionTest {
         val result = MealVision.parse(json)!!
 
         assertEquals(listOf("fried", "poultry"), result.items.single().tags)
+    }
+
+    @Test
+    fun numericStringsAndCarbsAliasAreAccepted() {
+        val json = """{"items":[{"name":"米饭","category":"主食","confidence":"0.8","grams":"180","carbs_g":"40"}],"review":"","notes":""}"""
+        val item = MealVision.parse(json)!!.items.single()
+        assertEquals(180.0, item.grams!!, 0.01)
+        assertEquals(40.0, item.aiNutrition!!.carbs, 0.01)
     }
 
     @Test

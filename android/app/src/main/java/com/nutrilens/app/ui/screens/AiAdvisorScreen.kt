@@ -945,7 +945,7 @@ private fun MarkdownText(md: String) {
 private fun LinkText(text: AnnotatedString, uri: UriHandler) {
     androidx.compose.foundation.text.ClickableText(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
         onClick = { off ->
             text.getStringAnnotations("url", off, off).firstOrNull()?.let { runCatching { uri.openUri(it.item) } }
         }
@@ -1124,7 +1124,7 @@ private fun ConsultHistorySheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                 else androidx.compose.ui.graphics.Color.Transparent
                             )
                             .clickable { onOpen(s.id) }

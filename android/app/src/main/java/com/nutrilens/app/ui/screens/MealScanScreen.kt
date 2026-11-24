@@ -60,6 +60,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.camera.CameraCaptureController
 import com.nutrilens.app.camera.CameraScanner
+import com.nutrilens.app.ui.theme.BrandGreen700
+import com.nutrilens.app.ui.theme.CameraScrim
+import com.nutrilens.app.ui.theme.OnCamera
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.MainViewModel
@@ -278,7 +281,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                         },
                         enabled = !recognizing,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.92f), contentColor = Color.Black)
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandGreen700, contentColor = OnCamera)
                     ) { Text(if (recognizing) "正在识别" else "完成，开始识别（${shots.size} 张）") }
                     Spacer(Modifier.height(12.dp))
                 }
@@ -365,12 +368,12 @@ private fun MealCameraOffPanel(
     onManualInput: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF0B0F0E)).padding(Spacing.xl),
+        Modifier.fillMaxSize().background(CameraScrim).padding(Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            modifier = Modifier.size(96.dp).clip(CircleShape).background(Color(0xFF134E4A)),
+            modifier = Modifier.size(96.dp).clip(CircleShape).background(BrandGreen700),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))

@@ -1730,15 +1730,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } }
     }
 
-    /** 调整某项食物的克数。改克数会按新名称、分类和做法重新估算，避免沿用旧比例和过期说明。 */
+    /** 调整某项食物的克数。已有营养按比例缩放，包装精确值不会被重新估掉。 */
     fun setMealFoodGrams(index: Int, grams: Double) {
         if (!grams.isFinite()) return
         val clamped = grams.coerceIn(1.0, 2000.0)
         _mealDraft.update { draft -> draft?.let { d ->
             d.copy(foods = d.foods.mapIndexed { i, e ->
-                if (i != index) e else reestimateFood(e, grams = clamped)
+                if (i != index) e else scaleFoodGrams(e, clamped)
             })
         } }
+    }
+
+    private fun scaleFoodGrams(entry: MealFoodEntry, grams: Double): MealFoodEntry {
+        if (WaterIntake.isWaterName(entry.name)) return reestimateFood(entry, grams)
+        val oldGrams = entry.grams
+        val oldNutrition = entry.nutrition
+        if (oldGrams == null || oldGrams <= 0.0 || oldNutrition == null) {
+            return reestimateFood(entry, grams)
+        }
+        val scaled = MealNutritionEstimator.scaleNutrition(oldNutrition, oldGrams, grams)
+        val ratio = (grams / oldGrams).coerceIn(0.05, 20.0)
+        fun scaleBound(value: Double?): Double? =
+            value?.takeIf { it.isFinite() }?.let { (it * ratio).coerceAtLeast(0.0) }
+        return entry.copy(
+            grams = grams,
+            nutrition = scaled,
+            kcalMin = scaleBound(entry.kcalMin),
+            kcalMax = scaleBound(entry.kcalMax)
+        )
     }
 
     private fun reestimateFood(entry: MealFoodEntry, grams: Double? = entry.grams): MealFoodEntry {

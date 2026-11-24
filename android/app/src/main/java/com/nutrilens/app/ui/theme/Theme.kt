@@ -78,7 +78,7 @@ private val LightExtra = AppExtraColors(
     brandSoft = BrandGreen50,
     warmAccent = Terracotta700, onWarmAccent = Color.White,
     warmContainer = Terracotta100, onWarmContainer = Terracotta900,
-    editorialSurface = Color(0xFFF4EFE6),
+    editorialSurface = Color(0xFFF7F3EE),
     isDark = false
 )
 
@@ -117,13 +117,13 @@ private val LightColors = lightColorScheme(
     onBackground = Ink900,
     surface = Paper,
     onSurface = Ink900,
-    surfaceVariant = Color(0xFFF2ECE2),
+    surfaceVariant = Color(0xFFF6F2EC),
     onSurfaceVariant = Ink500,
     surfaceContainerLowest = Paper,
-    surfaceContainerLow = Color(0xFFF8F4EC),
-    surfaceContainer = Color(0xFFF4EFE6),
-    surfaceContainerHigh = Color(0xFFEEE7DC),
-    surfaceContainerHighest = Color(0xFFE7DFD2),
+    surfaceContainerLow = Color(0xFFFCFBF8),
+    surfaceContainer = Color(0xFFF7F3EE),
+    surfaceContainerHigh = Color(0xFFF1EBE4),
+    surfaceContainerHighest = Color(0xFFE9E2D8),
     outline = Ink400,
     outlineVariant = Line200,
     error = Danger600,

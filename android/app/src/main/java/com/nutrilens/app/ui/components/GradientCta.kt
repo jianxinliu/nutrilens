@@ -55,10 +55,10 @@ fun GradientCta(
 ) {
     val isDark = MaterialTheme.extraColors.isDark
     val colors = when (style) {
-        CtaStyle.BOTANICAL -> if (isDark) listOf(Color(0xFF1E4935), Color(0xFF2D654A)) else listOf(BrandGreen700, BrandGreen600)
+        CtaStyle.BOTANICAL -> if (isDark) listOf(Color(0xFF214A37), Color(0xFF2F6B4C)) else listOf(BrandGreen700, BrandGreen600)
         CtaStyle.WARM -> if (isDark) listOf(Color(0xFF8C3F21), Color(0xFFB35731)) else listOf(Terracotta700, Terracotta500)
     }
-    val fg = Color(0xFFFFFBF7)
+    val fg = Color(0xFFF6F1EA)
     val brush = Brush.linearGradient(colors)
     val shape = if (compact) Radius.xlShape else Radius.xxlShape
 

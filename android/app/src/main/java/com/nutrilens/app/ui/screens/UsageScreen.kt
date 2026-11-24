@@ -252,11 +252,11 @@ fun UsageScreen(
 private fun SummaryHero(t: Totals) {
     val isDark = MaterialTheme.extraColors.isDark
     val gradient = if (isDark) {
-        listOf(androidx.compose.ui.graphics.Color(0xFF1E4935), androidx.compose.ui.graphics.Color(0xFF2D654A))
+        listOf(androidx.compose.ui.graphics.Color(0xFF214A37), androidx.compose.ui.graphics.Color(0xFF2F6B4C))
     } else {
         listOf(BrandGreen700, BrandGreen600)
     }
-    val onHero = androidx.compose.ui.graphics.Color(0xFFFFFBF7)
+    val onHero = androidx.compose.ui.graphics.Color(0xFFF6F1EA)
     Box(
         Modifier
             .fillMaxWidth()

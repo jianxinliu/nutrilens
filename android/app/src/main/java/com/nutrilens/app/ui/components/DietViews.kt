@@ -30,8 +30,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.MealCategories
+import com.nutrilens.app.ui.theme.BrandGreen600
+import com.nutrilens.app.ui.theme.Ink400
 import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.SciBlue500
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.Terracotta300
+import com.nutrilens.app.ui.theme.Terracotta500
+import com.nutrilens.app.ui.theme.Terracotta700
 import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.DailyNutritionTarget
 import com.nutrilens.engine.DietDimension
@@ -359,13 +365,13 @@ private fun MacroBarTile(
 
 /** 膳食餐盘各分类的温暖自然配色（低饱和、杂志感）。 */
 fun dietCategoryColor(category: String): Color = when (category) {
-    MealCategories.STAPLE -> Color(0xFFD49B38)
-    MealCategories.PROTEIN -> Color(0xFFC85D32)
-    MealCategories.VEGETABLE -> Color(0xFF4F8A5B)
-    MealCategories.FRUIT -> Color(0xFFE0874E)
-    MealCategories.DAIRY -> Color(0xFF5D8AA8)
-    MealCategories.SNACK -> Color(0xFFA2769B)
-    else -> Color(0xFF968C83)
+    MealCategories.STAPLE -> Color(0xFFD4922A)
+    MealCategories.PROTEIN -> Terracotta700
+    MealCategories.VEGETABLE -> BrandGreen600
+    MealCategories.FRUIT -> Terracotta500
+    MealCategories.DAIRY -> SciBlue500
+    MealCategories.SNACK -> Terracotta300
+    else -> Ink400
 }
 
 /**

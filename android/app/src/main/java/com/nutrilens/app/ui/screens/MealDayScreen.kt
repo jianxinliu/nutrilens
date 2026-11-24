@@ -129,14 +129,16 @@ fun MealDayScreen(
     val stats = remember(meals, waterTodayMl, dietGroups, now) {
         MealDayStats.compute(meals, waterTodayMl, dietGroups, now)
     }
-    val nextMeal = remember(stats, dailyTarget, dietSchoolFit, now) {
+    val loggedMealTypes = remember(meals) { meals.map { it.mealType }.toSet() }
+    val nextMeal = remember(stats, dailyTarget, dietSchoolFit, now, loggedMealTypes) {
         if (meals.isEmpty()) null
         else MealCompanion.suggestNextMeal(
             report = stats.report,
             consumed = stats.nutrition,
             target = dailyTarget,
             nowMillis = now,
-            schoolFit = dietSchoolFit
+            schoolFit = dietSchoolFit,
+            loggedMealTypes = loggedMealTypes
         )
     }
     val todayLabel = remember(now / 60_000L) {

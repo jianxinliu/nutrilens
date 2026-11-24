@@ -72,7 +72,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nutrilens.app.camera.CameraCaptureController
 import com.nutrilens.app.camera.CameraScanner
-import com.nutrilens.app.ui.theme.Teal700
+import com.nutrilens.app.ui.theme.BrandGreen700
+import com.nutrilens.app.ui.theme.OnCamera
+import com.nutrilens.app.ui.theme.Terracotta500
 import com.nutrilens.app.vm.MainViewModel
 import com.nutrilens.app.vm.ScanMode
 import com.nutrilens.app.vm.Screen
@@ -429,7 +431,7 @@ internal fun ScanFrameOverlay(controller: CameraCaptureController, mode: ScanMod
             drawLine(col, Offset(r, b), Offset(r - c, b), w); drawLine(col, Offset(r, b), Offset(r, b - c), w)
             controller.focusPoint?.let { p ->
                 if (focusAlpha.value > 0f) {
-                    drawCircle(Color(0xFFFFD54F).copy(alpha = focusAlpha.value), radius = 34.dp.toPx(), center = p, style = Stroke(2.dp.toPx()))
+                    drawCircle(Terracotta500.copy(alpha = focusAlpha.value), radius = 34.dp.toPx(), center = p, style = Stroke(2.dp.toPx()))
                 }
             }
         }
@@ -474,7 +476,7 @@ internal fun TorchButton(on: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(if (on) Color(0xFFFFD54F) else Color(0x66000000))
+            .background(if (on) Terracotta500 else Color(0x66000000))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -515,7 +517,7 @@ internal fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
             modifier = Modifier
                 .size(60.dp)
                 .clip(CircleShape)
-                .background(if (enabled) Teal700 else Color.Gray)
+                .background(if (enabled) BrandGreen700 else Color.Gray)
         )
     }
 }
@@ -553,7 +555,7 @@ private fun ModeTab(label: String, selected: Boolean, enabled: Boolean = true, o
                 .width(if (selected) 18.dp else 0.dp)
                 .height(3.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (selected) Color(0xFFFFD54F) else Color(0x40000000))
+                .background(if (selected) Terracotta500 else Color(0x40000000))
         )
     }
 }
@@ -567,7 +569,7 @@ private fun ToolChip(label: String, selected: Boolean, enabled: Boolean = true, 
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) Color(0xFFFFD54F) else Color.Transparent)
+            .background(if (selected) Terracotta500 else Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     )
@@ -593,7 +595,7 @@ private fun AiSetupBanner(modifier: Modifier = Modifier, onConfigure: () -> Unit
         Spacer(Modifier.height(10.dp))
         Button(
             onClick = onConfigure,
-            colors = ButtonDefaults.buttonColors(containerColor = Teal700),
+            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen700),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.height(40.dp)
         ) { Text("去配置 AI", fontSize = 14.sp) }
@@ -613,7 +615,7 @@ private fun CameraOffPanel(
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            modifier = Modifier.size(96.dp).clip(CircleShape).background(Color(0xFF134E4A)),
+            modifier = Modifier.size(96.dp).clip(CircleShape).background(BrandGreen700),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
@@ -624,12 +626,12 @@ private fun CameraOffPanel(
         Text(
             if (permanentlyDenied) "相机权限已被关闭，请到系统设置里为本应用开启相机权限。"
             else "开启后对准标签拍照识别；也可以点右上角「从相册」选一张已拍好的照片。",
-            color = Color(0xFFCBD5E1), fontSize = 13.sp, textAlign = TextAlign.Center
+            color = OnCamera, fontSize = 13.sp, textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = if (permanentlyDenied) onOpenSettings else onStart,
-            colors = ButtonDefaults.buttonColors(containerColor = Teal700),
+            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen700),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.height(48.dp)
         ) {
@@ -645,7 +647,7 @@ private fun CameraOffPanel(
             Spacer(Modifier.height(10.dp))
             Text(
                 "也可以点右上角「从相册」选一张已拍好的照片。",
-                color = Color(0xFFCBD5E1), fontSize = 12.sp, textAlign = TextAlign.Center
+                color = OnCamera, fontSize = 12.sp, textAlign = TextAlign.Center
             )
         }
     }
@@ -711,7 +713,7 @@ internal fun IconToggleButton(on: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(if (on) Color(0xFFFFD54F) else Color(0x40000000))
+            .background(if (on) Terracotta500 else Color(0x40000000))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

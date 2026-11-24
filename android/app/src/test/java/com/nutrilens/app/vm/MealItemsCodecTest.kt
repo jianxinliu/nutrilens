@@ -82,4 +82,64 @@ class MealItemsCodecTest {
 
         assertEquals(setOf("fried", "poultry"), decoded.foods.single().tags)
     }
+
+    @Test
+    fun roundTripPreservesNutritionAndJournalMeta() {
+        val nut = com.nutrilens.engine.FoodNutrition(
+            kcal = 285.0, protein = 24.0, fat = 8.5, carbs = 28.0, fiber = 3.2, sodium = 410.0
+        )
+        val foods = listOf(
+            MealFoodEntry(
+                name = "烤鸡胸沙拉",
+                category = "蛋白质",
+                tags = setOf("poultry", "dark_veg"),
+                grams = 220.0,
+                cooking = "stir_fry",
+                nutrition = nut,
+                kcalMin = 250.0,
+                kcalMax = 320.0,
+                nutritionSource = com.nutrilens.engine.NutritionSource.LOCAL_TABLE_CALIBRATED,
+                nutritionNote = "按本地食物表校准"
+            )
+        )
+        val journal = MealJournalMeta(
+            context = "自制",
+            satiety = "刚好",
+            feelings = setOf("精力好", "很满足"),
+            note = "下午状态不错"
+        )
+        val encoded = MealItemsCodec.encode(foods, "蛋白充足", journal)
+        val decoded = MealItemsCodec.decode(encoded)
+
+        assertEquals(foods, decoded.foods)
+        assertEquals(journal, decoded.journal)
+        assertTrue(decoded.journal.shortSummary().contains("自制"))
+        assertTrue(decoded.journal.shortSummary().contains("精力好"))
+    }
+
+    @Test
+    fun roundTripKeepsVolumeAndAcceptsNumericStrings() {
+        val foods = listOf(MealFoodEntry(name = "蜂蜜水", category = "其他", volumeMl = 250))
+        val decoded = MealItemsCodec.decode(MealItemsCodec.encode(foods, ""))
+        assertEquals(250, decoded.foods.single().volumeMl)
+
+        val json = """{"items":[{"name":"米饭","category":"主食","grams":"150","kcal":"180","protein":"3.5","fat":"0.4","carbs":"39","fiber":"0.6","sodium":"2"}],"review":""}"""
+        val rice = MealItemsCodec.decode(json).foods.single()
+        assertEquals(150.0, rice.grams!!, 0.01)
+        assertEquals(180.0, rice.nutrition!!.kcal, 0.01)
+        assertEquals(39.0, rice.nutrition!!.carbs, 0.01)
+    }
+
+    @Test
+    fun nonFiniteNutritionIsDroppedRatherThanStored() {
+        val bad = MealFoodEntry(
+            name = "坏数据", category = "其他",
+            nutrition = null,
+            kcalMin = Double.NaN,
+            kcalMax = Double.POSITIVE_INFINITY
+        )
+        val decoded = MealItemsCodec.decode(MealItemsCodec.encode(listOf(bad), ""))
+        assertEquals(null, decoded.foods.single().kcalMin)
+        assertEquals(null, decoded.foods.single().kcalMax)
+    }
 }

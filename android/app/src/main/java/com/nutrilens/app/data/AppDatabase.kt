@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [HistoryEntity::class, AiUsageEntity::class, MemoryEntity::class, MealEntity::class, ConsultSessionEntity::class, WaterEntity::class, CustomFoodEntity::class, CustomStandardEntity::class], version = 13, exportSchema = false)
+@Database(entities = [HistoryEntity::class, AiUsageEntity::class, MemoryEntity::class, MealEntity::class, ConsultSessionEntity::class, WaterEntity::class, CustomFoodEntity::class, CustomStandardEntity::class], version = 14, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun historyDao(): HistoryDao
@@ -114,6 +114,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v14：meal 增加 updatedAt，供事后补记体感与编辑进入增量备份，并支持导入时按新版本更新同餐。 */
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_13_14_SQL.split(";").filter { it.isNotBlank() }.forEach { db.execSQL(it) }
+            }
+        }
+
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -146,7 +153,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "nutrilens.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { INSTANCE = it }
             }
     }
 }

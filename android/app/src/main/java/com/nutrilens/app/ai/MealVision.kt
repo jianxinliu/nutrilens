@@ -1,6 +1,12 @@
 package com.nutrilens.app.ai
 
-/** 餐食里一项被识别到的食物：名称 + 大致分类 + 可选的属性标签，不携带任何营养、热量或份量数值。 */
+import com.nutrilens.engine.CookingMethod
+import com.nutrilens.engine.FoodNutrition
+
+/**
+ * 餐食里一项被识别到的食物：名称 + 分类 + 属性标签 + 估算克数/烹饪方式/营养参考。
+ * 数值字段均可空，缺省时由本地 [com.nutrilens.engine.MealNutritionEstimator] 结合本地食物表补全与校准。
+ */
 data class MealFoodItem(
     val name: String,
     /** 粗分类，取值见 [MealCategories.ALL]。 */
@@ -9,8 +15,14 @@ data class MealFoodItem(
     val evidence: String = "",
     /** 仅瓶装水/瓶装饮料可见容量时填写（毫升），其余为 null。 */
     val volumeMl: Int? = null,
-    /** 做法/加工方式等属性标签（取值见 [MealFoodTags.ALL]），用于膳食结构评估，不含数值。 */
-    val tags: List<String> = emptyList()
+    /** 做法/加工方式等属性标签（取值见 [MealFoodTags.ALL]），用于膳食结构评估。 */
+    val tags: List<String> = emptyList(),
+    /** AI 结合餐具/参照物估算的克数（5..2000），可空。 */
+    val grams: Double? = null,
+    /** 烹饪方式 key（steamed/stir_fry/braised/fried），可空。 */
+    val cooking: String? = null,
+    /** AI 对该份估算的营养参考，进入本地引擎与食物表交叉校验。 */
+    val aiNutrition: FoodNutrition? = null
 )
 
 /**
@@ -82,7 +94,7 @@ object MealFoodTags {
         tags.filter { it in HIGHLIGHT }.map(::label)
 }
 
-/** 一次识别同时返回食物清单与整餐的定性评价；不含任何营养数值。 */
+/** 一次识别同时返回食物清单（含份量与营养参考）和整餐评价。 */
 data class MealVisionResult(
     val items: List<MealFoodItem>,
     val review: String = "",
@@ -109,7 +121,6 @@ object MealCategories {
     fun normalize(raw: String?): String {
         val t = raw?.trim().orEmpty()
         if (t in ALL) return t
-        // 旧版「奶饮」与「奶类」同义；含糖饮料不要因带「饮」字进奶类。
         if (t == "奶饮") return DAIRY
         if (t.isEmpty()) return OTHER
         return when {
@@ -128,15 +139,18 @@ object MealCategories {
 }
 
 /**
- * 餐食识别：一次调用同时给出「吃了什么（名称 + 大致分类）」和「这一餐吃得怎么样（一句定性评价）」。
- * 明确不输出营养数值和份量档位——这些既估算不准，也会让用户花精力去纠正。
+ * 餐食识别：一次调用返回「食物名称 + 分类 + 参照物估算克数 + 烹饪方式 + 宏量参考 + 整餐评价」。
+ * 估算值随后会送入 [com.nutrilens.engine.MealNutritionEstimator] 与本地食物成分表交叉校准。
  */
 object MealVision {
 
-    const val USER_TEXT = "识别图片中可见的餐食，按约定 JSON 输出食物名称、大致分类和一句整体评价。"
+    const val USER_TEXT = "识别图片中可见的餐食，结合餐具参照物估算克数与烹饪方式，按约定 JSON 输出食物清单和整餐评价。"
 
     private val ROOT_KEYS = setOf("items", "review", "notes")
-    private val ITEM_KEYS = setOf("name", "category", "confidence", "evidence", "volume_ml", "tags")
+    private val ITEM_KEYS = setOf(
+        "name", "category", "confidence", "evidence", "volume_ml", "tags",
+        "grams", "cooking", "kcal", "protein_g", "fat_g", "carb_g", "carbs_g", "fiber_g", "sodium_mg"
+    )
 
     /** 照片识别与文字记录共用的 JSON 结构。 */
     private const val OUTPUT_JSON = """只输出一个 JSON 对象，不要 Markdown 或外层包装，严格使用以下结构：
@@ -146,20 +160,36 @@ object MealVision {
       "name": "番茄炒蛋",
       "category": "蛋白质",
       "confidence": 0.9,
-      "evidence": "盘中可见鸡蛋块与番茄",
+      "evidence": "中等餐盘约大半盘，鸡蛋约2个配番茄",
       "volume_ml": null,
-      "tags": ["egg", "dark_veg"]
+      "tags": ["egg", "dark_veg"],
+      "grams": 200,
+      "cooking": "stir_fry",
+      "kcal": 240,
+      "protein_g": 13.5,
+      "fat_g": 15.0,
+      "carb_g": 11.0,
+      "fiber_g": 1.8,
+      "sodium_mg": 520
     },
     {
       "name": "米饭",
       "category": "主食",
       "confidence": 0.95,
-      "evidence": "碗中白米饭",
+      "evidence": "标准饭碗约八分满",
       "volume_ml": null,
-      "tags": ["refined_grain"]
+      "tags": ["refined_grain"],
+      "grams": 150,
+      "cooking": "steamed",
+      "kcal": 174,
+      "protein_g": 3.9,
+      "fat_g": 0.5,
+      "carb_g": 38.8,
+      "fiber_g": 0.5,
+      "sodium_mg": 3
     }
   ],
-  "review": "这一餐有蛋白质和蔬菜，结构比较均衡，油盐看着不算重。",
+  "review": "这一餐有蛋白质和深色蔬菜，结构比较均衡，油盐看着不算重。",
   "notes": ""
 }
 """
@@ -169,17 +199,20 @@ object MealVision {
 - 根对象必须包含 items 数组、review 字符串、notes 字符串。
 - 每项必须包含 name、category、confidence、evidence；volume_ml 可选，只在能看清瓶/杯容量时填清水类饮品的毫升数，其余一律 null。
 - category 只能从这七类里选一个：主食、蛋白质、蔬菜、水果、奶类、零食甜点、其他。拿不准就填「其他」。
-- name 用日常叫法，尽量具体（如「番茄炒蛋」「白米饭」「全麦面包」），不要猜品牌或配方。
-- 能看出主要食材的复合菜（如青椒肉丝、番茄炒蛋、牛肉面），拆成 2–4 个主要食材项分别输出（如「青椒」「肉丝」「面条」「牛肉」），同一食材不要重复出现；看不出主要成分时保留整体菜名，不要硬拆。
-- tags 是可选数组，用来标注做法与食材属性，只能从这些 key 里选：whole_grain(全谷粗粮) refined_grain(精制米面) potato(薯类) dark_veg(深色蔬菜) veg(其他蔬菜) fruit(水果) dairy(奶类) soy(大豆制品) nuts(坚果) egg(蛋) fish(鱼虾水产) poultry(禽肉) red_meat(红肉) processed_meat(加工肉) fried(油炸/煎炸) pickled_salted(腌制/咸) sugary_drink(含糖饮料) dessert(甜点) hydrating(清水类饮品，可计入水分)。例如「炸鸡」tags 写 ["fried","poultry"]；「蜂蜜水」tags 写 ["hydrating","sugary_drink"]；「淡茶」tags 写 ["hydrating"]。判断不了就留空数组。
-- review 用 1–2 句中文，直接给出这一餐的整体评价：结构是否均衡、有没有蔬菜和蛋白质、是否偏油或偏咸，语气温和具体；不写热量数字，不做疾病诊断，不给药物或剂量。
-- 不要输出任何营养或份量数值：不要输出热量、能量、蛋白质克数、脂肪、碳水、糖、纤维、钠等营养数据，也不要输出克数、重量或「少/中/多」这类份量档位，不要新增数值字段。
-- 水或饮品同样作为一项输出：白开水、瓶装水、淡茶、蜂蜜水、柠檬水等清水基质饮品用常用名，category 填「其他」，并在 tags 里加 hydrating；蜂蜜水等带糖的另加 sugary_drink。牛奶/酸奶填「奶类」，不要加 hydrating。奶茶、果汁、汽水、咖啡、汤、粥等不算清水类，不要加 hydrating；含糖饮料填「零食甜点」并加 sugary_drink。能看清容量时把清水类饮品的毫升数填进 volume_ml。
-- evidence 简短写明依据；notes 只说明整体识别限制，没有则为空字符串。
+- name 用日常叫法，尽量具体（如「番茄炒蛋」「白米饭」「清炒西兰花」），不要猜品牌。
+- 能看出主要食材的复合菜（如青椒肉丝、牛肉面），拆成 2–4 个主要食材项分别输出（如「青椒」「肉丝」「面条」「牛肉」），同一食材不要重复出现；若为融合度很高的常见家常菜（如番茄炒蛋），可保留整道菜并在 evidence 中写出可见份量依据。
+- 克数与营养估算（尽量准确、严守能量自洽）：
+  1) 结合碗/盘/筷子/勺子/外卖盒等参照物，先估出合理的 edible grams（可食部克数，如一标准碗米饭≈150g、一个水煮蛋≈50g、一掌心肉≈100g）；纯水填 null。
+  2) cooking 从 steamed(生吃/蒸煮) / stir_fry(常规炒) / braised(红烧/重油酱烧/水煮) / fried(油炸) 中选一个，不明确可填 null。
+  3) kcal、protein_g、fat_g、carb_g、fiber_g、sodium_mg 填写该项这一份的估算值，满足 kcal ≈ 4*protein_g + 9*fat_g + 4*carb_g，炒菜/外卖菜请把实际烹调用油算进 fat_g。实在无法判断时可填 null，不要瞎编。
+- tags 是可选数组，只能从白名单 key 里选：whole_grain refined_grain potato dark_veg veg fruit dairy soy nuts egg fish poultry red_meat processed_meat fried pickled_salted sugary_drink dessert hydrating(清水类饮品，可计入水分)。判断不了留空数组。
+- review 用 1–2 句中文，给出温和具体的整餐评价：结构是否均衡、油盐/蛋白/蔬果亮点与提醒，不制造热量焦虑，不做疾病诊断。
+- 水或饮品同样作为一项输出：白开水、瓶装水、淡茶、蜂蜜水、柠檬水等清水基质饮品 category 填「其他」并加 hydrating；蜂蜜水等带糖另加 sugary_drink。牛奶/酸奶填「奶类」，不加 hydrating。奶茶、果汁、汽水、咖啡、汤、粥不算清水类，不加 hydrating。能看清容量时填 volume_ml。
+- evidence 简短写明视觉/份量依据；notes 只说明整体识别限制，没有则为空字符串。
 """
 
     val SYSTEM_PROMPT = """
-你是餐食照片识别与评价助手。识别图片中可见的食物及其大致分类，并直接给出这一餐的整体定性评价。
+你是餐食照片识别与营养估算助手。识别图片中可见的食物，借助餐具参照物估算合理克数、烹饪方式与该份宏量营养，并给出温和具体的整餐评价。
 
 """ + OUTPUT_JSON + """
 """ + COMMON_RULES + """
@@ -188,7 +221,7 @@ object MealVision {
 
     /** 纯文字记录餐食时使用：用户用文字描述，不涉及图片。JSON 结构与解析规则与照片识别一致。 */
     val TEXT_SYSTEM_PROMPT = """
-你是餐食记录助手。用户会用文字描述刚吃或喝的东西，请据此拆分食物项、给出大致分类，并直接给出这一餐的整体定性评价。
+你是餐食记录与营养估算助手。用户会用文字描述刚吃或喝的东西，请据此拆分食物项、估算合理克数与营养参考，并给出温和具体的整餐评价。
 
 """ + OUTPUT_JSON + COMMON_RULES + """
 - 描述里没有可识别的食物或饮品时输出 {"items": [], "review": "", "notes": "没有识别到可描述的食物"}。
@@ -212,18 +245,61 @@ object MealVision {
         if (item.keys.any { it !in ITEM_KEYS }) return null
         val name = (item["name"] as? String)?.trim()?.takeIf(String::isNotEmpty) ?: return null
         val category = MealCategories.normalize(item["category"] as? String)
-        val confidence = when (val c = item["confidence"]) {
+        val confidence = when (item["confidence"]) {
             null -> 1.0
-            is Number -> c.toDouble().takeIf { it.isFinite() && it in 0.0..1.0 } ?: return null
-            else -> return null
+            else -> asFinite(item["confidence"])?.takeIf { it in 0.0..1.0 } ?: return null
         }
         val evidence = (item["evidence"] as? String)?.trim().orEmpty()
-        val volumeMl = (item["volume_ml"] as? Number)?.toInt()?.takeIf { it in 50..5000 }
+        val volumeMl = parseNonNegative(item["volume_ml"], 5000.0)?.toInt()?.takeIf { it in 50..5000 }
         val tags = (item["tags"] as? List<*>)
             ?.mapNotNull { MealFoodTags.normalize(it as? String) }
             ?.distinct()
             .orEmpty()
-        return MealFoodItem(name, category, confidence, evidence, volumeMl, tags)
+        val grams = parsePositive(item["grams"], 1.0..2000.0)
+        val cooking = CookingMethod.fromKey(item["cooking"] as? String)?.key
+        val kcal = parseNonNegative(item["kcal"], 4000.0)
+        val protein = parseNonNegative(item["protein_g"], 300.0)
+        val fat = parseNonNegative(item["fat_g"], 300.0)
+        val carb = parseNonNegative(item["carb_g"], 500.0) ?: parseNonNegative(item["carbs_g"], 500.0)
+        val fiber = parseNonNegative(item["fiber_g"], 150.0)
+        val sodium = parseNonNegative(item["sodium_mg"], 15000.0)
+        val aiNutrition = if (kcal != null || protein != null || fat != null || carb != null) {
+            FoodNutrition(
+                kcal = kcal ?: 0.0,
+                protein = protein ?: 0.0,
+                fat = fat ?: 0.0,
+                carbs = carb ?: 0.0,
+                fiber = fiber ?: 0.0,
+                sodium = sodium ?: 0.0
+            )
+        } else null
+        return MealFoodItem(
+            name = name,
+            category = category,
+            confidence = confidence,
+            evidence = evidence,
+            volumeMl = volumeMl,
+            tags = tags,
+            grams = grams,
+            cooking = cooking,
+            aiNutrition = aiNutrition
+        )
+    }
+
+    private fun parsePositive(raw: Any?, range: ClosedFloatingPointRange<Double>): Double? =
+        asFinite(raw)?.takeIf { it in range }
+
+    private fun parseNonNegative(raw: Any?, max: Double): Double? =
+        asFinite(raw)?.takeIf { it in 0.0..max }
+
+    /** 模型有时把数字写成字符串；只接受有限数值。 */
+    private fun asFinite(raw: Any?): Double? {
+        val value = when (raw) {
+            is Number -> raw.toDouble()
+            is String -> raw.trim().toDoubleOrNull()
+            else -> null
+        } ?: return null
+        return value.takeIf { it.isFinite() }
     }
 
     /** Extracts the first complete JSON object, matching the existing vision parser convention. */

@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,22 +30,44 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.MealCategories
+import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.extraColors
+import com.nutrilens.engine.DailyNutritionTarget
 import com.nutrilens.engine.DietDimension
 import com.nutrilens.engine.DietQuality
 import com.nutrilens.engine.DietStatus
+import com.nutrilens.engine.FoodNutrition
+import kotlin.math.roundToInt
 
-/** 膳食维度状态对应的颜色：良好=主色，注意=错误色，留意=次要文字色。 */
+/** 膳食维度状态对应的颜色：良好=鼠尾草绿，注意=陶土告警色，留意=暖石色。 */
 @Composable
 fun dietStatusColor(status: DietStatus): Color = when (status) {
     DietStatus.GOOD -> MaterialTheme.colorScheme.primary
-    DietStatus.WARN -> MaterialTheme.colorScheme.error
+    DietStatus.WARN -> MaterialTheme.extraColors.warmAccent
     DietStatus.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable
+private fun dietStatusBg(status: DietStatus): Color = when (status) {
+    DietStatus.GOOD -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    DietStatus.WARN -> MaterialTheme.extraColors.warmContainer.copy(alpha = 0.85f)
+    DietStatus.INFO -> MaterialTheme.colorScheme.surfaceContainerHigh
+}
+
+@Composable
+fun dietStatusOnContainer(status: DietStatus): Color {
+    val extra = MaterialTheme.extraColors
+    return when (status) {
+        DietStatus.GOOD -> extra.onSuccessContainer
+        DietStatus.WARN -> extra.onDangerContainer
+        DietStatus.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 }
 
 fun dietStatusLabel(status: DietStatus): String = when (status) {
     DietStatus.GOOD -> "良好"
-    DietStatus.WARN -> "注意"
+    DietStatus.WARN -> "需补"
     DietStatus.INFO -> "留意"
 }
 
@@ -54,7 +79,7 @@ fun dietDimensionShortLabel(id: String): String = when (id) {
     DietQuality.ID_WHOLE_GRAIN -> "全谷"
     DietQuality.ID_PROTEIN -> "蛋白"
     DietQuality.ID_OIL_SALT -> "油盐"
-    DietQuality.ID_SUGAR -> "糖"
+    DietQuality.ID_SUGAR -> "控糖"
     DietQuality.ID_REGULARITY -> "规律"
     DietQuality.ID_WATER -> "饮水"
     else -> id.take(2)
@@ -64,30 +89,34 @@ fun dietDimensionShortLabel(id: String): String = when (id) {
 fun DietStatusDot(status: DietStatus, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(9.dp)
+            .size(8.dp)
             .clip(CircleShape)
             .background(dietStatusColor(status))
     )
 }
 
-/** 色点 + 极短标签；良好项只靠颜色/形状传达，不展开长文。 */
+/** 柔和胶囊色点 + 极短标签，告别冰冷报错感。 */
 @Composable
 fun DietDimensionChip(dimension: DietDimension, modifier: Modifier = Modifier) {
     Row(
-        modifier,
+        modifier
+            .clip(RoundedCornerShape(Radius.pill))
+            .background(dietStatusBg(dimension.status))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         DietStatusDot(dimension.status)
         Text(
             dietDimensionShortLabel(dimension.id),
             style = MaterialTheme.typography.labelMedium,
-            color = dietStatusColor(dimension.status)
+            color = dietStatusOnContainer(dimension.status),
+            fontWeight = if (dimension.status == DietStatus.WARN) FontWeight.SemiBold else FontWeight.Medium
         )
     }
 }
 
-/** 一排维度色点短标签。 */
+/** 一排维度柔和胶囊。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DietDimensionLegend(
@@ -96,7 +125,7 @@ fun DietDimensionLegend(
 ) {
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         dimensions.forEach { DietDimensionChip(it) }
@@ -104,7 +133,7 @@ fun DietDimensionLegend(
 }
 
 /**
- * 缺失项文字行：只写需要补的维度，标题 + 一句补法。
+ * 缺失项温和提示行：标题用暖陶土强调，下方给一句可执行补法。
  */
 @Composable
 fun DietGapRow(
@@ -115,26 +144,40 @@ fun DietGapRow(
     val body = tip?.takeIf { it.isNotBlank() }
         ?: dimension.advice.takeIf { it.isNotBlank() }
         ?: dimension.detail
-    Column(modifier.fillMaxWidth().padding(vertical = Spacing.xxs)) {
-        Text(
-            dimension.title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.error
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.extraColors.warmAccent)
         )
-        if (body.isNotBlank()) {
+        Column(Modifier.weight(1f)) {
             Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                dimension.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
+            if (body.isNotBlank()) {
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 /**
  * 一条膳食维度：圆点状态 + 标题 + 状态词 + 依据；showAdvice 时追加指南建议。
- * 周视图等仍可用；饮食首页优先用色点图例 + DietGapRow。
  */
 @Composable
 fun DietDimensionRow(
@@ -147,7 +190,7 @@ fun DietDimensionRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.Top
     ) {
-        DietStatusDot(dimension.status, Modifier.padding(top = 5.dp))
+        DietStatusDot(dimension.status, Modifier.padding(top = 6.dp))
         Column(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth()) {
                 Text(
@@ -179,35 +222,167 @@ fun DietDimensionRow(
     }
 }
 
-/** 膳食餐盘各分类的固定配色，保证图例与扇区一致、跨页面稳定。 */
+/**
+ * 今日热量与三大宏量营养概览条。
+ */
+@Composable
+fun DailyNutritionDashboard(
+    consumed: FoodNutrition,
+    kcalMin: Double,
+    kcalMax: Double,
+    target: DailyNutritionTarget?,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    "${consumed.kcal.roundToInt()}",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (target != null) "/ ${target.kcal.roundToInt()} kcal" else "kcal（估算）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+            if (target != null) {
+                val remain = (target.kcal - consumed.kcal).roundToInt()
+                Text(
+                    if (remain >= 0) "余约 $remain kcal" else "超出约 ${-remain} kcal",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (remain >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.extraColors.warmAccent,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            } else if (kcalMin > 0 && kcalMax > kcalMin) {
+                Text(
+                    "区间 ${kcalMin.roundToInt()}–${kcalMax.roundToInt()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+        }
+        if (target != null && target.kcal > 0) {
+            Spacer(Modifier.height(Spacing.xs))
+            val ratio = (consumed.kcal / target.kcal).toFloat().coerceIn(0f, 1f)
+            LinearProgressIndicator(
+                progress = { ratio },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(Radius.pill)),
+                color = if (consumed.kcal <= target.kcal * 1.1) MaterialTheme.colorScheme.primary else MaterialTheme.extraColors.warmAccent,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+        }
+        Spacer(Modifier.height(Spacing.md))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            MacroBarTile(
+                label = "蛋白质",
+                grams = consumed.protein,
+                targetGrams = target?.proteinGrams,
+                barColor = MaterialTheme.colorScheme.primary,
+                bgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                modifier = Modifier.weight(1f)
+            )
+            MacroBarTile(
+                label = "碳水",
+                grams = consumed.carbs,
+                targetGrams = target?.carbsGrams,
+                barColor = MaterialTheme.extraColors.warmAccent,
+                bgColor = MaterialTheme.extraColors.warmContainer.copy(alpha = 0.65f),
+                modifier = Modifier.weight(1f)
+            )
+            MacroBarTile(
+                label = "脂肪",
+                grams = consumed.fat,
+                targetGrams = target?.fatGrams,
+                barColor = MaterialTheme.extraColors.info,
+                bgColor = MaterialTheme.extraColors.infoContainer.copy(alpha = 0.65f),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MacroBarTile(
+    label: String,
+    grams: Double,
+    targetGrams: Double?,
+    barColor: Color,
+    bgColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(Radius.sm))
+            .background(bgColor)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            if (targetGrams != null && targetGrams > 0) "${grams.roundToInt()}/${targetGrams.roundToInt()}g"
+            else "${grams.roundToInt()} g",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (targetGrams != null && targetGrams > 0) {
+            Spacer(Modifier.height(4.dp))
+            LinearProgressIndicator(
+                progress = { (grams / targetGrams).toFloat().coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(Radius.pill)),
+                color = barColor,
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+/** 膳食餐盘各分类的温暖自然配色（低饱和、杂志感）。 */
 fun dietCategoryColor(category: String): Color = when (category) {
-    MealCategories.STAPLE -> Color(0xFFE0A93B)
-    MealCategories.PROTEIN -> Color(0xFFD96459)
-    MealCategories.VEGETABLE -> Color(0xFF7FA650)
-    MealCategories.FRUIT -> Color(0xFFE88A54)
-    MealCategories.DAIRY -> Color(0xFF6FA8DC)
-    MealCategories.SNACK -> Color(0xFFB084CC)
-    else -> Color(0xFF9AA0A6)
+    MealCategories.STAPLE -> Color(0xFFD49B38)
+    MealCategories.PROTEIN -> Color(0xFFC85D32)
+    MealCategories.VEGETABLE -> Color(0xFF4F8A5B)
+    MealCategories.FRUIT -> Color(0xFFE0874E)
+    MealCategories.DAIRY -> Color(0xFF5D8AA8)
+    MealCategories.SNACK -> Color(0xFFA2769B)
+    else -> Color(0xFF968C83)
 }
 
 /**
  * 膳食餐盘环形图：按「食物种类数」划分各分类扇区，一眼看出主食/蔬菜/蛋白的结构比例。
- * 圆环只表示种类构成，不代表份量或热量；中心显示今天记录的食物种类总数。
- * 扇区用平头描边，避免圆头在收尾处互相叠盖。
  */
 @Composable
 fun DietPlateChart(
     counts: List<Pair<String, Int>>,
     totalKinds: Int,
     modifier: Modifier = Modifier,
-    ringSize: androidx.compose.ui.unit.Dp = 116.dp
+    ringSize: androidx.compose.ui.unit.Dp = 112.dp
 ) {
     val total = counts.sumOf { it.second }.coerceAtLeast(1)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(ringSize), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize().padding(6.dp)) {
-                val stroke = 22.dp.toPx()
-                // 平头 + 角度间隙：粗描边时仍留出可见缝，避免收尾看起来叠在一起
+                val stroke = 18.dp.toPx()
                 val gap = if (counts.size > 1) 10f else 0f
                 var start = -90f
                 counts.forEach { (category, n) ->
@@ -227,7 +402,7 @@ fun DietPlateChart(
                 Text(
                     "$totalKinds",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text("种食物", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

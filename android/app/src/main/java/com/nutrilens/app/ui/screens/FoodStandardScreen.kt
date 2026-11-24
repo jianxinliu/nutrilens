@@ -3,6 +3,7 @@ package com.nutrilens.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,19 +16,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,14 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.EditorialNoteCard
+import com.nutrilens.app.ui.components.EditorialSearchBar
 import com.nutrilens.app.ui.components.SecondaryButton
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.StatusTone
-import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.FoodStandard
@@ -103,46 +99,43 @@ fun FoodStandardScreen(
 
     // 键盘弹出时按 IME 高度留白，搜索结果不会被输入法挡住
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        AppTopBar(title = "食品标准百科", onBack = onBack)
+        AppTopBar(
+            title = "食品标准百科",
+            subtitle = "看懂包装上的国标与行标",
+            onBack = onBack
+        )
 
-        OutlinedTextField(
+        EditorialSearchBar(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH),
-            placeholder = { Text("搜标准号、名称或品类") },
-            singleLine = true,
-            shape = Radius.mdShape,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Close, contentDescription = "清除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else null,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-            )
+            placeholder = "搜标准号、名称或品类",
+            modifier = Modifier.padding(horizontal = Spacing.screenH)
         )
-        Spacer(Modifier.height(Spacing.md))
+        Spacer(Modifier.height(Spacing.sm))
 
         // 搜索/补库时不展示品类筛选，避免误以为还在浏览整库
         if (!searching) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.screenH),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                contentPadding = PaddingValues(horizontal = Spacing.screenH),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 items(FoodStandardLibrary.browseCategories) { cat ->
+                    val selected = category == cat
                     FilterChip(
-                        selected = category == cat,
+                        selected = selected,
                         onClick = { category = cat; expandedCode = null },
                         label = { Text(cat) },
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                         )
                     )
                 }
@@ -156,11 +149,18 @@ fun FoodStandardScreen(
         ) {
             if (!searching) {
                 item {
-                    AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                    EditorialNoteCard {
+                        Text(
+                            "标准说明",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             enterprise ?: "对照包装上的标准号查看要求。GB 强制，GB/T 推荐；条款以标准原文为准。",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -168,7 +168,7 @@ fun FoodStandardScreen(
 
             if (lookupLoading || lookupHint != null) {
                 item {
-                    AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                    EditorialNoteCard(containerColor = MaterialTheme.extraColors.warmContainer.copy(alpha = 0.5f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -203,29 +203,31 @@ fun FoodStandardScreen(
                 // 补库中：只显示 Loading，不铺整库、不显示空态按钮
             } else if (results.isEmpty() && query.isNotBlank()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        Text(
-                            "本地没有「${query.trim()}」。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (onLookupMissing != null) {
-                            SecondaryButton(
-                                text = "用 AI 联网补充",
-                                onClick = { onLookupMissing(query.trim()) },
-                                icon = Icons.Filled.AutoAwesome
-                            )
+                    AppCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Text(
-                                "会调用你配置的 AI 服务商，可能产生费用。",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                "本地没有「${query.trim()}」。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                        } else {
-                            Text(
-                                "换个关键词，或清空后再按品类浏览。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (onLookupMissing != null) {
+                                SecondaryButton(
+                                    text = "用 AI 联网补充",
+                                    onClick = { onLookupMissing(query.trim()) },
+                                    icon = Icons.Filled.AutoAwesome
+                                )
+                                Text(
+                                    "会调用你配置的 AI 服务商，可能产生费用。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    "换个关键词，或清空后再按品类浏览。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -245,8 +247,8 @@ fun FoodStandardScreen(
                         item(key = "header-$title") {
                             Text(
                                 title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.padding(top = Spacing.sm)
                             )
                         }
@@ -273,7 +275,8 @@ private fun StandardRow(std: FoodStandard, expanded: Boolean, onClick: () -> Uni
             Text(std.fullCode, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.width(Spacing.sm))
             StatusBadge(text = std.kind.removeSuffix("国家标准").ifBlank { std.kind }, tone = kindTone(std.kind))
-            if (com.nutrilens.engine.FoodStandardLibrary.isExtra(std.code)) {
+            if (FoodStandardLibrary.isExtra(std.code)) {
+                Spacer(Modifier.width(Spacing.xs))
                 StatusBadge(text = "AI 补充", tone = StatusTone.NEUTRAL)
             }
             Spacer(Modifier.weight(1f))
@@ -292,9 +295,11 @@ private fun StandardRow(std: FoodStandard, expanded: Boolean, onClick: () -> Uni
             maxLines = if (expanded) Int.MAX_VALUE else 2
         )
         if (expanded) {
+            Spacer(Modifier.height(Spacing.sm))
+            AppDivider()
             if (std.keyPoints.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.sm))
-                Text("关键要求", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text("关键要求", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 std.keyPoints.forEach {
                     Text("· $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 }
@@ -325,7 +330,7 @@ private fun StandardRow(std: FoodStandard, expanded: Boolean, onClick: () -> Uni
             }
             if (std.pending.isNotBlank()) {
                 Spacer(Modifier.height(Spacing.xs))
-                Text("待核对：${std.pending}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extraColors.warning)
+                Text("待核对：${std.pending}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extraColors.warmAccent)
             }
             if (std.sources.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.xs))
@@ -341,7 +346,7 @@ private fun StandardRow(std: FoodStandard, expanded: Boolean, onClick: () -> Uni
 
 @Composable
 private fun StdLine(label: String, value: String) {
-    Column(Modifier.padding(vertical = 1.dp)) {
+    Column(Modifier.padding(vertical = 2.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
     }

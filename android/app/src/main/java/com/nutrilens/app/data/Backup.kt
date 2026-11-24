@@ -140,7 +140,7 @@ object Backup {
         // since > 0 时只导出该时间点之后新增的记录、餐食、咨询与记忆（增量备份）
         val history = historyDao.observeAll().first().filter { it.createdAt > since }
         val memories = memoryDao.allActive().filter { maxOf(it.firstSeenAt, it.lastSeenAt) > since }
-        val meals = mealDao.observeAll().first().filter { it.createdAt > since }
+        val meals = mealDao.observeAll().first().filter { maxOf(it.createdAt, it.updatedAt) > since }
         val consults = consultDao.observeAll().first().filter { it.updatedAt > since }
         val water = waterDao.observeAll().first().filter { it.at > since }
         val usage = aiUsageDao.observeAll().first().filter { it.createdAt > since }
@@ -511,24 +511,52 @@ object Backup {
         }
         var mealCount = 0
         var skippedMeals = 0
-        val existingMealKeys = mealDao.all().mapTo(mutableSetOf(), BackupDedupe::mealKey)
+        val existingMeals = mealDao.all()
+        val existingMealKeys = existingMeals.mapTo(mutableSetOf(), BackupDedupe::mealKey)
+        val existingByIdentity = existingMeals.associateBy(BackupDedupe::mealIdentityKey).toMutableMap()
         obj.optJSONArray("meals")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val names = backupImageNames(o)
-                val restoredPaths = names.mapNotNull { restoreImage(it, "meals") }
-                val meal = runCatching {
-                    MealBackupCodec.decode(o.toString(), ImagePaths.join(restoredPaths))
+                // 先在内存中解码并判断去重/更新，不提前落盘图片，防止跳过时误删复用图片或留下孤立文件
+                val parsed = runCatching {
+                    MealBackupCodec.decode(o.toString(), imagePath = null)
                 }.getOrNull() ?: continue
-                val key = BackupDedupe.mealKey(meal)
-                if (!existingMealKeys.add(key)) {
+                val exactKey = BackupDedupe.mealKey(parsed)
+                if (exactKey in existingMealKeys) {
                     skippedMeals++
-                    // 跳过时不要留下刚写出的孤立图片
-                    restoredPaths.forEach { p -> runCatching { File(p).delete() } }
                     continue
                 }
+                val identityKey = BackupDedupe.mealIdentityKey(parsed)
+                val matchedExisting = existingByIdentity[identityKey]
+                if (matchedExisting != null) {
+                    // 同餐不同内容：仅当备份中的版本更新更晚时，原地更新该餐（保留本地已有图片）
+                    val existingRev = maxOf(matchedExisting.createdAt, matchedExisting.updatedAt)
+                    val importedRev = maxOf(parsed.createdAt, parsed.updatedAt)
+                    if (importedRev > existingRev) {
+                        val updated = parsed.copy(
+                            id = matchedExisting.id,
+                            imagePath = matchedExisting.imagePath ?: run {
+                                val paths = backupImageNames(o).mapNotNull { restoreImage(it, "meals") }
+                                imageCount += paths.size
+                                ImagePaths.join(paths)
+                            }
+                        )
+                        mealDao.update(updated)
+                        existingMealKeys.add(exactKey)
+                        existingByIdentity[identityKey] = updated
+                        mealCount++
+                    } else {
+                        skippedMeals++
+                    }
+                    continue
+                }
+                val names = backupImageNames(o)
+                val restoredPaths = names.mapNotNull { restoreImage(it, "meals") }
                 imageCount += restoredPaths.size
-                mealDao.insert(meal)
+                val inserted = parsed.copy(imagePath = ImagePaths.join(restoredPaths))
+                val newId = mealDao.insert(inserted)
+                existingMealKeys.add(exactKey)
+                existingByIdentity[identityKey] = inserted.copy(id = newId)
                 mealCount++
             }
         }

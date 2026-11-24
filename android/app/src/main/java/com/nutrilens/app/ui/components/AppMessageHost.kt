@@ -78,8 +78,8 @@ private data class MessageStyle(val container: Color, val content: Color, val ic
 @Composable
 private fun style(tone: AppMessageTone): MessageStyle = when (tone) {
     AppMessageTone.INFO -> MessageStyle(
-        MaterialTheme.colorScheme.secondaryContainer,
-        MaterialTheme.colorScheme.onSecondaryContainer,
+        MaterialTheme.extraColors.infoContainer,
+        MaterialTheme.extraColors.info,
         Icons.Filled.Info
     )
     // 用主题里的状态色容器，深色模式下同样有足够对比

@@ -2,12 +2,16 @@ package com.nutrilens.app.vm
 
 import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.engine.DailyNutritionTarget
 import com.nutrilens.engine.DietDayReport
 import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.DietWeek
 import com.nutrilens.engine.DietWeekDay
 import com.nutrilens.engine.DietWeekReport
-import com.nutrilens.engine.DietStatus
+import com.nutrilens.engine.FoodNutrition
+import com.nutrilens.engine.MealCompanion
+import com.nutrilens.engine.PersonalPattern
 import com.nutrilens.engine.SpecialGroup
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -15,7 +19,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 近 7 天饮食的定性汇总与本地提示。纯本地计算，不调用模型，不涉及热量。
+ * 近 7 天饮食汇总（膳食结构 + 营养趋势 + 个人体感/场景规律）。纯本地计算，不调用模型。
  */
 object MealWeekStats {
 
@@ -26,7 +30,9 @@ object MealWeekStats {
         val foods: List<MealFoodEntry>,
         val meals: List<MealEntity>,
         /** 当天的膳食结构评估；无记录时为空报告。 */
-        val report: DietDayReport = DietQuality.analyzeDay(emptyList())
+        val report: DietDayReport = DietQuality.analyzeDay(emptyList()),
+        /** 当天估算营养总计（若该天记录含营养估算）。 */
+        val nutrition: FoodNutrition? = null
     ) {
         val categories: List<String> get() = MealCategories.orderedPresent(foods.map { it.category }.toSet())
         val hasVegetable: Boolean get() = MealCategories.VEGETABLE in categories
@@ -48,13 +54,19 @@ object MealWeekStats {
     private fun dayKey(ts: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ts))
     private fun label(ts: Long): String = SimpleDateFormat("MM/dd", Locale.US).format(Date(ts))
 
-    /** 近 7 天（含今天）每天一条，带上当天记录与结构评估，按时间升序。 */
-    fun byDay(meals: List<MealEntity>, now: Long, groups: Set<SpecialGroup> = emptySet()): List<DayDetail> {
+    /** 近 [days] 天（含今天）每天一条，带上当天记录、结构评估与营养总计，按时间升序。 */
+    fun byDay(
+        meals: List<MealEntity>,
+        now: Long,
+        groups: Set<SpecialGroup> = emptySet(),
+        days: Int = 7
+    ): List<DayDetail> {
+        val window = days.coerceIn(1, 14)
         val grouped = meals.groupBy { dayKey(it.eatenAt) }
         val todayKey = dayKey(now)
         val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(now) }
-        cal.add(Calendar.DAY_OF_MONTH, -6)
-        return (0 until 7).map {
+        cal.add(Calendar.DAY_OF_MONTH, -(window - 1))
+        return (0 until window).map {
             val ts = cal.timeInMillis
             val key = dayKey(ts)
             val list = grouped[key].orEmpty().sortedBy { it.eatenAt }
@@ -62,7 +74,9 @@ object MealWeekStats {
             val dietMeals = list.map { it.toDietMeal() }
             // 今天可能还没过完：只按已过用餐时间的正餐判断规律，历史日期按完整一天。
             val report = DietQuality.analyzeDay(dietMeals, groups = groups, now = now.takeIf { key == todayKey })
-            DayDetail(key, label(ts), list.size, foods, list, report)
+            val mealNuts = list.mapNotNull { it.resolvedNutrition() }
+            val nut = if (mealNuts.isNotEmpty()) mealNuts.fold(FoodNutrition.ZERO) { a, b -> a + b } else null
+            DayDetail(key, label(ts), list.size, foods, list, report, nut)
                 .also { cal.add(Calendar.DAY_OF_MONTH, 1) }
         }
     }
@@ -77,7 +91,25 @@ object MealWeekStats {
         return DietWeek.analyze(weekDays, names)
     }
 
-    /** 基于结构评估的定性提示，不做营养数值判断。 */
+    /** 个人规律发现（结合场景、饱腹感、餐后体感与热量/蛋白节奏）。今天未过完时不计入多日均值。 */
+    fun personalPatterns(
+        days: List<DayDetail>,
+        target: DailyNutritionTarget? = null,
+        todayDateKey: String? = null,
+        nowMillis: Long = 0L
+    ): List<PersonalPattern> {
+        val records = days.flatMap { day -> day.meals.map { it.toCompanionRecord(day.dateKey) } }
+        return MealCompanion.analyzePatterns(records, target, todayDateKey, nowMillis)
+    }
+
+    /** 连续记录天数。传入的天数窗口决定上限，调用方可用 14 天而不是只看近 7 天。 */
+    fun streakDays(days: List<DayDetail>): Int {
+        val recorded = days.filter { it.mealCount > 0 }.map { it.dateKey }.toSet()
+        val desc = days.map { it.dateKey }.reversed()
+        return MealCompanion.computeStreak(recorded, desc)
+    }
+
+    /** 基于结构评估的定性提示。 */
     fun insights(days: List<DayDetail>): List<Insight> {
         val recorded = days.filter { it.mealCount > 0 }
         if (recorded.isEmpty()) {

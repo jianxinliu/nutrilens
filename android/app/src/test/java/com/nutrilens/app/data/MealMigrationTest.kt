@@ -29,7 +29,14 @@ class MealMigrationTest {
 
     @Test
     fun migrationColumnsMatchEntityFields() {
-        assertEquals(entityFields, columns.drop(1).toSet())
+        // updatedAt 由 13→14 追加，不在最初建表语句里。
+        assertEquals(entityFields - "updatedAt", columns.drop(1).toSet())
+    }
+
+    @Test
+    fun laterMigrationAddsUpdatedAt() {
+        assertTrue(MIGRATION_13_14_SQL.contains("ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0"))
+        assertTrue(MIGRATION_13_14_SQL.contains("UPDATE meal SET updatedAt = createdAt WHERE updatedAt = 0"))
     }
 
     @Test

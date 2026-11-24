@@ -5,10 +5,11 @@ import com.nutrilens.app.data.MealEntity
 import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.MealClock
 import com.nutrilens.engine.SpecialGroup
+import kotlin.math.roundToInt
 
 /**
- * 把当天已记录的餐食、饮水与膳食结构压缩成一段简短文字，供咨询对话的上下文使用。
- * 只描述吃了什么（名称 + 大致分类）、饮水与结构评估，不含热量估算；纯本地汇总，不发照片。
+ * 把当天已记录的餐食、估算宏量、餐后体感、饮水与膳食结构压缩成一段简短文字，供咨询对话的上下文使用。
+ * 纯本地汇总，不发照片。
  */
 internal object MealDigest {
 
@@ -38,10 +39,19 @@ internal object MealDigest {
         } else {
             sb.append("今日已记录 ").append(meals.size).append(" 餐：")
             val perMeal = meals.sortedBy { it.eatenAt }.joinToString("；") { meal ->
-                val names = MealItemsCodec.decode(meal.itemsJson).foods.map { it.name }.take(6)
+                val decoded = MealItemsCodec.decode(meal.itemsJson)
+                val names = decoded.foods.map { it.name }.take(6)
+                val nut = meal.resolvedNutrition()
+                val metaParts = buildList {
+                    if (decoded.journal.context.isNotBlank()) add(decoded.journal.context)
+                    if (decoded.journal.satiety.isNotBlank()) add(decoded.journal.satiety)
+                    if (decoded.journal.feelings.isNotEmpty()) add("餐后" + decoded.journal.feelings.joinToString("/"))
+                }
                 buildString {
                     append(meal.mealType)
                     if (names.isNotEmpty()) append(" ").append(names.joinToString("、"))
+                    if (nut != null && nut.kcal > 0) append("（约${nut.kcal.roundToInt()}kcal）")
+                    if (metaParts.isNotEmpty()) append("[").append(metaParts.joinToString("·")).append("]")
                 }
             }
             sb.append(perMeal).append("。")
@@ -50,8 +60,12 @@ internal object MealDigest {
             )
             if (cats.isNotEmpty()) sb.append("涉及分类：").append(cats.joinToString("、")).append("。")
 
-            // 膳食结构摘要：只报多样性、需注意的维度与特定人群关注点，便于模型有据可依。
-            val report = MealDayStats.compute(meals, waterMl, groups, now).report
+            val stats = MealDayStats.compute(meals, waterMl, groups, now)
+            stats.nutrition?.takeIf { it.kcal > 0 }?.let { n ->
+                sb.append("估算总计：约 ${n.kcal.roundToInt()} kcal")
+                sb.append("（蛋白 ${n.protein.roundToInt()}g / 碳水 ${n.carbs.roundToInt()}g / 脂肪 ${n.fat.roundToInt()}g）。")
+            }
+            val report = stats.report
             sb.append("食物种类约 ").append(report.foodKinds).append(" 种（每日建议 12 种以上）。")
             val warn = report.dimensions.filter { it.status == DietStatus.WARN }.map { it.title }
             if (warn.isNotEmpty()) sb.append("需注意：").append(warn.joinToString("、")).append("。")

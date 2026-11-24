@@ -39,6 +39,8 @@ import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.SegmentedControl
 import com.nutrilens.app.ui.components.SectionHeader
+import com.nutrilens.app.ui.theme.BrandGreen600
+import com.nutrilens.app.ui.theme.BrandGreen700
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
@@ -248,12 +250,18 @@ fun UsageScreen(
 
 @Composable
 private fun SummaryHero(t: Totals) {
-    val onHero = MaterialTheme.colorScheme.onPrimary
+    val isDark = MaterialTheme.extraColors.isDark
+    val gradient = if (isDark) {
+        listOf(androidx.compose.ui.graphics.Color(0xFF1E4935), androidx.compose.ui.graphics.Color(0xFF2D654A))
+    } else {
+        listOf(BrandGreen700, BrandGreen600)
+    }
+    val onHero = androidx.compose.ui.graphics.Color(0xFFFFFBF7)
     Box(
         Modifier
             .fillMaxWidth()
             .clip(Radius.xlShape)
-            .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
+            .background(Brush.linearGradient(gradient))
             .padding(Spacing.xl)
     ) {
         Column {

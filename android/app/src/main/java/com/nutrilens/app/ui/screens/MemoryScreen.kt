@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.MemoryEntity
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.EditorialNoteCard
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
@@ -80,11 +81,18 @@ fun MemoryScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             item {
-                AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                EditorialNoteCard {
+                    Text(
+                        "隐私与整理",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         "记忆只保存在本机，可随时修改或删除。识别或咨询时会作为参考发送给你配置的 AI 服务商。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(Spacing.xs))
                     Text(

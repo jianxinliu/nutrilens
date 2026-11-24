@@ -1,10 +1,8 @@
 package com.nutrilens.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,20 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,15 +25,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.EditorialNoteCard
+import com.nutrilens.app.ui.components.EditorialSearchBar
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.StatusTone
-import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.Additive
@@ -69,6 +60,7 @@ fun AdditiveLibraryScreen(
     initialQuery: String? = null
 ) {
     var query by remember(initialQuery) { mutableStateOf(initialQuery.orEmpty()) }
+    var riskFilter by remember(initialQuery) { mutableStateOf<AdditiveRisk?>(null) }
     val initialHit = remember(initialQuery) {
         initialQuery?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
             AdditiveLibrary.search(q).firstOrNull {
@@ -77,45 +69,65 @@ fun AdditiveLibraryScreen(
         }
     }
     var expandedId by remember(initialQuery) { mutableStateOf(initialHit?.id) }
-    val results = remember(query) { AdditiveLibrary.search(query) }
+    val results = remember(query, riskFilter) {
+        AdditiveLibrary.search(query).filter { riskFilter == null || it.risk == riskFilter }
+    }
 
     // 键盘弹出时按 IME 高度留白，搜索结果不会被输入法挡住
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        AppTopBar(title = "添加剂百科", onBack = onBack)
+        AppTopBar(
+            title = "添加剂百科",
+            subtitle = "查常见配料与参考摄入量",
+            onBack = onBack
+        )
 
-        OutlinedTextField(
+        EditorialSearchBar(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH),
-            placeholder = { Text("搜名称、别名或 INS 编号") },
-            singleLine = true,
-            shape = Radius.mdShape,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Close, contentDescription = "清除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else null,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-            )
+            placeholder = "搜名称、别名或 INS 编号",
+            modifier = Modifier.padding(horizontal = Spacing.screenH)
         )
-        Spacer(Modifier.height(Spacing.md))
+        Spacer(Modifier.height(Spacing.sm))
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = Spacing.screenH),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            item {
+                RiskFilterChip(
+                    label = "全部",
+                    selected = riskFilter == null,
+                    onClick = { riskFilter = null }
+                )
+            }
+            items(AdditiveRisk.entries) { risk ->
+                RiskFilterChip(
+                    label = riskLabel(risk),
+                    selected = riskFilter == risk,
+                    onClick = { riskFilter = if (riskFilter == risk) null else risk }
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.screenH),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             item {
-                AppCard(containerColor = MaterialTheme.extraColors.infoContainer, border = false) {
+                EditorialNoteCard {
+                    Text(
+                        "阅读提示",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         "食品添加剂不能抛开剂量谈毒性。「允许使用」不等于可以无限吃，重点看产品是否正规、配料表整体结构与你的饮食总量。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -139,10 +151,34 @@ fun AdditiveLibraryScreen(
 }
 
 @Composable
+private fun RiskFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
+    )
+}
+
+@Composable
 private fun AdditiveRow(additive: Additive, expanded: Boolean, onClick: () -> Unit) {
     AppCard(onClick = onClick, contentPadding = Spacing.md) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(additive.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                additive.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Spacer(Modifier.width(Spacing.sm))
             StatusBadge(text = riskLabel(additive.risk), tone = riskTone(additive.risk))
             Spacer(Modifier.weight(1f))
@@ -167,6 +203,8 @@ private fun AdditiveRow(additive: Additive, expanded: Boolean, onClick: () -> Un
         }
         if (expanded) {
             Spacer(Modifier.height(Spacing.sm))
+            AppDivider()
+            Spacer(Modifier.height(Spacing.sm))
             DetailLine("别名", additive.aliases.joinToString("、").ifBlank { "—" })
             DetailLine("编号", additive.ins.ifBlank { "—" })
             DetailLine("参考摄入量", additive.adi)
@@ -187,7 +225,7 @@ private fun AdditiveRow(additive: Additive, expanded: Boolean, onClick: () -> Un
 
 @Composable
 private fun DetailLine(label: String, value: String, warn: Boolean = false) {
-    Row(Modifier.padding(vertical = 1.dp)) {
+    Row(Modifier.padding(vertical = 2.dp)) {
         Text(
             "$label：",
             style = MaterialTheme.typography.bodySmall,
@@ -196,7 +234,7 @@ private fun DetailLine(label: String, value: String, warn: Boolean = false) {
         Text(
             value,
             style = MaterialTheme.typography.bodySmall,
-            color = if (warn) MaterialTheme.extraColors.warning else MaterialTheme.colorScheme.onSurface
+            color = if (warn) MaterialTheme.extraColors.warmAccent else MaterialTheme.colorScheme.onSurface
         )
     }
 }

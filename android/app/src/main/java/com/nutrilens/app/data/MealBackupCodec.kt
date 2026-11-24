@@ -27,6 +27,7 @@ internal object MealBackupCodec {
         appendNumber("sodiumMg", meal.sodiumMg)
         append(",\"source\":").append(AskQuestions.quoteJsonString(meal.source))
         append(",\"createdAt\":").append(meal.createdAt)
+        append(",\"updatedAt\":").append(maxOf(meal.createdAt, meal.updatedAt))
         // 兼容旧导入：保留首图 image；多图另写 images 数组。
         if (names.isNotEmpty()) append(",\"image\":").append(AskQuestions.quoteJsonString(names.first()))
         if (names.size > 1) {
@@ -46,8 +47,10 @@ internal object MealBackupCodec {
         fun longOf(key: String, fallback: Long): Long = (map[key] as? Number)?.toLong() ?: fallback
         fun doubleOf(key: String): Double? = (map[key] as? Number)?.toDouble()?.takeIf { it.isFinite() }
         val type = (map["mealType"] as? String)?.takeIf { it in MEAL_TYPES } ?: "加餐"
+        val createdAt = longOf("createdAt", now)
+        val updatedAt = longOf("updatedAt", createdAt).coerceAtLeast(createdAt)
         return MealEntity(
-            eatenAt = longOf("eatenAt", longOf("createdAt", now)),
+            eatenAt = longOf("eatenAt", createdAt),
             mealType = type,
             imagePath = imagePath,
             itemsJson = (map["itemsJson"] as? String) ?: "{\"items\":[]}",
@@ -58,7 +61,8 @@ internal object MealBackupCodec {
             fiberG = doubleOf("fiberG"),
             sodiumMg = doubleOf("sodiumMg"),
             source = (map["source"] as? String) ?: "backup",
-            createdAt = longOf("createdAt", now)
+            createdAt = createdAt,
+            updatedAt = updatedAt
         )
     }
 

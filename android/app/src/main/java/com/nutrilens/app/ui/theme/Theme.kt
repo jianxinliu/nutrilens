@@ -37,9 +37,8 @@ enum class FontSize(val key: String, val label: String, val scale: Float) {
 }
 
 /**
- * 语义色（成功/警告/危险/信息）及对应浅底容器色。
- * Material 的 colorScheme 只有 error，这里补齐其余语义色，供 StatusBadge / 结果页等使用，
- * 自动随浅/深色切换。
+ * 扩展语义色（成功/警告/危险/信息 + 温暖杂志风点缀色）。
+ * 自动随浅/深色切换，用于状态徽标、饮食仪表盘与暖色批注卡。
  */
 @Immutable
 data class AppExtraColors(
@@ -59,24 +58,40 @@ data class AppExtraColors(
     val onInfo: Color,
     val infoContainer: Color,
     val onInfoContainer: Color,
-    /** 品牌浅底（用于选中态、强调背景） */
-    val brandSoft: Color
+    /** 品牌鼠尾草极浅底（用于选中态、轻强调背景） */
+    val brandSoft: Color,
+    /** 温暖陶土强调色（餐食 CTA、热量与陪伴点缀） */
+    val warmAccent: Color,
+    val onWarmAccent: Color,
+    val warmContainer: Color,
+    val onWarmContainer: Color,
+    /** 暖燕麦批注底色（无边框扁平内容区） */
+    val editorialSurface: Color,
+    val isDark: Boolean
 )
 
 private val LightExtra = AppExtraColors(
-    success = Success600, onSuccess = Color.White, successContainer = Success100, onSuccessContainer = Color(0xFF14532D),
-    warning = Warning600, onWarning = Color.White, warningContainer = Warning100, onWarningContainer = Color(0xFF713F12),
-    danger = Danger600, onDanger = Color.White, dangerContainer = Danger100, onDangerContainer = Color(0xFF7F1D1D),
-    info = SciBlue700, onInfo = Color.White, infoContainer = SciBlue100, onInfoContainer = Color(0xFF0C4A5A),
-    brandSoft = BrandGreen50
+    success = Success600, onSuccess = Color.White, successContainer = Success100, onSuccessContainer = Color(0xFF17452A),
+    warning = Warning600, onWarning = Color.White, warningContainer = Warning100, onWarningContainer = Color(0xFF6B3E09),
+    danger = Danger600, onDanger = Color.White, dangerContainer = Danger100, onDangerContainer = Color(0xFF7A2217),
+    info = SciBlue700, onInfo = Color.White, infoContainer = SciBlue100, onInfoContainer = Color(0xFF16424B),
+    brandSoft = BrandGreen50,
+    warmAccent = Terracotta700, onWarmAccent = Color.White,
+    warmContainer = Terracotta100, onWarmContainer = Terracotta900,
+    editorialSurface = Color(0xFFF4EFE6),
+    isDark = false
 )
 
 private val DarkExtra = AppExtraColors(
-    success = Color(0xFF4ADE80), onSuccess = Color(0xFF052E16), successContainer = Color(0xFF14532D), onSuccessContainer = Color(0xFFBBF7D0),
-    warning = Color(0xFFFBBF24), onWarning = Color(0xFF422006), warningContainer = Color(0xFF713F12), onWarningContainer = Color(0xFFFDE68A),
-    danger = Color(0xFFFF8A8A), onDanger = Color(0xFF450A0A), dangerContainer = Color(0xFF7F1D1D), onDangerContainer = Color(0xFFFECACA),
-    info = Color(0xFF67D3EA), onInfo = Color(0xFF06343F), infoContainer = Color(0xFF0E4A5A), onInfoContainer = Color(0xFFCBEDF6),
-    brandSoft = Color(0xFF0E2A24)
+    success = Color(0xFF74C995), onSuccess = Color(0xFF0E2B1A), successContainer = Color(0xFF1A3A27), onSuccessContainer = Color(0xFFC8F0D6),
+    warning = Color(0xFFF0B45A), onWarning = Color(0xFF3A2305), warningContainer = Color(0xFF473011), onWarningContainer = Color(0xFFFBE2B4),
+    danger = Color(0xFFEC8A7A), onDanger = Color(0xFF3E120C), dangerContainer = Color(0xFF4E2019), onDangerContainer = Color(0xFFFBD5CE),
+    info = Color(0xFF7EC1CE), onInfo = Color(0xFF0B2B32), infoContainer = Color(0xFF193941), onInfoContainer = Color(0xFFCDE9EE),
+    brandSoft = Color(0xFF1B2B23),
+    warmAccent = Terracotta300, onWarmAccent = Color(0xFF3C1607),
+    warmContainer = Color(0xFF3B241A), onWarmContainer = Color(0xFFF9D8C8),
+    editorialSurface = Color(0xFF24201C),
+    isDark = true
 )
 
 val LocalAppExtraColors = staticCompositionLocalOf { LightExtra }
@@ -90,63 +105,63 @@ private val LightColors = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = BrandGreen100,
     onPrimaryContainer = BrandGreen900,
-    secondary = SciBlue700,
+    secondary = Terracotta700,
     onSecondary = Color.White,
-    secondaryContainer = SciBlue100,
-    onSecondaryContainer = Color(0xFF0C4A5A),
-    tertiary = BrandGreen500,
+    secondaryContainer = Terracotta100,
+    onSecondaryContainer = Terracotta900,
+    tertiary = SciBlue700,
     onTertiary = Color.White,
-    tertiaryContainer = BrandGreen50,
-    onTertiaryContainer = BrandGreen900,
+    tertiaryContainer = SciBlue100,
+    onTertiaryContainer = Color(0xFF16424B),
     background = Canvas,
     onBackground = Ink900,
     surface = Paper,
     onSurface = Ink900,
-    surfaceVariant = Color(0xFFEEF2F1),
+    surfaceVariant = Color(0xFFF2ECE2),
     onSurfaceVariant = Ink500,
     surfaceContainerLowest = Paper,
-    surfaceContainerLow = Color(0xFFF8FAF9),
-    surfaceContainer = Color(0xFFF5F8F7),
-    surfaceContainerHigh = Color(0xFFEFF3F2),
-    surfaceContainerHighest = Color(0xFFE9EEED),
+    surfaceContainerLow = Color(0xFFF8F4EC),
+    surfaceContainer = Color(0xFFF4EFE6),
+    surfaceContainerHigh = Color(0xFFEEE7DC),
+    surfaceContainerHighest = Color(0xFFE7DFD2),
     outline = Ink400,
     outlineVariant = Line200,
     error = Danger600,
     onError = Color.White,
     errorContainer = Danger100,
-    onErrorContainer = Color(0xFF7F1D1D)
+    onErrorContainer = Color(0xFF7A2217)
 )
 
 private val DarkColors = darkColorScheme(
     primary = BrandGreen300,
     onPrimary = BrandGreen900,
-    primaryContainer = BrandGreen700,
-    onPrimaryContainer = Color(0xFFCFF6EC),
-    secondary = Color(0xFF7DD3E8),
-    onSecondary = Color(0xFF06343F),
-    secondaryContainer = Color(0xFF0E4A5A),
-    onSecondaryContainer = Color(0xFFCBEDF6),
-    tertiary = BrandGreen500,
-    onTertiary = BrandGreen900,
-    tertiaryContainer = Color(0xFF0C3B33),
-    onTertiaryContainer = Color(0xFFCFEFE8),
+    primaryContainer = Color(0xFF214A37),
+    onPrimaryContainer = Color(0xFFD5F0E0),
+    secondary = Terracotta300,
+    onSecondary = Color(0xFF421808),
+    secondaryContainer = Color(0xFF45271A),
+    onSecondaryContainer = Color(0xFFFADBCD),
+    tertiary = Color(0xFF7EC1CE),
+    onTertiary = Color(0xFF0B2B32),
+    tertiaryContainer = Color(0xFF193941),
+    onTertiaryContainer = Color(0xFFCDE9EE),
     background = DarkCanvas,
     onBackground = DarkInk900,
     surface = DarkSurface,
     onSurface = DarkInk900,
     surfaceVariant = DarkSurface2,
     onSurfaceVariant = DarkInk500,
-    surfaceContainerLowest = Color(0xFF081210),
+    surfaceContainerLowest = Color(0xFF100E0C),
     surfaceContainerLow = DarkSurface,
     surfaceContainer = DarkSurface2,
-    surfaceContainerHigh = Color(0xFF20302C),
-    surfaceContainerHighest = Color(0xFF283A35),
-    outline = Color(0xFF51635E),
+    surfaceContainerHigh = Color(0xFF2E2924),
+    surfaceContainerHighest = Color(0xFF38322C),
+    outline = Color(0xFF655C53),
     outlineVariant = DarkLine,
-    error = Color(0xFFFF8A8A),
-    onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF7F1D1D),
-    onErrorContainer = Color(0xFFFECACA)
+    error = Color(0xFFEC8A7A),
+    onError = Color(0xFF3E120C),
+    errorContainer = Color(0xFF4E2019),
+    onErrorContainer = Color(0xFFFBD5CE)
 )
 
 private val AppShapes = Shapes(

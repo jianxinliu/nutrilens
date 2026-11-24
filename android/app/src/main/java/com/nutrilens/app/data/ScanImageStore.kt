@@ -34,6 +34,32 @@ class ScanImageStore(private val context: Context) {
         ImagePaths.parse(path).forEach { p -> runCatching { File(p).delete() } }
     }
 
+    /**
+     * 复制到餐食目录，避免餐食记录和扫描历史共用同一文件。
+     * 任一路径复制失败时返回 null，调用方应放弃记餐，而不是继续共享原路径。
+     */
+    fun copyToMeal(path: String?): String? {
+        val sources = ImagePaths.parse(path)
+        if (sources.isEmpty()) return null
+        val copied = ArrayList<String>(sources.size)
+        for (source in sources) {
+            val file = File(source)
+            if (!file.isFile) {
+                copied.forEach { runCatching { File(it).delete() } }
+                return null
+            }
+            val dest = File(mealDir, "meal_${System.nanoTime()}.jpg")
+            val ok = runCatching { file.copyTo(dest, overwrite = false) }.isSuccess && dest.isFile
+            if (!ok) {
+                copied.forEach { runCatching { File(it).delete() } }
+                runCatching { dest.delete() }
+                return null
+            }
+            copied += dest.absolutePath
+        }
+        return ImagePaths.join(copied)
+    }
+
     /** 把一组位图依次落盘，返回成功写出的绝对路径（失败的跳过）。 */
     fun saveAllForHistory(bitmaps: List<Bitmap>): List<String> =
         bitmaps.mapNotNull { saveForHistory(it) }

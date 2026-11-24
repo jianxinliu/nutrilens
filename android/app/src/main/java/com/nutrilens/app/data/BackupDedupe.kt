@@ -27,6 +27,13 @@ internal object BackupDedupe {
     fun mealKey(entity: MealEntity): String =
         mealKey(entity.eatenAt, entity.mealType, entity.itemsJson)
 
+    /** 餐食稳定身份键：用于识别同一条记录在编辑/补记体感后的新版本，避免重复导入产生双份。 */
+    fun mealIdentityKey(createdAt: Long, eatenAt: Long, mealType: String): String =
+        "$createdAt\u0000$eatenAt\u0000$mealType"
+
+    fun mealIdentityKey(entity: MealEntity): String =
+        mealIdentityKey(entity.createdAt, entity.eatenAt, entity.mealType)
+
     /** 与本地 findSimilar 一致：同分类同内容视为一条。 */
     fun memoryKey(category: String, content: String): String =
         "$category\u0000${content.trim()}"

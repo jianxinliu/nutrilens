@@ -85,6 +85,12 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var showManualInput by remember { mutableStateOf(false) }
     var manualText by remember { mutableStateOf("") }
+    LaunchedEffect(recognizing) {
+        if (!recognizing && showManualInput) {
+            showManualInput = false
+            manualText = ""
+        }
+    }
     var supplement by remember { mutableStateOf("") }
     var editingNote by remember { mutableStateOf(false) }
     val shots = remember { mutableStateListOf<Bitmap>() }

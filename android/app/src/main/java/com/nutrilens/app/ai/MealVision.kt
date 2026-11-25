@@ -22,7 +22,9 @@ data class MealFoodItem(
     /** 烹饪方式 key（steamed/stir_fry/braised/fried），可空。 */
     val cooking: String? = null,
     /** AI 对该份估算的营养参考，进入本地引擎与食物表交叉校验。 */
-    val aiNutrition: FoodNutrition? = null
+    val aiNutrition: FoodNutrition? = null,
+    /** 照片里能读到营养成分表时为 label，其余为空。 */
+    val nutritionBasis: String = ""
 )
 
 /**
@@ -149,7 +151,8 @@ object MealVision {
     private val ROOT_KEYS = setOf("items", "review", "notes")
     private val ITEM_KEYS = setOf(
         "name", "category", "confidence", "evidence", "volume_ml", "tags",
-        "grams", "cooking", "kcal", "protein_g", "fat_g", "carb_g", "carbs_g", "fiber_g", "sodium_mg"
+        "grams", "cooking", "kcal", "protein_g", "fat_g", "carb_g", "carbs_g", "fiber_g", "sodium_mg",
+        "nutrition_basis"
     )
 
     /** 照片识别与文字记录共用的 JSON 结构。 */
@@ -206,6 +209,7 @@ object MealVision {
   1) 结合碗/盘/筷子/勺子/外卖盒等参照物，先估出合理的 edible grams（可食部克数，如一标准碗米饭≈150g、一个水煮蛋≈50g、一掌心肉≈100g）；纯水填 null。
   2) cooking 从 steamed(生吃/蒸煮) / stir_fry(常规炒) / braised(红烧/重油酱烧/水煮) / fried(油炸) 中选一个，不明确可填 null。
   3) kcal、protein_g、fat_g、carb_g、fiber_g、sodium_mg 填写该项这一份的估算值，满足 kcal ≈ 4*protein_g + 9*fat_g + 4*carb_g，炒菜/外卖菜请把实际烹调用油算进 fat_g。实在无法判断时可填 null，不要瞎编。
+  4) 照片里能读到该食物包装或标签上的营养成分表时，按所吃份量直接抄表，nutrition_basis 填 label。看不清、没有表，或只是普通餐食时填 estimate，不要把估算写成 label。
 - tags 是可选数组，只能从白名单 key 里选：whole_grain refined_grain potato dark_veg veg fruit dairy soy nuts egg fish poultry red_meat processed_meat fried pickled_salted sugary_drink dessert hydrating(清水类饮品，可计入水分)。判断不了留空数组。
 - review 用 1–2 句中文，给出温和具体的整餐评价：结构是否均衡、油盐/蛋白/蔬果亮点与提醒，不制造热量焦虑，不做疾病诊断。
 - 水或饮品同样作为一项输出：白开水、瓶装水、淡茶、蜂蜜水、柠檬水等清水基质饮品 category 填「其他」并加 hydrating；蜂蜜水等带糖另加 sugary_drink。牛奶/酸奶填「奶类」，不加 hydrating。奶茶、果汁、汽水、咖啡、汤、粥不算清水类，不加 hydrating。能看清容量时填 volume_ml。
@@ -264,6 +268,8 @@ object MealVision {
         val carb = parseNonNegative(item["carb_g"], 500.0) ?: parseNonNegative(item["carbs_g"], 500.0)
         val fiber = parseNonNegative(item["fiber_g"], 150.0)
         val sodium = parseNonNegative(item["sodium_mg"], 15000.0)
+        val basis = (item["nutrition_basis"] as? String)?.trim()?.lowercase().orEmpty()
+        val nutritionBasis = if (basis == "label") "label" else ""
         val aiNutrition = if (kcal != null || protein != null || fat != null || carb != null) {
             FoodNutrition(
                 kcal = kcal ?: 0.0,
@@ -283,7 +289,8 @@ object MealVision {
             tags = tags,
             grams = grams,
             cooking = cooking,
-            aiNutrition = aiNutrition
+            aiNutrition = aiNutrition,
+            nutritionBasis = nutritionBasis
         )
     }
 

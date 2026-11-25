@@ -176,6 +176,16 @@ class MealVisionTest {
     }
 
     @Test
+    fun readsLabelValuesWhenThePhotoShowsANutritionTable() {
+        val json = """{"items":[{"name":"三明治","category":"主食","confidence":0.9,"grams":120,"kcal":286,"protein_g":11,"fat_g":12,"carb_g":32,"nutrition_basis":"label"}],"review":"","notes":""}"""
+        val item = MealVision.parse(json)!!.items.single()
+
+        assertEquals("label", item.nutritionBasis)
+        assertEquals(286.0, item.aiNutrition!!.kcal, 0.01)
+        assertTrue(MealVision.SYSTEM_PROMPT.contains("nutrition_basis"))
+    }
+
+    @Test
     fun tagHighlightsOnlyShowMeaningfulPrepTags() {
         assertEquals(listOf("油炸/煎炸"), MealFoodTags.highlights(listOf("fried", "egg")))
         assertTrue(MealFoodTags.highlights(listOf("egg", "veg")).isEmpty())

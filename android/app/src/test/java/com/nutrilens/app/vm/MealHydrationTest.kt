@@ -2,6 +2,8 @@ package com.nutrilens.app.vm
 
 import com.nutrilens.app.ai.MealFoodItem
 import com.nutrilens.app.ai.MealFoodTags
+import com.nutrilens.engine.FoodNutrition
+import com.nutrilens.engine.NutritionSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,6 +52,30 @@ class MealHydrationTest {
         assertTrue(split.usedCupFallback)
         assertEquals(listOf("淡茶", "鸡蛋"), split.foodEntries.map { it.name })
         assertEquals(listOf(180), MealHydration.deferredWaterMl(split.foodEntries, 250))
+    }
+
+    @Test
+    fun packagedLabelValuesStayExactInsteadOfBeingEstimated() {
+        val split = MealHydration.splitRecognition(
+            listOf(
+                MealFoodItem(
+                    name = "三明治",
+                    category = "主食",
+                    confidence = 0.9,
+                    grams = 120.0,
+                    nutritionBasis = "label",
+                    aiNutrition = FoodNutrition(kcal = 286.0, protein = 11.0, fat = 12.0, carbs = 32.0, fiber = 0.0, sodium = 0.0)
+                )
+            ),
+            cupMl = 250
+        )
+        val entry = split.foodEntries.single()
+
+        assertEquals(NutritionSource.PACKAGED_EXACT, entry.nutritionSource)
+        assertEquals(286.0, entry.nutrition!!.kcal, 0.01)
+        assertEquals(11.0, entry.nutrition!!.protein, 0.01)
+        assertEquals(12.0, entry.nutrition!!.fat, 0.01)
+        assertEquals(32.0, entry.nutrition!!.carbs, 0.01)
     }
 
     private fun item(

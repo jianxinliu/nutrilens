@@ -26,14 +26,26 @@ internal object MealHydration {
                 if (volume == null) usedCupFallback = true
                 immediate += volume ?: cupMl
             } else {
-                val estimate = MealNutritionEstimator.estimateItem(
-                    name = item.name,
-                    category = item.category,
-                    grams = item.grams,
-                    tags = item.tags.toSet(),
-                    cookingKey = item.cooking,
-                    aiTotal = item.aiNutrition
-                )
+                val label = item.aiNutrition?.takeIf { item.nutritionBasis == "label" }
+                val estimate = if (label != null) {
+                    com.nutrilens.engine.NutritionEstimate(
+                        grams = item.grams ?: 0.0,
+                        nutrition = label,
+                        kcalMin = label.kcal,
+                        kcalMax = label.kcal,
+                        source = com.nutrilens.engine.NutritionSource.PACKAGED_EXACT,
+                        note = "按照片中的营养成分表"
+                    )
+                } else {
+                    MealNutritionEstimator.estimateItem(
+                        name = item.name,
+                        category = item.category,
+                        grams = item.grams,
+                        tags = item.tags.toSet(),
+                        cookingKey = item.cooking,
+                        aiTotal = item.aiNutrition
+                    )
+                }
                 foods += MealFoodEntry(
                     name = item.name,
                     category = item.category,

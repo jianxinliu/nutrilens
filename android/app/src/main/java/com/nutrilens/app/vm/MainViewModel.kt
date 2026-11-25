@@ -138,7 +138,9 @@ data class MealFoodEntry(
     /** 营养估算来源（包装精确 / 本地食物表校准 / AI 估算 / 分类默认）。 */
     val nutritionSource: NutritionSource? = null,
     /** 校准依据简短说明。 */
-    val nutritionNote: String = ""
+    val nutritionNote: String = "",
+    /** 从已识别包装带入的配料原文。没有则为空。 */
+    val ingredients: String = ""
 )
 
 data class MealDraft(
@@ -247,6 +249,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val mealDraft: StateFlow<MealDraft?> = _mealDraft.asStateFlow()
     private val _mealRecognizing = MutableStateFlow(false)
     val mealRecognizing: StateFlow<Boolean> = _mealRecognizing.asStateFlow()
+    /** 文字记录失败时的具体原因。照片失败走顶部提示，不写这里。 */
+    private val _mealTextError = MutableStateFlow<String?>(null)
+    val mealTextError: StateFlow<String?> = _mealTextError.asStateFlow()
     private val _appMessage = MutableStateFlow<AppMessage?>(null)
     val appMessage: StateFlow<AppMessage?> = _appMessage.asStateFlow()
     private var messageSeq = 0L
@@ -1447,6 +1452,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     eatenAt = meal.eatenAt,
                     foods = decoded.foods.map { it.name },
                     categories = MealCategories.orderedPresent(decoded.foods.map { it.category }.toSet()),
+                    ingredients = decoded.foods.map { it.ingredients.trim() }.filter { it.isNotEmpty() },
                     review = decoded.review,
                     kcal = meal.resolvedNutrition()?.kcal?.roundToInt(),
                     context = decoded.journal.context,
@@ -1592,10 +1598,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                // 照片还在拍摄页的缩略图里。删掉这次没能用上的副本，留在原地让用户重试。
                 scanImages.delete(savedImage)
                 val message = t.message ?: "餐食识别失败，请重试"
-                showMessage(message, AppMessageTone.ERROR, 4000L)
-                goTo(Screen.MEAL) { it.copy(processing = false, error = message) }
+                showMessage(message, AppMessageTone.ERROR, 6000L)
+                _ui.update { it.copy(processing = false) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1606,10 +1613,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * 用手动文字记录一餐：把用户描述交给模型按 MealVision 的 JSON 约定解析，
      * 再复用与拍照识别相同的匹配、饮水判定与确认流程。图片路径为空。
      */
-    fun recognizeMealText(text: String, failScreen: Screen = Screen.MEAL) {
+    fun recognizeMealText(text: String) {
         val description = text.trim()
         if (description.isEmpty() || _mealRecognizing.value) return
         _mealRecognizing.value = true
+        _mealTextError.value = null
         // 纯文字记录不弹全屏等待层：进度由输入弹窗内的按钮状态提示，避免长时间遮住页面。
         _ui.update { it.copy(error = null) }
         viewModelScope.launch {
@@ -1648,6 +1656,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         4000L
                     )
                     _mealDraft.value = null
+                    _mealTextError.value = null
                     goTo(Screen.MEAL) { it.copy(processing = false, error = null) }
                     return@launch
                 }
@@ -1662,12 +1671,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     origin = TrustOrigin.AI_TEXT
                 )
                 if (waterNoticeText != null) showMessage(waterNoticeText, AppMessageTone.SUCCESS, 4000L)
+                _mealTextError.value = null
                 goTo(Screen.MEAL_CONFIRM) { it.copy(processing = false, error = null) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                val message = t.message ?: "餐食识别失败，请重试"
-                showMessage(message, AppMessageTone.ERROR, 4000L)
-                goTo(failScreen) { it.copy(processing = false, error = message) }
+                // 不跳页。文字草稿留在弹窗里，原因也交给弹窗显示。
+                _mealTextError.value = t.message ?: "餐食识别失败，请重试"
+                _ui.update { it.copy(processing = false) }
             } finally {
                 _mealRecognizing.value = false
             }
@@ -1752,7 +1762,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return reestimateFood(entry, grams)
         }
         val scaled = MealNutritionEstimator.scaleNutrition(oldNutrition, oldGrams, grams)
-        val ratio = (grams / oldGrams).coerceIn(0.05, 20.0)
+        val ratio = (grams / oldGrams).coerceIn(0.0005, 20.0)
         fun scaleBound(value: Double?): Double? =
             value?.takeIf { it.isFinite() }?.let { (it * ratio).coerceAtLeast(0.0) }
         return entry.copy(
@@ -1870,6 +1880,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * 包装扫描联动：把当前识别出的包装食品一键转入餐食确认页，
      * 营养表按精确值进入第 1 层估算，默认吃一份（从净含量/单份规格推断，可调克数）。
      */
+    fun logHistoryAsMeal(item: HistoryEntity) {
+        if (item.kind != HistoryEntity.KIND_PRODUCT) {
+            showMessage("这条不是完整食品识别，先打开后再记入", AppMessageTone.INFO)
+            openHistory(item)
+            return
+        }
+        val record = com.nutrilens.app.ai.ProductRecord.decode(item.rawText)
+        if (record == null) {
+            showMessage("这条记录读不出来，没有记入", AppMessageTone.ERROR)
+            return
+        }
+        viewModelScope.launch {
+            val nutrition = withContext(Dispatchers.Default) {
+                record.nutritionText.takeIf { it.isNotBlank() }?.let { analyzeText(it) }?.takeIf { it.ok }
+            }
+            _productInfo.value = record.product
+            _productNutrition.value = nutrition
+            _productImage.value = item.imagePath
+            currentProductRecord = record
+            currentProductHistoryId = item.id
+            logScannedProductAsMeal()
+        }
+    }
+
     fun logScannedProductAsMeal() {
         val info = _productInfo.value
         val analysis = _productNutrition.value
@@ -1891,8 +1925,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }.getOrNull()
         }
-        val defaultGrams = analysis?.servingSize?.takeIf { it.isFinite() && it in 5.0..2000.0 }
-            ?: MealCompanion.parseNetContentGrams(info.netContent)?.takeIf { it in 5.0..2000.0 }
+        val defaultGrams = analysis?.servingSize?.takeIf { it.isFinite() && it in 1.0..2000.0 }
+            ?: MealCompanion.parseNetContentGrams(info.netContent)?.takeIf { it in 1.0..2000.0 }
             ?: 100.0
         val est = MealNutritionEstimator.estimateItem(
             name = name,
@@ -1916,7 +1950,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             kcalMin = est.kcalMin,
             kcalMax = est.kcalMax,
             nutritionSource = est.source,
-            nutritionNote = est.note
+            nutritionNote = est.note,
+            ingredients = currentProductRecord?.ingredientsRaw?.trim().orEmpty()
         )
         val sourceImage = _productImage.value
         val mealImage = sourceImage?.let { scanImages.copyToMeal(it) }

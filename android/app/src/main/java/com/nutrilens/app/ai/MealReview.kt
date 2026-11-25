@@ -11,6 +11,8 @@ data class DayMealInput(
     val eatenAt: Long,
     val foods: List<String>,
     val categories: List<String>,
+    /** 这一餐里已识别包装的配料原文。没有则为空。 */
+    val ingredients: List<String> = emptyList(),
     val review: String = "",
     val kcal: Int? = null,
     val context: String = "",
@@ -54,6 +56,7 @@ object MealReview {
         写作要求：
         1. 先用一句话给温暖的整体判断，再说 1–2 句具体观察，总长 2–4 句、不超过 120 字。
         2. 只根据给出的食物、分类、估算宏量、餐后体感与结构摘要说话，不要编造未给出的数字或食物。
+        2b. 食物若是混合饮品或调配饮料，按其中的主要食材分开看营养，不要只评价饮料这个名字。例如姜黄柠檬饮要分别看姜黄和柠檬。给出了配料表时，以配料表里靠前的食材为准；没有配料表时只拆名称里能确定的食材，不确定的不要编。
         3. 关注结构（蔬果、蛋白、全谷、油盐）、规律与饱腹/体感反馈；给了估算热量或蛋白目标时，顺带点出余量或蛋白缺口，但绝不制造热量焦虑。
         3b. 若用户消息说明「今天还没过完」，只评价已经到时间的餐次：未到时间的餐次不算漏餐，也不要因此说三餐不规律；重点说现在已经吃得如何，以及后面几顿怎么补。
         4. 给出一条具体可照抄的下一步建议（例如「晚餐加一份清炒西兰花 + 掌心大小鱼或豆腐」），像了解用户的朋友，不说教。
@@ -87,6 +90,12 @@ object MealReview {
             input.meals.forEach { meal ->
                 val foods = if (meal.foods.isEmpty()) "未记录具体食物" else meal.foods.joinToString("、")
                 val cats = if (meal.categories.isEmpty()) "" else "（${meal.categories.joinToString("、")}）"
+                val ingredients = meal.ingredients
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .take(3)
+                    .joinToString("；")
+                    .take(180)
                 val extra = buildList {
                     meal.kcal?.takeIf { it > 0 }?.let { add("约${it}kcal") }
                     if (meal.context.isNotBlank()) add(meal.context)
@@ -95,6 +104,7 @@ object MealReview {
                 }
                 val suffix = if (extra.isEmpty()) "" else " [${extra.joinToString("·")}]"
                 appendLine("- ${meal.mealType} ${timeLabel(meal.eatenAt)}：$foods$cats$suffix")
+                if (ingredients.isNotEmpty()) appendLine("  配料：${ingredients}")
             }
         }
         if (input.waterMl > 0) appendLine("饮水：约 ${input.waterMl} ml")
@@ -120,6 +130,7 @@ object MealReview {
             append(meal.mealType).append('@').append(meal.eatenAt).append(':')
             meal.foods.forEach { append(it).append(',') }
             append('|').append(meal.categories.joinToString(","))
+            if (meal.ingredients.isNotEmpty()) append("|ingredients=").append(meal.ingredients.joinToString(","))
             if (meal.kcal != null) append('|').append(meal.kcal)
             if (meal.context.isNotBlank()) append('|').append(meal.context)
             if (meal.satiety.isNotBlank()) append('|').append(meal.satiety)

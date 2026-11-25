@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,11 +28,14 @@ import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +79,7 @@ import java.util.Locale
  * 首页：温暖食物杂志风。
  * 顶部按时段问候 + 双色调行动卡（青绿扫标签 / 陶土记一餐）+ 今日饮食露图摘要 + 实用工具 + 最近记录缩略图。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     history: List<HistoryEntity>,
@@ -84,6 +89,7 @@ fun HomeScreen(
     onOpenAdditives: () -> Unit,
     onOpenStandards: () -> Unit = {},
     onOpenRecord: (HistoryEntity) -> Unit,
+    onLogRecordAsMeal: (HistoryEntity) -> Unit = {},
     mealsToday: List<MealEntity> = emptyList(),
     waterTodayMl: Int = 0,
     dailyTarget: DailyNutritionTarget? = null,
@@ -95,19 +101,18 @@ fun HomeScreen(
     onAddWater: () -> Unit = {},
     onChangeCupMl: (Int) -> Unit = {},
     waterCupMl: Int = 250,
-    mealRecognizing: Boolean = false
+    mealRecognizing: Boolean = false,
+    mealTextError: String? = null
 ) {
     val recent = history.take(3)
     var showRecordMenu by remember { mutableStateOf(false) }
+    var showScanPicker by remember { mutableStateOf(false) }
     var showTextDialog by remember { mutableStateOf(false) }
     var showCupDialog by remember { mutableStateOf(false) }
     var manualText by remember { mutableStateOf("") }
-    // 识别从进行中回到空闲且人还在首页，说明这次没有进入确认页（失败或未识别到食物）。关掉输入框，避免失败文案被挡住。
+    // 成功会离开首页，弹窗跟着页面一起消失。失败留在这里，文字和原因都还在。
     LaunchedEffect(mealRecognizing) {
-        if (!mealRecognizing && showTextDialog) {
-            showTextDialog = false
-            manualText = ""
-        }
+        if (mealRecognizing) showTextDialog = true
     }
 
     val now = System.currentTimeMillis()
@@ -250,6 +255,17 @@ fun HomeScreen(
                         }
                     )
                     RecordMenuRow(
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        title = "从识别记录加入",
+                        subtitle = "把刚看过的包装记进这一餐",
+                        tint = MaterialTheme.extraColors.info,
+                        bg = MaterialTheme.extraColors.infoContainer,
+                        onClick = {
+                            showRecordMenu = false
+                            showScanPicker = true
+                        }
+                    )
+                    RecordMenuRow(
                         icon = Icons.Filled.LocalDrink,
                         title = "喝一杯",
                         subtitle = "按常用杯量 $waterCupMl ml 记一杯水",
@@ -274,6 +290,50 @@ fun HomeScreen(
         )
     }
 
+    if (showScanPicker) {
+        val scans = history.filter { !it.isSample }.take(8)
+        ModalBottomSheet(
+            onDismissRequest = { showScanPicker = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.screenH)
+                    .padding(bottom = Spacing.xl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                Text("加入已识别的食品", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (scans.isEmpty()) {
+                    Text("还没有识别记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    scans.forEach { item ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(Radius.smShape)
+                                .clickable { showScanPicker = false; onLogRecordAsMeal(item) }
+                                .padding(vertical = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ScanThumbnail(path = item.imagePath, size = 52.dp)
+                            Spacer(Modifier.width(Spacing.md))
+                            Text(
+                                item.title.ifBlank { "未命名食品" },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (showTextDialog) {
         AlertDialog(
             onDismissRequest = { if (!mealRecognizing) showTextDialog = false },
@@ -295,6 +355,14 @@ fun HomeScreen(
                         maxLines = 6,
                         enabled = !mealRecognizing
                     )
+                    if (!mealTextError.isNullOrBlank()) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            mealTextError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -324,7 +392,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(Spacing.sm))
-                    listOf(150, 250, 350, 500).forEach { ml ->
+                    listOf(100, 150, 200, 250, 300, 350, 500, 750).forEach { ml ->
                         Row(
                             Modifier
                                 .fillMaxWidth()

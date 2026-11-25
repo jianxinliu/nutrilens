@@ -82,18 +82,13 @@ private const val MAX_MEAL_SHOTS = 4
 fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val recognizing by vm.mealRecognizing.collectAsStateWithLifecycle()
+    val textError by vm.mealTextError.collectAsStateWithLifecycle()
     val cameraPerm = rememberCameraPermissionState()
     var cameraOn by remember { mutableStateOf(false) }
     val controller = remember { CameraCaptureController() }
     val scope = rememberCoroutineScope()
     var showManualInput by remember { mutableStateOf(false) }
     var manualText by remember { mutableStateOf("") }
-    LaunchedEffect(recognizing) {
-        if (!recognizing && showManualInput) {
-            showManualInput = false
-            manualText = ""
-        }
-    }
     var supplement by remember { mutableStateOf("") }
     var editingNote by remember { mutableStateOf(false) }
     val shots = remember { mutableStateListOf<Bitmap>() }
@@ -274,11 +269,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.height(20.dp))
                 if (shots.isNotEmpty()) {
                     Button(
-                        onClick = {
-                            val list = shots.toList()
-                            shots.clear()
-                            vm.captureMeal(list, supplement)
-                        },
+                        onClick = { vm.captureMeal(shots.toList(), supplement) },
                         enabled = !recognizing,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = BrandGreen700, contentColor = OnCamera)
@@ -325,6 +316,10 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
                         maxLines = 6,
                         enabled = !recognizing
                     )
+                    textError?.takeIf { it.isNotBlank() }?.let { reason ->
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             },
             confirmButton = {

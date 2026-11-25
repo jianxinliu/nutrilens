@@ -1,9 +1,25 @@
 package com.nutrilens.app.ui.screens
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -41,13 +57,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +103,8 @@ import com.nutrilens.app.vm.MealJournalMeta
 import com.nutrilens.app.vm.resolvedNutrition
 import com.nutrilens.engine.DailyNutritionTarget
 import com.nutrilens.engine.DietDimension
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import com.nutrilens.engine.DietSchoolDayReport
 import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.DietWeekReport
@@ -122,7 +149,6 @@ fun MealDayScreen(
     onDeleteMeal: (MealEntity) -> Unit,
     onEditMeal: (MealEntity) -> Unit,
     onUpdateMealJournal: ((MealEntity, MealJournalMeta) -> Unit)? = null,
-    onDeleteWater: (WaterEntity) -> Unit,
     onOpenWeek: () -> Unit
 ) {
     val now = remember(meals, waterTodayMl) { System.currentTimeMillis() }
@@ -141,12 +167,8 @@ fun MealDayScreen(
             loggedMealTypes = loggedMealTypes
         )
     }
-    val todayLabel = remember(now / 60_000L) {
-        SimpleDateFormat("M 月 d 日 EEEE", Locale.CHINA).format(Date(now))
-    }
     var detailMeal by remember { mutableStateOf<MealEntity?>(null) }
     var deletingMeal by remember { mutableStateOf<MealEntity?>(null) }
-    var deletingWater by remember { mutableStateOf<WaterEntity?>(null) }
 
     Column(
         Modifier
@@ -162,12 +184,6 @@ fun MealDayScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    todayLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(2.dp))
                 Text(
                     "今日饮食手账",
                     style = MaterialTheme.typography.headlineMedium,
@@ -203,7 +219,7 @@ fun MealDayScreen(
             EmptyState(
                 icon = Icons.Filled.Restaurant,
                 title = "今天还没有餐食记录",
-                subtitle = "到「首页」点「记录一餐」拍下食物、输入吃了什么，或在扫描包装食品后一键记入。记录后这里会呈现营养估算、照片时间轴与下一餐搭配建议。"
+                subtitle = "去首页记一餐"
             )
             if (weekReport != null && weekReport.hasContent) {
                 WeekReportSummaryCard(
@@ -212,9 +228,6 @@ fun MealDayScreen(
                     hasNew = weekReportHasNew,
                     onOpen = { onWeekReportSeen(); onOpenWeek() }
                 )
-            }
-            if (onOpenDietSchool != null) {
-                DietSchoolEntryRow(dietSchoolFit, onOpenDietSchool)
             }
             Spacer(Modifier.height(Spacing.md))
             return@Column
@@ -229,6 +242,7 @@ fun MealDayScreen(
             dietSchoolFit = dietSchoolFit,
             onOpenDietSchool = onOpenDietSchool
         )
+        
 
         // 2. 下一餐直接怎么吃（行动建议卡）
         if (nextMeal != null) {
@@ -236,6 +250,7 @@ fun MealDayScreen(
                 suggestion = nextMeal,
                 onPlanWithAi = { onAskDayDiet("plan") }
             )
+            
         }
 
         // 3. 照片时间轴手账（含餐间隔、估算热量与体感标签）
@@ -268,13 +283,11 @@ fun MealDayScreen(
                         onEdit = { onEditMeal(entry.meal) },
                         onDelete = { deletingMeal = entry.meal }
                     )
-                    is TimelineEntry.Water -> WaterTimelineRow(
-                        water = entry.water,
-                        onDelete = { deletingWater = entry.water }
-                    )
+                    is TimelineEntry.Water -> WaterTimelineRow(entry.water)
                 }
             }
         }
+        
 
         // 4. AI 今日陪伴小结
         DayReviewCard(
@@ -285,6 +298,7 @@ fun MealDayScreen(
             onRefresh = onRefreshDayReview,
             onAsk = onAskDayDiet
         )
+        
 
         // 5. 个人饮食规律 + 近 7 天周报
         if (weekReport != null && weekReport.hasContent) {
@@ -297,18 +311,6 @@ fun MealDayScreen(
         } else if (personalPatterns.isNotEmpty()) {
             PersonalPatternsCard(patterns = personalPatterns, onOpenWeek = onOpenWeek)
         }
-
-        // 6. 常吃组合（折叠）
-        if (combos.isNotEmpty()) {
-            FrequentCombosCard(combos = combos, onApply = onApplyCombo)
-        }
-
-        // 7. 饮食模式入口
-        if (onOpenDietSchool != null) {
-            DietSchoolEntryRow(dietSchoolFit, onOpenDietSchool)
-        }
-
-        Spacer(Modifier.height(Spacing.lg))
     }
 
     detailMeal?.let { meal ->
@@ -335,20 +337,7 @@ fun MealDayScreen(
         )
     }
 
-    deletingWater?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deletingWater = null },
-            title = { Text("删除这条饮水记录？") },
-            text = { Text("将减去 ${target.ml} ml。") },
-            confirmButton = {
-                TextButton(onClick = { onDeleteWater(target); deletingWater = null }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { deletingWater = null }) { Text("取消") } }
-        )
     }
-}
 
 private sealed class TimelineEntry(val at: Long) {
     class Meal(val meal: MealEntity, val prevMealAt: Long?) : TimelineEntry(meal.eatenAt)
@@ -366,17 +355,15 @@ private fun DietStructureCard(
 ) {
     val report = stats.report
     val warns = remember(report) { report.dimensions.filter { it.status == DietStatus.WARN } }
-    val specialWarns = remember(report) { report.special.filter { it.status == DietStatus.WARN } }
-    val categoryCounts = remember(meals) {
-        val counts = LinkedHashMap<String, Int>()
-        meals.forEach { m ->
-            val decoded = runCatching { MealItemsCodec.decode(m.itemsJson) }.getOrNull() ?: return@forEach
-            decoded.foods.forEach { f -> counts[f.category] = (counts[f.category] ?: 0) + 1 }
-        }
-        counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    val focus = remember(report) {
+        (report.special + report.dimensions).firstOrNull { it.status == DietStatus.WARN }
     }
+    var showDetail by remember(report) { mutableStateOf(false) }
 
-    AppCard {
+    AppCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        elevated = false
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -415,87 +402,70 @@ private fun DietStructureCard(
                 kcalMax = stats.kcalMax ?: 0.0,
                 target = dailyTarget
             )
-            if (dailyTarget == null) {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    "在「咨询」或「我的记忆」里记录身高体重与目标，即可换算你的专属热量与蛋白预算。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            
         }
 
-        if (categoryCounts.isNotEmpty()) {
-            Spacer(Modifier.height(Spacing.md))
-            AppDivider()
-            Spacer(Modifier.height(Spacing.md))
-            DietPlateChart(counts = categoryCounts, totalKinds = report.foodKinds)
-        }
-
-        Spacer(Modifier.height(Spacing.md))
-        DietDimensionLegend(report.dimensions)
-
-        if (specialWarns.isNotEmpty()) {
+        focus?.let {
             Spacer(Modifier.height(Spacing.sm))
-            AppDivider()
-            Spacer(Modifier.height(Spacing.xs))
             Text(
-                "特别关注",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                "先补：${it.title}",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold
             )
-            specialWarns.forEach { d -> DietGapRow(d) }
+            Text(
+                it.advice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        if (warns.isNotEmpty()) {
-            Spacer(Modifier.height(Spacing.sm))
-            AppDivider()
-            Spacer(Modifier.height(Spacing.xs))
-            warns.take(3).forEach { d -> DietGapRow(d) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Text(
+                if (showDetail) "收起明细" else "餐盘与九项明细",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                    .clickable { showDetail = !showDetail }
+                    .padding(horizontal = Spacing.sm, vertical = 6.dp)
+            )
         }
-        if (dietSchoolFit != null) {
-            val schoolWarns = dietSchoolFit.gaps.filter { it.status == DietStatus.WARN }
+        if (showDetail) {
+            val categoryCounts = remember(meals) {
+                val counts = LinkedHashMap<String, Int>()
+                meals.forEach { m ->
+                    val decoded = runCatching { MealItemsCodec.decode(m.itemsJson) }.getOrNull() ?: return@forEach
+                    decoded.foods.forEach { f -> counts[f.category] = (counts[f.category] ?: 0) + 1 }
+                }
+                counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
+            }
+            if (categoryCounts.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.sm))
+                DietPlateChart(counts = categoryCounts, totalKinds = report.foodKinds)
+            }
             Spacer(Modifier.height(Spacing.sm))
-            AppDivider()
-            Spacer(Modifier.height(Spacing.xs))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .then(if (onOpenDietSchool != null) Modifier.clickable(onClick = onOpenDietSchool) else Modifier)
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            DietDimensionLegend(report.dimensions)
+            warns.drop(if (focus in warns) 1 else 0).take(2).forEach { DietGapRow(it) }
+            dietSchoolFit?.let { fit ->
+                val schoolWarns = fit.gaps.filter { it.status == DietStatus.WARN }
                 Text(
-                    "相对「${dietSchoolFit.schoolTitle}」",
+                    "相对「${fit.schoolTitle}」",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .padding(top = Spacing.xs)
+                        .then(if (onOpenDietSchool != null) Modifier.clickable(onClick = onOpenDietSchool) else Modifier)
                 )
-                if (onOpenDietSchool != null) {
-                    Text(
-                        "切换",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "切换饮食模式",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-            if (schoolWarns.isEmpty()) {
-                Text(
-                    "今天的吃法与这个模式大体贴合。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                schoolWarns.take(2).forEach { g ->
-                    DietGapRow(DietDimension(g.id, g.title, g.status, g.detail, g.advice))
+                if (schoolWarns.isEmpty()) {
+                    Text("今天大体贴合。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    schoolWarns.take(2).forEach { g ->
+                        DietGapRow(DietDimension(g.id, g.title, g.status, g.detail, g.advice))
+                    }
                 }
             }
         }
@@ -596,7 +566,36 @@ private fun MealJournalTimelineCard(
         decoded.foods.joinToString("、") { it.name }.ifBlank { "未命名餐食" }
     }
     val journal = decoded.journal
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val revealPx = with(density) { 76.dp.toPx() }
+    val offset = remember(meal.id) { Animatable(0f) }
+    val drag = rememberDraggableState { delta ->
+        scope.launch { offset.snapTo((offset.value + delta).coerceIn(-revealPx, 0f)) }
+    }
 
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(Radius.lgShape)
+            .background(MaterialTheme.colorScheme.error)
+    ) {
+        Box(
+            Modifier.align(Alignment.CenterEnd).width(76.dp).clickable {
+                scope.launch { offset.snapTo(0f) }
+                onDelete()
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.White)
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .draggable(drag, androidx.compose.foundation.gestures.Orientation.Horizontal, onDragStopped = {
+                    scope.launch { offset.animateTo(if (offset.value < -revealPx / 2f) -revealPx else 0f) }
+                })
+        ) {
     AppCard(onClick = onOpen, contentPadding = Spacing.md) {
         Row(
             Modifier.fillMaxWidth(),
@@ -654,14 +653,6 @@ private fun MealJournalTimelineCard(
                         Icon(
                             Icons.Filled.Edit,
                             contentDescription = "编辑",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = "删除",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
@@ -729,6 +720,8 @@ private fun MealJournalTimelineCard(
             }
         }
     }
+        }
+    }
 }
 
 @Composable
@@ -748,56 +741,88 @@ private fun MiniJournalTag(text: String, warm: Boolean) {
 }
 
 @Composable
-private fun WaterTimelineRow(
-    water: WaterEntity,
-    onDelete: () -> Unit
-) {
+private fun WaterTimelineRow(water: WaterEntity) {
     val timeText = remember(water.at) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(water.at))
     }
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
-            .clip(Radius.mdShape)
-            .background(MaterialTheme.extraColors.infoContainer.copy(alpha = 0.45f))
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
+            .height(57.dp)
+            .clip(RoundedCornerShape(Radius.pill))
     ) {
-        Box(
-            Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.extraColors.infoContainer),
-            contentAlignment = Alignment.Center
+        WaterWave(
+            Modifier.matchParentSize(),
+            fill = (water.ml / 500f).coerceIn(0.08f, 1f),
+            phaseOffset = (water.at % 10_000L) / 10_000f
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                Icons.Filled.WaterDrop,
-                contentDescription = null,
-                tint = MaterialTheme.extraColors.info,
-                modifier = Modifier.size(16.dp)
+            Text(
+                "饮水 ${water.ml} ml",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                timeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(Modifier.width(Spacing.sm))
-        Text(
-            "饮水 ${water.ml} ml",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            timeText,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "删除饮水",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
+    }
+}
+
+@Composable
+private fun WaterWave(modifier: Modifier = Modifier, fill: Float = 0.5f, phaseOffset: Float = 0f) {
+    val context = LocalContext.current
+    val tilt = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(context) {
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val next = (event.values[0] / 1.6f).coerceIn(-1f, 1f)
+                scope.launch { tilt.animateTo(next, tween(180)) }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
+        if (sensor != null) manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        onDispose { manager.unregisterListener(listener) }
+    }
+    val transition = rememberInfiniteTransition(label = "water")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
+        label = "phase"
+    )
+    val color = MaterialTheme.extraColors.info
+    Canvas(modifier) {
+        val h = size.height
+        val w = size.width
+        val level = (1f - fill).coerceIn(0.16f, 0.86f)
+        fun wave(offset: Float, waves: Float, alpha: Float) {
+            val path = Path().apply {
+                moveTo(0f, h)
+                var x = 0f
+                while (x <= w) {
+                    val slope = (x / w - 0.5f) * tilt.value * 0.34f
+                    val y = h * (level + offset + slope + 0.07f * kotlin.math.sin((x / w * waves + phase + phaseOffset) * 6.2832f))
+                    lineTo(x, y.coerceIn(2f, h - 2f))
+                    x += 4f
+                }
+                lineTo(w, h)
+                close()
+            }
+            drawPath(path, color.copy(alpha = alpha))
+        }
+        wave(0.05f, 1.4f, 0.24f)
+        wave(0f, 2.2f, 0.42f)
     }
 }
 
@@ -810,7 +835,10 @@ private fun DayReviewCard(
     onRefresh: () -> Unit,
     onAsk: (String) -> Unit
 ) {
-    AppCard {
+    AppCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        elevated = false
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.AutoAwesome,
@@ -892,7 +920,11 @@ private fun WeekReportSummaryCard(
     hasNew: Boolean,
     onOpen: () -> Unit
 ) {
-    AppCard(onClick = onOpen) {
+    AppCard(
+        onClick = onOpen,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        elevated = false
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -937,8 +969,12 @@ private fun PersonalPatternsCard(
     patterns: List<PersonalPattern>,
     onOpenWeek: () -> Unit
 ) {
-    AppCard(onClick = onOpenWeek) {
-        SectionHeader(title = "发现你的饮食规律", subtitle = "结合近 7 天食物、情境与体感")
+    AppCard(
+        onClick = onOpenWeek,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        elevated = false
+    ) {
+        SectionHeader(title = "饮食规律")
         Spacer(Modifier.height(Spacing.xs))
         patterns.take(3).forEach { p -> PatternPreviewRow(p) }
     }
@@ -992,7 +1028,7 @@ private fun FrequentCombosCard(
     onApply: (MealCombos.Combo) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    AppCard {
+    AppCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, elevated = false) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1040,7 +1076,11 @@ private fun DietSchoolEntryRow(
     fit: DietSchoolDayReport?,
     onOpen: () -> Unit
 ) {
-    AppCard(contentPadding = Spacing.xs) {
+    AppCard(
+        contentPadding = Spacing.xs,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        elevated = false
+    ) {
         SettingRow(
             title = "饮食模式",
             subtitle = fit?.schoolTitle ?: "选择参考的饮食流派",

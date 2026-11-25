@@ -2,6 +2,9 @@ package com.nutrilens.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -204,6 +211,38 @@ private fun SessionHeader(s: ScanSessions.Session, open: Boolean, onToggle: () -
 @Composable
 private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () -> Unit) {
     val tone = severityTone(item.verdictLevel)
+    val reveal = 76.dp
+    val revealPx = with(LocalDensity.current) { reveal.toPx() }
+    var offset by remember { mutableStateOf(0f) }
+    val drag = rememberDraggableState { delta ->
+        offset = (offset + delta).coerceIn(-revealPx, 0f)
+    }
+    Box(Modifier.fillMaxWidth().clip(Radius.lgShape)) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(MaterialTheme.extraColors.danger)
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Icon(
+                Icons.Filled.Delete,
+                contentDescription = "删除",
+                tint = MaterialTheme.extraColors.onDanger,
+                modifier = Modifier.padding(end = Spacing.lg)
+            )
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offset.toInt(), 0) }
+                .draggable(
+                    state = drag,
+                    orientation = Orientation.Horizontal,
+                    onDragStopped = {
+                        offset = if (offset < -revealPx / 2f) -revealPx else 0f
+                    }
+                )
+        ) {
     AppCard(onClick = onOpen, contentPadding = Spacing.md) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
@@ -249,9 +288,8 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        }
+    }
         }
     }
 }

@@ -4,6 +4,9 @@ import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Remove
@@ -47,6 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -175,7 +182,7 @@ fun MealConfirmScreen(
             Spacer(Modifier.height(Spacing.sm))
             AppTopBar(
                 title = if (draft.editingMealId != null) "编辑这一餐" else "核对这一餐",
-                subtitle = draft.origin?.label ?: "看看准不准，直接保存即可",
+                subtitle = draft.origin?.label,
                 onBack = onBack
             )
             Spacer(Modifier.height(Spacing.md))
@@ -226,10 +233,7 @@ fun MealConfirmScreen(
             Spacer(Modifier.height(Spacing.md))
 
             // 食物清单
-            SectionHeader(
-                title = "食物清单 · ${draft.foods.size} 项",
-                subtitle = "份量可按需微调，不改也能直接保存"
-            )
+            SectionHeader(title = "食物清单 · ${draft.foods.size} 项")
             Spacer(Modifier.height(Spacing.sm))
 
             if (draft.foods.isEmpty()) {
@@ -409,12 +413,6 @@ private fun MealEstimateSummaryCard(
             MacroPill("碳水", "${total.carbs.roundToInt()}g", MaterialTheme.extraColors.warmContainer, MaterialTheme.extraColors.onWarmContainer, Modifier.weight(1f))
             MacroPill("脂肪", "${total.fat.roundToInt()}g", MaterialTheme.extraColors.infoContainer, MaterialTheme.extraColors.onInfoContainer, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(Spacing.xs))
-        Text(
-            "估算已考虑烹饪吸油与常见份量，微调下方克数会实时重算。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -448,10 +446,44 @@ private fun MealFoodCard(
     onGramsChange: (Double) -> Unit,
     onRemove: () -> Unit
 ) {
-    var editingMeta by remember(entry.name, entry.category) { mutableStateOf(false) }
+    var editingMeta by remember(entry.category) { mutableStateOf(false) }
+    // 名字先在这里改。每打一个字就写回草稿会重算营养，卡片重建，键盘也被收起。
+    var nameDraft by remember(entry.name) { mutableStateOf(entry.name) }
+    fun commitName() {
+        val next = nameDraft.trim()
+        if (next.isNotEmpty() && next != entry.name) onRename(next)
+    }
     val grams = entry.grams ?: 100.0
     val nut = entry.nutrition
+    val reveal = 76.dp
+    val revealPx = with(LocalDensity.current) { reveal.toPx() }
+    var offset by remember { mutableStateOf(0f) }
+    val drag = rememberDraggableState { delta ->
+        offset = (offset + delta).coerceIn(-revealPx, 0f)
+    }
 
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg))) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(MaterialTheme.extraColors.danger)
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Icon(
+                Icons.Filled.Delete,
+                contentDescription = "删除",
+                tint = MaterialTheme.extraColors.onDanger,
+                modifier = Modifier.padding(end = Spacing.lg)
+            )
+        }
+        Box(Modifier.offset { IntOffset(offset.toInt(), 0) }.draggable(
+            state = drag,
+            orientation = Orientation.Horizontal,
+            onDragStopped = {
+                offset = if (offset < -revealPx / 2f) -revealPx else 0f
+            }
+        )) {
     AppCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -482,11 +514,11 @@ private fun MealFoodCard(
                 }
                 Text(detailLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = { editingMeta = !editingMeta }) {
+            TextButton(onClick = {
+                if (editingMeta) commitName()
+                editingMeta = !editingMeta
+            }) {
                 Text(if (editingMeta) "收起" else "改名", style = MaterialTheme.typography.labelMedium)
-            }
-            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -498,7 +530,7 @@ private fun MealFoodCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                StepIconBtn(Icons.Outlined.Remove, "减少 25g") { onGramsChange((grams - 25.0).coerceAtLeast(10.0)) }
+                StepIconBtn(Icons.Outlined.Remove, "减少 25g") { onGramsChange((grams - 25.0).coerceAtLeast(1.0)) }
                 Text(
                     "${grams.roundToInt()} g",
                     style = MaterialTheme.typography.labelLarge,
@@ -508,7 +540,7 @@ private fun MealFoodCard(
                 StepIconBtn(Icons.Outlined.Add, "增加 25g") { onGramsChange((grams + 25.0).coerceAtMost(2000.0)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                QuickPortionChip("×0.5") { onGramsChange((grams * 0.5).coerceAtLeast(10.0)) }
+                QuickPortionChip("×0.5") { onGramsChange((grams * 0.5).coerceAtLeast(1.0)) }
                 QuickPortionChip("×1.5") { onGramsChange((grams * 1.5).coerceAtMost(2000.0)) }
             }
         }
@@ -537,14 +569,21 @@ private fun MealFoodCard(
             AppDivider()
             Spacer(Modifier.height(Spacing.sm))
             OutlinedTextField(
-                value = entry.name,
-                onValueChange = onRename,
+                value = nameDraft,
+                onValueChange = { nameDraft = it },
                 label = { Text("食物名称") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (!it.isFocused) commitName() }
             )
             Spacer(Modifier.height(Spacing.sm))
-            CategoryPicker(selected = entry.category, onSelect = onCategoryChange)
+            CategoryPicker(selected = entry.category, onSelect = {
+                commitName()
+                onCategoryChange(it)
+            })
+        }
+    }
         }
     }
 }
@@ -692,9 +731,12 @@ private fun AddFoodCard(
     onCategoryChange: (String) -> Unit,
     onAdd: () -> Unit
 ) {
-    AppCard(elevated = false, border = true) {
-        Text("补充食物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(Spacing.xs))
+    AppCard(containerColor = MaterialTheme.colorScheme.primaryContainer, elevated = false) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Icon(Icons.Outlined.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("补充食物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Spacer(Modifier.height(Spacing.sm))
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
@@ -705,12 +747,8 @@ private fun AddFoodCard(
         )
         Spacer(Modifier.height(Spacing.sm))
         CategoryPicker(selected = category, onSelect = onCategoryChange)
-        Spacer(Modifier.height(Spacing.sm))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onAdd, enabled = name.isNotBlank()) {
-                Text("添加到本餐")
-            }
-        }
+        Spacer(Modifier.height(Spacing.md))
+        PrimaryButton(text = "添加到本餐", onClick = onAdd, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth())
     }
 }
 

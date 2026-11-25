@@ -115,6 +115,7 @@ fun AppRoot(vm: MainViewModel) {
     val appMessage by vm.appMessage.collectAsStateWithLifecycle()
     val waterToday by vm.waterToday.collectAsStateWithLifecycle()
     val mealRecognizing by vm.mealRecognizing.collectAsStateWithLifecycle()
+    val mealTextError by vm.mealTextError.collectAsStateWithLifecycle()
     val waterCupMl by vm.waterCupMl.collectAsStateWithLifecycle()
     val avoidMemos by vm.avoidMemos.collectAsStateWithLifecycle()
     val dietGroups by vm.dietGroups.collectAsStateWithLifecycle()
@@ -269,7 +270,6 @@ fun AppRoot(vm: MainViewModel) {
                     onDeleteMeal = vm::deleteMeal,
                     onEditMeal = vm::editMeal,
                     onUpdateMealJournal = vm::updateMealJournal,
-                    onDeleteWater = vm::deleteWater,
                     onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) }
                 )
                 Screen.DIET_SCHOOL -> DietSchoolScreen(
@@ -306,17 +306,19 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenAdditives = { vm.openAdditiveLibrary() },
                     onOpenStandards = { vm.openFoodStandards() },
                     onOpenRecord = vm::openHistory,
+                    onLogRecordAsMeal = vm::logHistoryAsMeal,
                     mealsToday = mealsToday,
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     dailyTarget = dailyNutritionTarget,
                     streakDays = mealStreakDays,
                     onOpenMeal = { vm.navigate(Screen.MEAL) },
                     onAddMeal = { vm.openMealScan() },
-                    onAddMealText = { vm.recognizeMealText(it, failScreen = Screen.HOME) },
+                    onAddMealText = { vm.recognizeMealText(it) },
                     onAddWater = vm::addWaterCup,
                     onChangeCupMl = vm::setWaterCupMl,
                     waterCupMl = waterCupMl,
                     mealRecognizing = mealRecognizing,
+                    mealTextError = mealTextError,
                     dietGroups = dietGroups,
                 )
                 Screen.SETTINGS -> ProfileScreen(

@@ -137,6 +137,10 @@ class MealNutritionEstimatorTest {
         assertEquals(33.0, scaled.carbs)
         assertEquals(450.0, scaled.sodium)
 
+        // 1g 相对常见一份不能被 1/20 的比例下限抬回去。
+        val oneGram = MealNutritionEstimator.scaleNutrition(base, oldGrams = 200.0, newGrams = 1.0)
+        assertEquals(1.0, oneGram.kcal)
+
         // NaN / Infinity 不会抛出 IllegalArgumentException
         assertEquals(base, MealNutritionEstimator.scaleNutrition(base, Double.NaN, 150.0))
         assertEquals(base, MealNutritionEstimator.scaleNutrition(base, 100.0, Double.POSITIVE_INFINITY))

@@ -160,7 +160,7 @@ object MealNutritionEstimator {
 
         // 1.5) 零卡/极低卡纯饮品保护（黑咖啡、无糖茶、苏打水等绝不落入高热量兜底）
         if (isZeroCalDrink(name, category)) {
-            val g = sanitizeGrams(grams, defaultGrams = 300.0, min = 10.0)
+            val g = sanitizeGrams(grams, defaultGrams = 300.0, min = 1.0)
             val validZeroAi = aiTotal?.takeIf { isPlausible(it, allowZero = true) && it.kcal <= 15.0 }
             val n = roundNutrition(validZeroAi ?: FoodNutrition(kcal = 0.0, protein = 0.0, fat = 0.0, carbs = 0.0, fiber = 0.0, sodium = 5.0))
             return NutritionEstimate(
@@ -178,7 +178,7 @@ object MealNutritionEstimator {
 
         // 2) 本地食物表精准命中 → 以本地每 100g 为基准 + 非成品才加烹饪修正，再与 AI 估算交叉校准
         if (matched != null) {
-            val g = sanitizeGrams(grams, defaultGrams = matched.baseGrams, min = 5.0)
+            val g = sanitizeGrams(grams, defaultGrams = matched.baseGrams, min = 1.0)
             val prepared = isAlreadyPreparedDish(matched)
             val tableBase = if (prepared) {
                 scale(matched.per100g, g / 100.0)
@@ -216,7 +216,7 @@ object MealNutritionEstimator {
         // 3) 库外食物但模型给了宏量 → 做 4/9/4 热量自洽校正
         val validAi = aiTotal?.takeIf { isPlausible(it, allowZero = false) }
         if (validAi != null) {
-            val g = sanitizeGrams(grams, defaultGrams = defaultGramsForCategory(category), min = 5.0)
+            val g = sanitizeGrams(grams, defaultGrams = defaultGramsForCategory(category), min = 1.0)
             val consistent = roundNutrition(enforceMacroConsistency(validAi))
             return NutritionEstimate(
                 grams = round1(g),
@@ -229,7 +229,7 @@ object MealNutritionEstimator {
         }
 
         // 4) 分类保守兜底（无库匹配、无 AI 估算时，保证手动添加也有合理参考）
-        val g = sanitizeGrams(grams, defaultGrams = defaultGramsForCategory(category), min = 5.0)
+        val g = sanitizeGrams(grams, defaultGrams = defaultGramsForCategory(category), min = 1.0)
         val per100 = fallbackPer100g(category)
         val n = roundNutrition(applyCooking(scale(per100, g / 100.0), g, name, cooking))
         return NutritionEstimate(
@@ -286,7 +286,8 @@ object MealNutritionEstimator {
     /** 当用户把某一项从旧克数调整为新克数时，等比例缩放已有营养值。 */
     fun scaleNutrition(old: FoodNutrition, oldGrams: Double, newGrams: Double): FoodNutrition {
         if (!oldGrams.isFinite() || !newGrams.isFinite() || oldGrams <= 0.0 || newGrams <= 0.0) return old
-        val ratio = (newGrams / oldGrams).coerceIn(0.05, 20.0)
+        // 1g 相对常见一份（约 150–300g）会小于 1/20，下限放宽到 1/2000，上限仍防异常放大。
+        val ratio = (newGrams / oldGrams).coerceIn(0.0005, 20.0)
         return roundNutrition(scale(old, ratio))
     }
 

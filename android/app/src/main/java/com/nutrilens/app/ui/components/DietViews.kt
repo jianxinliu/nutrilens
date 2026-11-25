@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.ui.theme.BrandGreen600
+import com.nutrilens.app.ui.theme.BrandGreen700
 import com.nutrilens.app.ui.theme.Ink400
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.SciBlue500
@@ -300,24 +301,27 @@ fun DailyNutritionDashboard(
                 label = "蛋白质",
                 grams = consumed.protein,
                 targetGrams = target?.proteinGrams,
-                barColor = MaterialTheme.colorScheme.primary,
-                bgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                barColor = Color.White.copy(alpha = 0.72f),
+                bgColor = BrandGreen700,
+                textColor = Color.White,
                 modifier = Modifier.weight(1f)
             )
             MacroBarTile(
                 label = "碳水",
                 grams = consumed.carbs,
                 targetGrams = target?.carbsGrams,
-                barColor = MaterialTheme.extraColors.warmAccent,
-                bgColor = MaterialTheme.extraColors.warmContainer.copy(alpha = 0.65f),
+                barColor = Color.White.copy(alpha = 0.72f),
+                bgColor = Terracotta700,
+                textColor = Color.White,
                 modifier = Modifier.weight(1f)
             )
             MacroBarTile(
                 label = "脂肪",
                 grams = consumed.fat,
                 targetGrams = target?.fatGrams,
-                barColor = MaterialTheme.extraColors.info,
-                bgColor = MaterialTheme.extraColors.infoContainer.copy(alpha = 0.65f),
+                barColor = Color.White.copy(alpha = 0.72f),
+                bgColor = SciBlue500,
+                textColor = Color.White,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -331,22 +335,23 @@ private fun MacroBarTile(
     targetGrams: Double?,
     barColor: Color,
     bgColor: Color,
+    textColor: Color,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(RoundedCornerShape(Radius.md))
             .background(bgColor)
-            .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = textColor)
         Spacer(Modifier.height(2.dp))
         Text(
             if (targetGrams != null && targetGrams > 0) "${grams.roundToInt()}/${targetGrams.roundToInt()}g"
             else "${grams.roundToInt()} g",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            color = textColor
         )
         if (targetGrams != null && targetGrams > 0) {
             Spacer(Modifier.height(4.dp))
@@ -357,7 +362,7 @@ private fun MacroBarTile(
                     .height(4.dp)
                     .clip(RoundedCornerShape(Radius.pill)),
                 color = barColor,
-                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                trackColor = Color.White.copy(alpha = 0.28f)
             )
         }
     }

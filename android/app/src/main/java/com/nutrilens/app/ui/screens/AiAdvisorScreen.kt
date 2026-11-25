@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -428,7 +429,6 @@ private fun AiAdvisorContent(
             }
         }
 
-        AppDivider()
         if (consultImage != null) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.xs),
@@ -445,7 +445,12 @@ private fun AiAdvisorContent(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
             verticalAlignment = Alignment.Bottom
         ) {
             val imageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -458,13 +463,19 @@ private fun AiAdvisorContent(
             }
             // 长按输入框出现系统「粘贴」时，先把剪贴板里的图片接住；没有图片才走默认的文本粘贴
             CompositionLocalProvider(LocalTextToolbar provides rememberClipboardImageToolbar(onAttachImage)) {
-                OutlinedTextField(
+                androidx.compose.material3.TextField(
                     value = input,
                     onValueChange = { input = it },
                     placeholder = { Text(if (ai.pendingAsk != null) "也可以直接打字回答…" else placeholder) },
                     modifier = Modifier.weight(1f),
-                    shape = Radius.xlShape,
-                    maxLines = 4
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 4,
+                    colors = androidx.compose.material3.TextFieldDefaults.colors(
+                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+                    )
                 )
             }
             Spacer(Modifier.width(Spacing.sm))
@@ -563,27 +574,29 @@ private fun UserBubble(text: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Box(
             Modifier
-                .fillMaxWidth(0.86f)
-                .clip(Radius.xlShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
+                .fillMaxWidth(0.82f)
+                .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
+                .background(MaterialTheme.colorScheme.primary)
                 .padding(horizontal = Spacing.md, vertical = Spacing.sm)
         ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
         }
     }
 }
 
 @Composable
 private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
-    AppCard(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-        contentPadding = Spacing.md
+    Column(
+        Modifier
+            .fillMaxWidth(0.92f)
+            .animateContentSize()
+            .clip(RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(Spacing.md)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-            Spacer(Modifier.width(Spacing.xs))
             Text(
-                "健康顾问",
+                "顾问",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
@@ -620,15 +633,6 @@ private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
         if (a.sources.isNotEmpty() && !a.live) {
             Spacer(Modifier.height(Spacing.sm))
             SourceList(a.sources)
-        }
-        // 每条回答都带上来源与免责，避免往下翻时看不到顶部说明
-        if (!a.live && a.content.isNotBlank()) {
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                "AI 生成 · 仅供参考，不替代专业诊疗",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

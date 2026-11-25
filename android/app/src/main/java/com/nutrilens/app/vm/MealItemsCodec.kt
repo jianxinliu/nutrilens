@@ -80,6 +80,9 @@ internal object MealItemsCodec {
                 if (entry.nutritionNote.isNotBlank()) {
                     append(",\"nNote\":").append(quote(entry.nutritionNote))
                 }
+                if (entry.ingredients.isNotBlank()) {
+                    append(",\"ingredients\":").append(quote(entry.ingredients))
+                }
                 append("}")
             }
         }
@@ -128,6 +131,7 @@ internal object MealItemsCodec {
                 runCatching { NutritionSource.valueOf(s) }.getOrNull()
             }
             val nNote = (m["nNote"] as? String)?.trim().orEmpty()
+            val ingredients = (m["ingredients"] as? String)?.trim().orEmpty()
             MealFoodEntry(
                 name = name,
                 category = category,
@@ -139,7 +143,8 @@ internal object MealItemsCodec {
                 kcalMin = kcalMin,
                 kcalMax = kcalMax,
                 nutritionSource = source,
-                nutritionNote = nNote
+                nutritionNote = nNote,
+                ingredients = ingredients
             )
         }
         val review = (root?.get("review") as? String)?.trim().orEmpty()

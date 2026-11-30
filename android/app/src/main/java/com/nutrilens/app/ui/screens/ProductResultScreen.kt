@@ -229,9 +229,10 @@ private fun KeyFactsCard(
         Spacer(Modifier.height(Spacing.sm))
         if (nutrition != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-                MacroValue("能量", (nutrition.per100["energy"] ?: 0.0).toInt().toString(), "kJ", Modifier.weight(1f))
-                MacroValue("钠", (nutrition.per100["sodium"] ?: 0.0).toInt().toString(), "mg", Modifier.weight(1f))
-                MacroValue("糖", trim(nutrition.per100["sugar"] ?: 0.0), "g", Modifier.weight(1f))
+                // 没标就显示「—」，不要用 0 冒充：糖未标注和「含糖 0 g」是两件事。
+                MacroValue("能量", nutrition.per100["energy"]?.let { it.toInt().toString() } ?: "—", "kJ", Modifier.weight(1f))
+                MacroValue("钠", nutrition.per100["sodium"]?.let { it.toInt().toString() } ?: "—", "mg", Modifier.weight(1f))
+                MacroValue("糖", nutrition.per100["sugar"]?.let { trim(it) } ?: "—", "g", Modifier.weight(1f))
             }
             val warn = nutrition.warnings.take(2)
             if (warn.isNotEmpty()) {

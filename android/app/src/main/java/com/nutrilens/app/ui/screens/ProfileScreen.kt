@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
@@ -61,6 +62,7 @@ fun ProfileScreen(
     themeMode: String,
     fontSize: String,
     onOpenMemory: () -> Unit,
+    onOpenBodyMetrics: () -> Unit = {},
     onSetMemoryEnabled: (Boolean) -> Unit,
     onMarkConsentAsked: () -> Unit,
     onOpenAiSettings: () -> Unit,
@@ -138,6 +140,18 @@ fun ProfileScreen(
                         }
                     )
                 }
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+        AppCard(contentPadding = 0.dp) {
+            SettingRow(
+                title = "身体指标",
+                subtitle = "体重、腰围、血压、血糖、尿酸，自己记自己看",
+                icon = Icons.Filled.Favorite,
+                iconTint = MaterialTheme.colorScheme.primary,
+                iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                onClick = onOpenBodyMetrics
             )
         }
 

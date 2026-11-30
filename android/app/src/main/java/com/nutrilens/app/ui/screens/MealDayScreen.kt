@@ -98,6 +98,7 @@ import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.app.vm.MealCombos
 import com.nutrilens.app.vm.MealDayStats
+import com.nutrilens.app.vm.glycemicBurden
 import com.nutrilens.app.vm.MealItemsCodec
 import com.nutrilens.app.vm.MealJournalMeta
 import com.nutrilens.app.vm.resolvedNutrition
@@ -423,7 +424,7 @@ private fun DietStructureCard(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(
-                if (showDetail) "收起明细" else "餐盘与九项明细",
+                if (showDetail) "收起明细" else "餐盘与十项明细",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
@@ -544,6 +545,7 @@ private fun MealJournalTimelineCard(
             .getOrDefault(MealItemsCodec.Decoded(emptyList(), ""))
     }
     val nut = remember(meal) { meal.resolvedNutrition() }
+    val burden = remember(meal.itemsJson, meal.kcalMid) { meal.glycemicBurden() }
     val timeText = remember(meal.eatenAt) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(meal.eatenAt))
     }
@@ -684,6 +686,18 @@ private fun MealJournalTimelineCard(
                                 warm = false
                             )
                         }
+                    }
+                    // 单餐升糖负担：只在能对上 GI 表且碳水估得出时显示，不猜。
+                    burden.grade?.let { grade ->
+                        val label = when (grade) {
+                            com.nutrilens.engine.GlycemicGrade.LOW -> "升糖低"
+                            com.nutrilens.engine.GlycemicGrade.MEDIUM -> "升糖中"
+                            com.nutrilens.engine.GlycemicGrade.HIGH -> "升糖高"
+                        }
+                        MiniJournalTag(
+                            text = label,
+                            warm = grade == com.nutrilens.engine.GlycemicGrade.HIGH
+                        )
                     }
                     if (journal.context.isNotBlank()) {
                         MiniJournalTag(text = journal.context, warm = false)

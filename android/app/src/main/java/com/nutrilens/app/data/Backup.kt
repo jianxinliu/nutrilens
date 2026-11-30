@@ -58,9 +58,10 @@ object Backup {
         val water: Int = 0,
         val memories: Int = 0,
         val usage: Int = 0,
-        val customGi: Int = 0
+        val customGi: Int = 0,
+        val bodyMetrics: Int = 0
     ) {
-        val total: Int get() = history + meals + consults + water + memories + usage + customGi
+        val total: Int get() = history + meals + consults + water + memories + usage + customGi + bodyMetrics
     }
 
     /** 读取归档的结果：backup.json 原文 + 已解压到临时目录的图片。 */
@@ -114,6 +115,8 @@ object Backup {
         val customStandards: Int = 0,
         /** 恢复的 AI 补充升糖指数条数。 */
         val customGi: Int = 0,
+        /** 恢复的身体指标记录条数。 */
+        val bodyMetrics: Int = 0,
         /** 因内容已存在而跳过的识别记录条数。 */
         val skippedHistory: Int = 0,
         /** 因内容已存在而跳过的餐食条数。 */
@@ -136,6 +139,7 @@ object Backup {
         settings: SettingsRepository,
         customStandardDao: CustomStandardDao,
         customGlycemicDao: CustomGlycemicDao,
+        bodyMetricDao: BodyMetricDao,
         aiUsageDao: AiUsageDao,
         reviewStore: MealReviewStore,
         includeApiKey: Boolean,
@@ -313,6 +317,17 @@ object Backup {
                 put("createdAt", g.createdAt)
             })
         }
+        // 身体指标按 at 判断增量；血压的第二项存在 second。
+        val bodyArr = JSONArray()
+        bodyMetricDao.all().filter { it.at > since }.forEach { b ->
+            bodyArr.put(JSONObject().apply {
+                put("kind", b.kind)
+                put("value", b.value)
+                b.second?.let { put("second", it) }
+                put("at", b.at)
+                put("note", b.note)
+            })
+        }
         val root = JSONObject().apply {
             put("format", FORMAT)
             put("version", VERSION)
@@ -329,6 +344,7 @@ object Backup {
             put("settings", settingsObj)
             put("customStandards", standardArr)
             put("customGi", giArr)
+            put("bodyMetrics", bodyArr)
         }
 
         return ExportData(
@@ -341,7 +357,8 @@ object Backup {
                 water = water.size,
                 memories = memories.size,
                 usage = usage.size,
-                customGi = giArr.length()
+                customGi = giArr.length(),
+                bodyMetrics = bodyArr.length()
             )
         )
     }
@@ -423,6 +440,7 @@ object Backup {
         settings: SettingsRepository,
         customStandardDao: CustomStandardDao,
         customGlycemicDao: CustomGlycemicDao,
+        bodyMetricDao: BodyMetricDao,
         aiUsageDao: AiUsageDao,
         reviewStore: MealReviewStore
     ): Stats {
@@ -439,6 +457,7 @@ object Backup {
                 settings = settings,
                 customStandardDao = customStandardDao,
                 customGlycemicDao = customGlycemicDao,
+                bodyMetricDao = bodyMetricDao,
                 aiUsageDao = aiUsageDao,
                 reviewStore = reviewStore
             )
@@ -458,6 +477,7 @@ object Backup {
         settings: SettingsRepository,
         customStandardDao: CustomStandardDao,
         customGlycemicDao: CustomGlycemicDao,
+        bodyMetricDao: BodyMetricDao,
         aiUsageDao: AiUsageDao,
         reviewStore: MealReviewStore
     ): Stats {
@@ -819,6 +839,27 @@ object Backup {
                 giCount++
             }
         }
+        var bodyCount = 0
+        obj.optJSONArray("bodyMetrics")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val kind = com.nutrilens.engine.BodyMetricKind.fromKey(o.optString("kind")) ?: continue
+                val value = o.optDouble("value", 0.0)
+                if (!value.isFinite() || value <= 0.0) continue
+                val second = if (o.has("second")) o.optDouble("second", 0.0).takeIf { it.isFinite() && it > 0.0 } else null
+                if (kind == com.nutrilens.engine.BodyMetricKind.BLOOD_PRESSURE && second == null) continue
+                bodyMetricDao.insert(
+                    BodyMetricEntity(
+                        kind = kind.key,
+                        value = value,
+                        second = second,
+                        at = o.optLong("at", System.currentTimeMillis()),
+                        note = o.optString("note")
+                    )
+                )
+                bodyCount++
+            }
+        }
         return Stats(
             history = historyCount,
             memories = memoryCount,
@@ -828,6 +869,7 @@ object Backup {
             water = waterCount,
             customStandards = standardCount,
             customGi = giCount,
+            bodyMetrics = bodyCount,
             usage = usageCount,
             skippedHistory = skippedHistory,
             skippedMeals = skippedMeals,

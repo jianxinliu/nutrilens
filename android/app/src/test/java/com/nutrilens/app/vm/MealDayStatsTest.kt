@@ -83,6 +83,36 @@ class MealDayStatsTest {
     }
 
     @Test
+    fun glycemicBurdenUsesMealCarbs() {
+        val meal = MealEntity(
+            id = 1,
+            eatenAt = 1,
+            mealType = "午餐",
+            itemsJson = MealItemsCodec.encode(listOf(MealFoodEntry("米饭", "主食")), ""),
+            kcalMid = 500.0,
+            carbG = 80.0,
+            source = "ai",
+            createdAt = 1
+        )
+        val burden = meal.glycemicBurden()
+        assertEquals(com.nutrilens.engine.GlycemicGrade.HIGH, burden.grade)
+        assertTrue(burden.detail.contains("升糖负担高"))
+    }
+
+    @Test
+    fun glycemicBurdenIsNullWithoutCarbs() {
+        val meal = MealEntity(
+            id = 2,
+            eatenAt = 2,
+            mealType = "午餐",
+            itemsJson = MealItemsCodec.encode(listOf(MealFoodEntry("米饭", "主食")), ""),
+            source = "ai",
+            createdAt = 2
+        )
+        assertEquals(null, meal.glycemicBurden().grade)
+    }
+
+    @Test
     fun cookingReachesOilSaltDimension() {
         val meals = listOf(
             meal(1, "午餐", listOf(MealFoodEntry("红烧肉", "蛋白质", cooking = "braised")))

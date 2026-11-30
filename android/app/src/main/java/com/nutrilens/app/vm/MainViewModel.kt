@@ -79,7 +79,7 @@ enum class Screen {
     HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
     SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
-    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, GLYCEMIC, MEAL_WEEK, DIET_SCHOOL
+    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, GLYCEMIC, MEAL_WEEK, DIET_SCHOOL, BODY_METRIC
 }
 
 /**
@@ -426,6 +426,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val waterDao = application.waterDao
     private val customStandardDao = application.customStandardDao
     private val customGlycemicDao = application.customGlycemicDao
+    private val bodyMetricDao = application.bodyMetricDao
     private val consultMutex = kotlinx.coroutines.sync.Mutex()
     // 由 IO 线程的持久化协程写入，主线程读取，加 @Volatile 保证可见性
     @Volatile
@@ -451,6 +452,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _glycemicLookupHint = MutableStateFlow<String?>(null)
     val glycemicLookupHint: StateFlow<String?> = _glycemicLookupHint.asStateFlow()
     /** 本地补充条目变化后递增，驱动查询页 remember 刷新。 */
+    private val _bodyMetrics = MutableStateFlow<List<com.nutrilens.app.data.BodyMetricEntity>>(emptyList())
+    val bodyMetrics: StateFlow<List<com.nutrilens.app.data.BodyMetricEntity>> = _bodyMetrics
+
     private val _glycemicExtrasVersion = MutableStateFlow(0)
     val glycemicExtrasVersion: StateFlow<Int> = _glycemicExtrasVersion.asStateFlow()
     private var lastGlycemicLookupQuery: String? = null
@@ -469,6 +473,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 com.nutrilens.engine.GlycemicIndex.setExtras(rows.map { it.toFood() })
                 _glycemicExtrasVersion.value = _glycemicExtrasVersion.value + 1
             }
+        }
+        viewModelScope.launch {
+            bodyMetricDao.observeAll().collect { rows -> _bodyMetrics.value = rows }
         }
     }
 
@@ -911,7 +918,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, aiUsageDao,
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, bodyMetricDao, aiUsageDao,
                     mealReviewStore, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
@@ -946,7 +953,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, aiUsageDao,
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, bodyMetricDao, aiUsageDao,
                     mealReviewStore, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
@@ -1004,7 +1011,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("无法读取所选文件")
                 val st = input.use {
                     com.nutrilens.app.data.Backup.import(
-                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, aiUsageDao,
+                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, bodyMetricDao, aiUsageDao,
                         mealReviewStore
                     )
                 }
@@ -1014,6 +1021,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
                     if (st.customStandards > 0) append("、自定义标准 ${st.customStandards} 条")
                     if (st.customGi > 0) append("、食物升糖指数 ${st.customGi} 条")
+                    if (st.bodyMetrics > 0) append("、身体指标 ${st.bodyMetrics} 条")
                     if (st.usage > 0) append("、AI 用量 ${st.usage} 条")
                     // 设置与偏好一并恢复；API Key 是否带过来取决于导出时有没有勾选
                     append("；设置与本地偏好已按备份恢复")
@@ -1200,7 +1208,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 用本地规则把记忆和当前结果对照，生成提醒。 */
-    private suspend fun computeMemoryAlerts(analysis: AnalysisResult? = null, ingredientText: String? = null) {
+    private suspend fun computeMemoryAlerts(
+        analysis: AnalysisResult? = null,
+        ingredientText: String? = null,
+        foodName: String? = null
+    ) {
         val enabled = memoryEnabled.value
         if (!enabled) {
             _memoryAlerts.value = emptyList()
@@ -1230,7 +1242,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> emptyList()
             }
         }
-        _memoryAlerts.value = list
+        // 药物—食物：记忆里提到在吃的药，与当前食物的已知相互影响，只提示去问医生/药师。
+        val foodText = listOfNotNull(foodName, ingredientText).joinToString(" ").trim()
+        val drug = if (foodText.isNotEmpty()) {
+            withContext(Dispatchers.Default) {
+                com.nutrilens.engine.DrugFoodRules.alerts(
+                    memoryText = entries.joinToString("；") { it.content },
+                    foodText = foodText
+                )
+            }
+        } else {
+            emptyList()
+        }
+        _memoryAlerts.value = list + drug.map { MemoryAlert("warn", it.title, it.detail) }
     }
 
     init {
@@ -2180,6 +2204,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 从扫描结果点进食品标准百科时要直接展开的标准号；首页进入为 null。 */
     val standardCode: StateFlow<String?> = _standardCode
 
+    fun openBodyMetrics() { goTo(Screen.BODY_METRIC) { it.copy(error = null) } }
+
+    /** 新增一条指标记录；血压的第二项是舒张压。数值不合法时静默丢弃，不写脏数据。 */
+    fun addBodyMetric(kind: String, value: Double, second: Double?, at: Long, note: String = "") {
+        val k = com.nutrilens.engine.BodyMetricKind.fromKey(kind) ?: return
+        if (!value.isFinite() || value <= 0.0) return
+        if (k == com.nutrilens.engine.BodyMetricKind.BLOOD_PRESSURE && (second == null || !second.isFinite() || second <= 0.0)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                bodyMetricDao.insert(
+                    com.nutrilens.app.data.BodyMetricEntity(
+                        kind = k.key, value = value, second = second, at = at, note = note.trim()
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteBodyMetric(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { bodyMetricDao.deleteById(id) } }
+    }
+
     fun openGlycemicIndex() {
         goTo(Screen.GLYCEMIC) { it.copy(error = null) }
     }
@@ -3081,7 +3127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _productReview.value = null
                 _productReviewError.value = null
                 currentProductHistoryId = persistProduct(record, nutrition, ingredients, imagePath, TrustOrigin.AI_VISION)
-                computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
+                computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null }, foodName = record.product.name.ifBlank { null })
                 goTo(Screen.PRODUCT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 reviewProduct()
             }.onFailure { t ->
@@ -3135,7 +3181,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     currentProductHistoryId = persistProduct(
                         record, nutrition, ingredients, imagePath = null, origin = TrustOrigin.BARCODE
                     )
-                    computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null })
+                    computeMemoryAlerts(analysis = nutrition, ingredientText = record.ingredientsRaw.ifBlank { null }, foodName = record.product.name.ifBlank { null })
                     barcodeLookupInFlight = null
                     goTo(Screen.PRODUCT_RESULT) {
                         it.copy(

@@ -326,6 +326,19 @@ fun DailyNutritionDashboard(
                 modifier = Modifier.weight(1f)
             )
         }
+        // 纤维不做成第四块色块（会把一行挤坏），只用一行小字补足「达标没有」。
+        // 个人目标还没算出来时按膳食指南的每日 25 g 兜底，避免这一行时有时无。
+        run {
+            Spacer(Modifier.height(Spacing.sm))
+            val fiberTarget = target?.fiberGrams?.takeIf { it > 0 } ?: 25.0
+            val fiber = consumed.fiber
+            val fiberOk = fiber >= fiberTarget * 0.8
+            Text(
+                "纤维 ${fiber.roundToInt()} / ${fiberTarget.roundToInt()} g" + if (fiberOk) " · 够了" else " · 还差 ${(fiberTarget - fiber).coerceAtLeast(0.0).roundToInt()} g",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (fiberOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.extraColors.warmAccent
+            )
+        }
     }
 }
 

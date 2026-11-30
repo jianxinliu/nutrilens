@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.ProductInfo
+import com.nutrilens.app.ui.MemoryAlertCard
+import com.nutrilens.app.vm.MemoryAlert
 import com.nutrilens.app.ui.ScanImagePreview
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
@@ -37,6 +39,7 @@ import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SecondaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.StatusBadge
+import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.components.severityTone
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
@@ -45,6 +48,8 @@ import com.nutrilens.engine.BuyGuide
 import com.nutrilens.engine.BuyGuideLibrary
 import com.nutrilens.engine.FoodStandardLibrary
 import com.nutrilens.engine.IngredientAnalysis
+import com.nutrilens.engine.NutritionLabelFocus
+import com.nutrilens.engine.ProcessingLevel
 
 /**
  * 识别结果页：先结论，再关键事实，再品类怎么选；细节默认收起。
@@ -68,13 +73,21 @@ fun ProductResultScreen(
     onOpenAdditive: (String) -> Unit = {},
     onLogAsMeal: (() -> Unit)? = null,
     // 数据来源说明由调用方给出（看图识别、条码库等）；没给就只说页面本身在做什么
-    sourceLabel: String = ""
+    sourceLabel: String = "",
+    memoryAlerts: List<MemoryAlert> = emptyList()
 ) {
     val standards = remember(product.standardCode) { FoodStandardLibrary.matchLabel(product.standardCode) }
     val buyGuide = remember(product.name, product.standardCode) {
         BuyGuideLibrary.match(product.name, product.standardCode)
     }
     var showDetails by remember { mutableStateOf(false) }
+    val label2027 = remember(nutrition?.per100) {
+        nutrition?.takeIf { it.ok }?.per100?.takeIf { it.isNotEmpty() }?.let { NutritionLabelFocus.assess(it) }
+    }
+    val processing = remember(ingredients?.rawText) {
+        ingredients?.takeIf { it.ok && it.rawText.isNotBlank() }
+            ?.let { ProcessingLevel.assess(it.rawText, it.additives.map { a -> a.name }) }
+    }
 
     Column(
         Modifier
@@ -112,6 +125,20 @@ fun ProductResultScreen(
         // 2. 关键事实（少而硬）
         KeyFactsCard(nutrition = nutrition, ingredients = ingredients, onOpenAdditive = onOpenAdditive)
         Spacer(Modifier.height(Spacing.md))
+
+        // 2.1 糖与饱和脂肪、加工程度：解释「标签上有什么、算什么档」，不改结论口径
+        if (label2027 != null) {
+            SugarFatCard(label2027)
+            Spacer(Modifier.height(Spacing.md))
+        }
+        if (processing != null) {
+            ProcessingCard(processing)
+            Spacer(Modifier.height(Spacing.md))
+        }
+        if (memoryAlerts.isNotEmpty()) {
+            MemoryAlertCard(memoryAlerts)
+            Spacer(Modifier.height(Spacing.md))
+        }
 
         // 3. 品类怎么选（匹配到才显示）
         if (buyGuide != null) {
@@ -376,3 +403,94 @@ private fun MacroValue(label: String, value: String, unit: String, modifier: Mod
 }
 
 private fun trim(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.1f", v)
+
+/**
+ * 糖与饱和脂肪：只说明「标没标、算什么档」，不改变上面的结论。
+ */
+@Composable
+private fun SugarFatCard(report: NutritionLabelFocus.Report) {
+    AppCard {
+        Text(
+            "糖与饱和脂肪",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        if (report.missing.isEmpty()) {
+            Text(
+                "能量、蛋白质、脂肪、饱和脂肪、碳水、糖、钠都标了。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                "标签上没标：${report.missing.joinToString("、")}。很多包装目前只标能量和四大项，看不到不代表不合格。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        val sugar = report.sugarPer100
+        val satFat = report.saturatedFatPer100
+        if (sugar != null) {
+            Text(
+                "糖 ${sugar.trimZero()} g/100g · ${report.sugarLevel}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        if (satFat != null) {
+            Text(
+                "饱和脂肪 ${satFat.trimZero()} g/100g · ${report.saturatedFatLevel}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            "以上只是标签数值的分档参考，不是「合格/不合格」判断。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** 加工程度（NOVA）：只看配料与添加剂，说明「配方有多工业化」，不等于有害。 */
+@Composable
+private fun ProcessingCard(finding: ProcessingLevel.Finding) {
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "加工程度",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            StatusBadge(
+                text = finding.group.label,
+                tone = when (finding.group) {
+                    com.nutrilens.engine.NovaGroup.FOUR -> StatusTone.WARNING
+                    com.nutrilens.engine.NovaGroup.THREE -> StatusTone.NEUTRAL
+                    else -> StatusTone.SUCCESS
+                }
+            )
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        if (finding.markers.isNotEmpty()) {
+            Text(
+                "配方里出现了：${finding.markers.take(3).joinToString("、")}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(Spacing.xs))
+        }
+        Text(
+            finding.detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun Double.trimZero(): String =
+    if (this == toLong().toDouble()) toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", this)

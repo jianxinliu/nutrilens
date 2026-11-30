@@ -8,6 +8,7 @@ import com.nutrilens.engine.DietMeal
 import com.nutrilens.engine.DietQuality
 import com.nutrilens.engine.FoodNutrition
 import com.nutrilens.engine.FoodTag
+import com.nutrilens.engine.GlycemicRules
 import com.nutrilens.engine.MealCompanionRecord
 import com.nutrilens.engine.SpecialGroup
 
@@ -40,6 +41,13 @@ internal fun MealEntity.resolvedNutrition(): FoodNutrition? {
     if (itemNuts.isEmpty()) return null
     return itemNuts.fold(FoodNutrition.ZERO) { a, b -> a + b }
 }
+
+/**
+ * 单餐升糖负担：用这一餐的食物对 GI 表，再乘上估算碳水。
+ * 只给低/中/高三档，碳水估不出来时返回 null 档，不猜。
+ */
+internal fun MealEntity.glycemicBurden(): GlycemicRules.MealBurden =
+    GlycemicRules.mealBurden(toDietMeal().foods, resolvedNutrition()?.carbs)
 
 /** 转为陪伴引擎记录（带场景、饱腹感、餐后体感与营养）。 */
 internal fun MealEntity.toCompanionRecord(dateKey: String): MealCompanionRecord {

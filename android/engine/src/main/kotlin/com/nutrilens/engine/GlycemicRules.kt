@@ -112,4 +112,41 @@ object GlycemicRules {
         CookingMethod.fromKey(it.food.cooking) == CookingMethod.DEEP_FRIED ||
             CookingMethod.fromKey(it.food.cooking) == CookingMethod.BRAISED
     }
+
+    // ---- 单餐升糖负担（定性血糖负荷） ----
+
+    /**
+     * 单餐负担：GI 说明「升多快」，这一餐吃进去的碳水说明「升多少」。
+     * 用 GI × 可利用碳水 ÷ 100 得到血糖负荷的量级，只映射成低/中/高三档，不显示精确数字。
+     * 碳水缺失或对不上 GI 表时返回 [GlycemicGrade] 为 null 的结果，不猜。
+     */
+    data class MealBurden(val grade: GlycemicGrade?, val detail: String)
+
+    fun mealBurden(foods: List<DietFood>, carbsG: Double?): MealBurden {
+        if (foods.isEmpty()) return MealBurden(null, "这一餐没有记录食物。")
+        val carbs = carbsG?.takeIf { it.isFinite() && it > 0.0 }
+            ?: return MealBurden(null, "这一餐的碳水还估不出来，暂时无法判断负担。")
+        val refs = foods.mapNotNull { f ->
+            GlycemicIndex.find(f.name)?.let { it to (FoodTagger.tags(f.name, f.category) + f.tagHints) }
+        }.distinctBy { it.first.id }
+        if (refs.isEmpty()) return MealBurden(null, "这一餐的食物不在 GI 参考表里，换一种说法或补查后再看。")
+
+        val avgGi = refs.map { it.first.gi }.average()
+        val load = avgGi * carbs / 100.0
+        val grade = when {
+            load <= 10.0 -> GlycemicGrade.LOW
+            load <= 19.0 -> GlycemicGrade.MEDIUM
+            else -> GlycemicGrade.HIGH
+        }
+        val band = when (grade) {
+            GlycemicGrade.LOW -> "低"
+            GlycemicGrade.MEDIUM -> "中"
+            GlycemicGrade.HIGH -> "高"
+        }
+        val tail = if (grade == GlycemicGrade.HIGH) "；主食减半或换一部分粗粮会更稳" else ""
+        return MealBurden(
+            grade,
+            "按碳水约 ${carbs.toInt()} g、参考 GI ${avgGi.toInt()} 估算，这一餐升糖负担$band$tail。"
+        )
+    }
 }

@@ -59,6 +59,7 @@ import com.nutrilens.app.ui.screens.AiAdvisorScreen
 import com.nutrilens.app.ui.screens.AiSettingsScreen
 import com.nutrilens.app.ui.screens.AppearanceScreen
 import com.nutrilens.app.ui.screens.HistoryScreen
+import com.nutrilens.app.ui.screens.BodyMetricScreen
 import com.nutrilens.app.ui.screens.GlycemicIndexScreen
 import com.nutrilens.app.ui.screens.HomeScreen
 import com.nutrilens.app.ui.screens.IngredientResultScreen
@@ -173,6 +174,7 @@ fun AppRoot(vm: MainViewModel) {
     val memoryEnabled by vm.memoryEnabled.collectAsStateWithLifecycle()
     val memoryConsentAsked by vm.memoryConsentAsked.collectAsStateWithLifecycle()
     val memoryAlerts by vm.memoryAlerts.collectAsStateWithLifecycle()
+    val bodyMetrics by vm.bodyMetrics.collectAsStateWithLifecycle()
     val pendingMemories by vm.pendingMemories.collectAsStateWithLifecycle()
     val toolConfirm by vm.toolConfirm.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -336,6 +338,7 @@ fun AppRoot(vm: MainViewModel) {
                     themeMode = themeMode,
                     fontSize = fontSize,
                     onOpenMemory = { vm.navigate(Screen.MEMORY) },
+                    onOpenBodyMetrics = { vm.openBodyMetrics() },
                     onSetMemoryEnabled = vm::setMemoryEnabled,
                     onMarkConsentAsked = vm::markMemoryConsentAsked,
                     onOpenAiSettings = { vm.navigate(Screen.AI_SETTINGS) },
@@ -408,7 +411,8 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenStandard = { code -> vm.openFoodStandards(code) },
                     onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
                     onLogAsMeal = vm::logScannedProductAsMeal,
-                    sourceLabel = productSourceLabel
+                    sourceLabel = productSourceLabel,
+                    memoryAlerts = memoryAlerts
                 )
                 Screen.INGREDIENT_RESULT -> IngredientResultScreen(
                     analysis = ingredientResult,
@@ -428,6 +432,12 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.ADDITIVES -> AdditiveLibraryScreen(
                     onBack = { vm.back() },
                     initialQuery = additiveQuery
+                )
+                Screen.BODY_METRIC -> BodyMetricScreen(
+                    records = bodyMetrics,
+                    onAdd = { kind, value, second, at, note -> vm.addBodyMetric(kind, value, second, at, note) },
+                    onDelete = { vm.deleteBodyMetric(it) },
+                    onBack = { vm.back() }
                 )
                 Screen.GLYCEMIC -> GlycemicIndexScreen(
                     onBack = { vm.back() },

@@ -15,7 +15,8 @@ object AiParams {
         AiPurpose.RECOGNIZE_MEAL,
         AiPurpose.RECOGNIZE_PRODUCT,
         AiPurpose.LOOKUP_FOOD,
-        AiPurpose.LOOKUP_STANDARD
+        AiPurpose.LOOKUP_STANDARD,
+        AiPurpose.LOOKUP_GI
     )
 
     /** 写作类但要求克制、不编造，温度压低。 */

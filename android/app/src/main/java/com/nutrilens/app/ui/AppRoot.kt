@@ -59,6 +59,7 @@ import com.nutrilens.app.ui.screens.AiAdvisorScreen
 import com.nutrilens.app.ui.screens.AiSettingsScreen
 import com.nutrilens.app.ui.screens.AppearanceScreen
 import com.nutrilens.app.ui.screens.HistoryScreen
+import com.nutrilens.app.ui.screens.GlycemicIndexScreen
 import com.nutrilens.app.ui.screens.HomeScreen
 import com.nutrilens.app.ui.screens.IngredientResultScreen
 import com.nutrilens.app.ui.screens.ManualEntryScreen
@@ -100,6 +101,9 @@ fun AppRoot(vm: MainViewModel) {
     val standardLookupLoading by vm.standardLookupLoading.collectAsStateWithLifecycle()
     val standardLookupHint by vm.standardLookupHint.collectAsStateWithLifecycle()
     val standardExtrasVersion by vm.standardExtrasVersion.collectAsStateWithLifecycle()
+    val glycemicExtrasVersion by vm.glycemicExtrasVersion.collectAsStateWithLifecycle()
+    val glycemicLookupLoading by vm.glycemicLookupLoading.collectAsStateWithLifecycle()
+    val glycemicLookupHint by vm.glycemicLookupHint.collectAsStateWithLifecycle()
     val productInfo by vm.productInfo.collectAsStateWithLifecycle()
     val productNutrition by vm.productNutrition.collectAsStateWithLifecycle()
     val productIngredients by vm.productIngredients.collectAsStateWithLifecycle()
@@ -305,6 +309,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenHistory = { vm.navigate(Screen.HISTORY) },
                     onOpenAdditives = { vm.openAdditiveLibrary() },
                     onOpenStandards = { vm.openFoodStandards() },
+                    onOpenGlycemic = { vm.openGlycemicIndex() },
                     onOpenRecord = vm::openHistory,
                     onLogRecordAsMeal = vm::logHistoryAsMeal,
                     mealsToday = mealsToday,
@@ -423,6 +428,13 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.ADDITIVES -> AdditiveLibraryScreen(
                     onBack = { vm.back() },
                     initialQuery = additiveQuery
+                )
+                Screen.GLYCEMIC -> GlycemicIndexScreen(
+                    onBack = { vm.back() },
+                    extrasVersion = glycemicExtrasVersion,
+                    lookupLoading = glycemicLookupLoading,
+                    lookupHint = glycemicLookupHint,
+                    onLookupMissing = { vm.lookupMissingGlycemic(it) }
                 )
                 Screen.FOOD_STANDARDS -> FoodStandardScreen(
                     onBack = { vm.back() },

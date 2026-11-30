@@ -57,9 +57,10 @@ object Backup {
         val consults: Int = 0,
         val water: Int = 0,
         val memories: Int = 0,
-        val usage: Int = 0
+        val usage: Int = 0,
+        val customGi: Int = 0
     ) {
-        val total: Int get() = history + meals + consults + water + memories + usage
+        val total: Int get() = history + meals + consults + water + memories + usage + customGi
     }
 
     /** 读取归档的结果：backup.json 原文 + 已解压到临时目录的图片。 */
@@ -111,6 +112,8 @@ object Backup {
         val water: Int = 0,
         /** 恢复的自定义食品标准条数。 */
         val customStandards: Int = 0,
+        /** 恢复的 AI 补充升糖指数条数。 */
+        val customGi: Int = 0,
         /** 因内容已存在而跳过的识别记录条数。 */
         val skippedHistory: Int = 0,
         /** 因内容已存在而跳过的餐食条数。 */
@@ -132,6 +135,7 @@ object Backup {
         waterDao: WaterDao,
         settings: SettingsRepository,
         customStandardDao: CustomStandardDao,
+        customGlycemicDao: CustomGlycemicDao,
         aiUsageDao: AiUsageDao,
         reviewStore: MealReviewStore,
         includeApiKey: Boolean,
@@ -297,6 +301,18 @@ object Backup {
                     put("text", r.text)
                 })
             }
+        val giArr = JSONArray()
+        customGlycemicDao.all().filter { it.createdAt > since }.forEach { g ->
+            giArr.put(JSONObject().apply {
+                put("id", g.id)
+                put("name", g.name)
+                put("category", g.category)
+                put("gi", g.gi)
+                put("note", g.note)
+                put("source", g.source)
+                put("createdAt", g.createdAt)
+            })
+        }
         val root = JSONObject().apply {
             put("format", FORMAT)
             put("version", VERSION)
@@ -312,6 +328,7 @@ object Backup {
             put("reviews", reviewArr)
             put("settings", settingsObj)
             put("customStandards", standardArr)
+            put("customGi", giArr)
         }
 
         return ExportData(
@@ -323,7 +340,8 @@ object Backup {
                 consults = consults.size,
                 water = water.size,
                 memories = memories.size,
-                usage = usage.size
+                usage = usage.size,
+                customGi = giArr.length()
             )
         )
     }
@@ -404,6 +422,7 @@ object Backup {
         waterDao: WaterDao,
         settings: SettingsRepository,
         customStandardDao: CustomStandardDao,
+        customGlycemicDao: CustomGlycemicDao,
         aiUsageDao: AiUsageDao,
         reviewStore: MealReviewStore
     ): Stats {
@@ -419,6 +438,7 @@ object Backup {
                 waterDao = waterDao,
                 settings = settings,
                 customStandardDao = customStandardDao,
+                customGlycemicDao = customGlycemicDao,
                 aiUsageDao = aiUsageDao,
                 reviewStore = reviewStore
             )
@@ -437,6 +457,7 @@ object Backup {
         waterDao: WaterDao,
         settings: SettingsRepository,
         customStandardDao: CustomStandardDao,
+        customGlycemicDao: CustomGlycemicDao,
         aiUsageDao: AiUsageDao,
         reviewStore: MealReviewStore
     ): Stats {
@@ -776,6 +797,28 @@ object Backup {
                 standardCount++
             }
         }
+        var giCount = 0
+        obj.optJSONArray("customGi")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val name = o.optString("name").takeIf { it.isNotBlank() } ?: continue
+                val gi = o.optDouble("gi", 0.0)
+                if (gi <= 0.0 || gi > 110.0) continue
+                customGlycemicDao.insert(
+                    CustomGlycemicEntity(
+                        id = id,
+                        name = name,
+                        category = o.optString("category", "其他"),
+                        gi = gi,
+                        note = o.optString("note"),
+                        source = o.optString("source"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+                giCount++
+            }
+        }
         return Stats(
             history = historyCount,
             memories = memoryCount,
@@ -784,6 +827,7 @@ object Backup {
             consults = consultCount,
             water = waterCount,
             customStandards = standardCount,
+            customGi = giCount,
             usage = usageCount,
             skippedHistory = skippedHistory,
             skippedMeals = skippedMeals,

@@ -202,9 +202,9 @@ class DietQualityTest {
     }
 
     @Test
-    fun `report has nine dimensions and summary reflects warnings`() {
+    fun `report has ten dimensions and summary reflects warnings`() {
         val r = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "奶茶" to "零食甜点")))
-        assertEquals(9, r.dimensions.size)
+        assertEquals(10, r.dimensions.size)
         assertTrue(r.hasWarn)
         assertTrue(r.summary.contains("种食物"))
         assertFalse(r.summary.isBlank())
@@ -291,6 +291,38 @@ class DietQualityTest {
             )
         )
         assertEquals(DietStatus.WARN, dim(DietQuality.analyzeDay(listOf(withPickled)), DietQuality.ID_OIL_SALT).status)
+    }
+
+    // ---- 升糖倾向 ----
+
+    @Test
+    fun `glycemic dimension warns when two high GI staples in one day`() {
+        val r = report(listOf(meal("午餐", "大米饭" to "主食", "馒头" to "主食")))
+        val g = dim(r, DietQuality.ID_GLYCEMIC)
+        assertEquals(DietStatus.WARN, g.status)
+        assertTrue(g.detail.contains("GI"))
+        // 位置紧跟添加糖之后、规律进餐之前，界面按此顺序展示
+        assertEquals(7, r.dimensions.indexOfFirst { it.id == DietQuality.ID_GLYCEMIC })
+    }
+
+    @Test
+    fun `glycemic dimension is good when matched foods are all low GI`() {
+        val g = dim(report(listOf(meal("早餐", "苹果" to "水果", "牛奶" to "奶类"))), DietQuality.ID_GLYCEMIC)
+        assertEquals(DietStatus.GOOD, g.status)
+        assertTrue(g.detail.contains("低 GI"))
+    }
+
+    @Test
+    fun `same meal protein buffers high GI staple into info`() {
+        val g = dim(report(listOf(meal("午餐", "米饭" to "主食", "牛奶" to "奶类"))), DietQuality.ID_GLYCEMIC)
+        assertEquals(DietStatus.INFO, g.status)
+        assertTrue(g.detail.contains("同餐"))
+    }
+
+    @Test
+    fun `braised cooking alone counts toward oil salt`() {
+        val m = DietMeal("午餐", BASE, listOf(DietFood("红烧肉", "蛋白质", cooking = CookingMethod.BRAISED.key)))
+        assertEquals(DietStatus.INFO, dim(DietQuality.analyzeDay(listOf(m)), DietQuality.ID_OIL_SALT).status)
     }
 
     @Test

@@ -79,7 +79,7 @@ enum class Screen {
     HOME, HISTORY, MEAL, CONSULT, SETTINGS,
     // 二级 / 全屏页面
     SCAN, MEAL_SCAN, MEAL_CONFIRM, RESULT, MANUAL, ABOUT, AI, INGREDIENT_RESULT, ADDITIVES, USAGE, MEMORY,
-    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, MEAL_WEEK, DIET_SCHOOL
+    AI_SETTINGS, APPEARANCE, PRODUCT_RESULT, FOOD_STANDARDS, GLYCEMIC, MEAL_WEEK, DIET_SCHOOL
 }
 
 /**
@@ -425,6 +425,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val consultDao = application.consultDao
     private val waterDao = application.waterDao
     private val customStandardDao = application.customStandardDao
+    private val customGlycemicDao = application.customGlycemicDao
     private val consultMutex = kotlinx.coroutines.sync.Mutex()
     // 由 IO 线程的持久化协程写入，主线程读取，加 @Volatile 保证可见性
     @Volatile
@@ -444,12 +445,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val standardExtrasVersion: StateFlow<Int> = _standardExtrasVersion.asStateFlow()
     private var lastStandardLookupQuery: String? = null
 
+    /** 升糖指数页的 AI 补查：本地表查不到时联网核对，查到写入 custom_gi。 */
+    private val _glycemicLookupLoading = MutableStateFlow(false)
+    val glycemicLookupLoading: StateFlow<Boolean> = _glycemicLookupLoading.asStateFlow()
+    private val _glycemicLookupHint = MutableStateFlow<String?>(null)
+    val glycemicLookupHint: StateFlow<String?> = _glycemicLookupHint.asStateFlow()
+    /** 本地补充条目变化后递增，驱动查询页 remember 刷新。 */
+    private val _glycemicExtrasVersion = MutableStateFlow(0)
+    val glycemicExtrasVersion: StateFlow<Int> = _glycemicExtrasVersion.asStateFlow()
+    private var lastGlycemicLookupQuery: String? = null
+
     init {
         // AI 补充的标准（Room）并入本地标准库，供查询/解读/工具共用。
         viewModelScope.launch {
             customStandardDao.observeAll().collect { rows ->
                 com.nutrilens.engine.FoodStandardLibrary.setExtras(rows.map { it.toStandard() })
                 _standardExtrasVersion.value = _standardExtrasVersion.value + 1
+            }
+        }
+        // AI 补充的 GI 条目同样并入本地表，查询页与饮食页升糖维度共用。
+        viewModelScope.launch {
+            customGlycemicDao.observeAll().collect { rows ->
+                com.nutrilens.engine.GlycemicIndex.setExtras(rows.map { it.toFood() })
+                _glycemicExtrasVersion.value = _glycemicExtrasVersion.value + 1
             }
         }
     }
@@ -669,7 +687,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 eatenAt = meal.eatenAt,
                 foods = MealItemsCodec.decode(meal.itemsJson).foods
                     .filter { it.name.isNotBlank() }
-                    .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
+                    .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet(), it.cooking) }
             )
         }
         DietSchoolFit.analyzeDay(schoolId, dietMeals, WaterStats.totalMl(waters))
@@ -893,7 +911,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, aiUsageDao,
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, aiUsageDao,
                     mealReviewStore, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
@@ -928,7 +946,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = runCatching {
                 val since = if (incremental) settings.lastBackupAtFlow.first() else 0L
                 val data = com.nutrilens.app.data.Backup.collect(
-                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, aiUsageDao,
+                    historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, aiUsageDao,
                     mealReviewStore, includeApiKey, since
                 )
                 if (incremental && data.counts.total == 0) {
@@ -986,7 +1004,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("无法读取所选文件")
                 val st = input.use {
                     com.nutrilens.app.data.Backup.import(
-                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, aiUsageDao,
+                        application, it, historyDao, memoryDao, mealDao, consultDao, waterDao, settings, customStandardDao, customGlycemicDao, aiUsageDao,
                         mealReviewStore
                     )
                 }
@@ -995,6 +1013,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 buildString {
                     append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
                     if (st.customStandards > 0) append("、自定义标准 ${st.customStandards} 条")
+                    if (st.customGi > 0) append("、食物升糖指数 ${st.customGi} 条")
                     if (st.usage > 0) append("、AI 用量 ${st.usage} 条")
                     // 设置与偏好一并恢复；API Key 是否带过来取决于导出时有没有勾选
                     append("；设置与本地偏好已按备份恢复")
@@ -1468,6 +1487,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     append("食物种类 ").append(r.foodKinds).append(" 种（建议 12 种以上）")
                     val warn = r.dimensions.filter { it.status == com.nutrilens.engine.DietStatus.WARN }.map { it.title }
                     if (warn.isNotEmpty()) append("；需注意：").append(warn.joinToString("、"))
+                    // 升糖倾向不是「有没有吃」的问题，INFO 时也值得让模型知道具体食物与 GI，否则点评只能泛泛而谈
+                    r.dimensions.firstOrNull { it.id == com.nutrilens.engine.DietQuality.ID_GLYCEMIC }
+                        ?.takeIf { it.status != com.nutrilens.engine.DietStatus.GOOD }
+                        ?.let { append("；升糖倾向：").append(it.detail) }
                     if (r.special.isNotEmpty()) append("；特定人群关注：").append(r.special.joinToString("、") { it.title })
                 }
             },
@@ -2157,6 +2180,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 从扫描结果点进食品标准百科时要直接展开的标准号；首页进入为 null。 */
     val standardCode: StateFlow<String?> = _standardCode
 
+    fun openGlycemicIndex() {
+        goTo(Screen.GLYCEMIC) { it.copy(error = null) }
+    }
+
     fun openFoodStandards(code: String? = null) {
         _standardCode.value = code
         _standardLookupHint.value = null
@@ -2227,6 +2254,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _standardLookupHint.value = "查证失败：${t.message ?: "网络错误"}"
             } finally {
                 _standardLookupLoading.value = false
+            }
+        }
+    }
+
+    /** 升糖页查不到时：AI 联网核对 GI，成功后写入 custom_gi 并刷新本地表。 */
+    fun lookupMissingGlycemic(query: String) {
+        val q = query.trim()
+        if (q.length < 1) return
+        val hit = com.nutrilens.engine.GlycemicIndex.find(q)
+        if (hit != null) {
+            _glycemicLookupHint.value = "本地已有「${hit.name}」：GI ${com.nutrilens.engine.GlycemicIndex.formatGi(hit.gi)}"
+            return
+        }
+        if (_glycemicLookupLoading.value && lastGlycemicLookupQuery == q) return
+        lastGlycemicLookupQuery = q
+        _glycemicLookupLoading.value = true
+        _glycemicLookupHint.value = "正在联网查「$q」…"
+        viewModelScope.launch {
+            try {
+                val cfg = settings.aiSettingsFlow.first()
+                if (!cfg.isConfigured) {
+                    _glycemicLookupHint.value = "未配置 AI，无法自动补查"
+                    return@launch
+                }
+                val history = listOf(
+                    com.nutrilens.app.ai.AiMessage(role = "system", content = com.nutrilens.app.ai.GlycemicLookup.SYSTEM_PROMPT),
+                    com.nutrilens.app.ai.AiMessage(role = "user", content = com.nutrilens.app.ai.GlycemicLookup.userText(q))
+                )
+                val out = AiClient.converse(
+                    cfg.copy(webSearch = true, temperature = 0.0),
+                    history,
+                    com.nutrilens.app.ai.AiPurpose.LOOKUP_GI,
+                    null
+                ) {}.getOrElse { throw IllegalStateException(it.message ?: "查证失败") }
+                val text = out.messages.lastOrNull { it.role == "assistant" && it.toolCalls.isEmpty() }?.content.orEmpty()
+                val found = com.nutrilens.app.ai.GlycemicLookup.parse(text)
+                if (found == null) {
+                    _glycemicLookupHint.value = "没查到「$q」的可靠 GI 数据，可换个叫法或问咨询"
+                    return@launch
+                }
+                withContext(Dispatchers.IO) {
+                    customGlycemicDao.insert(
+                        com.nutrilens.app.data.CustomGlycemicEntity(
+                            id = com.nutrilens.app.data.CustomGlycemicEntity.normalizeName(found.name),
+                            name = found.name,
+                            category = found.category,
+                            gi = found.gi,
+                            note = found.note,
+                            source = found.source,
+                            createdAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+                _glycemicLookupHint.value = "已补充「${found.name}」：GI ${com.nutrilens.engine.GlycemicIndex.formatGi(found.gi)}，已写入本地"
+                showMessage("已写入本地 GI 表：${found.name}", AppMessageTone.SUCCESS)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _glycemicLookupHint.value = "查证失败：${t.message ?: "网络错误"}"
+            } finally {
+                _glycemicLookupLoading.value = false
             }
         }
     }

@@ -9,7 +9,9 @@ package com.nutrilens.engine
 data class DietFood(
     val name: String,
     val category: String,
-    val tagHints: Set<FoodTag> = emptySet()
+    val tagHints: Set<FoodTag> = emptySet(),
+    /** 做法 key（steamed/stir_fry/braised/fried），用于判断油盐与升糖；未知为 null。 */
+    val cooking: String? = null
 ) {
     init { require(name.isNotBlank()) { "food name must not be blank" } }
 }
@@ -40,7 +42,7 @@ data class DietDayReport(
     val foodKinds: Int,
     val foodKindTarget: Int,
     val dimensions: List<DietDimension>,
-    /** 命中特定人群时追加的关注点（与常规 9 个维度分开，便于界面单列）。 */
+    /** 命中特定人群时追加的关注点（与常规 10 个维度分开，便于界面单列）。 */
     val special: List<DietDimension> = emptyList(),
     /** 针对需注意维度给出的「今天怎么补」简短可执行建议（本地规则，不含数值）。 */
     val tips: List<String> = emptyList()
@@ -248,6 +250,7 @@ object DietQuality {
     const val ID_PROTEIN = "protein"
     const val ID_OIL_SALT = "oil_salt"
     const val ID_SUGAR = "sugar"
+    const val ID_GLYCEMIC = "glycemic"
     const val ID_REGULARITY = "regularity"
     const val ID_WATER = "water"
 
@@ -294,6 +297,8 @@ object DietQuality {
         dims += protein(facts.count(FoodTag.EGG, FoodTag.FISH, FoodTag.POULTRY, FoodTag.RED_MEAT, FoodTag.SOY), facts.any(FoodTag.PROCESSED_MEAT))
         dims += oilSalt(foods, facts)
         dims += sugar(facts.any(FoodTag.SUGARY_DRINK, FoodTag.DESSERT))
+        val glycemic = GlycemicRules.assess(meals)
+        dims += DietDimension(ID_GLYCEMIC, "升糖倾向", glycemic.status, glycemic.detail, glycemic.advice)
         dims += regularity(meals, now)
         dims += water(waterMl)
 
@@ -316,6 +321,7 @@ object DietQuality {
             ID_PROTEIN to "蛋白换成鱼、禽、蛋或豆制品，少选加工肉",
             ID_OIL_SALT to "下一餐清淡些，少油炸、少腌制",
             ID_SUGAR to "含糖饮料换成白水或无糖茶",
+            ID_GLYCEMIC to "主食掺点糙米、燕麦或杂豆，先吃菜和蛋白",
             ID_REGULARITY to "尽量按点吃三餐，别漏餐",
             ID_WATER to "记得补水，一天 1500 ml 左右"
         )
@@ -468,9 +474,13 @@ object DietQuality {
         foods.forEachIndexed { i, f ->
             val s = facts.tagSets[i]
             // 炸与腌各计 1；单次出现只提示，≥2 次才标「注意」，避免一顿煎炸或一份酱菜就整日告警。
-            when {
-                FoodTag.FRIED in s -> { score += 1; offenders += f.name }
-                FoodTag.PICKLED_SALTED in s -> { score += 1; offenders += f.name }
+            // 做法为红烧/油炸时同样计入：名称里没有「炸」或「腌」的红烧肉、干锅菜，油其实不少。
+            val method = CookingMethod.fromKey(f.cooking)
+            val oily = FoodTag.FRIED in s || method == CookingMethod.DEEP_FRIED || method == CookingMethod.BRAISED
+            val salty = FoodTag.PICKLED_SALTED in s
+            if (oily || salty) {
+                score += 1
+                offenders += f.name
             }
         }
         val status = when {

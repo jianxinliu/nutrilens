@@ -2,6 +2,7 @@ package com.nutrilens.app.vm
 
 import com.nutrilens.app.data.MealEntity
 import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.SpecialGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,17 +69,29 @@ class MealDayStatsTest {
     }
 
     @Test
-    fun reportHasNineCoreDimensionsAndFoodKinds() {
+    fun reportHasTenCoreDimensionsAndFoodKinds() {
         val meals = listOf(
             meal(1, "午餐", listOf(MealFoodEntry("米饭", "主食"), MealFoodEntry("青菜", "蔬菜"), MealFoodEntry("鸡蛋", "蛋白质")))
         )
 
         val report = MealDayStats.compute(meals).report
 
-        assertEquals(9, report.dimensions.size)
+        assertEquals(10, report.dimensions.size)
         assertEquals(3, report.foodKinds)
         assertEquals(DietQuality.FOOD_KIND_TARGET, report.foodKindTarget)
         assertTrue(report.special.isEmpty())
+    }
+
+    @Test
+    fun cookingReachesOilSaltDimension() {
+        val meals = listOf(
+            meal(1, "午餐", listOf(MealFoodEntry("红烧肉", "蛋白质", cooking = "braised")))
+        )
+
+        val oil = MealDayStats.compute(meals).report.dimensions.first { it.id == DietQuality.ID_OIL_SALT }
+
+        // 名称里没有「炸」或「腌」，靠做法 key 也能识别出重油
+        assertEquals(DietStatus.INFO, oil.status)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.nutrilens.app.vm
 
 import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.engine.DietQuality
 import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.MealClock
 import com.nutrilens.engine.SpecialGroup
@@ -69,6 +70,9 @@ internal object MealDigest {
             sb.append("食物种类约 ").append(report.foodKinds).append(" 种（每日建议 12 种以上）。")
             val warn = report.dimensions.filter { it.status == DietStatus.WARN }.map { it.title }
             if (warn.isNotEmpty()) sb.append("需注意：").append(warn.joinToString("、")).append("。")
+            report.dimensions.firstOrNull { it.id == DietQuality.ID_GLYCEMIC }
+                ?.takeIf { it.status != DietStatus.GOOD }
+                ?.let { sb.append("升糖倾向：").append(it.detail).append("。") }
             if (report.special.isNotEmpty()) {
                 sb.append("特定人群关注：").append(report.special.joinToString("；") { "${it.title}（${it.detail}）" }).append("。")
             }

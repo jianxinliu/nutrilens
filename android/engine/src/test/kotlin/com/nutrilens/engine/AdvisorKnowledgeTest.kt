@@ -12,9 +12,9 @@ class AdvisorKnowledgeTest {
         val all = AdvisorKnowledgeLibrary.all
         assertEquals(14, all.count { it.kind == AdvisorTopicKind.DIET_SCHOOL })
         assertEquals(10, all.count { it.kind == AdvisorTopicKind.LIFESTYLE })
-        assertEquals(3, all.count { it.kind == AdvisorTopicKind.GUIDELINE })
+        assertEquals(6, all.count { it.kind == AdvisorTopicKind.GUIDELINE })
         assertEquals(8, all.count { it.kind == AdvisorTopicKind.FAQ })
-        assertEquals(35, all.size)
+        assertEquals(38, all.size)
         all.forEach { e ->
             assertTrue(e.id.isNotBlank(), e.id)
             assertTrue(e.title.isNotBlank(), e.id)
@@ -42,6 +42,9 @@ class AdvisorKnowledgeTest {
         assertEquals("faq_milk_tea", AdvisorKnowledgeLibrary.search("奶茶").first().id)
         assertEquals("faq_salt_blood_pressure", AdvisorKnowledgeLibrary.search("高血压少盐").first().id)
         assertEquals("sedentary_breaks", AdvisorKnowledgeLibrary.search("久坐").first().id)
+        assertEquals("glycemic_index_basics", AdvisorKnowledgeLibrary.search("升糖指数").first().id)
+        assertEquals("glycemic_load", AdvisorKnowledgeLibrary.search("血糖负荷").first().id)
+        assertEquals("blood_sugar_diet", AdvisorKnowledgeLibrary.search("控糖饮食").first().id)
     }
 
     @Test

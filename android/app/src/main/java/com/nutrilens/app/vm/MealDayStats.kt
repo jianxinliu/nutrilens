@@ -20,7 +20,7 @@ internal fun MealEntity.toDietMeal(): DietMeal = DietMeal(
     eatenAt = eatenAt,
     foods = MealItemsCodec.decode(itemsJson).foods
         .filter { it.name.isNotBlank() }
-        .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) }
+        .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet(), it.cooking) }
 )
 
 /** 从单条餐食记录提取营养总计。零热量但含钠的饮品也算已估算，不能被热量过滤掉。 */
@@ -49,7 +49,7 @@ internal fun MealEntity.toCompanionRecord(dateKey: String): MealCompanionRecord 
         mealType = mealType,
         eatenAt = eatenAt,
         foods = decoded.foods.filter { it.name.isNotBlank() }
-            .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet()) },
+            .map { DietFood(it.name, it.category, it.tags.mapNotNull { t -> FoodTag.fromKey(t) }.toSet(), it.cooking) },
         context = decoded.journal.context,
         satiety = decoded.journal.satiety,
         feelings = decoded.journal.feelings,
@@ -68,7 +68,7 @@ internal object MealDayStats {
         val foods: List<MealFoodEntry>,
         /** 出现过的分类（去重，按展示顺序）。 */
         val categories: List<String>,
-        /** 规则引擎给出的膳食结构评估（9 个维度 + 命中特定人群时的关注点）。 */
+        /** 规则引擎给出的膳食结构评估（10 个维度 + 命中特定人群时的关注点）。 */
         val report: DietDayReport = DietQuality.analyzeDay(emptyList()),
         /** 当日已估算出的营养总计（旧记录均无营养时为 null）。 */
         val nutrition: FoodNutrition? = null,

@@ -776,6 +776,91 @@ internal object AdvisorKnowledgeData {
             evidence = "减钠降压证据充分；DASH 等模式把限钠与整体膳食结合效果更好。",
             sources = listOf("中国居民膳食指南（2022）", "WHO 钠指南", "DASH 饮食公开说明"),
             related = listOf("dash", "cns_sugar_salt_oil", "faq_takeout")
+        ),
+        AdvisorKnowledgeEntry(
+            id = "glycemic_index_basics",
+            kind = AdvisorTopicKind.GUIDELINE,
+            title = "升糖指数（GI）是什么",
+            aliases = listOf("升糖指数", "GI", "血糖生成指数", "低GI", "高GI"),
+            summary = "GI 衡量含 50g 可利用碳水的食物让血糖上升的速度，低 ≤55、中 55–70、高 >70；它是同类食物的比较工具，不是个人血糖预测。",
+            principles = listOf(
+                "同一种食物因品种、成熟度、加工精细度、烹调时间不同，GI 会差很多（粥熬得越烂越高）",
+                "加油、加蛋白会拖慢消化、降低 GI，但热量更高，不等于更健康",
+                "低 GI 吃多了血糖照样升，GI 不反映份量和总碳水",
+                "混合餐的整体 GI 比单看某一样食物更有意义"
+            ),
+            whoFits = listOf("想用「同类替换」改善主食结构的人", "血糖偏高、需要更平稳餐后波动的人（配合医嘱）"),
+            risks = listOf("GI 不能替代血糖监测，也不能用于诊断", "只看 GI 容易忽略总热量、油盐与膳食整体质量"),
+            howToPractice = listOf(
+                "主食里掺一部分糙米、燕麦、杂豆",
+                "先吃菜和蛋白质，再吃主食",
+                "水果吃整果，不榨汁"
+            ),
+            evidence = "GI 的测定方法与分级有行业标准（WS/T 652—2019、T/CNSS 018—2023）；用于膳食指导时证据不如整体膳食模式充分，宜作辅助参考。",
+            sources = listOf(
+                "中国营养学会 T/CNSS 018—2023《预包装食品血糖生成指数标示规范》",
+                "WS/T 652—2019《食物血糖生成指数测定方法》",
+                "中国疾控中心营养与健康所《中国食物成分表（标准版）》GI 附表"
+            ),
+            related = listOf("glycemic_load", "blood_sugar_diet", "cns_dietary_guidelines_2022")
+        ),
+        AdvisorKnowledgeEntry(
+            id = "glycemic_load",
+            kind = AdvisorTopicKind.GUIDELINE,
+            title = "份量决定负担：血糖负荷（GL）",
+            aliases = listOf("血糖负荷", "GL", "升糖负荷", "吃多少"),
+            summary = "GL = GI × 这一份可利用碳水（g）÷ 100；同样是白米饭，吃一碗和吃两碗的 GL 差一倍。常用分档：≤10 低、11–19 中、≥20 高。",
+            principles = listOf(
+                "GI 描述「速度」，GL 把「份量」算进去，更接近实际影响",
+                "主食减半、换粗粮，都能同时降低 GI 与 GL",
+                "零食、饮料的 GL 常被低估：一瓶甜饮的糖量可能顶一碗饭"
+            ),
+            whoFits = listOf("想控制餐后血糖又不想完全戒主食的人", "需要判断「这个能吃多少」而不是「能不能吃」的人"),
+            risks = listOf("GL 依赖碳水估算，外食份量只能估，误差会累积", "数字只是参考，不能代替个体血糖反应与医生建议"),
+            howToPractice = listOf(
+                "先固定主食份量（如每餐一小碗），再谈粗细",
+                "高 GI 主食配蔬菜和蛋白质，减少单餐碳水密度",
+                "含糖饮料换成水或无糖茶"
+            ),
+            evidence = "GL 概念在流行病学与临床营养中广泛使用；分档阈值为国际常用口径，个体化仍需结合血糖监测。",
+            sources = listOf(
+                "中国营养学会 T/CNSS 018—2023 对 GI 标示的相关说明",
+                "中国居民膳食指南（2022）主食与添加糖建议",
+                "WHO 游离糖摄入建议"
+            ),
+            related = listOf("glycemic_index_basics", "blood_sugar_diet", "cns_sugar_salt_oil")
+        ),
+        AdvisorKnowledgeEntry(
+            id = "blood_sugar_diet",
+            kind = AdvisorTopicKind.GUIDELINE,
+            title = "血糖偏高时怎么吃",
+            aliases = listOf("血糖高", "糖尿病前期", "控糖饮食", "餐后血糖", "胰岛素抵抗"),
+            summary = "重点不是完全戒主食，而是固定份量、粗细搭配、先菜后饭、少甜饮，配合体重与活动管理；已在用药或打胰岛素者必须遵医嘱。",
+            principles = listOf(
+                "主食定量：每餐一小碗起，优先全谷杂豆，避免粥类单独当一顿",
+                "进餐顺序：蔬菜 → 蛋白质 → 主食，餐后血糖通常更平缓",
+                "每餐有蛋白质（蛋、鱼、瘦肉、豆制品）和蔬菜",
+                "含糖饮料、果汁、甜点是最容易被忽略的快速升糖来源",
+                "餐后 10–20 分钟轻活动有助于降低餐后峰值"
+            ),
+            whoFits = listOf("体检提示空腹血糖偏高、糖化血红蛋白偏高的人", "有糖尿病家族史、腹型肥胖、久坐的人"),
+            risks = listOf(
+                "本应用不做诊断；出现明显多饮多尿、体重下降应就医",
+                "使用降糖药或胰岛素者，饮食调整需与医生/营养师确认，避免低血糖",
+                "肾功能异常者的蛋白质与钾摄入需个体化"
+            ),
+            howToPractice = listOf(
+                "先吃半盘菜，再吃肉蛋豆，最后吃主食",
+                "把白粥换成杂粮饭或燕麦（不加糖）",
+                "甜饮改水、无糖茶；水果放两餐之间、一次一小份"
+            ),
+            evidence = "进餐顺序、主食质量与体重管理对餐后血糖的影响有随机对照研究支持；具体目标值应遵医嘱。",
+            sources = listOf(
+                "中国 2 型糖尿病防治指南（公开摘要）",
+                "中国居民膳食指南（2022）",
+                "WHO 健康饮食与游离糖建议"
+            ),
+            related = listOf("glycemic_index_basics", "glycemic_load", "dash")
         )
     )
 }

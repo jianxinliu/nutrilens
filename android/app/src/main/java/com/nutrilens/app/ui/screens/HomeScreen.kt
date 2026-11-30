@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,6 +89,7 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenAdditives: () -> Unit,
     onOpenStandards: () -> Unit = {},
+    onOpenGlycemic: () -> Unit = {},
     onOpenRecord: (HistoryEntity) -> Unit,
     onLogRecordAsMeal: (HistoryEntity) -> Unit = {},
     mealsToday: List<MealEntity> = emptyList(),
@@ -191,15 +193,26 @@ fun HomeScreen(
             )
         }
         Spacer(Modifier.height(Spacing.md))
-        QuickAction(
-            title = "食品标准百科",
-            subtitle = "对照 GB 标准号，看清同类怎么挑",
-            icon = Icons.Filled.Verified,
-            iconTint = MaterialTheme.extraColors.info,
-            iconBg = MaterialTheme.extraColors.infoContainer,
-            onClick = onOpenStandards,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            QuickAction(
+                title = "食品标准百科",
+                subtitle = "对照 GB 标准号",
+                icon = Icons.Filled.Verified,
+                iconTint = MaterialTheme.extraColors.info,
+                iconBg = MaterialTheme.extraColors.infoContainer,
+                onClick = onOpenStandards,
+                modifier = Modifier.weight(1f)
+            )
+            QuickAction(
+                title = "食物升糖指数",
+                subtitle = "常见食物 GI 值",
+                icon = Icons.Filled.TrendingUp,
+                iconTint = MaterialTheme.colorScheme.primary,
+                iconBg = MaterialTheme.colorScheme.primaryContainer,
+                onClick = onOpenGlycemic,
+                modifier = Modifier.weight(1f)
+            )
+        }
 
         Spacer(Modifier.height(Spacing.xl))
         SectionHeader(
@@ -648,7 +661,13 @@ private fun QuickAction(
             }
             Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.labelSmall,

@@ -87,6 +87,7 @@ fun dietDimensionShortLabel(id: String): String = when (id) {
     DietQuality.ID_PROTEIN -> "蛋白"
     DietQuality.ID_OIL_SALT -> "油盐"
     DietQuality.ID_SUGAR -> "控糖"
+    DietQuality.ID_GLYCEMIC -> "升糖"
     DietQuality.ID_REGULARITY -> "规律"
     DietQuality.ID_WATER -> "饮水"
     else -> id.take(2)

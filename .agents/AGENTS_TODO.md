@@ -2,6 +2,19 @@
 
 按用户消息追加；做完勾掉。避免漏需求。
 
+## 已完成（2026-11-30，升糖指数）
+
+用户原话：
+1. 「还要关注升糖指数。食物的做法和升糖、糖油盐摄入都有关系」→ 饮食页加「升糖倾向」维度，做法同时参与油盐判断。
+2. 「首页加一个常见食物的升糖指数，需要参考权威信息来源」→ 首页加 GI 查询页，数据与中国营养学会分级。
+
+- [x] 对齐方案：本地规则维度 + 本地静态 GI 表，不做 AI 实时生成
+- [x] 抓取权威来源（《中国食物成分表》GI 附表 259 条、T/CNSS 018—2023 分级）
+- [x] 引擎 `GlycemicIndex`（76 条）/ `GlycemicRules` + `DietQuality` 第 10 维 + `DietFood.cooking`
+- [x] app 三处传入做法；`DietViews` / `DietWeek` 补短标签与周报建议
+- [x] 首页「食物升糖指数」入口 + `GlycemicIndexScreen` + `Screen.GLYCEMIC` 路由
+- [x] 单测（engine/app）通过，同步 CHANGELOG / AGENTS / CLAUDE / PROMPTS
+
 ## 已完成（2026-11-24，温暖杂志风改版 + A+B+C 立体饮食陪伴）
 
 用户原话：

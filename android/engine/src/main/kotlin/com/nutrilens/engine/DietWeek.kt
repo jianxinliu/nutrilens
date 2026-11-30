@@ -159,6 +159,7 @@ object DietWeek {
             DietQuality.ID_PROTEIN to "蛋白换着吃鱼、禽、蛋、豆，少选加工肉",
             DietQuality.ID_OIL_SALT to "少油炸、少腌制，清淡几餐",
             DietQuality.ID_SUGAR to "含糖饮料换成白水或无糖茶",
+            DietQuality.ID_GLYCEMIC to "主食掺点糙米、燕麦或杂豆，少油炸甜饮",
             DietQuality.ID_REGULARITY to "三餐尽量按点，别连续漏餐",
             DietQuality.ID_WATER to "记得补水，一天大约 1500 ml"
         )

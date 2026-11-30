@@ -32,7 +32,7 @@
 | 标签复核 | `ai/LabelVision.kt` | `LabelVision.recheckText(issues)`（`RECHECK_TIMEOUT_MS = 25s`） | 本地 `LabelCheck` 发现严重矛盾时，用低思考强度让模型复核一次 |
 | 餐食识别与评价（照片） | `ai/MealVision.kt` | `MealVision.SYSTEM_PROMPT` + `USER_TEXT`，`parse(text)` | 一次返回 `items[{name,category,confidence,evidence,volume_ml,tags,grams,cooking,kcal,protein_g,fat_g,carb_g,fiber_g,sodium_mg}]` + `review` + `notes`（`tags` 为做法/加工属性白名单，含 `hydrating` 表示清水类可计水分；`cooking` 为 `steamed/stir_fry/braised/fried`）；按餐具/掌心等视觉参照估算克数并遵守 4/9/4 宏量自洽，后续再由本地 `MealNutritionEstimator` 交叉校验；`category` 仅七类；`review` 为 1–2 句整餐评价 |
 | 餐食识别与评价（纯文字） | `ai/MealVision.kt` | `MealVision.TEXT_SYSTEM_PROMPT` | 同上结构，输入是用户文字描述，按常见单人份或用户给出的份量给出克数与营养估算 |
-| 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 400`） | 汇总当天各餐（食物名+分类+可选体感/场景+估算热量/宏量）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 9 维膳食结构评估结果），2–4 句温和务实小结；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。`DayReviewInput.nowMillis` 非空时写明当前时刻与未到时间餐次；缓存签名含 `engine/MealClock` 时段键、营养估算与体感摘要 |
+| 当天总结 | `ai/MealReview.kt` | `MealReview.systemPrompt()` + `dayUserText(input)` + `daySignature()`（`TIMEOUT_MS = 30s`，`maxTokens = 400`） | 汇总当天各餐（食物名+分类+可选体感/场景+估算热量/宏量）、饮水与 `structureSummary`（本地 `engine/DietQuality` 的 10 维膳食结构评估结果），2–4 句温和务实小结；结果按 `daySignature()` 缓存在 `filesDir/meal_reviews/`。`DayReviewInput.nowMillis` 非空时写明当前时刻与未到时间餐次；缓存签名含 `engine/MealClock` 时段键、营养估算与体感摘要 |
 | 值不值得买 | `ai/ProductReview.kt` | `ProductReview.SYSTEM_PROMPT` + `userText(...)`（`TIMEOUT_MS = 30s`，`maxTokens = 700`） | 综合营养/配料/添加剂/执行标准/厂家，先给「值得买 / 一般 / 建议少买」+ 2–4 句理由，≤150 字 |
 
 ### 用途枚举（`ai/AiModels.kt` 的 `AiPurpose`）

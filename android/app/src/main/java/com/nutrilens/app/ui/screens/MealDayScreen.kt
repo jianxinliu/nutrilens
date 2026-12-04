@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nutrilens.app.data.HistoryEntity
 import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.MealEntity
 import com.nutrilens.app.data.WaterEntity
@@ -89,6 +92,7 @@ import com.nutrilens.app.ui.components.DietPlateChart
 import com.nutrilens.app.ui.components.EditorialNoteCard
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.MealDetailDialog
+import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SettingRow
 import com.nutrilens.app.ui.components.StatusBadge
@@ -150,7 +154,16 @@ fun MealDayScreen(
     onDeleteMeal: (MealEntity) -> Unit,
     onEditMeal: (MealEntity) -> Unit,
     onUpdateMealJournal: ((MealEntity, MealJournalMeta) -> Unit)? = null,
-    onOpenWeek: () -> Unit
+    onOpenWeek: () -> Unit,
+    scanHistory: List<HistoryEntity> = emptyList(),
+    waterCupMl: Int = 250,
+    mealRecognizing: Boolean = false,
+    mealTextError: String? = null,
+    onAddMeal: () -> Unit = {},
+    onAddMealText: (String) -> Unit = {},
+    onAddWater: () -> Unit = {},
+    onChangeCupMl: (Int) -> Unit = {},
+    onLogRecordAsMeal: (HistoryEntity) -> Unit = {}
 ) {
     val now = remember(meals, waterTodayMl) { System.currentTimeMillis() }
     val stats = remember(meals, waterTodayMl, dietGroups, now) {
@@ -170,6 +183,7 @@ fun MealDayScreen(
     }
     var detailMeal by remember { mutableStateOf<MealEntity?>(null) }
     var deletingMeal by remember { mutableStateOf<MealEntity?>(null) }
+    var showRecordMenu by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -220,7 +234,14 @@ fun MealDayScreen(
             EmptyState(
                 icon = Icons.Filled.Restaurant,
                 title = "今天还没有餐食记录",
-                subtitle = "去首页记一餐"
+                subtitle = "拍一张或说一句，帮你估算营养",
+                action = {
+                    PrimaryButton(
+                        text = "记录第一餐",
+                        icon = Icons.Filled.Add,
+                        onClick = { showRecordMenu = true }
+                    )
+                }
             )
             if (weekReport != null && weekReport.hasContent) {
                 WeekReportSummaryCard(
@@ -262,6 +283,13 @@ fun MealDayScreen(
                 if (waterTodayMl > 0) {
                     if (isNotEmpty()) append(" · ")
                     append("饮水 $waterTodayMl ml")
+                }
+            },
+            trailing = {
+                TextButton(onClick = { showRecordMenu = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("再记一餐", style = MaterialTheme.typography.labelLarge)
                 }
             }
         )
@@ -323,6 +351,20 @@ fun MealDayScreen(
             onDismiss = { detailMeal = null }
         )
     }
+
+    MealRecordMenu(
+        showMenu = showRecordMenu,
+        onDismissMenu = { showRecordMenu = false },
+        history = scanHistory,
+        waterCupMl = waterCupMl,
+        mealRecognizing = mealRecognizing,
+        mealTextError = mealTextError,
+        onAddMeal = onAddMeal,
+        onAddMealText = onAddMealText,
+        onAddWater = onAddWater,
+        onChangeCupMl = onChangeCupMl,
+        onLogRecordAsMeal = onLogRecordAsMeal
+    )
 
     deletingMeal?.let { target ->
         AlertDialog(
@@ -576,20 +618,29 @@ private fun MealJournalTimelineCard(
         scope.launch { offset.snapTo((offset.value + delta).coerceIn(-revealPx, 0f)) }
     }
 
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(Radius.lgShape)
-            .background(MaterialTheme.colorScheme.error)
-    ) {
-        Box(
-            Modifier.align(Alignment.CenterEnd).width(76.dp).clickable {
-                scope.launch { offset.snapTo(0f) }
-                onDelete()
-            },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.White)
+    Box(Modifier.fillMaxWidth()) {
+        // 删除底层只在卡片被拖开时绘制，并裁成与卡片相同的圆角：静止时不会在圆角抗锯齿处透出红边。
+        if (swipeRevealVisible(offset.value)) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(Radius.lgShape)
+                    .background(MaterialTheme.colorScheme.error)
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(76.dp)
+                        .fillMaxHeight()
+                        .clickable {
+                            scope.launch { offset.snapTo(0f) }
+                            onDelete()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.White)
+                }
+            }
         }
         Box(
             Modifier
@@ -655,6 +706,14 @@ private fun MealJournalTimelineCard(
                         Icon(
                             Icons.Filled.Edit,
                             contentDescription = "编辑",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = "删除这一餐",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
@@ -737,6 +796,9 @@ private fun MealJournalTimelineCard(
         }
     }
 }
+
+/** 左滑删除的红色底层是否需要绘制：只在卡片偏离原位时出现。 */
+internal fun swipeRevealVisible(offsetPx: Float): Boolean = offsetPx < 0f
 
 @Composable
 private fun MiniJournalTag(text: String, warm: Boolean) {

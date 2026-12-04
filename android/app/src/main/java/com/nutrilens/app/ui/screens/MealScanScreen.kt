@@ -16,6 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -134,6 +140,7 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
+    CameraSystemBarsEffect()
     Box(
         Modifier
             .fillMaxSize()
@@ -168,10 +175,12 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
 
         // 顶部工具栏：左「关闭」返回，右「相册」，与扫描标签页一致。
+        // 画面铺到状态栏下面，控件自己避开状态栏。
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 30.dp, start = 20.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -189,10 +198,12 @@ fun MealScanScreen(vm: MainViewModel, onBack: () -> Unit) {
 
         // 底部控制区：补充说明 → 变焦/补光 → 快门（左右等宽占位保证居中）。
         if (cameraOn && cameraPerm.granted) {
+            // 画面铺到手势条下面，控件自己避开手势条；输入补充说明时整体抬到键盘上方
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                     .padding(horizontal = 24.dp, vertical = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

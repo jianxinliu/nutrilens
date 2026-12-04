@@ -148,6 +148,7 @@ fun ScanScreen(
         }
     }
 
+    CameraSystemBarsEffect()
     Box(
         modifier = Modifier
             .fillMaxSize()

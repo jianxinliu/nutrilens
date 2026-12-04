@@ -25,6 +25,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -65,7 +67,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
@@ -160,7 +165,8 @@ private fun buildItems(messages: List<AiMessage>, live: Boolean, hasStream: Bool
 fun AiAdvisorScreen(
     ai: AiChatState,
     configured: Boolean,
-    providerLabel: String,
+    // 保留参数以兼容调用方；顶栏不再显示服务商名
+    @Suppress("UNUSED_PARAMETER") providerLabel: String,
     title: String = "AI 健康顾问",
     capabilities: String = "",
     onBack: () -> Unit,
@@ -196,7 +202,7 @@ fun AiAdvisorScreen(
 ) {
     if (!showConsultHistory) {
         AiAdvisorContent(
-            ai, configured, providerLabel, title, capabilities, onBack, onSend, consultImage,
+            ai, configured, title, capabilities, onBack, onSend, consultImage,
             onAttachImage, onClearImage, onRetry, onStop, onOpenSettings, onClear, onSendMany,
             showBack, starters, placeholder, pendingMemories, onConfirmMemory, onUndoMemory,
             onSubmitAsk, onSkipAsk, showThinking, showProfileIntro, onSaveProfileIntro, onDismissProfileIntro
@@ -222,7 +228,7 @@ fun AiAdvisorScreen(
         }
     ) {
         AiAdvisorContent(
-            ai, configured, providerLabel, title, capabilities, onBack, onSend, consultImage,
+            ai, configured, title, capabilities, onBack, onSend, consultImage,
             onAttachImage, onClearImage, onRetry, onStop, onOpenSettings, onClear, onSendMany,
             showBack, starters, placeholder, pendingMemories, onConfirmMemory, onUndoMemory,
             onSubmitAsk, onSkipAsk, showThinking, showProfileIntro, onSaveProfileIntro, onDismissProfileIntro,
@@ -237,7 +243,6 @@ fun AiAdvisorScreen(
 private fun AiAdvisorContent(
     ai: AiChatState,
     configured: Boolean,
-    providerLabel: String,
     title: String = "AI 健康顾问",
     capabilities: String = "",
     onBack: () -> Unit,
@@ -274,18 +279,66 @@ private fun AiAdvisorContent(
     val items = remember(ai.messages, ai.streaming, ai.loading) { buildItems(ai.messages + ai.streaming, ai.loading, ai.streaming.isNotEmpty()) }
     val streamLen = ai.streaming.sumOf { it.content.length + it.reasoning.length }
 
-    LaunchedEffect(items.size, ai.loading, streamLen / 200) {
+    val nearBottomPx = with(LocalDensity.current) { ConsultAutoScroll.NEAR_BOTTOM_DP.dp.roundToPx() }
+    var following by remember { mutableStateOf(true) }
+    var userScrolling by remember { mutableStateOf(false) }
+    val userTurns = remember(items) { items.count { it is ChatItem.User } }
+    var lastUserTurns by remember { mutableIntStateOf(-1) }
+
+    fun bottomOverflow(): Int? {
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull()
+        return ConsultAutoScroll.overflowBelowViewport(
+            totalItems = info.totalItemsCount,
+            lastVisibleIndex = last?.index,
+            lastVisibleBottomPx = last?.let { it.offset + it.size } ?: 0,
+            viewportBottomPx = info.viewportEndOffset - info.afterContentPadding
+        )
+    }
+
+    // 滚到最后一项的底边，而不是它的顶边：长回答还在生成时，要看到的是最新写出的那几行。
+    suspend fun scrollToBottom() {
         val count = listState.layoutInfo.totalItemsCount
-        if (count > 0) listState.animateScrollToItem(count - 1)
+        if (count == 0) return
+        if (bottomOverflow() == null) listState.animateScrollToItem(count - 1)
+        val overflow = bottomOverflow() ?: return
+        if (overflow > 0) listState.animateScrollBy(overflow.toFloat())
+    }
+
+    // 只有用户亲手滑动才会改变「是否跟随」：停在底部附近就继续跟，上滑回看就不再拉回。
+    LaunchedEffect(listState) {
+        launch {
+            listState.interactionSource.interactions.collect {
+                if (it is DragInteraction.Start) userScrolling = true
+            }
+        }
+        snapshotFlow { listState.isScrollInProgress }.collect { inProgress ->
+            if (!inProgress) {
+                following = ConsultAutoScroll.followingAfterScroll(
+                    wasUserScroll = userScrolling,
+                    previous = following,
+                    nearBottom = ConsultAutoScroll.isNearBottom(bottomOverflow(), nearBottomPx)
+                )
+                userScrolling = false
+            }
+        }
+    }
+
+    LaunchedEffect(items.size, ai.loading, streamLen / 80, userTurns) {
+        // 发出新消息或换了一段对话：回到底部并恢复跟随
+        val jumpToBottom = userTurns != lastUserTurns
+        lastUserTurns = userTurns
+        if (jumpToBottom) following = true
+        else if (userScrolling) return@LaunchedEffect
+        if (ConsultAutoScroll.shouldScroll(jumpToBottom, following)) scrollToBottom()
     }
 
     // enableEdgeToEdge 下窗口不会因键盘改变大小，必须自己按 IME 高度留白，否则输入框会被键盘挡住
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         AppTopBar(
             title = title,
-            subtitle = if (configured) {
-                providerLabel
-            } else null,
+            // 服务商名对用户没有信息量；这一行固定在顶栏，兼作回答的参考性说明
+            subtitle = if (configured) "AI 生成，仅供参考" else null,
             onBack = if (showBack) onBack else null,
             actions = {
                 if (showHistory) {
@@ -438,7 +491,7 @@ private fun AiAdvisorContent(
                 Spacer(Modifier.width(Spacing.sm))
                 Text("已添加图片，会一起发给模型", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                IconButton(onClick = onClearImage, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = onClearImage, modifier = Modifier.size(Sizes.touch)) {
                     Icon(Icons.Filled.Close, contentDescription = "移除图片",
                         modifier = Modifier.size(18.dp))
                 }
@@ -1093,6 +1146,7 @@ private fun ConsultHistorySheet(
 ) {
     var menuFor by remember { mutableStateOf<Long?>(null) }
     var renameTarget by remember { mutableStateOf<ConsultSessionEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<ConsultSessionEntity?>(null) }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -1154,7 +1208,7 @@ private fun ConsultHistorySheet(
                         Box {
                             IconButton(
                                 onClick = { menuFor = s.id },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(Sizes.touch)
                             ) {
                                 Icon(
                                     Icons.Filled.MoreVert,
@@ -1174,7 +1228,7 @@ private fun ConsultHistorySheet(
                                 )
                                 DropdownMenuItem(
                                     text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                                    onClick = { menuFor = null; onDelete(s.id) }
+                                    onClick = { menuFor = null; deleteTarget = s }
                                 )
                             }
                         }
@@ -1182,6 +1236,20 @@ private fun ConsultHistorySheet(
                 }
             }
         }
+    }
+    deleteTarget?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("删除这段对话？") },
+            text = { Text("「${target.title.ifBlank { "新对话" }}」的全部消息会被删除，无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(target.id)
+                    deleteTarget = null
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("取消") } }
+        )
     }
     renameTarget?.let { target ->
         var text by remember(target.id) { mutableStateOf(target.title) }

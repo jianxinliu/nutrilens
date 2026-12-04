@@ -243,7 +243,7 @@ fun ProfileScreen(
         Spacer(Modifier.height(Spacing.lg))
         EditorialNoteCard {
             Text(
-                "记忆与记录只存本机；咨询内容会发给所配置的 AI 服务商。",
+                PRIVACY_FOOTNOTE,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -321,3 +321,6 @@ fun ProfileScreen(
     }
 
 }
+
+/** 与「关于」页同一口径：留在本机的和会发出去的都要说到。 */
+internal const val PRIVACY_FOOTNOTE = "历史与记忆只留本机；拍照识别的图片、咨询的文字与图片会发给 AI 服务商。"

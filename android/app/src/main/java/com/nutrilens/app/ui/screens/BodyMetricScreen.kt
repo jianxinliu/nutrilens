@@ -1,9 +1,10 @@
 package com.nutrilens.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +50,7 @@ import java.util.Locale
  * 体重/腰围/血压/血糖/尿酸的记录页。
  * 只保存用户自己测的数，显示落点与变化；不做诊断，也不替用户判断要不要用药。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BodyMetricScreen(
     records: List<BodyMetricEntity>,
@@ -65,120 +67,123 @@ fun BodyMetricScreen(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(horizontal = Spacing.screenH)
     ) {
-        Spacer(Modifier.height(Spacing.sm))
         AppTopBar(title = "身体指标", subtitle = "体重、腰围、血压、血糖、尿酸", onBack = onBack)
-        Spacer(Modifier.height(Spacing.md))
-
-        EditorialNoteCard {
-            Text(
-                "只记录你自己测到的数：异常先安静休息后复测，持续异常再带着记录咨询医生。这里不做诊断。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.height(Spacing.md))
-
-        AppCard {
-            Text("记一次", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = Spacing.screenH)
+        ) {
             Spacer(Modifier.height(Spacing.sm))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
-                BodyMetricKind.entries.forEach { k ->
-                    FilterChip(
-                        selected = kind == k,
-                        onClick = { kind = k; secondText = "" },
-                        label = { Text(k.label) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(Spacing.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                OutlinedTextField(
-                    value = valueText,
-                    onValueChange = { valueText = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text(if (kind == BodyMetricKind.BLOOD_PRESSURE) "收缩压" else kind.label) },
-                    suffix = { Text(kind.unit) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f)
+
+            EditorialNoteCard {
+                Text(
+                    "只记录你自己测到的数：异常先安静休息后复测，持续异常再带着记录咨询医生。这里不做诊断。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (kind == BodyMetricKind.BLOOD_PRESSURE) {
+            }
+            Spacer(Modifier.height(Spacing.md))
+
+            AppCard {
+                Text("记一次", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(Spacing.sm))
+                // 窄内容区放不下全部类型时换行，保证每一项都看得到
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    BodyMetricKind.entries.forEach { k ->
+                        FilterChip(
+                            selected = kind == k,
+                            onClick = { kind = k; secondText = "" },
+                            label = { Text(k.label) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(Spacing.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     OutlinedTextField(
-                        value = secondText,
-                        onValueChange = { secondText = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("舒张压") },
-                        suffix = { Text("mmHg") },
+                        value = valueText,
+                        onValueChange = { valueText = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text(valueFieldLabel(kind)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
-                }
-            }
-            Spacer(Modifier.height(Spacing.sm))
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it.take(60) },
-                label = { Text("备注（选填）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                kind.hint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(Spacing.md))
-            PrimaryButton(
-                text = "保存这一次",
-                onClick = {
-                    val v = valueText.toDoubleOrNull()
-                    val s = secondText.toDoubleOrNull()
-                    if (v != null) {
-                        onAdd(kind.key, v, if (kind == BodyMetricKind.BLOOD_PRESSURE) s else null, System.currentTimeMillis(), note)
-                        valueText = ""
-                        secondText = ""
-                        note = ""
+                    if (kind == BodyMetricKind.BLOOD_PRESSURE) {
+                        OutlinedTextField(
+                            value = secondText,
+                            onValueChange = { secondText = it.filter { c -> c.isDigit() || c == '.' } },
+                            label = { Text(secondFieldLabel(kind)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
-            )
-        }
-
-        Spacer(Modifier.height(Spacing.xl))
-        SectionHeader("最近的记录")
-        Spacer(Modifier.height(Spacing.sm))
-        if (records.isEmpty()) {
-            Text(
-                "还没有记录。体重和腰围每周同一时间量一次就够；血压血糖按医生说的频次记。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            BodyMetricKind.entries.forEach { k ->
-                val items = records.filter { it.kind == k.key }
-                if (items.isNotEmpty()) {
-                    KindHistory(
-                        kind = k,
-                        items = items,
-                        onDelete = onDelete
-                    )
-                    Spacer(Modifier.height(Spacing.md))
-                }
+                Spacer(Modifier.height(Spacing.sm))
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(60) },
+                    label = { Text("备注（选填）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    kind.hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(Spacing.md))
+                PrimaryButton(
+                    text = "保存这一次",
+                    onClick = {
+                        val v = valueText.toDoubleOrNull()
+                        val s = secondText.toDoubleOrNull()
+                        if (v != null) {
+                            onAdd(kind.key, v, if (kind == BodyMetricKind.BLOOD_PRESSURE) s else null, System.currentTimeMillis(), note)
+                            valueText = ""
+                            secondText = ""
+                            note = ""
+                        }
+                    }
+                )
             }
-            Spacer(Modifier.height(Spacing.lg))
-            Text(
-                "参考范围只是常见成人标准，儿童、孕期、患病期间以医生给出的目标为准。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+            Spacer(Modifier.height(Spacing.xl))
+            SectionHeader("最近的记录")
+            Spacer(Modifier.height(Spacing.sm))
+            if (records.isEmpty()) {
+                Text(
+                    "还没有记录。体重和腰围每周同一时间量一次就够；血压血糖按医生说的频次记。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                BodyMetricKind.entries.forEach { k ->
+                    val items = records.filter { it.kind == k.key }
+                    if (items.isNotEmpty()) {
+                        KindHistory(
+                            kind = k,
+                            items = items,
+                            onDelete = onDelete
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                    }
+                }
+                Spacer(Modifier.height(Spacing.lg))
+                Text(
+                    "参考范围只是常见成人标准，儿童、孕期、患病期间以医生给出的目标为准。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(Spacing.xxxl))
         }
-        Spacer(Modifier.height(Spacing.xxxl))
     }
 }
 
@@ -252,6 +257,12 @@ private fun KindHistory(
         }
     }
 }
+
+/** 单位写进标签，输入框空着时也看得到。 */
+internal fun valueFieldLabel(kind: BodyMetricKind): String =
+    "${if (kind == BodyMetricKind.BLOOD_PRESSURE) "收缩压" else kind.label}（${kind.unit}）"
+
+internal fun secondFieldLabel(kind: BodyMetricKind): String = "舒张压（${kind.unit}）"
 
 private fun readingText(value: Double, second: Double?, kind: BodyMetricKind): String {
     val v = trim(value)

@@ -152,7 +152,7 @@ object DietWeek {
 
     private fun mergeKindTip(tips: List<String>, kinds: Int): List<String> {
         if (kinds >= WEEKLY_KIND_TARGET) return tips
-        // 周报界面在每条补法前加「下周试试：」，补法本身不再写「下周」。
+        // 周报界面在每条补法前加「下周试试：」，补法本身不写「下周」，免得重复。
         val tip = "多换几种食物，朝每周 $WEEKLY_KIND_TARGET 种靠近"
         return (listOf(tip) + tips).distinct().take(3)
     }

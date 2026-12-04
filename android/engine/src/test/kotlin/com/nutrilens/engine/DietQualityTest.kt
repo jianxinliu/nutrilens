@@ -416,7 +416,7 @@ class DietQualityTest {
         assertEquals(DietStatus.GOOD, dim(DietQuality.analyzeDay(meals, waterMl = 1600, flagIncompleteRecord = true), DietQuality.ID_WATER).status)
         assertEquals(DietStatus.INFO, dim(DietQuality.analyzeDay(meals, waterMl = 0, flagIncompleteRecord = true), DietQuality.ID_WATER).status)
 
-        // 今天、以及没打开开关的调用方保持原有阈值。
+        // 今天、以及没打开开关的调用方，仍按饮水量阈值判「需补」。
         val today = DietQuality.analyzeDay(meals, waterMl = 250, now = clockAt(20), flagIncompleteRecord = true)
         assertEquals(DietStatus.WARN, dim(today, DietQuality.ID_WATER).status)
         assertEquals("今天饮水约 250 ml。", dim(today, DietQuality.ID_WATER).detail)
@@ -425,7 +425,7 @@ class DietQualityTest {
 
     @Test
     fun `without the flag a past day is judged as a whole day`() {
-        // 饮食页、咨询工具等调用方不传开关时保持原有口径。
+        // 饮食页、咨询工具等调用方不传开关：只记一顿的日子也照整天逐项评估。
         val r = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "榨菜" to "蔬菜")))
         assertFalse(r.recordIncomplete)
         assertEquals(DietStatus.WARN, dim(r, DietQuality.ID_OIL_SALT).status)

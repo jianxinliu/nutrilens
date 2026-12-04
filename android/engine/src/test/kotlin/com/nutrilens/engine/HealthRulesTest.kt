@@ -60,17 +60,17 @@ class ProcessingLevelTest {
     }
 
     @Test
-    fun `plain ingredient is one or two`() {
+    fun `single food is one and multi ingredient product is at least three`() {
         val one = ProcessingLevel.assess("菠菜")
         assertEquals(NovaGroup.ONE, one.group)
-        val two = ProcessingLevel.assess("小麦粉，饮用水，食用盐")
-        assertEquals(NovaGroup.TWO, two.group)
+        val three = ProcessingLevel.assess("小麦粉，饮用水，食用盐")
+        assertEquals(NovaGroup.THREE, three.group)
     }
 
     @Test
     fun `empty ingredients does not guess`() {
         val r = ProcessingLevel.assess("")
-        assertEquals(NovaGroup.ONE, r.group)
+        assertTrue(r.insufficient)
         assertTrue(r.detail.contains("无法判断"))
     }
 }

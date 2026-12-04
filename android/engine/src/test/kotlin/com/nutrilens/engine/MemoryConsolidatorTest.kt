@@ -230,6 +230,74 @@ class MemoryConsolidatorTest {
         assertEquals(listOf(2L, 5L), plan.archiveIds)
     }
 
+    // ---------------- 同一事实的数字更新 ----------------
+
+    private fun superseded(
+        old: String,
+        new: String,
+        category: String = MemoryCategory.GOAL,
+        newCategory: String = category,
+        oldSeen: Long = now - 5 * day
+    ) = MemoryConsolidator.plan(
+        listOf(
+            rec(1, old, category = category, lastSeenAt = oldSeen, mentions = 3),
+            rec(2, new, category = newCategory, lastSeenAt = now)
+        ),
+        now
+    )
+
+    @Test
+    fun sameTextWithDifferentNumbers_archivesOlder() {
+        val plan = superseded("每天喝水 1500 毫升", "每天喝水2000毫升。")
+        assertEquals(listOf(1L), plan.archiveIds)
+        assertTrue(plan.merges.isEmpty())
+        assertEquals(listOf(1L), superseded("早上7:30起床", "早上6:45起床").archiveIds)
+    }
+
+    @Test
+    fun threeVersions_keepOnlyNewest() {
+        val plan = MemoryConsolidator.plan(
+            listOf(
+                rec(1, "每天走6000步", category = MemoryCategory.GOAL, lastSeenAt = now),
+                rec(2, "每天走7000步", category = MemoryCategory.GOAL, lastSeenAt = now - day),
+                rec(3, "每天走8000步", category = MemoryCategory.GOAL, lastSeenAt = now - 2 * day)
+            ),
+            now
+        )
+        assertEquals(listOf(2L, 3L), plan.archiveIds)
+    }
+
+    @Test
+    fun differentWording_orCategory_isLeftAlone() {
+        assertTrue(superseded("每天喝水1500毫升", "运动日喝水2000毫升").archiveIds.isEmpty())
+        assertTrue(
+            superseded("每天喝水1500毫升", "每天喝水2000毫升", newCategory = MemoryCategory.DIET)
+                .archiveIds.isEmpty()
+        )
+    }
+
+    @Test
+    fun numbersThatNameDifferentThings_areLeftAlone() {
+        assertTrue(superseded("关注维生素B1摄入", "关注维生素B12摄入").archiveIds.isEmpty())
+        assertTrue(superseded("在看第1册菜谱", "在看第2册菜谱").archiveIds.isEmpty())
+        assertTrue(superseded("住在3号楼", "住在5号楼").archiveIds.isEmpty())
+        assertTrue(superseded("早上8点服药", "早上12点服药").archiveIds.isEmpty())
+    }
+
+    @Test
+    fun sameTimestamp_isLeftAlone() {
+        assertTrue(superseded("每天喝水1500毫升", "每天喝水2000毫升", oldSeen = now).archiveIds.isEmpty())
+    }
+
+    @Test
+    fun protectedCategories_areNeverSuperseded() {
+        for (category in listOf(
+            MemoryCategory.PROFILE, MemoryCategory.HEALTH, MemoryCategory.ALLERGY, MemoryCategory.STAGE
+        )) {
+            assertTrue(superseded("记录值100", "记录值120", category = category).archiveIds.isEmpty(), category)
+        }
+    }
+
     // ---------------- 边界 ----------------
 
     @Test

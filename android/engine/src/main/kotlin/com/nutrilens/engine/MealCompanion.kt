@@ -327,7 +327,7 @@ object MealCompanion {
             }
             result += PersonalPattern(
                 id = "positive_feeling",
-                title = "你的高能量搭配",
+                title = "吃完状态好的搭配",
                 detail = detail,
                 tip = "可以把这类体感好的搭配记作「常吃」，忙碌时直接复用。",
                 tone = PatternTone.GOOD

@@ -169,7 +169,7 @@ object MealNutritionEstimator {
                 kcalMin = 0.0,
                 kcalMax = round0((n.kcal + 5.0).coerceAtMost(15.0)),
                 source = NutritionSource.LOCAL_TABLE_CALIBRATED,
-                note = "无糖/低卡饮品约 ${round0(g).toInt()}ml"
+                note = "无糖/低卡饮品，估算约 ${round0(g).toInt()}ml"
             )
         }
 
@@ -194,9 +194,9 @@ object MealNutritionEstimator {
             val spread = if (grams != null && grams.isFinite() && grams > 0.0) 0.12 else 0.18
             val rounded = roundNutrition(finalNutrition)
             val note = buildString {
-                append("对照「${matched.name}」约 ${round0(g).toInt()}g")
+                append("参考「${matched.name}」估算，约 ${round0(g).toInt()}g")
                 if (cooking != CookingMethod.RAW_STEAMED && !prepared) {
-                    append(" · 含${cooking.label}修正")
+                    append("，已算上烹调油盐")
                 }
             }
             return NutritionEstimate(
@@ -224,7 +224,7 @@ object MealNutritionEstimator {
                 kcalMin = round0(consistent.kcal * 0.82),
                 kcalMax = round0(consistent.kcal * 1.18),
                 source = NutritionSource.AI_ESTIMATED,
-                note = "AI 视觉/文字估算约 ${round0(g).toInt()}g（已做宏量自洽校验）"
+                note = "AI 估算，约 ${round0(g).toInt()}g"
             )
         }
 
@@ -238,7 +238,7 @@ object MealNutritionEstimator {
             kcalMin = round0(n.kcal * 0.78),
             kcalMax = round0(n.kcal * 1.22),
             source = NutritionSource.LOCAL_DEFAULT,
-            note = "按「$category」常份 ${round0(g).toInt()}g 估算"
+            note = "按常见分量估算，约 ${round0(g).toInt()}g"
         )
     }
 

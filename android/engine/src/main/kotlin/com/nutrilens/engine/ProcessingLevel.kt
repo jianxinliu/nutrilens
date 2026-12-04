@@ -19,7 +19,9 @@ object ProcessingLevel {
     data class Finding(
         val group: NovaGroup,
         val markers: List<String>,
-        val detail: String
+        val detail: String,
+        /** 配料文本读不出可数的条目：[group] 此时只是中性占位，不代表判断结果。 */
+        val insufficient: Boolean = false
     )
 
     /** 标志物分组：同一组内命中多个只算一次，避免「三种胶」被当成三种加工证据。 */
@@ -37,30 +39,67 @@ object ProcessingLevel {
         "膨松/抗结" to listOf("膨松剂", "抗结剂", "二氧化硅", "碳酸氢铵")
     )
 
-    private val HOME_COOKING = listOf("植物油", "菜籽油", "大豆油", "白砂糖", "食用盐", "小麦粉", "淀粉", "酱油", "醋")
+    /** 本身就是烹饪原料（油、糖、盐、淀粉、面粉、醋）的名称结尾；只用于单一配料。 */
+    private val CULINARY_SUFFIXES = listOf(
+        "油", "盐", "砂糖", "白糖", "红糖", "黄糖", "冰糖", "黑糖", "蔗糖", "绵糖", "葡萄糖", "麦芽糖", "糖浆",
+        "蜂蜜", "淀粉", "面粉", "小麦粉", "醋"
+    )
+
+    /** 单个字也能确定是什么的配料；其余单字多半是识别残缺。 */
+    private val SINGLE_CHAR_FOODS = setOf("盐", "糖", "油", "水", "米", "蛋", "奶", "茶", "醋")
+
+    /** 超过这个长度还拆不开，通常是分隔符没识别出来，而不是一个配料名。 */
+    private const val MAX_SINGLE_NAME_CHARS = 12
+
+    private val NOT_FOOD_NAME = Regex("^[\\d\\p{P}\\p{S}\\s]*$")
+    private val INNER_SEPARATOR = Regex("[、，,；;]")
+    private val ANNOTATION = Regex("[（(][^（）()]*[）)]|\\d+(\\.\\d+)?\\s*[%％]")
+
+    private const val INSUFFICIENT_DETAIL = "配料信息不足，无法判断加工程度。"
 
     fun assess(ingredientText: String, additiveNames: List<String> = emptyList()): Finding {
-        val text = ingredientText.lowercase()
-        val extra = additiveNames.joinToString(" ").lowercase()
-        val haystack = "$text $extra"
-        if (haystack.isBlank()) {
-            return Finding(NovaGroup.ONE, emptyList(), "没有配料信息，无法判断加工程度。")
-        }
+        val haystack = "${ingredientText.lowercase()} ${additiveNames.joinToString(" ").lowercase()}"
         val markers = MARKERS.mapNotNull { (label, words) ->
             if (words.any { haystack.contains(it.lowercase()) }) label else null
         }
-        val ingredientCount = ingredientText.split("，", ",", "、", "；", ";").count { it.isNotBlank() }
+        val items = IngredientParser.parse(ingredientText).items.map { it.text }
+        val ingredientCount = items.size
+        // 只有一个条目时才需要它的名字；读不出可靠名字时为 null。
+        val single = items.singleOrNull()
+            ?.takeUnless { INNER_SEPARATOR.containsMatchIn(it) }
+            ?.replace(ANNOTATION, "")?.trim()
+        val compound = items.size == 1 && INNER_SEPARATOR.containsMatchIn(items[0])
+        val readable = items.size >= 2 || compound || (single != null && isReadableName(single))
+
+        // 没有标志物又数不清配料时，任何分组都缺依据。
+        if (markers.isEmpty() && !readable) {
+            return Finding(NovaGroup.THREE, emptyList(), INSUFFICIENT_DETAIL, insufficient = true)
+        }
         val group = when {
             markers.size >= 3 -> NovaGroup.FOUR
             markers.size >= 2 && ingredientCount >= 8 -> NovaGroup.FOUR
             markers.isNotEmpty() -> NovaGroup.THREE
-            HOME_COOKING.any { haystack.contains(it.lowercase()) } -> NovaGroup.TWO
+            single == null || additiveNames.isNotEmpty() -> NovaGroup.THREE
+            isCulinaryIngredient(single) -> NovaGroup.TWO
             else -> NovaGroup.ONE
         }
         val detail = when {
-            markers.isEmpty() -> "配料里没有典型工业配方成分，更接近${group.label}。"
-            else -> "命中 ${markers.joinToString("、")}，按 NOVA 更接近${group.label}。分类只是参考，不等于有害。"
+            markers.isNotEmpty() ->
+                "命中 ${markers.joinToString("、")}，按 NOVA 更接近${group.label}。分类只是参考，不等于有害。"
+            group == NovaGroup.THREE -> "由多种配料或添加剂组成，按${group.label}看；没发现典型工业配方成分。"
+            else -> "只有一种配料，更接近${group.label}。"
         }
         return Finding(group, markers, detail)
     }
+
+    private fun isReadableName(name: String): Boolean = when {
+        NOT_FOOD_NAME.matches(name) -> false
+        name.length == 1 -> name in SINGLE_CHAR_FOODS
+        // 空格分开的中文多半是几个配料连在一起
+        name.any { it.isWhitespace() } && name.any { it.code > 0x2E7F } -> false
+        else -> name.length <= MAX_SINGLE_NAME_CHARS
+    }
+
+    private fun isCulinaryIngredient(name: String): Boolean =
+        !name.endsWith("酱油") && !name.endsWith("蚝油") && CULINARY_SUFFIXES.any { name.endsWith(it) }
 }

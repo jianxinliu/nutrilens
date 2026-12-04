@@ -47,6 +47,7 @@ import com.nutrilens.app.ui.components.EditorialNoteCard
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.MealDetailDialog
 import com.nutrilens.app.ui.components.SectionHeader
+import com.nutrilens.app.ui.components.dietStatusLabel
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
@@ -55,6 +56,7 @@ import com.nutrilens.app.vm.MealJournalMeta
 import com.nutrilens.app.vm.MealWeekStats
 import com.nutrilens.app.vm.resolvedNutrition
 import com.nutrilens.engine.DailyNutritionTarget
+import com.nutrilens.engine.DietStatus
 import com.nutrilens.engine.DietWeekReport
 import com.nutrilens.engine.PatternTone
 import com.nutrilens.engine.PersonalPattern
@@ -78,13 +80,8 @@ fun MealWeekScreen(
     onDeleteMeal: (MealEntity) -> Unit
 ) {
     val recorded = remember(days) { days.filter { it.mealCount > 0 } }
-    val estimatedDays = remember(recorded) { recorded.filter { (it.nutrition?.kcal ?: 0.0) > 0 } }
-    val avgKcal = remember(estimatedDays) {
-        if (estimatedDays.isEmpty()) 0 else (estimatedDays.sumOf { it.nutrition?.kcal ?: 0.0 } / estimatedDays.size).roundToInt()
-    }
-    val avgProtein = remember(estimatedDays) {
-        if (estimatedDays.isEmpty()) 0 else (estimatedDays.sumOf { it.nutrition?.protein ?: 0.0 } / estimatedDays.size).roundToInt()
-    }
+    val intake = remember(days) { MealWeekStats.weekIntake(days) }
+    val segments = remember(days) { MealWeekStats.daySegments(days) }
     var expanded by rememberSaveable { mutableStateOf<String?>(recorded.lastOrNull()?.dateKey) }
     var detailMeal by remember { mutableStateOf<MealEntity?>(null) }
 
@@ -129,28 +126,44 @@ fun MealWeekScreen(
                         )
                     }
                 }
-                if (avgKcal > 0) {
+                if (intake != null) {
                     Spacer(Modifier.height(Spacing.md))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                    ) {
-                        WeekMetricPill(
-                            label = "日均热量",
-                            value = "$avgKcal kcal",
-                            sub = dailyTarget?.let { "目标 ${it.kcal.roundToInt()}" },
-                            modifier = Modifier.weight(1f)
+                    val avgKcal = intake.avgKcal
+                    val avgProtein = intake.avgProtein
+                    if (avgKcal != null && avgProtein != null) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            WeekMetricPill(
+                                label = "日均热量",
+                                value = "$avgKcal kcal",
+                                sub = dailyTarget?.let { "目标 ${it.kcal.roundToInt()}" },
+                                modifier = Modifier.weight(1f)
+                            )
+                            WeekMetricPill(
+                                label = "日均蛋白",
+                                value = "$avgProtein g",
+                                sub = dailyTarget?.let { "目标 ${it.proteinGrams.roundToInt()}g" },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.xxs))
+                        Text(
+                            "按 ${intake.completeDays} 天完整记录估算",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        WeekMetricPill(
-                            label = "日均蛋白",
-                            value = "${avgProtein} g",
-                            sub = dailyTarget?.let { "目标 ${it.proteinGrams.roundToInt()}g" },
-                            modifier = Modifier.weight(1f)
+                    } else {
+                        Text(
+                            "记录不全，暂不算日均",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 if (weekReport != null && weekReport.hasContent) {
-                    if (weekReport.highlights.isNotEmpty() || weekReport.tips.isNotEmpty()) {
+                    if (weekReport.highlights.isNotEmpty() || weekReport.tips.isNotEmpty() || weekReport.incompleteDays > 0) {
                         Spacer(Modifier.height(Spacing.md))
                         AppDivider()
                         Spacer(Modifier.height(Spacing.sm))
@@ -159,6 +172,13 @@ fun MealWeekScreen(
                         }
                         weekReport.tips.forEach { t ->
                             Text("· 下周试试：$t", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (weekReport.incompleteDays > 0) {
+                            Text(
+                                "· ${weekReport.incompleteDays} 天记录不全，未计入结构统计",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -210,15 +230,22 @@ fun MealWeekScreen(
                 )
             } else {
                 SectionHeader(title = "每天明细", subtitle = "点一天展开结构评估与餐食照片")
-                days.forEach { day ->
-                    DayRow(
-                        day = day,
-                        expanded = expanded == day.dateKey,
-                        onToggle = { expanded = if (expanded == day.dateKey) null else day.dateKey },
-                        onOpenMeal = { detailMeal = it; onOpenMeal(it) },
-                        onEditMeal = onEditMeal,
-                        onDeleteMeal = onDeleteMeal
-                    )
+                DietStatusLegend()
+                segments.forEach { segment ->
+                    when (segment) {
+                        is MealWeekStats.DaySegment.Recorded -> {
+                            val day = segment.day
+                            DayRow(
+                                day = day,
+                                expanded = expanded == day.dateKey,
+                                onToggle = { expanded = if (expanded == day.dateKey) null else day.dateKey },
+                                onOpenMeal = { detailMeal = it; onOpenMeal(it) },
+                                onEditMeal = onEditMeal,
+                                onDeleteMeal = onDeleteMeal
+                            )
+                        }
+                        is MealWeekStats.DaySegment.Empty -> EmptyDaysLine(segment.label)
+                    }
                 }
             }
             Spacer(Modifier.height(Spacing.xxl))
@@ -246,6 +273,34 @@ private fun WeekMetricPill(
             Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
+}
+
+/** 圆点颜色的图例：每天 10 项结构评估各用一个圆点。 */
+@Composable
+private fun DietStatusLegend() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+    ) {
+        listOf(DietStatus.GOOD, DietStatus.INFO, DietStatus.WARN).forEach { status ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                DietStatusDot(status)
+                Text(dietStatusLabel(status), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** 没有记录的日子不占卡片，连续几天压成一行浅色文字，免得比有内容的卡更显眼。 */
+@Composable
+private fun EmptyDaysLine(label: String) {
+    Text(
+        "$label  未记录",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xxs)
+    )
 }
 
 @Composable
@@ -291,17 +346,25 @@ private fun DayRow(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(Spacing.xxs))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        day.report.dimensions.forEach { d -> DietStatusDot(d.status) }
-                        Spacer(Modifier.width(6.dp))
+                    if (day.report.recordIncomplete) {
                         Text(
-                            if (day.report.hasWarn) "${day.report.warnCount} 项待补" else "结构良好",
+                            "这天记录不全",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            day.report.dimensions.forEach { d -> DietStatusDot(d.status) }
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (day.report.hasWarn) "${day.report.warnCount} 项待补" else "结构良好",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -310,8 +373,17 @@ private fun DayRow(
             Spacer(Modifier.height(Spacing.sm))
             AppDivider()
             Spacer(Modifier.height(Spacing.xs))
-            day.report.dimensions.forEach { DietDimensionRow(it, showAdvice = true) }
-            if (day.report.special.isNotEmpty()) {
+            if (day.report.recordIncomplete) {
+                Text(
+                    day.report.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = Spacing.xxs)
+                )
+            } else {
+                DayDimensions(day)
+            }
+            if (!day.report.recordIncomplete && day.report.special.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.xs))
                 Text("特别关注", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 day.report.special.forEach { DietDimensionRow(it, showAdvice = true) }
@@ -377,4 +449,24 @@ private fun DayRow(
             onDismiss = { pendingDelete = null }
         )
     }
+}
+
+/** 默认只列「需补」「留意」的维度，良好的折成一行，点开再看。 */
+@Composable
+private fun DayDimensions(day: MealWeekStats.DayDetail) {
+    val (good, notable) = day.report.dimensions.partition { it.status == DietStatus.GOOD }
+    var showGood by rememberSaveable(day.dateKey) { mutableStateOf(false) }
+    notable.forEach { DietDimensionRow(it, showAdvice = true) }
+    if (good.isEmpty()) return
+    if (showGood) good.forEach { DietDimensionRow(it) }
+    Text(
+        if (showGood) "收起良好项" else MealWeekStats.foldedGoodLabel(notable.size, good.size) + " ›",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(Radius.smShape)
+            .clickable { showGood = !showGood }
+            .padding(vertical = Spacing.xs)
+    )
 }

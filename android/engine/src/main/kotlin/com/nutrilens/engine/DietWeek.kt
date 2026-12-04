@@ -33,7 +33,9 @@ data class DietWeekReport(
     val highlights: List<String>,
     val concerns: List<String>,
     val tips: List<String>,
-    val summary: String
+    val summary: String,
+    /** 有记录但记录不全（见 [DietDayReport.recordIncomplete]）、没有计入维度统计的天数。 */
+    val incompleteDays: Int = 0
 ) {
     val hasContent: Boolean get() = recordedDays > 0
 }
@@ -41,6 +43,7 @@ data class DietWeekReport(
 /**
  * 周报聚合：输入近 7 天每天的结构评估，输出「亮点 / 需注意 / 下周补法」。
  * 只统计有记录的天；无记录时返回空周报，不编造结论。
+ * 记录不全的过去日只计入「记了几天、吃了几种」，不计入各维度的良好/需补天数。
  */
 object DietWeek {
 
@@ -66,14 +69,16 @@ object DietWeek {
 
         // 默认用每天种类数求和作为「粗种类」；真正跨天去重由 analyze(days, uniqueFoodNames) 覆盖。
         val roughKinds = recorded.sumOf { it.report.foodKinds }
+        val assessed = recorded.filterNot { it.report.recordIncomplete }
+        val incompleteDays = recorded.size - assessed.size
 
         val titleById = LinkedHashMap<String, String>()
-        recorded.forEach { day ->
+        assessed.forEach { day ->
             day.report.dimensions.forEach { d -> titleById.putIfAbsent(d.id, d.title) }
         }
         val stats = titleById.map { (id, title) ->
             var warn = 0; var good = 0; var info = 0
-            recorded.forEach { day ->
+            assessed.forEach { day ->
                 when (day.report.dimensions.firstOrNull { it.id == id }?.status) {
                     DietStatus.WARN -> warn++
                     DietStatus.GOOD -> good++
@@ -99,7 +104,7 @@ object DietWeek {
         }
 
         val tips = tipsFor(stats).take(3)
-        val summary = buildSummary(recorded.size, roughKinds, concerns, highlights)
+        val summary = buildSummary(recorded.size, roughKinds, concerns, highlights, incompleteDays)
 
         return DietWeekReport(
             recordedDays = recorded.size,
@@ -108,7 +113,8 @@ object DietWeek {
             highlights = highlights.take(3),
             concerns = concerns.take(4),
             tips = tips,
-            summary = summary
+            summary = summary,
+            incompleteDays = incompleteDays
         )
     }
 
@@ -124,7 +130,7 @@ object DietWeek {
         if (!base.hasContent) return base
         val kinds = uniqueFoodNames.map { it.trim() }.filter { it.isNotEmpty() }.toSet().size
         val kindsToUse = if (kinds > 0) kinds else base.totalFoodKinds
-        val summary = buildSummary(base.recordedDays, kindsToUse, base.concerns, base.highlights)
+        val summary = buildSummary(base.recordedDays, kindsToUse, base.concerns, base.highlights, base.incompleteDays)
         val highlights = base.highlights.toMutableList()
         if (kindsToUse >= WEEKLY_KIND_TARGET && highlights.none { it.contains("种类") }) {
             highlights.add(0, "一周吃了约 $kindsToUse 种食物，达到指南建议")
@@ -146,7 +152,8 @@ object DietWeek {
 
     private fun mergeKindTip(tips: List<String>, kinds: Int): List<String> {
         if (kinds >= WEEKLY_KIND_TARGET) return tips
-        val tip = "下周多换几种食物，朝每周 $WEEKLY_KIND_TARGET 种靠近"
+        // 周报界面在每条补法前加「下周试试：」，补法本身不再写「下周」。
+        val tip = "多换几种食物，朝每周 $WEEKLY_KIND_TARGET 种靠近"
         return (listOf(tip) + tips).distinct().take(3)
     }
 
@@ -171,10 +178,13 @@ object DietWeek {
         recordedDays: Int,
         kinds: Int,
         concerns: List<String>,
-        highlights: List<String>
+        highlights: List<String>,
+        incompleteDays: Int
     ): String {
         val head = "近 7 天记了 $recordedDays 天，约 $kinds 种食物。"
+        val note = if (incompleteDays > 0) "其中 $incompleteDays 天记录不全，未计入结构统计。" else ""
+        if (incompleteDays >= recordedDays) return head + note
         val focus = concerns.firstOrNull() ?: highlights.firstOrNull()
-        return if (focus != null) head + focus + "。" else head + "结构大体平稳，继续保持。"
+        return head + note + if (focus != null) "$focus。" else "结构大体平稳，继续保持。"
     }
 }

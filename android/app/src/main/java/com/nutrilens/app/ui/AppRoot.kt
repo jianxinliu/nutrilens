@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -189,10 +190,8 @@ fun AppRoot(vm: MainViewModel) {
     // 系统返回键 / 返回手势：不在首页时回到上一级，而不是直接退出应用
     BackHandler(enabled = ui.screen != Screen.HOME) { vm.back() }
 
-    // 键盘弹出时收起底部 tab：否则 adjustResize 后可视区被 tab + 键盘挤掉一大块，输入区几乎没地方
     val imeVisible = WindowInsets.isImeVisible
-    val showBar = !imeVisible && (ui.screen == Screen.HOME || ui.screen == Screen.HISTORY || ui.screen == Screen.MEAL ||
-        ui.screen == Screen.SETTINGS)
+    val showBar = AppNavChrome.showBottomBar(ui.screen, imeVisible)
 
     Scaffold(
         snackbarHost = {
@@ -220,17 +219,12 @@ fun AppRoot(vm: MainViewModel) {
                         tonalElevation = 0.dp
                     ) {
                     tabs.forEach { tab ->
-                        val isMealTab = tab.screen == Screen.MEAL
                         NavigationBarItem(
-                            selected = ui.screen == tab.screen ||
-                                (isMealTab && (ui.screen == Screen.MEAL_SCAN || ui.screen == Screen.MEAL_CONFIRM)),
+                            selected = AppNavChrome.isTabSelected(tab.screen, ui.screen),
                             onClick = { vm.navigate(tab.screen) },
                             icon = {
-                                Icon(
-                                    tab.icon,
-                                    contentDescription = tab.label,
-                                    modifier = if (isMealTab) Modifier.size(26.dp) else Modifier.size(22.dp)
-                                )
+                                // 图标统一尺寸，五个标签的文字才在同一条基线上
+                                Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(22.dp))
                             },
                             label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
@@ -248,8 +242,9 @@ fun AppRoot(vm: MainViewModel) {
         }
     ) { inner ->
         // 相机页要真全屏：留着内容区 padding 会在刘海与手势条处露出主题色
-        val contentPadding = if (ui.screen == Screen.SCAN) PaddingValues(0.dp) else inner
-        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+        val contentPadding = if (AppNavChrome.isFullBleed(ui.screen)) PaddingValues(0.dp) else inner
+        // 标记这部分系统栏 / 底栏高度已经留过：页面里的 imePadding 只补键盘超出的部分，不会叠出两层留白
+        Box(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding)) {
             when (ui.screen) {
                 Screen.MEAL -> MealDayScreen(
                     meals = mealsToday,
@@ -276,7 +271,16 @@ fun AppRoot(vm: MainViewModel) {
                     onDeleteMeal = vm::deleteMeal,
                     onEditMeal = vm::editMeal,
                     onUpdateMealJournal = vm::updateMealJournal,
-                    onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) }
+                    onOpenWeek = { vm.navigate(Screen.MEAL_WEEK) },
+                    scanHistory = historyForDisplay,
+                    waterCupMl = waterCupMl,
+                    mealRecognizing = mealRecognizing,
+                    mealTextError = mealTextError,
+                    onAddMeal = { vm.openMealScan() },
+                    onAddMealText = { vm.recognizeMealText(it) },
+                    onAddWater = vm::addWaterCup,
+                    onChangeCupMl = vm::setWaterCupMl,
+                    onLogRecordAsMeal = vm::logHistoryAsMeal
                 )
                 Screen.DIET_SCHOOL -> DietSchoolScreen(
                     schools = vm.dietSchools,
@@ -509,7 +513,7 @@ fun AppRoot(vm: MainViewModel) {
                     onOpenSettings = { vm.navigate(Screen.AI_SETTINGS) },
                     onClear = vm::clearAiChat,
                     onSendMany = vm::askMany,
-                    showBack = true,
+                    showBack = AppNavChrome.showBackArrow(Screen.CONSULT),
                     starters = consultStarters,
                     placeholder = "问问饮食与营养的问题…",
                     pendingMemories = pendingMemories,

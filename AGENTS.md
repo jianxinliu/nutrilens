@@ -32,6 +32,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - **不要每次改完就打包**。用户明确要求：他说打包才打包（2026-11-02）。编译 + 单测够用就停。
 - release 包需要 `keystore.properties`（不进仓库）；没有时 release 不签名。
 - **发版签名必须与设备上已装 release 包一致**（2026-11-03 踩过）：日常包当前用 `~/.android/debug.keystore`（证书 SHA-256 `c39da480…`）签名；若 `android/keystore.properties` 指向别的 keystore（如 `keystore/nutrilens-release.jks`），直接 `assembleRelease` 出的 APK 会因签名不一致无法覆盖安装（只能卸载→丢数据）。发版前先用 `apksigner verify --print-certs` 对比设备包与新包指纹，不一致就用调试证书重签（`zipalign` 后再 `apksigner sign --ks ~/.android/debug.keystore`）再 `adb install -r`；同证书可增量覆盖、保留数据。
+- 2026-12-04 核对（发 1.3.42 时）：设备上的正式包与按 `android/keystore.properties` 签出的 `assembleRelease` 产物证书相同（CN=NutriLens，SHA-256 `e187aad4…`），不需要重签，`adb install -r` 直接覆盖并保留了数据。上一条里「日常包当前用调试证书」已不是现状，仍以发版前比对指纹为准。
 
 ## 3. 真机调试
 

@@ -230,6 +230,146 @@ class MemoryConsolidatorTest {
         assertEquals(listOf(2L, 5L), plan.archiveIds)
     }
 
+    // ---------------- 同一事实的数字更新 ----------------
+
+    private fun superseded(
+        old: String,
+        new: String,
+        category: String = MemoryCategory.GOAL,
+        newCategory: String = category,
+        oldSeen: Long = now - 5 * day
+    ) = MemoryConsolidator.plan(
+        listOf(
+            rec(1, old, category = category, lastSeenAt = oldSeen, mentions = 3),
+            rec(2, new, category = newCategory, lastSeenAt = now)
+        ),
+        now
+    )
+
+    @Test
+    fun sameTextWithDifferentNumbers_archivesOlder() {
+        val plan = superseded("每天喝水 1500 毫升", "每天喝水2000毫升。")
+        assertEquals(listOf(1L), plan.archiveIds)
+        assertTrue(plan.merges.isEmpty())
+        assertEquals(listOf(1L), superseded("早上7:30起床", "早上6:45起床").archiveIds)
+    }
+
+    @Test
+    fun threeVersions_keepOnlyNewest() {
+        val plan = MemoryConsolidator.plan(
+            listOf(
+                rec(1, "每天走6000步", category = MemoryCategory.GOAL, lastSeenAt = now),
+                rec(2, "每天走7000步", category = MemoryCategory.GOAL, lastSeenAt = now - day),
+                rec(3, "每天走8000步", category = MemoryCategory.GOAL, lastSeenAt = now - 2 * day)
+            ),
+            now
+        )
+        assertEquals(listOf(2L, 3L), plan.archiveIds)
+    }
+
+    @Test
+    fun differentWording_orCategory_isLeftAlone() {
+        assertTrue(superseded("每天喝水1500毫升", "运动日喝水2000毫升").archiveIds.isEmpty())
+        assertTrue(
+            superseded("每天喝水1500毫升", "每天喝水2000毫升", newCategory = MemoryCategory.DIET)
+                .archiveIds.isEmpty()
+        )
+    }
+
+    @Test
+    fun numbersThatNameDifferentThings_areLeftAlone() {
+        assertTrue(superseded("关注维生素B1摄入", "关注维生素B12摄入").archiveIds.isEmpty())
+        assertTrue(superseded("在看第1册菜谱", "在看第2册菜谱").archiveIds.isEmpty())
+        assertTrue(superseded("住在3号楼", "住在5号楼").archiveIds.isEmpty())
+        assertTrue(superseded("早上8点服药", "早上12点服药").archiveIds.isEmpty())
+    }
+
+    @Test
+    fun sameTimestamp_isLeftAlone() {
+        assertTrue(superseded("每天喝水1500毫升", "每天喝水2000毫升", oldSeen = now).archiveIds.isEmpty())
+    }
+
+    @Test
+    fun protectedCategories_areNeverSuperseded() {
+        for (category in listOf(
+            MemoryCategory.PROFILE, MemoryCategory.HEALTH, MemoryCategory.ALLERGY, MemoryCategory.STAGE
+        )) {
+            assertTrue(superseded("记录值100", "记录值120", category = category).archiveIds.isEmpty(), category)
+        }
+    }
+
+    // ---------------- 受保护分类：两个版本交给用户选 ----------------
+
+    @Test
+    fun versionConflicts_groupProtectedRecordsNewestFirst_withoutChangingThePlan() {
+        val records = listOf(
+            rec(1, "记录值 100", category = MemoryCategory.PROFILE, lastSeenAt = now - 5 * day),
+            rec(2, "记录值120。", category = MemoryCategory.PROFILE, lastSeenAt = now),
+            rec(3, "记录值 110", category = MemoryCategory.PROFILE, lastSeenAt = now - 2 * day)
+        )
+        val groups = MemoryConsolidator.versionConflicts(records)
+        assertEquals(listOf(listOf(2L, 3L, 1L)), groups.map { group -> group.map { it.id } })
+
+        val plan = MemoryConsolidator.plan(records, now)
+        assertTrue(plan.archiveIds.isEmpty())
+        assertTrue(plan.merges.isEmpty())
+        assertTrue(plan.conflictNotes.isEmpty())
+    }
+
+    @Test
+    fun versionConflicts_coverAllFourProtectedCategories_andOnlyThose() {
+        for (category in listOf(
+            MemoryCategory.PROFILE, MemoryCategory.HEALTH, MemoryCategory.ALLERGY, MemoryCategory.STAGE
+        )) {
+            val groups = MemoryConsolidator.versionConflicts(
+                listOf(
+                    rec(1, "记录值100", category = category, lastSeenAt = now - day),
+                    rec(2, "记录值120", category = category, lastSeenAt = now)
+                )
+            )
+            assertEquals(1, groups.size, category)
+        }
+        assertTrue(
+            MemoryConsolidator.versionConflicts(
+                listOf(
+                    rec(1, "每天喝水1500毫升", category = MemoryCategory.GOAL, lastSeenAt = now - day),
+                    rec(2, "每天喝水2000毫升", category = MemoryCategory.GOAL, lastSeenAt = now)
+                )
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun versionConflicts_leaveUnrelatedRecordsAlone() {
+        fun none(a: String, b: String, categoryB: String = MemoryCategory.HEALTH) = assertTrue(
+            MemoryConsolidator.versionConflicts(
+                listOf(rec(1, a, lastSeenAt = now - day), rec(2, b, category = categoryB, lastSeenAt = now))
+            ).isEmpty(),
+            "$a / $b"
+        )
+        none("记录值100", "另一项120")
+        none("记录值100", "记录值120", categoryB = MemoryCategory.PROFILE)
+        none("早上8点服药", "早上12点服药")
+        none("关注维生素B1摄入", "关注维生素B12摄入")
+        none("记录值偏高", "记录值偏低")
+        // 内容相同只算重复，不算两个版本。
+        none("记录值100", "记录值 100。")
+    }
+
+    @Test
+    fun versionConflicts_sameTimestampStillAsksTheUser_andSortsGroupsByRecency() {
+        val groups = MemoryConsolidator.versionConflicts(
+            listOf(
+                rec(1, "记录值100", lastSeenAt = now),
+                rec(2, "记录值120", lastSeenAt = now),
+                rec(3, "另一项 30", category = MemoryCategory.STAGE, lastSeenAt = now + day),
+                rec(4, "另一项 40", category = MemoryCategory.STAGE, lastSeenAt = now - day),
+                rec(5, "记录值120", lastSeenAt = now - 3 * day)
+            )
+        )
+        assertEquals(listOf(listOf(3L, 4L), listOf(2L, 1L)), groups.map { group -> group.map { it.id } })
+    }
+
     // ---------------- 边界 ----------------
 
     @Test

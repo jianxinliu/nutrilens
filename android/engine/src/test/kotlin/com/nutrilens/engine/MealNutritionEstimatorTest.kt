@@ -60,7 +60,7 @@ class MealNutritionEstimatorTest {
         assertEquals(dishSteamed.nutrition.kcal, dishStirFry.nutrition.kcal)
         assertEquals(dishSteamed.nutrition.fat, dishStirFry.nutrition.fat)
         assertEquals(dishSteamed.nutrition.sodium, dishStirFry.nutrition.sodium)
-        assertFalse(dishStirFry.note.contains("修正"))
+        assertFalse(dishStirFry.note.contains("油盐"))
     }
 
     @Test
@@ -86,6 +86,21 @@ class MealNutritionEstimatorTest {
         // 剥离烹饪前缀后仍能精准匹配原料：白灼虾 -> 虾
         val shrimp = MealNutritionEstimator.estimateItem(name = "白灼虾", category = "蛋白质", grams = 100.0)
         assertTrue(shrimp.note.contains("「虾」"), "expected 白灼虾 to match 虾, got ${shrimp.note}")
+    }
+
+    @Test
+    fun notesAreShortPlainSentencesWithGrams() {
+        val local = MealNutritionEstimator.estimateItem(name = "洋葱", category = "蔬菜", grams = 80.0, cookingKey = "stir_fry")
+        assertEquals("参考「洋葱」估算，约 80g，已算上烹调油盐", local.note)
+        val ai = MealNutritionEstimator.estimateItem(
+            name = "秘制风味手打拼盘", category = "蛋白质", grams = 120.0,
+            aiTotal = FoodNutrition(kcal = 200.0, protein = 10.0, fat = 8.0, carbs = 20.0, fiber = 2.0, sodium = 100.0)
+        )
+        assertEquals("AI 估算，约 120g", ai.note)
+        val fallback = MealNutritionEstimator.estimateItem(name = "秘制风味手打拼盘", category = "蛋白质", grams = 120.0)
+        assertEquals("按常见分量估算，约 120g", fallback.note)
+        val drink = MealNutritionEstimator.estimateItem(name = "冰美式", category = "其他", grams = 350.0)
+        assertEquals("无糖/低卡饮品，估算约 350ml", drink.note)
     }
 
     @Test

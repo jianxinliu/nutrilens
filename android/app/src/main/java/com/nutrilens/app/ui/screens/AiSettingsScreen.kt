@@ -53,8 +53,7 @@ fun AiSettingsScreen(
             Spacer(Modifier.height(Spacing.sm))
             AppCard(containerColor = MaterialTheme.extraColors.editorialSurface, elevated = false) {
                 Text(
-                    if (ai.isConfigured) "DeepSeek 已就绪，这里只调回答方式。"
-                    else "当前还没有可用模型。请在 android/dev.properties 写入对应 Key 后重新编译（debug=devAiKey，小米 release=prodJxKey）。",
+                    aiStatusText(ai.isConfigured),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -86,3 +85,8 @@ fun AiSettingsScreen(
         }
     }
 }
+
+/** 页头状态说明。使用者是家人，不可用时只告诉他们找谁。 */
+internal fun aiStatusText(configured: Boolean): String =
+    if (configured) "DeepSeek 已就绪，这里只调回答方式。"
+    else "AI 功能暂时不可用，请联系帮你安装的人。"

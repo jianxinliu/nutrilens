@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ai.ProductInfo
+import com.nutrilens.app.data.ScanSessions
 import com.nutrilens.app.ui.MemoryAlertCard
 import com.nutrilens.app.vm.MemoryAlert
 import com.nutrilens.app.ui.ScanImagePreview
@@ -89,20 +90,24 @@ fun ProductResultScreen(
             ?.let { ProcessingLevel.assess(it.rawText, it.additives.map { a -> a.name }) }
     }
 
+    // 顶栏自带水平内边距，放在内容的内边距容器之外，返回键才与其他二级页对齐
     Column(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+    ) {
+    AppTopBar(
+        title = product.name.ifBlank { "识别结果" },
+        subtitle = sourceLabel.ifBlank { "营养标签分析" },
+        onBack = onBack
+    )
+    Column(
+        Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Spacing.screenH)
     ) {
         Spacer(Modifier.height(Spacing.sm))
-        AppTopBar(
-            title = product.name.ifBlank { "识别结果" },
-            subtitle = sourceLabel.ifBlank { "营养标签分析" },
-            onBack = onBack
-        )
-        Spacer(Modifier.height(Spacing.md))
 
         if (imagePath != null) {
             AppCard(contentPadding = Spacing.sm) {
@@ -177,8 +182,36 @@ fun ProductResultScreen(
         }
         Spacer(Modifier.height(Spacing.xxxl))
     }
+    }
 }
 
+/** 本地规则给出的一个状态标签。 */
+internal data class VerdictChip(val text: String, val level: String)
+
+/**
+ * 结论卡只有一个结论位：[aiLeads] 为真时结论是 AI 解读，[chips] 只作依据并写明评的范围；
+ * 否则 [chips] 就是结论。
+ */
+internal data class ConclusionSlot(val aiLeads: Boolean, val chips: List<VerdictChip>)
+
+internal fun conclusionSlot(
+    review: String?,
+    reviewLoading: Boolean,
+    nutrition: VerdictChip?,
+    ingredients: VerdictChip?
+): ConclusionSlot {
+    val aiLeads = !reviewLoading && !review.isNullOrBlank()
+    fun chip(scope: String, c: VerdictChip): VerdictChip {
+        val title = ScanSessions.displayVerdictTitle(c.text)
+        return c.copy(text = if (aiLeads) "$scope：$title" else title)
+    }
+    return ConclusionSlot(
+        aiLeads,
+        listOfNotNull(nutrition?.let { chip("营养表", it) }, ingredients?.let { chip("配料", it) })
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConclusionCard(
     nutrition: AnalysisResult?,
@@ -191,18 +224,34 @@ private fun ConclusionCard(
     AppCard(containerColor = MaterialTheme.extraColors.editorialSurface, elevated = false) {
         Text("综合判断 · 值不值得买", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(Spacing.xs))
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            nutrition?.let { StatusBadge(it.verdict.title, severityTone(it.verdict.level)) }
-            ingredients?.let { StatusBadge(it.verdictTitle, severityTone(it.verdictLevel)) }
+        val slot = conclusionSlot(
+            review,
+            reviewLoading,
+            nutrition?.let { VerdictChip(it.verdict.title, it.verdict.level) },
+            ingredients?.let { VerdictChip(it.verdictTitle, it.verdictLevel) }
+        )
+        if (!slot.aiLeads) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                slot.chips.forEach { StatusBadge(it.text, severityTone(it.level)) }
+            }
+            Spacer(Modifier.height(Spacing.sm))
         }
-        Spacer(Modifier.height(Spacing.sm))
         when {
             reviewLoading -> Text("正在综合分析…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            review != null -> Text(review.replace("**", "").trim(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            !review.isNullOrBlank() -> Text(review.replace("**", "").trim(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             reviewError != null -> Text(reviewError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.extraColors.danger)
             else -> Text("根据营养、配料、标准与厂家信息给出简短判断", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (!reviewLoading && (review == null || reviewError != null)) {
+        if (slot.aiLeads && slot.chips.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.sm))
+            Text("依据", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Spacing.xxs))
+            // 依据用中性色，避免带状态色的标签读起来像第二个结论
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                slot.chips.forEach { StatusBadge(it.text, StatusTone.NEUTRAL) }
+            }
+        }
+        if (!reviewLoading && (review.isNullOrBlank() || reviewError != null)) {
             TextButton(onClick = onRetryReview, modifier = Modifier.padding(top = Spacing.xs)) {
                 Text(if (reviewError == null) "生成解读" else "重试")
             }
@@ -457,6 +506,14 @@ private fun SugarFatCard(report: NutritionLabelFocus.Report) {
 }
 
 /** 加工程度（NOVA）：只看配料与添加剂，说明「配方有多工业化」，不等于有害。 */
+/** 加工程度徽标的文字与色调。依据不足时分组只是占位，不能把它的名称当结论显示。 */
+internal fun processingBadge(finding: ProcessingLevel.Finding): Pair<String, StatusTone> = when {
+    finding.insufficient -> "无法判断" to StatusTone.NEUTRAL
+    finding.group == com.nutrilens.engine.NovaGroup.FOUR -> finding.group.label to StatusTone.WARNING
+    finding.group == com.nutrilens.engine.NovaGroup.THREE -> finding.group.label to StatusTone.NEUTRAL
+    else -> finding.group.label to StatusTone.SUCCESS
+}
+
 @Composable
 private fun ProcessingCard(finding: ProcessingLevel.Finding) {
     AppCard {
@@ -467,14 +524,8 @@ private fun ProcessingCard(finding: ProcessingLevel.Finding) {
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            StatusBadge(
-                text = finding.group.label,
-                tone = when (finding.group) {
-                    com.nutrilens.engine.NovaGroup.FOUR -> StatusTone.WARNING
-                    com.nutrilens.engine.NovaGroup.THREE -> StatusTone.NEUTRAL
-                    else -> StatusTone.SUCCESS
-                }
-            )
+            val (badgeText, badgeTone) = processingBadge(finding)
+            StatusBadge(text = badgeText, tone = badgeTone)
         }
         Spacer(Modifier.height(Spacing.sm))
         if (finding.markers.isNotEmpty()) {

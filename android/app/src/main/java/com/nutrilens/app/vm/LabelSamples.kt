@@ -67,7 +67,7 @@ object LabelSamples {
                 钙 110mg 14%
             """.trimIndent(),
             verdictLevel = "good",
-            verdictTitle = "比较均衡 ✅",
+            verdictTitle = "比较均衡",
             verdictSummary = "各项指标没有明显问题，可以正常吃。",
             energyKJ = 272,
             sodiumMg = 55,

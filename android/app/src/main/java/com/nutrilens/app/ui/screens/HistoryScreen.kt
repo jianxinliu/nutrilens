@@ -24,9 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +58,7 @@ import com.nutrilens.app.ui.ScanThumbnail
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.DestructiveConfirmDialog
+import com.nutrilens.app.ui.components.EditorialSearchBar
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.PrimaryButton
 import com.nutrilens.app.ui.components.StatusBadge
@@ -76,14 +81,18 @@ fun HistoryScreen(
 ) {
     var showConfirm by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<HistoryEntity?>(null) }
-    val sessions = remember(items) { ScanSessions.group(items) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    val searching = query.isNotBlank()
+    val days = remember(items) { ScanSessions.groupByDay(items) }
+    val shownDays = remember(items, query) { ScanSessions.groupByDay(ScanSessions.filterByName(items, query)) }
     // 切到别的 tab 再回来仍保留展开状态，不再退回「只展开最新两组」
     var collapsed by rememberSaveable(
         stateSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
     ) { mutableStateOf(emptySet<Long>()) }
     var initialized by rememberSaveable { mutableStateOf(false) }
-    if (!initialized && sessions.isNotEmpty()) {
-        collapsed = sessions.drop(2).map { it.key }.toSet(); initialized = true
+    if (!initialized && days.isNotEmpty()) {
+        collapsed = days.drop(2).map { it.key }.toSet(); initialized = true
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -92,8 +101,16 @@ fun HistoryScreen(
             subtitle = if (items.isEmpty()) null else "共 ${items.size} 条",
             actions = {
                 if (items.isNotEmpty()) {
-                    TextButton(onClick = { showConfirm = true }) {
-                        Text("清空", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("清空记录") },
+                                onClick = { menuOpen = false; showConfirm = true }
+                            )
+                        }
                     }
                 }
             }
@@ -115,6 +132,20 @@ fun HistoryScreen(
                 }
             )
         } else {
+            EditorialSearchBar(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "按名称搜索",
+                modifier = Modifier.padding(horizontal = Spacing.screenH)
+            )
+            if (shownDays.isEmpty()) {
+                Text(
+                    "没有名称匹配的记录",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.screenH, vertical = Spacing.lg)
+                )
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -123,17 +154,21 @@ fun HistoryScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                sessions.forEach { s ->
-                    val open = s.key !in collapsed
-                    item(key = "s${s.key}") {
-                        SessionHeader(
-                            s = s, open = open,
-                            onToggle = { collapsed = if (open) collapsed + s.key else collapsed - s.key },
-                            onAsk = if (onAskSession != null && s.items.size >= 2) ({ onAskSession(s.items) }) else null
+                shownDays.forEach { day ->
+                    // 搜索时全部展开，命中项不能藏在收起的组里
+                    val open = searching || day.key !in collapsed
+                    item(key = "d${day.key}") {
+                        DayHeader(
+                            day = day, open = open,
+                            onToggle = {
+                                if (!searching) collapsed = if (open) collapsed + day.key else collapsed - day.key
+                            },
+                            // 搜索结果只是当天的一部分，不提供整组点评
+                            onAsk = if (!searching && onAskSession != null && day.items.size >= 2) ({ onAskSession(day.items) }) else null
                         )
                     }
                     if (open) {
-                        items(s.items, key = { it.id }) { item ->
+                        items(day.items, key = { it.id }) { item ->
                             HistoryCard(item = item, onOpen = { onOpen(item) }, onDelete = { pendingDelete = item })
                         }
                     }
@@ -145,7 +180,7 @@ fun HistoryScreen(
     pendingDelete?.let { item ->
         DestructiveConfirmDialog(
             title = "删除这条记录？",
-            text = "「" + item.title.ifBlank { if (item.isIngredients) "配料表" else "食品" } + "」的识别结果会一并删除，无法恢复。",
+            text = "「" + ScanSessions.displayName(item) + "」的识别结果会一并删除，无法恢复。",
             confirmText = "删除",
             onConfirm = { onDelete(item) },
             onDismiss = { pendingDelete = null }
@@ -168,7 +203,7 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun SessionHeader(s: ScanSessions.Session, open: Boolean, onToggle: () -> Unit, onAsk: (() -> Unit)?) {
+private fun DayHeader(day: ScanSessions.Day, open: Boolean, onToggle: () -> Unit, onAsk: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
         Row(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = Spacing.xs),
@@ -183,22 +218,18 @@ private fun SessionHeader(s: ScanSessions.Session, open: Boolean, onToggle: () -
             Spacer(Modifier.width(Spacing.sm))
             Column(Modifier.weight(1f)) {
                 Text(
-                    ScanSessions.title(s),
+                    ScanSessions.dayTitle(day),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val parts = buildList {
-                    add("${s.items.size} 件")
-                    if (s.bad > 0) add("${s.bad} 件需少吃")
-                    if (s.warn > 0) add("${s.warn} 件适量")
-                    if (s.good > 0) add("${s.good} 件推荐")
-                }
                 Text(
-                    parts.joinToString(" · "),
+                    ScanSessions.daySummary(day.items),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (onAsk != null) {
@@ -218,19 +249,23 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
         offset = (offset + delta).coerceIn(-revealPx, 0f)
     }
     Box(Modifier.fillMaxWidth().clip(Radius.lgShape)) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(MaterialTheme.extraColors.danger)
-                .clickable(onClick = onDelete),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "删除",
-                tint = MaterialTheme.extraColors.onDanger,
-                modifier = Modifier.padding(end = Spacing.lg)
-            )
+        // 静止时不画红色底层，否则它会在卡片圆角的抗锯齿处露出一圈
+        if (offset != 0f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(Radius.lgShape)
+                    .background(MaterialTheme.extraColors.danger)
+                    .clickable(onClick = onDelete),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = "删除",
+                    tint = MaterialTheme.extraColors.onDanger,
+                    modifier = Modifier.padding(end = Spacing.lg)
+                )
+            }
         }
         Box(
             Modifier
@@ -258,7 +293,7 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
             Spacer(Modifier.width(Spacing.md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    item.title.ifBlank { if (item.isIngredients) "配料表" else "食品" },
+                    ScanSessions.displayName(item),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -276,16 +311,26 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                 )
                 if (item.verdictTitle.isNotBlank()) {
                     Spacer(Modifier.height(Spacing.xxs))
-                    StatusBadge(text = item.verdictTitle, tone = tone)
+                    StatusBadge(text = ScanSessions.displayVerdictTitle(item.verdictTitle), tone = tone)
                 }
-                Spacer(Modifier.height(Spacing.xxs))
-                Text(
-                    if (item.isIngredients) item.subtitle
-                    else "能量 ${item.energyKJ}kJ · 钠 ${item.sodiumMg}mg · 糖 ${fmt(item.sugarG)}g",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                val summary = ScanSessions.cardSummary(item)
+                if (summary.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = "删除这条记录",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -295,7 +340,5 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
 }
 
 private fun formatTime(ts: Long): String =
-    SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).format(Date(ts))
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
 
-private fun fmt(v: Double): String =
-    if (v == v.toLong().toDouble()) v.toLong().toString() else "%.1f".format(v)

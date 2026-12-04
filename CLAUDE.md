@@ -191,6 +191,8 @@ NutriLens 应该做成“健康场景中的个性化 AI 伙伴”，而不是“
 
 - 饮食记录采用「四层精准估算 + 膳食结构 + 体感手账 + 陪伴闭环」（2026-11-24 升级）：保留《中国居民膳食指南(2022)》10 维结构评估与自由增删食物，同时按「包装扫描精确直通 → 本地食物表+烹调方式校准 → AI 4/9/4 宏量自洽估算 → 分类兜底」提供区间热量与宏量估算（明确标注来源与估算区间，默认不改即可保存）；补充可选餐后体感/用餐情境记录、动态每日预算、下一餐行动建议、近 7 天个人规律洞察与包装扫描一键入餐。
 - 饮食点评与结构评估要感知当前时刻：当天还没过完时，只把已过用餐时间的正餐计入「规律进餐」，未到时间的餐次不算漏餐；点评重点是已经吃得如何、后面几顿怎么补，而不是「三餐不齐」。记忆里提到定时服药时，只在对应时段结合饮食提一句，不在其他时段反复提醒。
+- 过去的日子正餐不足两顿时算「记录不全」：不逐项判缺口、不计入周报的结构统计和日均（`DietQuality.analyzeDay(flagIncompleteRecord = true)`，`MealWeekStats.isCompleteDay`）。少记不等于吃得差，评估只对记全的日子下结论（2026-12-04）。
+- 记忆里「个人信息、健康、过敏、身体阶段」四类永不自动归档、也不自动取舍：同一件事出现数字不同的几个版本时，在记忆页顶部列出来由用户留一条（`MemoryConsolidator.versionConflicts`），其他分类才自动归档旧版本（2026-12-04）。
 
 ## 构建与编辑（agent notes）
 
@@ -199,8 +201,20 @@ NutriLens 应该做成“健康场景中的个性化 AI 伙伴”，而不是“
 - 文件编辑返回 `FS_STALE_VERSION` 时，先重新读取最新文件内容，再把目标修改基于新内容重做；不要直接重放旧替换。
 - 经验教训（2026-11-24）：匹配 `MealClock.phaseOf(now).key` 时必须逐一对照源码的 7 个枚举值（`breakfast/morning/lunch/afternoon/dinner/evening/late_night`）并写全时段单测，不得凭印象手写键名（曾误写 `midday` 导致午间落入 `else` 显示「晚安」）；做全站视觉主题升级时必须同时盘点共享顶栏字阶（`headlineSmall`）、搜索框与所有二级页，避免只改首页/核心页导致设置与百科脱节。
 
+- 经验教训（2026-12-04）：开子会话或子 agent 并行干活时，按每个任务的难度分别选模型，并在启动前把分档和理由写出来，不要整批用同一档（曾把 6 个修复会话全设成 Sonnet，用户指出后才把逻辑和布局风险最高的两个换成 Opus）。会话启动后再换模型只对下一轮生效，要先停掉当前这一轮、换模型、再发消息让它继续。
+- 多个 worktree 并行跑 Gradle 时要排队，否则 24GB 的机器撑不住：`lockf -k -t 3600 <主检出>/.git/nutrilens-gradle.lock ./gradlew …`。新建的 worktree 里没有被忽略的 `android/local.properties`，跑之前设 `ANDROID_HOME=$HOME/Library/Android/sdk`；`dev.properties`、`keystore.properties` 不要复制过去，缺了不影响 debug 单测。
+- worktree 里构建的测试版不带内置 Key（没有 `dev.properties`），覆盖安装到已经用过的测试版上照样能用 AI：启动时只在「未配置」时才写入内置 Key，设备上原有的配置会保留。所以真机验证也不需要把 `dev.properties` 复制进 worktree（2026-12-04）。
+- 窗口留白的分工（2026-12-04）：`AppRoot` 给内容区加了 `padding(contentPadding).consumeWindowInsets(contentPadding)`，普通页面里要避开键盘就用 `imePadding()`，不要再自己减导航栏高度（并行分支各算各的，合起来会在键盘上方多出一条空白）。铺满屏幕的相机页（`AppNavChrome.isFullBleed`：包装识别、拍餐）不走这层留白，顶部控件自己加 `windowInsetsPadding(WindowInsets.statusBars)`。
+- 经验教训（2026-12-04，PR 评审发现）：把一个弹窗或菜单搬到另一个页面复用之前，先查它是不是靠「成功后会跳走」来收尾。文字记餐的弹窗原来只在首页，识别成功一定换页；搬到饮食页后，只记到水的成功分支落在饮食页本身，弹窗不关，同一段话能再提交一次。逐个列出 ViewModel 里成功分支的落点（`goTo(...)`），落在宿主页的要自己收尾。多个页面共用的 ViewModel 状态（`mealRecognizing`、`mealTextError`）也要分清是谁发起的。
+- 给评估规则接入一项新的记录（这次是周报的饮水）之后，对照「没记」和「记了一点」两种情况的结果：记了一点不能比没记更差，否则违背「少记不等于吃得差」（曾让记了一杯水的过去日被判「饮水需补」）。
+- 多个分支并行改完后，合并没有冲突不等于接好了：逐个读 diff，找「一边改了约定、另一边还按旧约定用」的地方（这次有留白口径、结论标题里的表情、按会话改成按天后的提问文案、隐私说明三处口径），集成时统一补（2026-12-04）。
+
 ## 真机自动化经验（agent notes）
 
 - 点击坐标一律取 `adb shell uiautomator dump` 里控件的 `bounds`，不要拿截图按比例换算：截图预览会被缩放/折叠，按比例算出的坐标经常偏到相邻控件上（2026-11-30 曾据此误判「`input tap` 在这台设备上不生效」，实际是点到了卡片标题而非按钮）。
 - 中文搜索词无法用 `adb shell input text` 输入；需要在中文输入框里验证时，改用列表滚动或筛选条定位目标条目，不要反复尝试 `input text`。
 - `adb shell input keyevent 4` 在键盘未弹出时会执行返回导航，调试时先确认 IME 状态再按。
+- 这台测试机（M2102K1C）有主屏和背屏两块屏，`adb exec-out screencap -p > x.png` 会把「Multiple displays were found」告警写进文件开头，得到的不是合法 PNG。截图改成先落到设备再拉回：`adb shell "screencap -p /sdcard/s.png"` 然后 `adb pull /sdcard/s.png`（2026-12-04）。
+- 往测试版里放中文测试数据（界面上输不了中文时）：`adb shell am force-stop` 后用 `adb exec-out run-as com.nutrilens.app.debug cat databases/nutrilens.db`（连同 `-wal`、`-shm`）拉到本机留作备份，在副本上用 `sqlite3` 改完执行 `PRAGMA wal_checkpoint(TRUNCATE)`，再把 `.db` 经 `/data/local/tmp` 用 `run-as … cp` 写回，并把设备上的 `-wal` 写成空文件（否则旧日志会盖掉新库）。只对测试版这么做，测完用界面把测试数据删掉（2026-12-04）。
+- 流式回答、弹出菜单这类转瞬即逝的状态，用「操作后隔几秒连续导出几次控件」来确认位置有没有变，单张截图说明不了问题（2026-12-04）。
+- 最近一次全应用评审见 `docs/APP_REVIEW_2026-12-04.md`，动手改之前先看其中「建议顺序」与「未核实」两节。

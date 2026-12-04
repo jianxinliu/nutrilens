@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.nutrilens.app.BuildConfig
 import com.nutrilens.app.NutriLensApp
 import com.nutrilens.app.ai.AdvisorCapabilities
 import com.nutrilens.app.ai.AgentPrompt
@@ -289,20 +290,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 记一杯水，容量用用户保存的常用杯量。 */
     fun addWaterCup() {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { waterDao.insert(WaterEntity(at = System.currentTimeMillis(), ml = waterCupMl.value)) }
+            writeOrNotify("这杯水没记上，请再试一次") {
+                waterDao.insert(WaterEntity(at = System.currentTimeMillis(), ml = waterCupMl.value))
+            }
         }
     }
 
     /** 撤销最近一杯水。 */
     fun undoLastWater() {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { waterDao.latest()?.let { waterDao.deleteById(it.id) } }
+            writeOrNotify("撤销失败，请再试一次") { waterDao.latest()?.let { waterDao.deleteById(it.id) } }
         }
     }
 
     fun setWaterCupMl(ml: Int) {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { settings.setWaterCupMl(ml.coerceIn(100, 1000)) }
+            writeOrNotify("杯量没存上，请再试一次") { settings.setWaterCupMl(ml.coerceIn(100, 1000)) }
         }
     }
     private val _ui = MutableStateFlow(UiState())
@@ -390,7 +393,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         aiLastMs = System.currentTimeMillis() - t0
         val label = res.getOrNull()?.let { LabelVision.parse(it) }
-        android.util.Log.i("NutriLensAI", "recognize ${aiLastMs}ms ok=${label != null} err=${res.exceptionOrNull()?.message}\n${res.getOrNull()?.take(3000)}")
+        if (BuildConfig.DEBUG) android.util.Log.i("NutriLensAI", "recognize ${aiLastMs}ms ok=${label != null} err=${res.exceptionOrNull()?.message}\n${res.getOrNull()?.take(3000)}")
         if (label == null) {
             aiLastError = res.exceptionOrNull()?.message?.take(80) ?: "输出无法解析"
         }
@@ -791,15 +794,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         all.filter { it.eatenAt >= start }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** 近 7 天按天聚合（含当天餐食），供周视图展开；本地计算，不联网。 */
-    val mealWeekDays: StateFlow<List<MealWeekStats.DayDetail>> = combine(mealsLast14Days, dietGroups) { all, groups ->
-        MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 7)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** 近 14 天（含今天）的饮水记录，与 [mealsLast14Days] 同一窗口，供按天评估饮水。 */
+    private val waterLast14Days: StateFlow<List<WaterEntity>> = waterDao.observeAll().map { all ->
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        cal.add(java.util.Calendar.DAY_OF_MONTH, -13)
+        val start = cal.timeInMillis
+        all.filter { it.at >= start }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** 近 7 天按天聚合（含当天餐食与饮水），供周视图展开；本地计算，不联网。 */
+    val mealWeekDays: StateFlow<List<MealWeekStats.DayDetail>> =
+        combine(mealsLast14Days, dietGroups, waterLast14Days) { all, groups, waters ->
+            MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 7, waters = waters)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 近 14 天按天聚合，只给连续天数和个人规律，避免今天未过完时把 7 天窗口当成上限。 */
-    private val mealCompanionDays: StateFlow<List<MealWeekStats.DayDetail>> = combine(mealsLast14Days, dietGroups) { all, groups ->
-        MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 14)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val mealCompanionDays: StateFlow<List<MealWeekStats.DayDetail>> =
+        combine(mealsLast14Days, dietGroups, waterLast14Days) { all, groups, waters ->
+            MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 14, waters = waters)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 根据本地记忆里的身高/体重/年龄/性别/目标推算的每日营养参考目标（缺关键项时为 null）。 */
     val dailyNutritionTarget: StateFlow<DailyNutritionTarget?> = memories.map { list ->
@@ -879,10 +896,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 com.nutrilens.engine.MemoryCategory.DIET to answers["diet"]?.takeIf { it.isNotBlank() && !it.contains("无忌口") }?.let { "饮食：$it" },
                 com.nutrilens.engine.MemoryCategory.ALLERGY to answers["allergy"]?.takeIf { it.isNotBlank() && it != "无" }?.let { "避开：$it" }
             )
-            pairs.forEach { (cat, text) ->
-                if (text != null) runCatching { memoryRepo.remember(cat, text, source = "profile_intro") }
+            // 整批只提示一次；某一条失败不影响其余条目写入
+            writeOrNotify("资料没有全部存上，可在记忆里补充") {
+                val failures = pairs.mapNotNull { (cat, text) ->
+                    text?.let { runCatching { memoryRepo.remember(cat, it, source = "profile_intro") }.exceptionOrNull() }
+                }
+                settings.setProfileIntroDone(true)
+                failures.firstOrNull()?.let { throw it }
             }
-            runCatching { settings.setProfileIntroDone(true) }
         }
     }
 
@@ -1083,7 +1104,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissProfileIntro() {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { settings.setProfileIntroDone(true) } }
+        viewModelScope.launch(Dispatchers.IO) {
+            writeOrNotify("没能记住这次跳过，下次可能还会询问") { settings.setProfileIntroDone(true) }
+        }
     }
 
     val memoryConsentAsked: StateFlow<Boolean> =
@@ -1107,11 +1130,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun startTidy(force: Boolean) {
         if (tidyJob?.isActive == true) return
         tidyJob = viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
+            guardedWrite(onFailure = { t ->
+                logWriteFailure("记忆整理", t)
+                // 自动整理失败下次会重试，不打扰用户；手动点的那次要给回应
+                if (force) showMessage("记忆整理失败，请稍后再试", AppMessageTone.ERROR)
+            }) {
                 // 开关状态从持久化设置读，避免 ViewModel 刚创建、状态还没加载完就跳过
-                if (!settings.memoryEnabledFlow.first()) return@runCatching
+                if (!settings.memoryEnabledFlow.first()) return@guardedWrite
                 val now = System.currentTimeMillis()
-                if (!force && now - settings.memoryLastTidyAt() < TIDY_MIN_INTERVAL_MS) return@runCatching
+                if (!force && now - settings.memoryLastTidyAt() < TIDY_MIN_INTERVAL_MS) return@guardedWrite
                 val r = memoryRepo.consolidate(now)
                 val at = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA)
                     .format(java.util.Date(now))
@@ -1146,15 +1173,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateMemory(id: Long, content: String) {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.updateContent(id, content) } }
+        viewModelScope.launch(Dispatchers.IO) {
+            writeOrNotify("记忆没改成，请再试一次") { memoryRepo.updateContent(id, content) }
+        }
     }
 
     fun deleteMemory(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.delete(id) } }
+        viewModelScope.launch(Dispatchers.IO) {
+            writeOrNotify("记忆没删掉，请再试一次") { memoryRepo.delete(id) }
+        }
     }
 
     fun clearMemories() {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.clear() } }
+        viewModelScope.launch(Dispatchers.IO) {
+            writeOrNotify("记忆没清空，请再试一次") { memoryRepo.clear() }
+        }
     }
 
     /** 模型请求记住一条信息：先入队，等本轮回答呈现完再显示确认卡（5 秒无操作自动写入）。 */
@@ -1187,7 +1220,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 kotlinx.coroutines.delay(1_000)
                 _pendingMemories.update { list -> list.map { if (it.id == id) it.copy(remainingSec = s) else it } }
             }
-            runCatching { memoryRepo.remember(item.category, item.content) }
+            writeOrNotify(MEMORY_SAVE_FAILED) { memoryRepo.remember(item.category, item.content) }
             pendingMemoryJobs.remove(id)
             _pendingMemories.update { list -> list.filterNot { it.id == id } }
         }
@@ -1204,7 +1237,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val item = _pendingMemories.value.firstOrNull { it.id == id } ?: return
         pendingMemoryJobs.remove(id)?.cancel()
         _pendingMemories.update { list -> list.filterNot { it.id == id } }
-        viewModelScope.launch(Dispatchers.IO) { runCatching { memoryRepo.remember(item.category, item.content) } }
+        viewModelScope.launch(Dispatchers.IO) {
+            writeOrNotify(MEMORY_SAVE_FAILED) { memoryRepo.remember(item.category, item.content) }
+        }
     }
 
     /** 用本地规则把记忆和当前结果对照，生成提醒。 */
@@ -1537,14 +1572,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissMessage() { _appMessage.value = null }
 
+    /** 写库失败给一句短提示，成功保持安静。 */
+    private suspend fun writeOrNotify(failureText: String, write: suspend () -> Unit): Boolean =
+        guardedWrite(
+            onFailure = { t ->
+                logWriteFailure(failureText, t)
+                showMessage(failureText, AppMessageTone.ERROR)
+            },
+            write = write
+        )
+
+    // 异常信息可能带有用户写入的内容，只在调试包输出
+    private fun logWriteFailure(what: String, t: Throwable) {
+        if (BuildConfig.DEBUG) android.util.Log.w("NutriLensWrite", what, t)
+    }
+
     fun showMessage(text: String, tone: AppMessageTone = AppMessageTone.INFO, durationMs: Long = 3500L) {
         _appMessage.value = AppMessage(++messageSeq, text, tone, durationMs)
     }
 
     fun deleteWater(water: WaterEntity) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { waterDao.deleteById(water.id) }
-            refreshDayReview()
+            val deleted = writeOrNotify("这杯水没删掉，请再试一次") {
+                withContext(Dispatchers.IO) { waterDao.deleteById(water.id) }
+            }
+            if (deleted) refreshDayReview()
         }
     }
 
@@ -2212,7 +2264,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!value.isFinite() || value <= 0.0) return
         if (k == com.nutrilens.engine.BodyMetricKind.BLOOD_PRESSURE && (second == null || !second.isFinite() || second <= 0.0)) return
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
+            writeOrNotify("这次记录没存上，请重新记一次") {
                 bodyMetricDao.insert(
                     com.nutrilens.app.data.BodyMetricEntity(
                         kind = k.key, value = value, second = second, at = at, note = note.trim()
@@ -2223,7 +2275,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteBodyMetric(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { bodyMetricDao.deleteById(id) } }
+        viewModelScope.launch(Dispatchers.IO) {
+            writeOrNotify("这条记录没删掉，请再试一次") { bodyMetricDao.deleteById(id) }
+        }
     }
 
     fun openGlycemicIndex() {
@@ -2529,13 +2583,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         back()
     }
 
-    /** 记录页：让 AI 点评一次购物（一组时间相近的扫描）。 */
+    /** 记录页：让 AI 点评某一天扫的食品。 */
     fun askAboutSession(items: List<HistoryEntity>) {
         if (items.isEmpty()) return
         openConsult()
-        val ids = items.sortedBy { it.createdAt }.joinToString("、") { "#${it.id}" }
-        val title = com.nutrilens.app.data.ScanSessions.title(com.nutrilens.app.data.ScanSessions.Session(items))
-        askAi("帮我点评一下我 $title 这次扫的 ${items.size} 件食品（记录 $ids）：哪些可以常吃、哪些要少吃，整体搭配怎么样？")
+        askAi(com.nutrilens.app.data.ScanSessions.dayReviewQuestion(items))
     }
 
     /** 饮食页：带着当天膳食结构进入咨询追问。kind = improve / plan / trend。 */
@@ -2752,8 +2804,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 删除历史会话；若删除的是当前会话则清空对话区。 */
     fun deleteConsultSession(id: Long) {
         viewModelScope.launch {
-            runCatching { consultDao.deleteById(id) }
-            if (consultSessionId == id) {
+            // 没删掉就保留当前对话区，免得界面和历史列表对不上
+            val deleted = writeOrNotify("对话没删掉，请再试一次") { consultDao.deleteById(id) }
+            if (deleted && consultSessionId == id) {
                 consultEpoch++
                 consultSessionId = null
                 _currentConsultId.value = null
@@ -2774,7 +2827,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val epoch = consultEpoch
         viewModelScope.launch(Dispatchers.IO) {
             consultMutex.withLock {
-                runCatching {
+                writeOrNotify("这段对话没存进历史") {
                     val id = if (sessionId == null) {
                         val newId = consultDao.insert(
                             com.nutrilens.app.data.ConsultSessionEntity(
@@ -2788,7 +2841,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         newId
                     } else {
-                        val cur = consultDao.findById(sessionId) ?: return@runCatching
+                        val cur = consultDao.findById(sessionId) ?: return@writeOrNotify
                         consultDao.update(cur.copy(messagesJson = json, updatedAt = now))
                         sessionId
                     }
@@ -2802,13 +2855,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun renameConsultSession(id: Long, title: String) {
         val t = title.trim().take(30)
         if (t.isBlank()) return
-        viewModelScope.launch { consultDao.rename(id, t) }
+        viewModelScope.launch { writeOrNotify("标题没改成，请再试一次") { consultDao.rename(id, t) } }
     }
 
     fun togglePinConsultSession(id: Long) {
         viewModelScope.launch {
-            val s = consultDao.findById(id) ?: return@launch
-            consultDao.setPinned(id, !s.pinned)
+            writeOrNotify("置顶没改成，请再试一次") {
+                val s = consultDao.findById(id) ?: return@writeOrNotify
+                consultDao.setPinned(id, !s.pinned)
+            }
         }
     }
 
@@ -3255,7 +3310,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val id = historyIdAtStart ?: currentProductHistoryId
                 if (id != null && trimmed.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
-                        runCatching { historyDao.updateRawText(id, updated.encode()) }
+                        writeOrNotify("解读没存进历史记录") { historyDao.updateRawText(id, updated.encode()) }
                     }
                 }
             }.onFailure { _productReviewError.value = it.message ?: "解读失败，可重试" }
@@ -3343,7 +3398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 currentRawText = text
                 currentProductName = productHolder
                 _resultTitle.value = productHolder
-                android.util.Log.i("NutriLensLabel", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$debug")
+                if (BuildConfig.DEBUG) android.util.Log.i("NutriLensLabel", "rawText=\n$text\n---\nparsed nutrients=${analysis.per100}\n---\n$debug")
                 goTo(Screen.RESULT) { it.copy(processing = false, error = null, debugText = null) }
                 _ai.value = AiChatState()
                 resetSessionAgentState(AiTopic.NUTRITION)
@@ -3394,7 +3449,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 resetSessionAgentState(AiTopic.INGREDIENTS)
                 persistIngredients(analysis, text, imagePathHolder, productHolder, sourceHolder?.origin)
                 computeMemoryAlerts(ingredientText = text)
-                android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$debug")
+                if (BuildConfig.DEBUG) android.util.Log.i("NutriLensIngredient", "rawText=\n$text\n---\nitems=${analysis.items.size} additives=${analysis.additives.map { it.id }}\n---\n$debug")
                 goTo(Screen.INGREDIENT_RESULT) { it.copy(processing = false, error = null, debugText = null) }
             }.onFailure { t ->
                 _ui.update { it.copy(processing = false, error = t.message ?: "识别失败，请重试") }
@@ -3532,15 +3587,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteHistory(item: HistoryEntity) {
         viewModelScope.launch(Dispatchers.IO) {
-            historyDao.deleteById(item.id)
-            scanImages.delete(item.imagePath)
+            // 记录没删掉就保留图片，免得留下一条打不开图的记录
+            val deleted = writeOrNotify("这条记录没删掉，请再试一次") { historyDao.deleteById(item.id) }
+            if (deleted) scanImages.delete(item.imagePath)
         }
     }
 
     fun clearHistory() {
         viewModelScope.launch(Dispatchers.IO) {
-            historyDao.clearAll()
-            scanImages.clearHistoryImages()
+            val cleared = writeOrNotify("记录没清空，请再试一次") { historyDao.clearAll() }
+            if (cleared) scanImages.clearHistoryImages()
         }
     }
 
@@ -3616,7 +3672,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 private const val MAX_ASK_NUDGES = 3
 private const val MAX_IMPORTANT_NUDGES = 5
 
-private const val AI_REQUIRED_HINT = "识别需要 AI 看图：请到「设置」选择支持看图的模型（推荐 DeepSeek deepseek-flash）后重试。"
+private const val AI_REQUIRED_HINT = "识别需要 AI 看图，现在暂时不可用，请联系帮你安装的人。"
+private const val MEMORY_SAVE_FAILED = "这条记忆没存上，请稍后再说一次"
 private const val TIDY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L
 private const val WEEK_REPORT_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000L
 

@@ -295,7 +295,7 @@ object Analyzer {
             missingCore, partial
         )
         return Verdict(
-            "good", "比较均衡 ✅",
+            "good", "比较均衡",
             "各项指标没有明显问题，可以正常吃。$partialNote",
             missingCore, partial
         )

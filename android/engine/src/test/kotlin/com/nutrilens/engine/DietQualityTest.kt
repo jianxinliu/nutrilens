@@ -12,6 +12,9 @@ class DietQualityTest {
 
     private fun report(meals: List<DietMeal>, waterMl: Int = 0) = DietQuality.analyzeDay(meals, waterMl)
 
+    /** 周报口径：过去的日子按记录完整度判断。 */
+    private fun pastDay(meals: List<DietMeal>) = DietQuality.analyzeDay(meals, flagIncompleteRecord = true)
+
     private fun dim(r: DietDayReport, id: String) = r.dimensions.first { it.id == id }
 
     // ---- FoodTagger ----
@@ -177,6 +180,16 @@ class DietQualityTest {
     }
 
     @Test
+    fun `partial day regularity does not call a recorded meal not due yet`() {
+        // 12:30 午餐还没过用餐时间，但已经记了：只剩晚餐算「还没到时候」。
+        val r = DietQuality.analyzeDay(listOf(meal("午餐", "米饭" to "主食")), now = clockAt(12, 30))
+        val detail = dim(r, DietQuality.ID_REGULARITY).detail
+        assertTrue(detail.contains("今天已记录午餐"), detail)
+        assertTrue(detail.contains("，晚餐还没到时候，不算漏餐"), detail)
+        assertFalse(detail.contains("午餐、晚餐还没到时候"), detail)
+    }
+
+    @Test
     fun `partial day regularity becomes good when due meals are covered`() {
         val r = DietQuality.analyzeDay(
             listOf(meal("早餐", "牛奶" to "奶饮"), meal("午餐", "米饭" to "主食")),
@@ -337,6 +350,112 @@ class DietQualityTest {
         assertTrue(r.hasWarn)
         assertTrue(r.tips.isNotEmpty())
         assertEquals(3, r.tips.size.coerceAtMost(3))
+    }
+
+    // ---- 过去日期与记录完整度 ----
+
+    @Test
+    fun `past day wording says this day instead of today`() {
+        val past = DietQuality.analyzeDay(
+            listOf(
+                meal("早餐", "牛奶" to "奶类", at = BASE),
+                meal("午餐", "米饭" to "主食", "青菜" to "蔬菜", at = BASE + 4 * HOUR)
+            )
+        )
+        val texts = past.dimensions.map { it.detail } + past.summary
+        assertTrue(texts.none { it.contains("今天") }, "过去的日子不该写「今天」：$texts")
+        assertTrue(dim(past, DietQuality.ID_DIVERSITY).detail.startsWith("这天"))
+        assertEquals("这天没有饮水记录。", dim(past, DietQuality.ID_WATER).detail)
+        assertTrue(past.summary.startsWith("这天吃了"))
+    }
+
+    @Test
+    fun `today keeps today wording`() {
+        val today = DietQuality.analyzeDay(listOf(meal("早餐", "牛奶" to "奶类")), now = clockAt(12))
+        assertTrue(dim(today, DietQuality.ID_DIVERSITY).detail.startsWith("今天"))
+        assertEquals("今天还没有饮水记录。", dim(today, DietQuality.ID_WATER).detail)
+    }
+
+    @Test
+    fun `past day with fewer than two main meals is incomplete and has no warn`() {
+        val r = pastDay(listOf(meal("早餐", "米饭" to "主食")))
+        assertFalse(r.hasWarn, "记录不全的过去日不该判「需补」：${r.dimensions.filter { it.status == DietStatus.WARN }}")
+        assertTrue(r.summary.contains("记录不全"))
+        assertTrue(r.tips.isEmpty())
+    }
+
+    @Test
+    fun `complete past day still warns and today with one meal is not incomplete`() {
+        val past = pastDay(
+            listOf(
+                meal("早餐", "奶茶" to "零食甜点", at = BASE),
+                meal("午餐", "米饭" to "主食", at = BASE + 4 * HOUR)
+            )
+        )
+        assertFalse(past.recordIncomplete)
+        assertEquals(2, past.mainMealCount)
+        assertEquals(DietStatus.WARN, dim(past, DietQuality.ID_SUGAR).status)
+
+        val today = DietQuality.analyzeDay(listOf(meal("早餐", "奶茶" to "零食甜点")), now = clockAt(9), flagIncompleteRecord = true)
+        assertFalse(today.recordIncomplete, "今天还没过完时沿用原有逻辑")
+        assertEquals(DietStatus.WARN, dim(today, DietQuality.ID_SUGAR).status)
+    }
+
+    @Test
+    fun `sparse water log on a past day is not judged as a shortfall`() {
+        val meals = listOf(
+            meal("早餐", "鸡蛋" to "蛋白质", at = BASE),
+            meal("午餐", "米饭" to "主食", at = BASE + 4 * HOUR)
+        )
+        val past = DietQuality.analyzeDay(meals, waterMl = 250, flagIncompleteRecord = true)
+        assertFalse(past.recordIncomplete)
+        assertEquals(DietStatus.INFO, dim(past, DietQuality.ID_WATER).status)
+        assertEquals("这天只记了约 250 ml 饮水，可能没记全。", dim(past, DietQuality.ID_WATER).detail)
+
+        // 记够了照常算良好；一杯没记和记了一杯同样是「留意」，多记不会让评价变差。
+        assertEquals(DietStatus.GOOD, dim(DietQuality.analyzeDay(meals, waterMl = 1600, flagIncompleteRecord = true), DietQuality.ID_WATER).status)
+        assertEquals(DietStatus.INFO, dim(DietQuality.analyzeDay(meals, waterMl = 0, flagIncompleteRecord = true), DietQuality.ID_WATER).status)
+
+        // 今天、以及没打开开关的调用方保持原有阈值。
+        val today = DietQuality.analyzeDay(meals, waterMl = 250, now = clockAt(20), flagIncompleteRecord = true)
+        assertEquals(DietStatus.WARN, dim(today, DietQuality.ID_WATER).status)
+        assertEquals("今天饮水约 250 ml。", dim(today, DietQuality.ID_WATER).detail)
+        assertEquals(DietStatus.WARN, dim(DietQuality.analyzeDay(meals, waterMl = 250), DietQuality.ID_WATER).status)
+    }
+
+    @Test
+    fun `without the flag a past day is judged as a whole day`() {
+        // 饮食页、咨询工具等调用方不传开关时保持原有口径。
+        val r = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "榨菜" to "蔬菜")))
+        assertFalse(r.recordIncomplete)
+        assertEquals(DietStatus.WARN, dim(r, DietQuality.ID_OIL_SALT).status)
+    }
+
+    @Test
+    fun `incomplete past day with only snacks says so`() {
+        val r = pastDay(listOf(meal("加餐", "苹果" to "水果")))
+        assertTrue(r.recordIncomplete)
+        assertEquals(0, r.mainMealCount)
+        assertEquals("这天只记了加餐，记录不全，不逐项评估。", r.summary)
+    }
+
+    @Test
+    fun `past empty day does not say today`() {
+        val r = DietQuality.analyzeDay(emptyList())
+        assertEquals("这天没有记录。", r.summary)
+        assertEquals("今天还没有记录，先记一餐看看结构吧。", DietQuality.analyzeDay(emptyList(), now = clockAt(9)).summary)
+    }
+
+    @Test
+    fun `veg fruit wording reads naturally`() {
+        fun detail(vararg foods: Pair<String, String>) =
+            dim(report(listOf(meal("午餐", *foods))), DietQuality.ID_VEG_FRUIT).detail
+        assertEquals("有蔬菜且含深色蔬菜，但没记录到水果。", detail("炒菠菜" to "蔬菜"))
+        assertEquals("有蔬菜且含深色蔬菜，也有水果。", detail("炒菠菜" to "蔬菜", "苹果" to "水果"))
+        assertEquals("有蔬菜和水果，但没看到深色蔬菜。", detail("炒冬瓜" to "蔬菜", "苹果" to "水果"))
+        assertEquals("有蔬菜，但没看到深色蔬菜，也没记录到水果。", detail("炒冬瓜" to "蔬菜"))
+        assertEquals("有水果，但没记录到蔬菜。", detail("苹果" to "水果"))
+        assertEquals("没记录到蔬菜和水果。", detail("米饭" to "主食"))
     }
 
     companion object {

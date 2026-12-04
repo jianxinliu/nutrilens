@@ -45,6 +45,13 @@ object MemoryConsolidator {
 
     private const val MILLIS_PER_DAY = 86_400_000L
 
+    private const val MIN_VERSION_KEY_CHARS = 3
+
+    private val MEDICATION_WORDS = listOf("药", "服用", "注射")
+
+    /** 数字用来区分对象而不是表示数量：B12、第2胎、3号楼、1型。 */
+    private val IDENTIFYING_NUMBER = Regex("[A-Za-z第]\\s*\\d|\\d\\s*[型号期级册楼]")
+
     /** 永不归档的分类：健康、过敏、身体阶段必须 100% 保留。 */
     private val NEVER_ARCHIVE = setOf(
         MemoryCategory.PROFILE,
@@ -162,6 +169,9 @@ object MemoryConsolidator {
             group.forEach { if (it != keepIdx) droppedIndices.add(it) }
         }
 
+        // ---- 2.5) 同一事实的数字更新：较旧的版本归档 ----
+        val supersededIndices = findSuperseded(records, mergedIndices)
+
         // ---- 3) 冲突提示：同分类 DIET/GOAL/HEALTH，否定 vs 肯定同一短语 ----
         val conflictNotes = LinkedHashMap<Long, String>()
         val conflictPartners = HashMap<Int, MutableList<Int>>()
@@ -169,6 +179,7 @@ object MemoryConsolidator {
             // 仅取未被合并删掉、且分类需要检测的记录。
             val eligible = indices.filter {
                 it !in droppedIndices &&
+                    it !in supersededIndices &&
                     records[it].category in CONFLICT_CATEGORIES &&
                     normalized[it].isNotEmpty()
             }
@@ -197,9 +208,10 @@ object MemoryConsolidator {
 
         // ---- 4) 归档：mentions <= 1 且过期，且非健康/过敏/阶段、未参与合并 ----
         val archiveIds = ArrayList<Long>()
+        supersededIndices.forEach { archiveIds.add(records[it].id) }
         val staleMillis = staleDays.toLong() * MILLIS_PER_DAY
         records.forEachIndexed { index, record ->
-            if (index in mergedIndices) return@forEachIndexed
+            if (index in mergedIndices || index in supersededIndices) return@forEachIndexed
             if (record.category in NEVER_ARCHIVE) return@forEachIndexed
             if (record.mentions >= 2) return@forEachIndexed
             if (now - record.lastSeenAt > staleMillis) {
@@ -209,6 +221,50 @@ object MemoryConsolidator {
         archiveIds.sort()
 
         return Plan(merges, archiveIds, conflictNotes)
+    }
+
+    /**
+     * 同分类内去掉数字后文字完全相同的记忆，视为同一事实的新旧版本，返回其中较旧者的下标。
+     * 以下情况无法确定是不是同一事实，保持原样：永不归档的分类、参与了合并的记录、
+     * 数字是名称或序号的一部分、用药记录（不同时间点可以同时成立）、记录时间相同。
+     */
+    private fun findSuperseded(records: List<MemoryRecord>, excluded: Set<Int>): Set<Int> {
+        val versions = records.indices
+            .filter { it !in excluded && records[it].category !in NEVER_ARCHIVE }
+            .mapNotNull { index -> versionKey(records[index].content)?.let { (records[index].category to it) to index } }
+            .groupBy({ it.first }, { it.second })
+        val superseded = HashSet<Int>()
+        for (indices in versions.values) {
+            val newest = indices.maxOf { records[it].lastSeenAt }
+            indices.filterTo(superseded) { records[it].lastSeenAt < newest }
+        }
+        return superseded
+    }
+
+    /**
+     * 永不归档的分类里，去掉数字后文字相同、内容却不同的记忆：多半是同一件事的新旧说法。
+     * 这几类不自动取舍，只找出来交给用户选。每组至少两条，组内与各组之间都按最近提及从新到旧；
+     * 内容完全相同的重复项由 [plan] 的合并处理，这里只留最近的一条。
+     */
+    fun versionConflicts(records: List<MemoryRecord>): List<List<MemoryRecord>> {
+        val newestFirst = compareByDescending<MemoryRecord> { it.lastSeenAt }.thenByDescending { it.id }
+        return records
+            .filter { it.category in NEVER_ARCHIVE }
+            .mapNotNull { record -> versionKey(record.content)?.let { (record.category to it) to record } }
+            .groupBy({ it.first }, { it.second })
+            .values
+            .map { group -> group.sortedWith(newestFirst).distinctBy { normalize(it.content) } }
+            .filter { it.size >= 2 }
+            .sortedWith(compareByDescending<List<MemoryRecord>> { it.first().lastSeenAt }.thenByDescending { it.first().id })
+    }
+
+    /** 去掉数字、标点和空白后的文本；不适合按版本比较时返回 null。 */
+    private fun versionKey(content: String): String? {
+        if (content.none { it.isDigit() }) return null
+        if (MEDICATION_WORDS.any { content.contains(it) }) return null
+        if (IDENTIFYING_NUMBER.containsMatchIn(content)) return null
+        val key = normalize(content).filterNot { it.isDigit() }
+        return key.takeIf { it.length >= MIN_VERSION_KEY_CHARS }
     }
 
     /** 保留规则：mentions 最多 → 内容最长 → lastSeenAt 最新 → id 最小（保证稳定）。 */

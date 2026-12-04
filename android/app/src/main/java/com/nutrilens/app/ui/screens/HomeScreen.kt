@@ -14,31 +14,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.HistoryEntity
 import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.app.data.ScanSessions
 import com.nutrilens.app.ui.ScanThumbnail
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
@@ -80,7 +73,6 @@ import java.util.Locale
  * 首页：温暖食物杂志风。
  * 顶部按时段问候 + 双色调行动卡（青绿扫标签 / 陶土记一餐）+ 今日饮食露图摘要 + 实用工具 + 最近记录缩略图。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     history: List<HistoryEntity>,
@@ -108,14 +100,6 @@ fun HomeScreen(
 ) {
     val recent = history.take(3)
     var showRecordMenu by remember { mutableStateOf(false) }
-    var showScanPicker by remember { mutableStateOf(false) }
-    var showTextDialog by remember { mutableStateOf(false) }
-    var showCupDialog by remember { mutableStateOf(false) }
-    var manualText by remember { mutableStateOf("") }
-    // 成功会离开首页，弹窗跟着页面一起消失。失败留在这里，文字和原因都还在。
-    LaunchedEffect(mealRecognizing) {
-        if (mealRecognizing) showTextDialog = true
-    }
 
     val now = System.currentTimeMillis()
     val greeting = remember(now / 600_000L) { editorialGreeting(now) }
@@ -239,205 +223,19 @@ fun HomeScreen(
         }
     }
 
-    if (showRecordMenu) {
-        AlertDialog(
-            onDismissRequest = { showRecordMenu = false },
-            title = { Text("记录一餐") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    RecordMenuRow(
-                        icon = Icons.Filled.CameraAlt,
-                        title = "拍照记录",
-                        subtitle = "拍下餐盘，估算营养与膳食结构",
-                        tint = MaterialTheme.extraColors.warmAccent,
-                        bg = MaterialTheme.extraColors.warmContainer,
-                        onClick = {
-                            showRecordMenu = false
-                            onAddMeal()
-                        }
-                    )
-                    RecordMenuRow(
-                        icon = Icons.Filled.Edit,
-                        title = "文字记录",
-                        subtitle = "直接说吃了什么，自动识别",
-                        tint = MaterialTheme.colorScheme.primary,
-                        bg = MaterialTheme.colorScheme.primaryContainer,
-                        onClick = {
-                            showRecordMenu = false
-                            showTextDialog = true
-                        }
-                    )
-                    RecordMenuRow(
-                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        title = "从识别记录加入",
-                        subtitle = "把刚看过的包装记进这一餐",
-                        tint = MaterialTheme.extraColors.info,
-                        bg = MaterialTheme.extraColors.infoContainer,
-                        onClick = {
-                            showRecordMenu = false
-                            showScanPicker = true
-                        }
-                    )
-                    RecordMenuRow(
-                        icon = Icons.Filled.LocalDrink,
-                        title = "喝一杯",
-                        subtitle = "按常用杯量 $waterCupMl ml 记一杯水",
-                        tint = MaterialTheme.extraColors.info,
-                        bg = MaterialTheme.extraColors.infoContainer,
-                        onClick = {
-                            showRecordMenu = false
-                            onAddWater()
-                        },
-                        trailing = {
-                            TextButton(onClick = {
-                                showRecordMenu = false
-                                showCupDialog = true
-                            }) { Text("改杯量") }
-                        }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRecordMenu = false }) { Text("取消") }
-            }
-        )
-    }
-
-    if (showScanPicker) {
-        val scans = history.filter { !it.isSample }.take(8)
-        ModalBottomSheet(
-            onDismissRequest = { showScanPicker = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.screenH)
-                    .padding(bottom = Spacing.xl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
-                Text("加入已识别的食品", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (scans.isEmpty()) {
-                    Text("还没有识别记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    scans.forEach { item ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(Radius.smShape)
-                                .clickable { showScanPicker = false; onLogRecordAsMeal(item) }
-                                .padding(vertical = Spacing.xs),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ScanThumbnail(path = item.imagePath, size = 52.dp)
-                            Spacer(Modifier.width(Spacing.md))
-                            Text(
-                                item.title.ifBlank { "未命名食品" },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showTextDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!mealRecognizing) showTextDialog = false },
-            title = { Text("文字记录这一餐") },
-            text = {
-                Column {
-                    Text(
-                        "例如「一碗米饭、一份番茄炒蛋、一杯牛奶」。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(Spacing.sm))
-                    OutlinedTextField(
-                        value = manualText,
-                        onValueChange = { manualText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("描述食物与大致份量") },
-                        minLines = 3,
-                        maxLines = 6,
-                        enabled = !mealRecognizing
-                    )
-                    if (!mealTextError.isNullOrBlank()) {
-                        Spacer(Modifier.height(Spacing.sm))
-                        Text(
-                            mealTextError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val text = manualText.trim()
-                        if (text.isNotEmpty()) onAddMealText(text)
-                    },
-                    enabled = manualText.isNotBlank() && !mealRecognizing
-                ) { Text(if (mealRecognizing) "识别中…" else "开始识别") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTextDialog = false }, enabled = !mealRecognizing) { Text("取消") }
-            }
-        )
-    }
-
-    if (showCupDialog) {
-        AlertDialog(
-            onDismissRequest = { showCupDialog = false },
-            title = { Text("一杯水多少毫升") },
-            text = {
-                Column {
-                    Text(
-                        "选常用杯量，后续「喝一杯」默认按此记录。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(Spacing.sm))
-                    listOf(100, 150, 200, 250, 300, 350, 500, 750).forEach { ml ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(Radius.smShape)
-                                .clickable {
-                                    onChangeCupMl(ml)
-                                    showCupDialog = false
-                                }
-                                .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "$ml ml",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (ml == waterCupMl) {
-                                Text(
-                                    "当前",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCupDialog = false }) { Text("关闭") }
-            }
-        )
-    }
+    MealRecordMenu(
+        showMenu = showRecordMenu,
+        onDismissMenu = { showRecordMenu = false },
+        history = history,
+        waterCupMl = waterCupMl,
+        mealRecognizing = mealRecognizing,
+        mealTextError = mealTextError,
+        onAddMeal = onAddMeal,
+        onAddMealText = onAddMealText,
+        onAddWater = onAddWater,
+        onChangeCupMl = onChangeCupMl,
+        onLogRecordAsMeal = onLogRecordAsMeal
+    )
 }
 
 internal data class EditorialGreeting(val eyebrow: String, val headline: String)
@@ -454,46 +252,6 @@ internal fun editorialGreeting(nowMillis: Long): EditorialGreeting {
         else -> "夜深了，早点休息"
     }
     return EditorialGreeting("食鉴 · 饮食手账", headline)
-}
-
-@Composable
-private fun RecordMenuRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    tint: Color,
-    bg: Color,
-    onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(Radius.smShape)
-            .clickable(onClick = onClick)
-            .padding(vertical = Spacing.sm, horizontal = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(bg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
-        }
-        Spacer(Modifier.width(Spacing.md))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        trailing?.invoke()
-    }
 }
 
 @Composable
@@ -712,7 +470,12 @@ private fun RecentRow(item: HistoryEntity, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(Spacing.sm))
         if (item.verdictTitle.isNotBlank()) {
-            StatusBadge(text = item.verdictTitle, tone = tone)
+            // 徽标文字可能很长（配料类结论是一整句），限宽后先保证名称和时间排得下。
+            StatusBadge(
+                text = ScanSessions.displayVerdictTitle(item.verdictTitle),
+                tone = tone,
+                modifier = Modifier.widthIn(max = 132.dp)
+            )
         }
         Icon(
             Icons.Filled.ChevronRight,

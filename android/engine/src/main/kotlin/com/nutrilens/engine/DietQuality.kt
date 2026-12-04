@@ -23,7 +23,7 @@ data class DietMeal(val mealType: String, val eatenAt: Long, val foods: List<Die
 enum class DietStatus { GOOD, INFO, WARN }
 
 /**
- * 膳食结构的一个维度。detail 是「今天实际看到了什么」，advice 是「指南怎么建议」，
+ * 膳食结构的一个维度。detail 是「当天实际看到了什么」，advice 是「指南怎么建议」，
  * 两者分开，避免把标准当成对用户的实际测量。
  */
 data class DietDimension(
@@ -45,7 +45,16 @@ data class DietDayReport(
     /** 命中特定人群时追加的关注点（与常规 10 个维度分开，便于界面单列）。 */
     val special: List<DietDimension> = emptyList(),
     /** 针对需注意维度给出的「今天怎么补」简短可执行建议（本地规则，不含数值）。 */
-    val tips: List<String> = emptyList()
+    val tips: List<String> = emptyList(),
+    /** 评估的是今天还是过去某天，决定文案说「今天」还是「这天」。 */
+    val isToday: Boolean = true,
+    /** 记录到的正餐（早、午、晚）顿数。 */
+    val mainMealCount: Int = 0,
+    /**
+     * 过去某天的正餐不足 [DietQuality.COMPLETE_DAY_MAIN_MEALS] 顿：缺这缺那多半是没记，
+     * 所以各维度不判「需补」，周级汇总也不计入。只在调用方打开开关时判断，今天不按这条判断。
+     */
+    val recordIncomplete: Boolean = false
 ) {
     val warnCount: Int get() = dimensions.count { it.status == DietStatus.WARN }
     val hasWarn: Boolean get() = warnCount > 0
@@ -54,8 +63,12 @@ data class DietDayReport(
     /** 一句话摘要：先给结论，再点出最值得注意的一点。 */
     val summary: String
         get() {
-            if (foodKinds == 0) return "今天还没有记录，先记一餐看看结构吧。"
-            val head = "今天吃了 $foodKinds 种食物。"
+            if (foodKinds == 0) return if (isToday) "今天还没有记录，先记一餐看看结构吧。" else "这天没有记录。"
+            if (recordIncomplete) {
+                val recorded = if (mainMealCount == 0) "只记了加餐" else "只记了 $mainMealCount 顿正餐"
+                return "这天${recorded}，记录不全，不逐项评估。"
+            }
+            val head = "${if (isToday) "今天" else "这天"}吃了 $foodKinds 种食物。"
             val warn = dimensions.firstOrNull { it.status == DietStatus.WARN }
             if (warn != null) return head + warn.detail
             val info = dimensions.firstOrNull { it.status == DietStatus.INFO && it.id != DietQuality.ID_DIVERSITY }
@@ -256,6 +269,12 @@ object DietQuality {
 
     const val FOOD_KIND_TARGET = 12
 
+    /** 过去某天至少记了这么多顿正餐，才把它当作记录完整的一天来评估和算日均。 */
+    const val COMPLETE_DAY_MAIN_MEALS = 2
+
+    private const val WATER_TARGET_ML = 1500
+    private const val WATER_LOW_ML = 800
+
     private val MAIN_MEALS = listOf("早餐", "午餐", "晚餐")
 
     private class Facts(val tagSets: List<Set<FoodTag>>) {
@@ -267,21 +286,33 @@ object DietQuality {
      * 评估一天的膳食结构。
      *
      * [now] 非空表示「这一天就是今天、而且还没过完」：规律进餐只按已经过了用餐时间的正餐判断，
-     * 还没到时间的餐次既不算漏餐也不用来下结论。历史日期或完整一天传 null。
+     * 还没到时间的餐次既不算漏餐也不用来下结论。历史日期或完整一天传 null，文案说「这天」。
+     *
+     * [flagIncompleteRecord] 为 true 且 [now] 为空时，正餐不足 [COMPLETE_DAY_MAIN_MEALS] 顿的日子
+     * 标为记录不全（见 [DietDayReport.recordIncomplete]），记到的饮水很少时也只标「留意」。
+     * 默认关闭：调用方传 null 时未必是过去的日子，也可能是它认定的完整一天，
+     * 只有周报这类明确在看「过去几天」的调用方才打开。
      */
     fun analyzeDay(
         meals: List<DietMeal>,
         waterMl: Int = 0,
         groups: Set<SpecialGroup> = emptySet(),
-        now: Long? = null
+        now: Long? = null,
+        flagIncompleteRecord: Boolean = false
     ): DietDayReport {
+        val isToday = now != null
+        val day = if (isToday) "今天" else "这天"
         if (meals.isEmpty()) {
             return DietDayReport(
                 foodKinds = 0,
                 foodKindTarget = FOOD_KIND_TARGET,
                 dimensions = listOf(
-                    DietDimension(ID_DIVERSITY, "食物多样性", DietStatus.INFO, "今天还没有记录。", "每天 12 种以上、每周 25 种以上")
-                )
+                    DietDimension(
+                        ID_DIVERSITY, "食物多样性", DietStatus.INFO,
+                        if (isToday) "今天还没有记录。" else "这天没有记录。", "每天 12 种以上、每周 25 种以上"
+                    )
+                ),
+                isToday = isToday
             )
         }
 
@@ -290,26 +321,44 @@ object DietQuality {
         val facts = Facts(foods.map { FoodTagger.tags(it.name, it.category) + it.tagHints })
 
         val dims = ArrayList<DietDimension>()
-        dims += diversity(kinds)
+        dims += diversity(kinds, isToday)
         dims += vegFruit(facts.any(FoodTag.DARK_VEG, FoodTag.VEG), facts.any(FoodTag.DARK_VEG), facts.any(FoodTag.FRUIT))
-        dims += dairySoyNuts(facts.any(FoodTag.DAIRY), facts.any(FoodTag.SOY), facts.any(FoodTag.NUTS))
-        dims += wholeGrain(facts.any(FoodTag.WHOLE_GRAIN, FoodTag.POTATO), facts.any(FoodTag.REFINED_GRAIN))
-        dims += protein(facts.count(FoodTag.EGG, FoodTag.FISH, FoodTag.POULTRY, FoodTag.RED_MEAT, FoodTag.SOY), facts.any(FoodTag.PROCESSED_MEAT))
+        dims += dairySoyNuts(facts.any(FoodTag.DAIRY), facts.any(FoodTag.SOY), facts.any(FoodTag.NUTS), day)
+        dims += wholeGrain(facts.any(FoodTag.WHOLE_GRAIN, FoodTag.POTATO), facts.any(FoodTag.REFINED_GRAIN), day)
+        dims += protein(facts.count(FoodTag.EGG, FoodTag.FISH, FoodTag.POULTRY, FoodTag.RED_MEAT, FoodTag.SOY), facts.any(FoodTag.PROCESSED_MEAT), day)
         dims += oilSalt(foods, facts)
-        dims += sugar(facts.any(FoodTag.SUGARY_DRINK, FoodTag.DESSERT))
+        dims += sugar(facts.any(FoodTag.SUGARY_DRINK, FoodTag.DESSERT), day)
         val glycemic = GlycemicRules.assess(meals)
-        dims += DietDimension(ID_GLYCEMIC, "升糖倾向", glycemic.status, glycemic.detail, glycemic.advice)
+        // GlycemicRules 的文案按当天写成「今天…」，评估过去的日子时换成「这天」。
+        val glycemicDetail = if (isToday) glycemic.detail else glycemic.detail.replace("今天", "这天")
+        dims += DietDimension(ID_GLYCEMIC, "升糖倾向", glycemic.status, glycemicDetail, glycemic.advice)
         dims += regularity(meals, now)
-        dims += water(waterMl)
+        dims += water(waterMl, isToday, logMayBePartial = flagIncompleteRecord && !isToday)
 
+        val mainCount = mainMealCount(meals)
+        val incomplete = flagIncompleteRecord && !isToday && mainCount < COMPLETE_DAY_MAIN_MEALS
+        val special = specialDimensions(facts, groups)
         return DietDayReport(
             foodKinds = kinds,
             foodKindTarget = FOOD_KIND_TARGET,
-            dimensions = dims,
-            special = specialDimensions(facts, groups),
-            tips = tipsFor(dims)
+            dimensions = if (incomplete) dims.map(::withoutWarn) else dims,
+            special = if (incomplete) special.map(::withoutWarn) else special,
+            tips = if (incomplete) emptyList() else tipsFor(dims),
+            isToday = isToday,
+            mainMealCount = mainCount,
+            recordIncomplete = incomplete
         )
     }
+
+    /** 记录到的正餐（早、午、晚）顿数，同一餐次记了多条只算一顿。 */
+    fun mainMealCount(meals: List<DietMeal>): Int {
+        val types = meals.map { it.mealType.trim() }.toSet()
+        return MAIN_MEALS.count { it in types }
+    }
+
+    /** 记录不全时，把「需补」降为「留意」：说明里的事实保留，但不据此下缺口结论。 */
+    private fun withoutWarn(d: DietDimension): DietDimension =
+        if (d.status == DietStatus.WARN) d.copy(status = DietStatus.INFO) else d
 
     /** 把需注意的维度翻译成「今天可以这样补」的短句，最多 3 条。 */
     private fun tipsFor(dims: List<DietDimension>): List<String> {
@@ -397,14 +446,17 @@ object DietQuality {
         return out
     }
 
-    private fun diversity(kinds: Int): DietDimension {
+    private fun diversity(kinds: Int, isToday: Boolean): DietDimension {
         val status = when {
             kinds >= FOOD_KIND_TARGET -> DietStatus.GOOD
             kinds >= 6 -> DietStatus.INFO
             else -> DietStatus.WARN
         }
-        val detail = if (status == DietStatus.GOOD) "今天吃了 $kinds 种食物，种类够丰富。"
-        else "今天只吃了 $kinds 种食物，可以再多添几样。"
+        val detail = when {
+            status == DietStatus.GOOD -> "${if (isToday) "今天" else "这天"}吃了 $kinds 种食物，种类够丰富。"
+            isToday -> "今天只吃了 $kinds 种食物，可以再多添几样。"
+            else -> "这天只吃了 $kinds 种食物，种类偏少。"
+        }
         return DietDimension(ID_DIVERSITY, "食物多样性", status, detail, "每天 12 种以上、每周 25 种以上")
     }
 
@@ -414,20 +466,18 @@ object DietQuality {
             !hasVeg || !hasFruit -> DietStatus.INFO
             else -> DietStatus.GOOD
         }
-        val detail = buildString {
-            append(
-                when {
-                    hasVeg && hasDark -> "有蔬菜且含深色蔬菜"
-                    hasVeg -> "有蔬菜，但没看到深色蔬菜"
-                    else -> "没记录到蔬菜"
-                }
-            )
-            append(if (hasFruit) "，也有水果。" else "，也没记录到水果。")
+        val detail = when {
+            hasDark && hasFruit -> "有蔬菜且含深色蔬菜，也有水果。"
+            hasDark -> "有蔬菜且含深色蔬菜，但没记录到水果。"
+            hasVeg && hasFruit -> "有蔬菜和水果，但没看到深色蔬菜。"
+            hasVeg -> "有蔬菜，但没看到深色蔬菜，也没记录到水果。"
+            hasFruit -> "有水果，但没记录到蔬菜。"
+            else -> "没记录到蔬菜和水果。"
         }
         return DietDimension(ID_VEG_FRUIT, "蔬菜与水果", status, detail, "每天蔬菜 300–500g（深色占一半）、水果 200–350g")
     }
 
-    private fun dairySoyNuts(hasDairy: Boolean, hasSoy: Boolean, hasNuts: Boolean): DietDimension {
+    private fun dairySoyNuts(hasDairy: Boolean, hasSoy: Boolean, hasNuts: Boolean, day: String): DietDimension {
         val count = listOf(hasDairy, hasSoy, hasNuts).count { it }
         val status = when {
             count >= 2 -> DietStatus.GOOD
@@ -439,21 +489,21 @@ object DietQuality {
             if (hasSoy) add("大豆制品")
             if (hasNuts) add("坚果")
         }
-        val detail = if (present.isEmpty()) "今天没有奶类、大豆或坚果。" else "今天有${present.joinToString("、")}。"
+        val detail = if (present.isEmpty()) "${day}没有奶类、大豆或坚果。" else "${day}有${present.joinToString("、")}。"
         return DietDimension(ID_DAIRY_SOY_NUTS, "奶类·大豆·坚果", status, detail, "每天奶及奶制品 300–500g，大豆和坚果 25–35g")
     }
 
-    private fun wholeGrain(hasWhole: Boolean, hasRefined: Boolean): DietDimension {
+    private fun wholeGrain(hasWhole: Boolean, hasRefined: Boolean, day: String): DietDimension {
         val status = if (hasWhole) DietStatus.GOOD else DietStatus.INFO
         val detail = when {
             hasWhole -> "主食里有全谷物或薯类，比纯精制主食更好。"
             hasRefined -> "主食以精制米面为主，可以掺点杂粮或薯类。"
-            else -> "今天没记录到明显的主食。"
+            else -> "${day}没记录到明显的主食。"
         }
         return DietDimension(ID_WHOLE_GRAIN, "全谷与薯类", status, detail, "全谷物和杂豆 50–150g，薯类 50–100g")
     }
 
-    private fun protein(sources: Int, hasProcessed: Boolean): DietDimension {
+    private fun protein(sources: Int, hasProcessed: Boolean, day: String): DietDimension {
         val status = when {
             hasProcessed -> DietStatus.WARN
             sources >= 2 -> DietStatus.GOOD
@@ -463,7 +513,7 @@ object DietQuality {
             hasProcessed -> "有加工肉（香肠、火腿、腊肉等），建议少吃。"
             sources >= 2 -> "优质蛋白来源有 $sources 种，比较多样。"
             sources == 1 -> "蛋白来源比较单一，可以换着吃。"
-            else -> "今天没记录到明显的蛋白来源。"
+            else -> "${day}没记录到明显的蛋白来源。"
         }
         return DietDimension(ID_PROTEIN, "鱼禽蛋瘦肉", status, detail, "鱼、禽、蛋、瘦肉适量，少加工肉")
     }
@@ -493,9 +543,9 @@ object DietQuality {
         return DietDimension(ID_OIL_SALT, "油盐倾向", status, detail, "少盐少油，每天盐 <5g、油 25–30g，少油炸腌制")
     }
 
-    private fun sugar(hasSugar: Boolean): DietDimension {
+    private fun sugar(hasSugar: Boolean, day: String): DietDimension {
         val status = if (hasSugar) DietStatus.WARN else DietStatus.GOOD
-        val detail = if (hasSugar) "今天有含糖饮料或甜点。" else "没看到含糖饮料或甜点。"
+        val detail = if (hasSugar) "${day}有含糖饮料或甜点。" else "没看到含糖饮料或甜点。"
         return DietDimension(ID_SUGAR, "添加糖", status, detail, "添加糖每天 <25–50g，少含糖饮料和甜点")
     }
 
@@ -513,8 +563,9 @@ object DietQuality {
             mainCount == 2 -> DietStatus.INFO
             else -> DietStatus.WARN
         }
-        val detail = if (spanHours > 0) "今天记录了 ${meals.size} 餐，三主餐覆盖 $mainCount 餐，跨约 $spanHours 小时。"
-        else "今天记录了 ${meals.size} 餐，三主餐覆盖 $mainCount 餐。"
+        // 走到这里说明 now 为空，评估的是过去的日子。
+        val detail = if (spanHours > 0) "这天记录了 ${meals.size} 餐，三主餐覆盖 $mainCount 餐，跨约 $spanHours 小时。"
+        else "这天记录了 ${meals.size} 餐，三主餐覆盖 $mainCount 餐。"
         return DietDimension(ID_REGULARITY, "规律进餐", status, detail, "三餐规律，定时定量")
     }
 
@@ -538,20 +589,30 @@ object DietQuality {
         parts += if (recorded.isEmpty()) "今天记录 ${meals.size} 餐，还没记录正餐" else "今天已记录${recorded.joinToString("、")}"
         val missing = due.filter { it !in types }
         if (missing.isNotEmpty()) parts += "${missing.joinToString("、")}已过用餐时间还没记录"
-        if (phase.upcomingMainMeals.isNotEmpty()) {
-            parts += "${phase.upcomingMainMeals.joinToString("、")}还没到时候，不算漏餐"
-        }
+        // 提前吃了的餐次已经列在「已记录」里，不再说它还没到时候。
+        val notYet = phase.upcomingMainMeals.filter { it !in types }
+        if (notYet.isNotEmpty()) parts += "${notYet.joinToString("、")}还没到时候，不算漏餐"
         return DietDimension(ID_REGULARITY, "规律进餐", status, parts.joinToString("，") + "。", "三餐规律，定时定量")
     }
 
-    private fun water(waterMl: Int): DietDimension {
+    /**
+     * [logMayBePartial]：回看过去的日子时，记到的水很少多半是没记全。这时不判「需补」，
+     * 否则记了一杯的日子比一杯没记的日子评价更差。
+     */
+    private fun water(waterMl: Int, isToday: Boolean, logMayBePartial: Boolean): DietDimension {
+        val sparse = waterMl in 1 until WATER_LOW_ML
         val status = when {
             waterMl <= 0 -> DietStatus.INFO
-            waterMl >= 1500 -> DietStatus.GOOD
-            waterMl >= 800 -> DietStatus.INFO
+            waterMl >= WATER_TARGET_ML -> DietStatus.GOOD
+            !sparse || logMayBePartial -> DietStatus.INFO
             else -> DietStatus.WARN
         }
-        val detail = if (waterMl <= 0) "今天还没有饮水记录。" else "今天饮水约 $waterMl ml。"
+        val detail = when {
+            sparse && logMayBePartial -> "这天只记了约 $waterMl ml 饮水，可能没记全。"
+            waterMl > 0 -> "${if (isToday) "今天" else "这天"}饮水约 $waterMl ml。"
+            isToday -> "今天还没有饮水记录。"
+            else -> "这天没有饮水记录。"
+        }
         return DietDimension(ID_WATER, "饮水", status, detail, "每天饮水约 1500–1700ml")
     }
 }

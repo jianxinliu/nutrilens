@@ -163,7 +163,7 @@ class MealWeekStatsTest {
 
     @Test
     fun dailyAverageCountsOnlyCompleteDays() {
-        // 评审里的真机数据：完整一天 1693 kcal，只记了早餐的一天 554 kcal，旧算法得 (1693+554)/2=1124。
+        // 完整一天 1693 kcal，只记了早餐的一天 554 kcal：两天一起平均是 (1693+554)/2=1124，日均应只按完整的那天算。
         val now = nowNoon()
         val meals = listOf(
             meal(1, at(now, 2, 8), listOf(MealFoodEntry("燕麦", "主食")), "早餐", kcal = 400.0, protein = 15.0),

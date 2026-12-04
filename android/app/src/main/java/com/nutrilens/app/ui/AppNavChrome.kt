@@ -3,7 +3,7 @@ package com.nutrilens.app.ui
 import com.nutrilens.app.vm.Screen
 import com.nutrilens.app.vm.ScreenBackStack
 
-/** 全局导航外框的显示规则：底栏、返回箭头、全屏页。从 AppRoot 抽出以便单测。 */
+/** 全局导航外框的显示规则：底栏、返回箭头、全屏页。写成不依赖界面的纯函数以便单测。 */
 internal object AppNavChrome {
 
     /**

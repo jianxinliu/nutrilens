@@ -12,11 +12,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -211,12 +207,12 @@ fun MealConfirmScreen(
         )
     }
 
-    // 全面屏下键盘不会缩小窗口，要自己留白。外层 Scaffold 已留出导航栏高度，这里扣掉避免重复
+    // 全面屏下键盘不会缩小窗口，要自己留白。AppRoot 已把导航栏高度标记为已留，这里只补键盘超出的部分
     Column(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
+            .imePadding()
     ) {
         // 顶栏自带水平内边距，放在内容容器外，才能和其他二级页对齐
         AppTopBar(

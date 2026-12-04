@@ -93,7 +93,7 @@ class CoreCoverageTest {
         assertEquals(emptyList<String>(), a.verdict.missingCore)
         assertFalse(a.verdict.partial)
         assertEquals("good", a.verdict.level)
-        assertEquals("比较均衡 ✅", a.verdict.title)
+        assertEquals("比较均衡", a.verdict.title)
         assertFalse(a.verdict.summary.contains("基于部分数据"), a.verdict.summary)
     }
 

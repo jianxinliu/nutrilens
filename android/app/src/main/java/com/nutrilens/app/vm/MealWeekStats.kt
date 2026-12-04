@@ -2,6 +2,7 @@ package com.nutrilens.app.vm
 
 import com.nutrilens.app.ai.MealCategories
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.engine.DailyNutritionTarget
 import com.nutrilens.engine.DietDayReport
 import com.nutrilens.engine.DietQuality
@@ -58,15 +59,20 @@ object MealWeekStats {
     private fun dayKey(ts: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ts))
     private fun label(ts: Long): String = SimpleDateFormat("MM/dd", Locale.US).format(Date(ts))
 
-    /** 近 [days] 天（含今天）每天一条，带上当天记录、结构评估与营养总计，按时间升序。 */
+    /**
+     * 近 [days] 天（含今天）每天一条，带上当天记录、结构评估与营养总计，按时间升序。
+     * [waters] 按记录时间归到各天，作为当天的饮水量参与评估；不传则各天都按没有饮水记录处理。
+     */
     fun byDay(
         meals: List<MealEntity>,
         now: Long,
         groups: Set<SpecialGroup> = emptySet(),
-        days: Int = 7
+        days: Int = 7,
+        waters: List<WaterEntity> = emptyList()
     ): List<DayDetail> {
         val window = days.coerceIn(1, 14)
         val grouped = meals.groupBy { dayKey(it.eatenAt) }
+        val waterByDay = waters.groupBy { dayKey(it.at) }.mapValues { (_, list) -> WaterStats.totalMl(list) }
         val todayKey = dayKey(now)
         val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(now) }
         cal.add(Calendar.DAY_OF_MONTH, -(window - 1))
@@ -78,7 +84,11 @@ object MealWeekStats {
             val dietMeals = list.map { it.toDietMeal() }
             // 今天可能还没过完：只按已过用餐时间的正餐判断规律；过去的日子正餐不足两顿时标为记录不全。
             val report = DietQuality.analyzeDay(
-                dietMeals, groups = groups, now = now.takeIf { key == todayKey }, flagIncompleteRecord = true
+                dietMeals,
+                waterMl = waterByDay[key] ?: 0,
+                groups = groups,
+                now = now.takeIf { key == todayKey },
+                flagIncompleteRecord = true
             )
             val mealNuts = list.mapNotNull { it.resolvedNutrition() }
             val nut = if (mealNuts.isNotEmpty()) mealNuts.fold(FoodNutrition.ZERO) { a, b -> a + b } else null

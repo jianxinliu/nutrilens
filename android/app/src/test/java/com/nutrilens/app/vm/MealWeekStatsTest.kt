@@ -1,6 +1,9 @@
 package com.nutrilens.app.vm
 
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.app.data.WaterEntity
+import com.nutrilens.engine.DietQuality
+import com.nutrilens.engine.DietStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -208,6 +211,56 @@ class MealWeekStatsTest {
         val evening = MealWeekStats.byDay(meals, todayAt(22))
         assertEquals(true, evening.last().completeRecord)
         assertEquals(900, MealWeekStats.weekIntake(evening)!!.avgKcal)
+    }
+
+    private fun twoMainMeals(firstId: Long, now: Long, daysAgo: Int) = listOf(
+        meal(firstId, at(now, daysAgo, 8), listOf(MealFoodEntry("燕麦", "主食")), "早餐"),
+        meal(firstId + 1, at(now, daysAgo, 12), listOf(MealFoodEntry("米饭", "主食")), "午餐")
+    )
+
+    private fun waterOf(day: MealWeekStats.DayDetail) =
+        day.report.dimensions.first { it.id == DietQuality.ID_WATER }
+
+    @Test
+    fun waterIsCountedOnTheDayItWasLogged() {
+        val now = nowNoon()
+        val meals = twoMainMeals(1, now, daysAgo = 1) + twoMainMeals(3, now, daysAgo = 2)
+        val waters = listOf(
+            WaterEntity(at = at(now, 1, 9), ml = 800),
+            WaterEntity(at = at(now, 1, 15), ml = 800),
+            WaterEntity(at = at(now, 3, 9), ml = 500)
+        )
+
+        val days = MealWeekStats.byDay(meals, now, waters = waters)
+
+        assertEquals(DietStatus.GOOD, waterOf(days[5]).status)
+        assertEquals("这天饮水约 1600 ml。", waterOf(days[5]).detail)
+        assertEquals("这天没有饮水记录。", waterOf(days[4]).detail)
+        // 只记了水、没记餐的一天仍按没有记录处理。
+        assertEquals(0, days[3].mealCount)
+        assertTrue(days[3].report.dimensions.none { it.id == DietQuality.ID_WATER })
+    }
+
+    @Test
+    fun withoutWaterEntriesEveryDayHasNoWaterRecord() {
+        val now = nowNoon()
+        val days = MealWeekStats.byDay(twoMainMeals(1, now, daysAgo = 1), now)
+        assertEquals(DietStatus.INFO, waterOf(days[5]).status)
+        assertEquals("这天没有饮水记录。", waterOf(days[5]).detail)
+    }
+
+    @Test
+    fun lowWaterOnACompleteDayIsFlaggedButNotOnAnIncompleteDay() {
+        val now = nowNoon()
+        val meals = twoMainMeals(1, now, daysAgo = 1) +
+            meal(3, at(now, 2, 8), listOf(MealFoodEntry("包子", "主食")), "早餐")
+        val waters = listOf(WaterEntity(at = at(now, 1, 9), ml = 300), WaterEntity(at = at(now, 2, 9), ml = 300))
+
+        val days = MealWeekStats.byDay(meals, now, waters = waters)
+
+        assertEquals(DietStatus.WARN, waterOf(days[5]).status)
+        assertEquals(DietStatus.INFO, waterOf(days[4]).status)
+        assertEquals("这天饮水约 300 ml。", waterOf(days[4]).detail)
     }
 
     @Test

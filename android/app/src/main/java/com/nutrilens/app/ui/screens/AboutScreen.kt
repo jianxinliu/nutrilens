@@ -55,7 +55,7 @@ fun AboutScreen(onBack: () -> Unit) {
             SectionHeader("隐私")
             AppCard {
                 Text(
-                    "标签照片会发给你配置的 AI 服务商做识别；历史与记忆只留本机。咨询会发送相关文字与照片。",
+                    PRIVACY_FOOTNOTE,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )

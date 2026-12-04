@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,8 @@ import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.MemoryCategory
+import com.nutrilens.engine.MemoryConsolidator
+import com.nutrilens.engine.MemoryRecord
 import java.util.Calendar
 
 @Composable
@@ -57,8 +60,11 @@ fun MemoryScreen(
     var editing by remember { mutableStateOf<MemoryEntity?>(null) }
     var deleting by remember { mutableStateOf<MemoryEntity?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var keeping by remember { mutableStateOf<VersionChoice?>(null) }
+    var postponed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val now = System.currentTimeMillis()
     val groups = groupMemories(memories)
+    val versionGroups = remember(memories) { memoryVersionGroups(memories) }
 
     Column(Modifier.fillMaxSize()) {
         AppTopBar(
@@ -80,6 +86,18 @@ fun MemoryScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
+            items(
+                versionGroups.filter { versionGroupKey(it) !in postponed },
+                key = { "v_" + versionGroupKey(it) }
+            ) { group ->
+                VersionChoiceCard(
+                    group = group,
+                    now = now,
+                    onKeep = { keep -> keeping = VersionChoice(keep, group.filter { it.id != keep.id }) },
+                    onPostpone = { postponed = postponed + versionGroupKey(group) }
+                )
+            }
+
             item {
                 EditorialNoteCard {
                     Text(
@@ -166,6 +184,20 @@ fun MemoryScreen(
         )
     }
 
+    keeping?.let { choice ->
+        AlertDialog(
+            onDismissRequest = { keeping = null },
+            title = { Text("只保留这一条？") },
+            text = { Text(versionChoiceText(choice)) },
+            confirmButton = {
+                TextButton(onClick = { choice.drop.forEach { onDelete(it.id) }; keeping = null }) {
+                    Text("删除其余", color = MaterialTheme.extraColors.danger)
+                }
+            },
+            dismissButton = { TextButton(onClick = { keeping = null }) { Text("取消") } }
+        )
+    }
+
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -178,6 +210,50 @@ fun MemoryScreen(
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } }
         )
+    }
+}
+
+/** 同一件事的几个版本：让用户留一条。不自动删，也可以先不处理。 */
+@Composable
+private fun VersionChoiceCard(
+    group: List<MemoryEntity>,
+    now: Long,
+    onKeep: (MemoryEntity) -> Unit,
+    onPostpone: () -> Unit
+) {
+    AppCard(contentPadding = Spacing.md, containerColor = MaterialTheme.extraColors.warningContainer, elevated = false) {
+        Text(
+            "「${MemoryCategory.label(group.first().category)}」里有 ${group.size} 条说法不一样",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.extraColors.onWarningContainer
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "这类记忆不会自动清理，留哪条由你定。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.extraColors.onWarningContainer
+        )
+        group.forEach { m ->
+            Row(Modifier.fillMaxWidth().padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        m.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.extraColors.onWarningContainer
+                    )
+                    Text(
+                        relativeTime(now, m.lastSeenAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.extraColors.onWarningContainer
+                    )
+                }
+                TextButton(onClick = { onKeep(m) }) { Text("留这条") }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onPostpone) { Text("先不处理") }
+        }
     }
 }
 
@@ -208,6 +284,24 @@ private fun MemoryRow(m: MemoryEntity, now: Long, onEdit: () -> Unit, onDelete: 
         }
     }
 }
+
+/** 用户在版本卡上选定的结果：留 [keep]，删 [drop]。 */
+internal data class VersionChoice(val keep: MemoryEntity, val drop: List<MemoryEntity>)
+
+/** 需要用户取舍的记忆：同一受保护分类里只有数字不同的几条，组内最近提及的在前。 */
+internal fun memoryVersionGroups(memories: List<MemoryEntity>): List<List<MemoryEntity>> {
+    val byId = memories.associateBy { it.id }
+    return MemoryConsolidator.versionConflicts(
+        memories.map { MemoryRecord(it.id, it.category, it.content, it.firstSeenAt, it.lastSeenAt, it.mentions) }
+    ).map { group -> group.mapNotNull { byId[it.id] } }
+}
+
+/** 一组版本的标识：成员变了（删了一条、又记了一条）就是新的一组，「先不处理」不再对它生效。 */
+internal fun versionGroupKey(group: List<MemoryEntity>): String = group.map { it.id }.sorted().joinToString("-")
+
+/** 确认框正文：写明留哪条、删哪几条。 */
+internal fun versionChoiceText(choice: VersionChoice): String =
+    "保留：${choice.keep.content}\n删除：${choice.drop.joinToString("；") { it.content }}"
 
 /** 按 [MemoryCategory.all] 的顺序分组，组内最近提及的在前；未知分类排在最后。 */
 internal fun groupMemories(memories: List<MemoryEntity>): List<Pair<String, List<MemoryEntity>>> {

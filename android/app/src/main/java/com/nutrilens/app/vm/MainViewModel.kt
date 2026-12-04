@@ -794,15 +794,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         all.filter { it.eatenAt >= start }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** 近 7 天按天聚合（含当天餐食），供周视图展开；本地计算，不联网。 */
-    val mealWeekDays: StateFlow<List<MealWeekStats.DayDetail>> = combine(mealsLast14Days, dietGroups) { all, groups ->
-        MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 7)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** 近 14 天（含今天）的饮水记录，与 [mealsLast14Days] 同一窗口，供按天评估饮水。 */
+    private val waterLast14Days: StateFlow<List<WaterEntity>> = waterDao.observeAll().map { all ->
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        cal.add(java.util.Calendar.DAY_OF_MONTH, -13)
+        val start = cal.timeInMillis
+        all.filter { it.at >= start }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** 近 7 天按天聚合（含当天餐食与饮水），供周视图展开；本地计算，不联网。 */
+    val mealWeekDays: StateFlow<List<MealWeekStats.DayDetail>> =
+        combine(mealsLast14Days, dietGroups, waterLast14Days) { all, groups, waters ->
+            MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 7, waters = waters)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 近 14 天按天聚合，只给连续天数和个人规律，避免今天未过完时把 7 天窗口当成上限。 */
-    private val mealCompanionDays: StateFlow<List<MealWeekStats.DayDetail>> = combine(mealsLast14Days, dietGroups) { all, groups ->
-        MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 14)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val mealCompanionDays: StateFlow<List<MealWeekStats.DayDetail>> =
+        combine(mealsLast14Days, dietGroups, waterLast14Days) { all, groups, waters ->
+            MealWeekStats.byDay(all, System.currentTimeMillis(), groups, days = 14, waters = waters)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 根据本地记忆里的身高/体重/年龄/性别/目标推算的每日营养参考目标（缺关键项时为 null）。 */
     val dailyNutritionTarget: StateFlow<DailyNutritionTarget?> = memories.map { list ->
@@ -1579,8 +1593,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteWater(water: WaterEntity) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { waterDao.deleteById(water.id) }
-            refreshDayReview()
+            val deleted = writeOrNotify("这杯水没删掉，请再试一次") {
+                withContext(Dispatchers.IO) { waterDao.deleteById(water.id) }
+            }
+            if (deleted) refreshDayReview()
         }
     }
 
@@ -2567,13 +2583,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         back()
     }
 
-    /** 记录页：让 AI 点评一次购物（一组时间相近的扫描）。 */
+    /** 记录页：让 AI 点评某一天扫的食品。 */
     fun askAboutSession(items: List<HistoryEntity>) {
         if (items.isEmpty()) return
         openConsult()
-        val ids = items.sortedBy { it.createdAt }.joinToString("、") { "#${it.id}" }
-        val title = com.nutrilens.app.data.ScanSessions.title(com.nutrilens.app.data.ScanSessions.Session(items))
-        askAi("帮我点评一下我 $title 这次扫的 ${items.size} 件食品（记录 $ids）：哪些可以常吃、哪些要少吃，整体搭配怎么样？")
+        askAi(com.nutrilens.app.data.ScanSessions.dayReviewQuestion(items))
     }
 
     /** 饮食页：带着当天膳食结构进入咨询追问。kind = improve / plan / trend。 */
@@ -2841,13 +2855,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun renameConsultSession(id: Long, title: String) {
         val t = title.trim().take(30)
         if (t.isBlank()) return
-        viewModelScope.launch { consultDao.rename(id, t) }
+        viewModelScope.launch { writeOrNotify("标题没改成，请再试一次") { consultDao.rename(id, t) } }
     }
 
     fun togglePinConsultSession(id: Long) {
         viewModelScope.launch {
-            val s = consultDao.findById(id) ?: return@launch
-            consultDao.setPinned(id, !s.pinned)
+            writeOrNotify("置顶没改成，请再试一次") {
+                val s = consultDao.findById(id) ?: return@writeOrNotify
+                consultDao.setPinned(id, !s.pinned)
+            }
         }
     }
 
@@ -3571,15 +3587,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteHistory(item: HistoryEntity) {
         viewModelScope.launch(Dispatchers.IO) {
-            historyDao.deleteById(item.id)
-            scanImages.delete(item.imagePath)
+            // 记录没删掉就保留图片，免得留下一条打不开图的记录
+            val deleted = writeOrNotify("这条记录没删掉，请再试一次") { historyDao.deleteById(item.id) }
+            if (deleted) scanImages.delete(item.imagePath)
         }
     }
 
     fun clearHistory() {
         viewModelScope.launch(Dispatchers.IO) {
-            historyDao.clearAll()
-            scanImages.clearHistoryImages()
+            val cleared = writeOrNotify("记录没清空，请再试一次") { historyDao.clearAll() }
+            if (cleared) scanImages.clearHistoryImages()
         }
     }
 
@@ -3655,7 +3672,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 private const val MAX_ASK_NUDGES = 3
 private const val MAX_IMPORTANT_NUDGES = 5
 
-private const val AI_REQUIRED_HINT = "识别需要 AI 看图：请到「设置」选择支持看图的模型（推荐 DeepSeek deepseek-flash）后重试。"
+private const val AI_REQUIRED_HINT = "识别需要 AI 看图，现在暂时不可用，请联系帮你安装的人。"
 private const val MEMORY_SAVE_FAILED = "这条记忆没存上，请稍后再说一次"
 private const val TIDY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L
 private const val WEEK_REPORT_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000L

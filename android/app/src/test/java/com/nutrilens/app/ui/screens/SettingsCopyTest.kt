@@ -19,10 +19,17 @@ class SettingsCopyTest {
     }
 
     @Test
-    fun `页脚说明图片和咨询内容都会发出去`() {
-        listOf("只留本机", "拍照识别的图片", "咨询的文字与图片", "AI 服务商").forEach {
+    fun `隐私说明写明照片、提问、饮食记录和记忆摘要都会发出去`() {
+        listOf("保存在本机", "拍的照片", "你的提问", "饮食记录", "记忆摘要", "AI 服务商").forEach {
             assertTrue(it, PRIVACY_FOOTNOTE.contains(it))
         }
+    }
+
+    @Test
+    fun `记忆入口有待确认的版本时优先提示`() {
+        assertEquals("记住你的健康状况、饮食目标与忌口", memoryEntrySubtitle(0, 0))
+        assertEquals("已记住 6 条 · 点此查看修改", memoryEntrySubtitle(6, 0))
+        assertEquals("已记住 6 条 · 2 处说法不一样，等你确认", memoryEntrySubtitle(6, 2))
     }
 
     @Test

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.HistoryEntity
 import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.MealEntity
+import com.nutrilens.app.data.ScanSessions
 import com.nutrilens.app.ui.ScanThumbnail
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
@@ -468,7 +469,7 @@ private fun RecentRow(item: HistoryEntity, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(Spacing.sm))
         if (item.verdictTitle.isNotBlank()) {
-            StatusBadge(text = item.verdictTitle, tone = tone)
+            StatusBadge(text = ScanSessions.displayVerdictTitle(item.verdictTitle), tone = tone)
         }
         Icon(
             Icons.Filled.ChevronRight,

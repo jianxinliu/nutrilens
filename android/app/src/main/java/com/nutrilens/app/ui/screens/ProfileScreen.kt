@@ -54,6 +54,7 @@ import com.nutrilens.app.ui.theme.extraColors
 @Composable
 fun ProfileScreen(
     memoryCount: Int,
+    memoryPendingChoices: Int = 0,
     memoryEnabled: Boolean,
     memoryConsentAsked: Boolean,
     aiProviderLabel: String,
@@ -126,7 +127,7 @@ fun ProfileScreen(
         AppCard(contentPadding = 0.dp) {
             SettingRow(
                 title = "我的记忆",
-                subtitle = if (memoryCount > 0) "已记住 $memoryCount 条 · 点此查看修改" else "记住你的健康状况、饮食目标与忌口",
+                subtitle = memoryEntrySubtitle(memoryCount, memoryPendingChoices),
                 icon = Icons.Filled.Psychology,
                 iconTint = MaterialTheme.colorScheme.primary,
                 iconContainer = MaterialTheme.colorScheme.primaryContainer,
@@ -322,5 +323,13 @@ fun ProfileScreen(
 
 }
 
-/** 与「关于」页同一口径：留在本机的和会发出去的都要说到。 */
-internal const val PRIVACY_FOOTNOTE = "历史与记忆只留本机；拍照识别的图片、咨询的文字与图片会发给 AI 服务商。"
+/** 「我的记忆」入口的副标题；有需要用户取舍的版本时优先提示。 */
+internal fun memoryEntrySubtitle(count: Int, pendingChoices: Int): String = when {
+    count <= 0 -> "记住你的健康状况、饮食目标与忌口"
+    pendingChoices > 0 -> "已记住 $count 条 · $pendingChoices 处说法不一样，等你确认"
+    else -> "已记住 $count 条 · 点此查看修改"
+}
+
+/** 隐私说明，「我的」页脚与「关于」页共用：留在本机的和会发出去的都要说到。 */
+internal const val PRIVACY_FOOTNOTE =
+    "数据都保存在本机；用到 AI 时，拍的照片、你的提问，以及相关的饮食记录和记忆摘要会发给 AI 服务商。"

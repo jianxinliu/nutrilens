@@ -71,6 +71,7 @@ import com.nutrilens.app.ui.screens.DietSchoolScreen
 import com.nutrilens.app.ui.screens.MealDayScreen
 import com.nutrilens.app.ui.screens.MealScanScreen
 import com.nutrilens.app.ui.screens.MemoryScreen
+import com.nutrilens.app.ui.screens.memoryVersionGroups
 import com.nutrilens.app.ui.screens.ProfileScreen
 import com.nutrilens.app.ui.screens.ResultScreen
 import com.nutrilens.app.ui.screens.ScanScreen
@@ -334,6 +335,7 @@ fun AppRoot(vm: MainViewModel) {
                 )
                 Screen.SETTINGS -> ProfileScreen(
                     memoryCount = memories.size,
+                    memoryPendingChoices = remember(memories) { memoryVersionGroups(memories).size },
                     memoryEnabled = memoryEnabled,
                     memoryConsentAsked = memoryConsentAsked,
                     aiProviderLabel = aiCfg.providerLabel,

@@ -244,7 +244,7 @@ private fun ConclusionCard(
         }
         if (slot.aiLeads && slot.chips.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.sm))
-            Text("依据（本地规则）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("依据", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Spacing.xxs))
             // 依据用中性色，避免带状态色的标签读起来像第二个结论
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -506,6 +506,14 @@ private fun SugarFatCard(report: NutritionLabelFocus.Report) {
 }
 
 /** 加工程度（NOVA）：只看配料与添加剂，说明「配方有多工业化」，不等于有害。 */
+/** 加工程度徽标的文字与色调。依据不足时分组只是占位，不能把它的名称当结论显示。 */
+internal fun processingBadge(finding: ProcessingLevel.Finding): Pair<String, StatusTone> = when {
+    finding.insufficient -> "无法判断" to StatusTone.NEUTRAL
+    finding.group == com.nutrilens.engine.NovaGroup.FOUR -> finding.group.label to StatusTone.WARNING
+    finding.group == com.nutrilens.engine.NovaGroup.THREE -> finding.group.label to StatusTone.NEUTRAL
+    else -> finding.group.label to StatusTone.SUCCESS
+}
+
 @Composable
 private fun ProcessingCard(finding: ProcessingLevel.Finding) {
     AppCard {
@@ -516,14 +524,8 @@ private fun ProcessingCard(finding: ProcessingLevel.Finding) {
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            StatusBadge(
-                text = finding.group.label,
-                tone = when (finding.group) {
-                    com.nutrilens.engine.NovaGroup.FOUR -> StatusTone.WARNING
-                    com.nutrilens.engine.NovaGroup.THREE -> StatusTone.NEUTRAL
-                    else -> StatusTone.SUCCESS
-                }
-            )
+            val (badgeText, badgeTone) = processingBadge(finding)
+            StatusBadge(text = badgeText, tone = badgeTone)
         }
         Spacer(Modifier.height(Spacing.sm))
         if (finding.markers.isNotEmpty()) {

@@ -57,6 +57,17 @@ object ScanSessions {
         return (listOf("${items.size} 件") + counts.map { (title, n) -> "$title $n" }).joinToString(" · ")
     }
 
+    /** 记录页「AI 点评」的提问：按天点评，写明是哪天、几件和记录编号。[items] 不能为空。 */
+    fun dayReviewQuestion(
+        items: List<HistoryEntity>,
+        now: Long = System.currentTimeMillis(),
+        zone: TimeZone = TimeZone.getDefault()
+    ): String {
+        val day = groupByDay(items, zone).first()
+        val ids = items.sortedBy { it.createdAt }.joinToString("、") { "#${it.id}" }
+        return "帮我点评一下${dayTitle(day, now, zone)}扫的 ${items.size} 件食品（记录 $ids）：哪些可以常吃、哪些要少吃，整体搭配怎么样？"
+    }
+
     private val trailingEmoji = Regex("[\\s\\p{So}\\x{FE0F}\\x{200D}\\x{1F3FB}-\\x{1F3FF}]+$")
 
     /** 旧记录保存的结论标题可能带末尾表情，显示时去掉，让新旧记录一致。 */

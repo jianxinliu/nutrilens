@@ -241,6 +241,23 @@ object MemoryConsolidator {
         return superseded
     }
 
+    /**
+     * 永不归档的分类里，去掉数字后文字相同、内容却不同的记忆：多半是同一件事的新旧说法。
+     * 这几类不自动取舍，只找出来交给用户选。每组至少两条，组内与各组之间都按最近提及从新到旧；
+     * 内容完全相同的重复项由 [plan] 的合并处理，这里只留最近的一条。
+     */
+    fun versionConflicts(records: List<MemoryRecord>): List<List<MemoryRecord>> {
+        val newestFirst = compareByDescending<MemoryRecord> { it.lastSeenAt }.thenByDescending { it.id }
+        return records
+            .filter { it.category in NEVER_ARCHIVE }
+            .mapNotNull { record -> versionKey(record.content)?.let { (record.category to it) to record } }
+            .groupBy({ it.first }, { it.second })
+            .values
+            .map { group -> group.sortedWith(newestFirst).distinctBy { normalize(it.content) } }
+            .filter { it.size >= 2 }
+            .sortedWith(compareByDescending<List<MemoryRecord>> { it.first().lastSeenAt }.thenByDescending { it.first().id })
+    }
+
     /** 去掉数字、标点和空白后的文本；不适合按版本比较时返回 null。 */
     private fun versionKey(content: String): String? {
         if (content.none { it.isDigit() }) return null

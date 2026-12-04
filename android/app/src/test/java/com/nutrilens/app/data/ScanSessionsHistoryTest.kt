@@ -104,4 +104,19 @@ class ScanSessionsHistoryTest {
         assertEquals(listOf(3L), ScanSessions.filterByName(items, "配料表").map { it.id })
         assertTrue(ScanSessions.filterByName(items, "牛奶糖").isEmpty())
     }
+
+    @Test
+    fun dayReviewQuestionNamesTheDayAndListsRecordsOldestFirst() {
+        val now = at(2026, 12, 4, 20)
+        val today = ScanSessions.dayReviewQuestion(
+            listOf(item(7, at(2026, 12, 4, 18)), item(5, at(2026, 12, 4, 9))), now, shanghai
+        )
+        assertTrue(today, today.startsWith("帮我点评一下今天扫的 2 件食品（记录 #5、#7）"))
+        // 按天点评，不再说「这次」：一组里可能是一整天的记录
+        assertTrue(today, !today.contains("这次"))
+
+        val earlier = ScanSessions.dayReviewQuestion(listOf(item(3, at(2026, 11, 30, 12))), now, shanghai)
+        assertTrue(earlier, earlier.contains("11月30日"))
+        assertTrue(earlier, earlier.contains("1 件食品（记录 #3）"))
+    }
 }

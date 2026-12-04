@@ -1,5 +1,8 @@
 package com.nutrilens.app.ui.screens
 
+import com.nutrilens.app.ui.components.StatusTone
+import com.nutrilens.engine.NovaGroup
+import com.nutrilens.engine.ProcessingLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,5 +32,26 @@ class ProductConclusionSlotTest {
     @Test
     fun whileLoadingLocalLabelsStayAsConclusion() {
         assertFalse(conclusionSlot("旧解读", true, nutrition, null).aiLeads)
+    }
+
+    @Test
+    fun processingBadgeSaysCannotJudgeWhenEvidenceIsInsufficient() {
+        // 依据不足时分组是占位的第 3 组，徽标不能显示成「加工食品」
+        val finding = ProcessingLevel.assess("")
+        assertTrue(finding.insufficient)
+        assertEquals("无法判断" to StatusTone.NEUTRAL, processingBadge(finding))
+    }
+
+    @Test
+    fun processingBadgeFollowsGroupWhenJudged() {
+        val single = ProcessingLevel.assess("生牛乳")
+        assertFalse(single.insufficient)
+        assertEquals(NovaGroup.ONE.label to StatusTone.SUCCESS, processingBadge(single))
+
+        val several = ProcessingLevel.assess("小麦粉、饮用水、食用盐")
+        assertEquals(NovaGroup.THREE.label to StatusTone.NEUTRAL, processingBadge(several))
+
+        val ultra = ProcessingLevel.Finding(NovaGroup.FOUR, listOf("香精", "色素", "乳化剂"), "")
+        assertEquals(NovaGroup.FOUR.label to StatusTone.WARNING, processingBadge(ultra))
     }
 }

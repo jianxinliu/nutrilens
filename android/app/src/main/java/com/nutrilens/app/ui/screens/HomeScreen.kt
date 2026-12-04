@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -469,7 +470,12 @@ private fun RecentRow(item: HistoryEntity, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(Spacing.sm))
         if (item.verdictTitle.isNotBlank()) {
-            StatusBadge(text = ScanSessions.displayVerdictTitle(item.verdictTitle), tone = tone)
+            // 徽标文字可能很长（配料类结论是一整句），限宽后先保证名称和时间排得下。
+            StatusBadge(
+                text = ScanSessions.displayVerdictTitle(item.verdictTitle),
+                tone = tone,
+                modifier = Modifier.widthIn(max = 132.dp)
+            )
         }
         Icon(
             Icons.Filled.ChevronRight,

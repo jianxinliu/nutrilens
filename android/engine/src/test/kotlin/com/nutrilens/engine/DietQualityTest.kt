@@ -180,6 +180,16 @@ class DietQualityTest {
     }
 
     @Test
+    fun `partial day regularity does not call a recorded meal not due yet`() {
+        // 12:30 午餐还没过用餐时间，但已经记了：只剩晚餐算「还没到时候」。
+        val r = DietQuality.analyzeDay(listOf(meal("午餐", "米饭" to "主食")), now = clockAt(12, 30))
+        val detail = dim(r, DietQuality.ID_REGULARITY).detail
+        assertTrue(detail.contains("今天已记录午餐"), detail)
+        assertTrue(detail.contains("，晚餐还没到时候，不算漏餐"), detail)
+        assertFalse(detail.contains("午餐、晚餐还没到时候"), detail)
+    }
+
+    @Test
     fun `partial day regularity becomes good when due meals are covered`() {
         val r = DietQuality.analyzeDay(
             listOf(meal("早餐", "牛奶" to "奶饮"), meal("午餐", "米饭" to "主食")),

@@ -106,6 +106,30 @@ class ScanSessionsHistoryTest {
     }
 
     @Test
+    fun cardSummaryListsOnlyValuesThatWereRead() {
+        val base = item(1, at(2026, 12, 4, 8))
+        assertEquals(
+            "能量 2140kJ · 钠 320mg",
+            ScanSessions.cardSummary(base.copy(energyKJ = 2140, sodiumMg = 320))
+        )
+        assertEquals(
+            "能量 180kJ · 钠 35mg · 糖 4.5g",
+            ScanSessions.cardSummary(base.copy(energyKJ = 180, sodiumMg = 35, sugarG = 4.5))
+        )
+        assertEquals("糖 12g", ScanSessions.cardSummary(base.copy(sugarG = 12.0)))
+    }
+
+    @Test
+    fun cardSummaryFallsBackToSubtitleWhenNothingWasRead() {
+        val base = item(1, at(2026, 12, 4, 8))
+        assertEquals("", ScanSessions.cardSummary(base))
+        assertEquals("配料 1 项 · 添加剂 0 种", ScanSessions.cardSummary(base.copy(subtitle = "配料 1 项 · 添加剂 0 种")))
+        val ingredients = item(2, at(2026, 12, 4, 9), kind = HistoryEntity.KIND_INGREDIENTS)
+            .copy(energyKJ = 900, subtitle = "配料 6 项 · 添加剂 2 种")
+        assertEquals("配料 6 项 · 添加剂 2 种", ScanSessions.cardSummary(ingredients))
+    }
+
+    @Test
     fun dayReviewQuestionNamesTheDayAndListsRecordsOldestFirst() {
         val now = at(2026, 12, 4, 20)
         val today = ScanSessions.dayReviewQuestion(

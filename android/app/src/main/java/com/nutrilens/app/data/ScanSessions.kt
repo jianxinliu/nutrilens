@@ -57,6 +57,23 @@ object ScanSessions {
         return (listOf("${items.size} 件") + counts.map { (title, n) -> "$title $n" }).joinToString(" · ")
     }
 
+    /**
+     * 记录卡片的摘要行。营养记录只列读到了数值的项：没标示的项在库里存的是 0，
+     * 照样显示会被读成「不含」。一项都没有时退回 [HistoryEntity.subtitle]，可能为空。
+     */
+    fun cardSummary(item: HistoryEntity): String {
+        if (item.isIngredients) return item.subtitle
+        val parts = buildList {
+            if (item.energyKJ > 0) add("能量 ${item.energyKJ}kJ")
+            if (item.sodiumMg > 0) add("钠 ${item.sodiumMg}mg")
+            if (item.sugarG > 0) add("糖 ${trimNumber(item.sugarG)}g")
+        }
+        return parts.joinToString(" · ").ifEmpty { item.subtitle }
+    }
+
+    private fun trimNumber(v: Double): String =
+        if (v == v.toLong().toDouble()) v.toLong().toString() else "%.1f".format(v)
+
     /** 记录页「AI 点评」的提问：按天点评，写明是哪天、几件和记录编号。[items] 不能为空。 */
     fun dayReviewQuestion(
         items: List<HistoryEntity>,

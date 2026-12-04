@@ -585,9 +585,9 @@ object DietQuality {
         parts += if (recorded.isEmpty()) "今天记录 ${meals.size} 餐，还没记录正餐" else "今天已记录${recorded.joinToString("、")}"
         val missing = due.filter { it !in types }
         if (missing.isNotEmpty()) parts += "${missing.joinToString("、")}已过用餐时间还没记录"
-        if (phase.upcomingMainMeals.isNotEmpty()) {
-            parts += "${phase.upcomingMainMeals.joinToString("、")}还没到时候，不算漏餐"
-        }
+        // 提前吃了的餐次已经列在「已记录」里，不再说它还没到时候。
+        val notYet = phase.upcomingMainMeals.filter { it !in types }
+        if (notYet.isNotEmpty()) parts += "${notYet.joinToString("、")}还没到时候，不算漏餐"
         return DietDimension(ID_REGULARITY, "规律进餐", status, parts.joinToString("，") + "。", "三餐规律，定时定量")
     }
 

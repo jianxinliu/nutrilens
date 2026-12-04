@@ -313,15 +313,17 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                     Spacer(Modifier.height(Spacing.xxs))
                     StatusBadge(text = ScanSessions.displayVerdictTitle(item.verdictTitle), tone = tone)
                 }
-                Spacer(Modifier.height(Spacing.xxs))
-                Text(
-                    if (item.isIngredients) item.subtitle
-                    else "能量 ${item.energyKJ}kJ · 钠 ${item.sodiumMg}mg · 糖 ${fmt(item.sugarG)}g",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val summary = ScanSessions.cardSummary(item)
+                if (summary.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
@@ -340,5 +342,3 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
 private fun formatTime(ts: Long): String =
     SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
 
-private fun fmt(v: Double): String =
-    if (v == v.toLong().toDouble()) v.toLong().toString() else "%.1f".format(v)

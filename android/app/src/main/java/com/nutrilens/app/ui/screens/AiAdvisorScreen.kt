@@ -3,6 +3,9 @@ package com.nutrilens.app.ui.screens
 import android.net.Uri
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -584,10 +588,18 @@ private fun StarterPrompts(starters: List<String>, onSend: (String) -> Unit) {
 /**
  * 追问卡片（模型顺带生成）：点一下选中/取消，可多选；选一张直接问，选多张一起问。
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Unit) {
     var selected by remember(cards) { mutableStateOf(listOf<String>()) }
+    // 发送按钮选中第一项后才出现，位置在列表最底下，会被输入框挡住一半；等它排好版后滚进可见区。
+    val sendButton = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected.isNotEmpty()) {
+        if (selected.isNotEmpty()) {
+            withFrameNanos { }
+            sendButton.bringIntoView()
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
             if (selected.isEmpty()) "可多选" else "已选 ${selected.size} 个",
@@ -614,10 +626,12 @@ private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Uni
             }
         }
         if (selected.isNotEmpty()) {
-            PrimaryButton(
-                text = if (selected.size == 1) "问这个" else "一起问（${selected.size}）",
-                onClick = { val qs = selected; selected = emptyList(); onSendMany(qs) }
-            )
+            Box(Modifier.bringIntoViewRequester(sendButton)) {
+                PrimaryButton(
+                    text = if (selected.size == 1) "问这个" else "一起问（${selected.size}）",
+                    onClick = { val qs = selected; selected = emptyList(); onSendMany(qs) }
+                )
+            }
         }
     }
 }

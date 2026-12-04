@@ -32,6 +32,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,41 @@ import com.nutrilens.app.ui.theme.extraColors
 /** 「从识别记录加入」可选的条目：示例记录不算真实吃过的东西，只列最近几条免得翻找。 */
 internal fun mealRecordPickableScans(history: List<HistoryEntity>, limit: Int = 8): List<HistoryEntity> =
     history.filter { !it.isSample }.take(limit)
+
+/**
+ * 「文字记录」弹窗的状态。识别是否在进行、报错是什么都存在 ViewModel 里，首页和饮食页共用，
+ * 拍照识别也会改动它们；弹窗只对自己提交的那一次负责。
+ */
+internal data class TextRecordDialog(
+    val open: Boolean = false,
+    val text: String = "",
+    /** 这里提交的识别还没出结果。 */
+    val awaiting: Boolean = false,
+    /** 最近一次文字识别是这里提交的，共用的报错这时才属于这个弹窗。 */
+    val submittedHere: Boolean = false
+) {
+    fun submitted(): TextRecordDialog = copy(awaiting = true, submittedHere = true)
+
+    /**
+     * 识别状态变化后的弹窗状态。自己提交的识别结束时：没有报错就关掉并清空，
+     * 因为识别成功不一定离开当前页（只记到水时留在饮食页），留着同一段话会被再提交一次；
+     * 有报错就留着，文字和原因都还在。别处发起的识别不影响这个弹窗。
+     */
+    fun afterRecognition(recognizing: Boolean, error: String?): TextRecordDialog = when {
+        recognizing || !awaiting -> this
+        error.isNullOrBlank() -> TextRecordDialog()
+        else -> copy(awaiting = false)
+    }
+
+    fun errorToShow(error: String?): String? = error?.takeIf { submittedHere && it.isNotBlank() }
+
+    companion object {
+        val Saver = listSaver<TextRecordDialog, Any>(
+            save = { listOf(it.open, it.text, it.awaiting, it.submittedHere) },
+            restore = { TextRecordDialog(it[0] as Boolean, it[1] as String, it[2] as Boolean, it[3] as Boolean) }
+        )
+    }
+}
 
 /**
  * 「记录一餐」入口：拍照 / 文字 / 从识别记录加入 / 喝一杯（可改杯量）。
@@ -71,12 +109,11 @@ fun MealRecordMenu(
     onLogRecordAsMeal: (HistoryEntity) -> Unit
 ) {
     var showScanPicker by remember { mutableStateOf(false) }
-    var showTextDialog by remember { mutableStateOf(false) }
+    var textDialog by rememberSaveable(stateSaver = TextRecordDialog.Saver) { mutableStateOf(TextRecordDialog()) }
     var showCupDialog by remember { mutableStateOf(false) }
-    var manualText by remember { mutableStateOf("") }
-    // 成功会离开当前页，弹窗跟着页面一起消失。失败留在这里，文字和原因都还在。
+    val latestTextError by rememberUpdatedState(mealTextError)
     LaunchedEffect(mealRecognizing) {
-        if (mealRecognizing) showTextDialog = true
+        textDialog = textDialog.afterRecognition(mealRecognizing, latestTextError)
     }
 
     if (showMenu) {
@@ -104,7 +141,7 @@ fun MealRecordMenu(
                         bg = MaterialTheme.colorScheme.primaryContainer,
                         onClick = {
                             onDismissMenu()
-                            showTextDialog = true
+                            textDialog = textDialog.copy(open = true)
                         }
                     )
                     RecordMenuRow(
@@ -187,9 +224,10 @@ fun MealRecordMenu(
         }
     }
 
-    if (showTextDialog) {
+    if (textDialog.open) {
+        val textError = textDialog.errorToShow(mealTextError)
         AlertDialog(
-            onDismissRequest = { if (!mealRecognizing) showTextDialog = false },
+            onDismissRequest = { if (!mealRecognizing) textDialog = textDialog.copy(open = false) },
             title = { Text("文字记录这一餐") },
             text = {
                 Column {
@@ -200,18 +238,18 @@ fun MealRecordMenu(
                     )
                     Spacer(Modifier.height(Spacing.sm))
                     OutlinedTextField(
-                        value = manualText,
-                        onValueChange = { manualText = it },
+                        value = textDialog.text,
+                        onValueChange = { textDialog = textDialog.copy(text = it) },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("描述食物与大致份量") },
                         minLines = 3,
                         maxLines = 6,
                         enabled = !mealRecognizing
                     )
-                    if (!mealTextError.isNullOrBlank()) {
+                    if (textError != null) {
                         Spacer(Modifier.height(Spacing.sm))
                         Text(
-                            mealTextError,
+                            textError,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -221,14 +259,17 @@ fun MealRecordMenu(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val text = manualText.trim()
-                        if (text.isNotEmpty()) onAddMealText(text)
+                        val text = textDialog.text.trim()
+                        if (text.isNotEmpty()) {
+                            textDialog = textDialog.submitted()
+                            onAddMealText(text)
+                        }
                     },
-                    enabled = manualText.isNotBlank() && !mealRecognizing
+                    enabled = textDialog.text.isNotBlank() && !mealRecognizing
                 ) { Text(if (mealRecognizing) "识别中…" else "开始识别") }
             },
             dismissButton = {
-                TextButton(onClick = { showTextDialog = false }, enabled = !mealRecognizing) { Text("取消") }
+                TextButton(onClick = { textDialog = textDialog.copy(open = false) }, enabled = !mealRecognizing) { Text("取消") }
             }
         )
     }

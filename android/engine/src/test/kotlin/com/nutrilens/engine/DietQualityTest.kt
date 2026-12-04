@@ -402,6 +402,28 @@ class DietQualityTest {
     }
 
     @Test
+    fun `sparse water log on a past day is not judged as a shortfall`() {
+        val meals = listOf(
+            meal("早餐", "鸡蛋" to "蛋白质", at = BASE),
+            meal("午餐", "米饭" to "主食", at = BASE + 4 * HOUR)
+        )
+        val past = DietQuality.analyzeDay(meals, waterMl = 250, flagIncompleteRecord = true)
+        assertFalse(past.recordIncomplete)
+        assertEquals(DietStatus.INFO, dim(past, DietQuality.ID_WATER).status)
+        assertEquals("这天只记了约 250 ml 饮水，可能没记全。", dim(past, DietQuality.ID_WATER).detail)
+
+        // 记够了照常算良好；一杯没记和记了一杯同样是「留意」，多记不会让评价变差。
+        assertEquals(DietStatus.GOOD, dim(DietQuality.analyzeDay(meals, waterMl = 1600, flagIncompleteRecord = true), DietQuality.ID_WATER).status)
+        assertEquals(DietStatus.INFO, dim(DietQuality.analyzeDay(meals, waterMl = 0, flagIncompleteRecord = true), DietQuality.ID_WATER).status)
+
+        // 今天、以及没打开开关的调用方保持原有阈值。
+        val today = DietQuality.analyzeDay(meals, waterMl = 250, now = clockAt(20), flagIncompleteRecord = true)
+        assertEquals(DietStatus.WARN, dim(today, DietQuality.ID_WATER).status)
+        assertEquals("今天饮水约 250 ml。", dim(today, DietQuality.ID_WATER).detail)
+        assertEquals(DietStatus.WARN, dim(DietQuality.analyzeDay(meals, waterMl = 250), DietQuality.ID_WATER).status)
+    }
+
+    @Test
     fun `without the flag a past day is judged as a whole day`() {
         // 饮食页、咨询工具等调用方不传开关时保持原有口径。
         val r = report(listOf(meal("午餐", "炸鸡" to "蛋白质", "榨菜" to "蔬菜")))

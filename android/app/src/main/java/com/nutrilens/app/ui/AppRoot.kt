@@ -478,7 +478,6 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.AI -> AiAdvisorScreen(
                     ai = ai,
                     configured = aiCfg.isConfigured,
-                    providerLabel = aiCfg.providerLabel,
                     title = if (aiTopic == AiTopic.INGREDIENTS) "AI 配料表解读" else "AI 营养解读",
                     capabilities = aiCfg.capabilityLabel,
                     showThinking = aiCfg.showThinking,
@@ -501,7 +500,6 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.CONSULT -> AiAdvisorScreen(
                     ai = ai,
                     configured = aiCfg.isConfigured,
-                    providerLabel = aiCfg.providerLabel,
                     title = "健康咨询",
                     capabilities = aiCfg.capabilityLabel,
                     showThinking = aiCfg.showThinking,

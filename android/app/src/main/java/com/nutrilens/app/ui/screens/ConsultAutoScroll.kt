@@ -30,6 +30,19 @@ internal object ConsultAutoScroll {
         overflowPx != null && overflowPx <= thresholdPx
 
     /**
+     * 这次变化要不要无条件回到底部：用户发了新消息，或者换了一段对话。
+     * 两段对话的提问条数可能相同，所以还要看会话编号；编号从空变成有值是新对话第一次存进历史，
+     * 内容没有变，不算换对话。
+     */
+    fun isNewTurnOrConversation(
+        userTurns: Int,
+        lastUserTurns: Int,
+        conversationId: Long?,
+        lastConversationId: Long?
+    ): Boolean = userTurns != lastUserTurns ||
+        (lastConversationId != null && conversationId != lastConversationId)
+
+    /**
      * 新内容到来时要不要滚到底。
      * [userSentNew]：这次变化是用户刚发出的新消息；[following]：用户上一次停手时在底部附近。
      */

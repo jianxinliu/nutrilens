@@ -205,6 +205,8 @@ NutriLens 应该做成“健康场景中的个性化 AI 伙伴”，而不是“
 - 多个 worktree 并行跑 Gradle 时要排队，否则 24GB 的机器撑不住：`lockf -k -t 3600 <主检出>/.git/nutrilens-gradle.lock ./gradlew …`。新建的 worktree 里没有被忽略的 `android/local.properties`，跑之前设 `ANDROID_HOME=$HOME/Library/Android/sdk`；`dev.properties`、`keystore.properties` 不要复制过去，缺了不影响 debug 单测。
 - worktree 里构建的测试版不带内置 Key（没有 `dev.properties`），覆盖安装到已经用过的测试版上照样能用 AI：启动时只在「未配置」时才写入内置 Key，设备上原有的配置会保留。所以真机验证也不需要把 `dev.properties` 复制进 worktree（2026-12-04）。
 - 窗口留白的分工（2026-12-04）：`AppRoot` 给内容区加了 `padding(contentPadding).consumeWindowInsets(contentPadding)`，普通页面里要避开键盘就用 `imePadding()`，不要再自己减导航栏高度（并行分支各算各的，合起来会在键盘上方多出一条空白）。铺满屏幕的相机页（`AppNavChrome.isFullBleed`：包装识别、拍餐）不走这层留白，顶部控件自己加 `windowInsetsPadding(WindowInsets.statusBars)`。
+- 经验教训（2026-12-04，PR 评审发现）：把一个弹窗或菜单搬到另一个页面复用之前，先查它是不是靠「成功后会跳走」来收尾。文字记餐的弹窗原来只在首页，识别成功一定换页；搬到饮食页后，只记到水的成功分支落在饮食页本身，弹窗不关，同一段话能再提交一次。逐个列出 ViewModel 里成功分支的落点（`goTo(...)`），落在宿主页的要自己收尾。多个页面共用的 ViewModel 状态（`mealRecognizing`、`mealTextError`）也要分清是谁发起的。
+- 给评估规则接入一项新的记录（这次是周报的饮水）之后，对照「没记」和「记了一点」两种情况的结果：记了一点不能比没记更差，否则违背「少记不等于吃得差」（曾让记了一杯水的过去日被判「饮水需补」）。
 - 多个分支并行改完后，合并没有冲突不等于接好了：逐个读 diff，找「一边改了约定、另一边还按旧约定用」的地方（这次有留白口径、结论标题里的表情、按会话改成按天后的提问文案、隐私说明三处口径），集成时统一补（2026-12-04）。
 
 ## 真机自动化经验（agent notes）

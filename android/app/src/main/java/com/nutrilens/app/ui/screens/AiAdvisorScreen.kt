@@ -169,8 +169,6 @@ private fun buildItems(messages: List<AiMessage>, live: Boolean, hasStream: Bool
 fun AiAdvisorScreen(
     ai: AiChatState,
     configured: Boolean,
-    // 保留参数以兼容调用方；顶栏不再显示服务商名
-    @Suppress("UNUSED_PARAMETER") providerLabel: String,
     title: String = "AI 健康顾问",
     capabilities: String = "",
     onBack: () -> Unit,
@@ -236,6 +234,7 @@ fun AiAdvisorScreen(
             onAttachImage, onClearImage, onRetry, onStop, onOpenSettings, onClear, onSendMany,
             showBack, starters, placeholder, pendingMemories, onConfirmMemory, onUndoMemory,
             onSubmitAsk, onSkipAsk, showThinking, showProfileIntro, onSaveProfileIntro, onDismissProfileIntro,
+            conversationId = currentConsultId,
             showHistory = true,
             onOpenHistory = { scope.launch { drawerState.open() } },
             onNewConsult = onNewConsult
@@ -271,6 +270,7 @@ private fun AiAdvisorContent(
     showProfileIntro: Boolean = false,
     onSaveProfileIntro: (Map<String, String>) -> Unit = {},
     onDismissProfileIntro: () -> Unit = {},
+    conversationId: Long? = null,
     showHistory: Boolean = false,
     onOpenHistory: () -> Unit = {},
     onNewConsult: () -> Unit = {}
@@ -288,6 +288,7 @@ private fun AiAdvisorContent(
     var userScrolling by remember { mutableStateOf(false) }
     val userTurns = remember(items) { items.count { it is ChatItem.User } }
     var lastUserTurns by remember { mutableIntStateOf(-1) }
+    var lastConversationId by remember { mutableStateOf<Long?>(null) }
 
     fun bottomOverflow(): Int? {
         val info = listState.layoutInfo
@@ -328,10 +329,13 @@ private fun AiAdvisorContent(
         }
     }
 
-    LaunchedEffect(items.size, ai.loading, streamLen / 80, userTurns) {
+    LaunchedEffect(items.size, ai.loading, streamLen / 80, userTurns, conversationId) {
         // 发出新消息或换了一段对话：回到底部并恢复跟随
-        val jumpToBottom = userTurns != lastUserTurns
+        val jumpToBottom = ConsultAutoScroll.isNewTurnOrConversation(
+            userTurns, lastUserTurns, conversationId, lastConversationId
+        )
         lastUserTurns = userTurns
+        lastConversationId = conversationId
         if (jumpToBottom) following = true
         else if (userScrolling) return@LaunchedEffect
         if (ConsultAutoScroll.shouldScroll(jumpToBottom, following)) scrollToBottom()

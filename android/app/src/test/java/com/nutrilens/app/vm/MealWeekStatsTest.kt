@@ -250,7 +250,7 @@ class MealWeekStatsTest {
     }
 
     @Test
-    fun lowWaterOnACompleteDayIsFlaggedButNotOnAnIncompleteDay() {
+    fun fewLoggedCupsOnAPastDayAreNotJudgedAsAShortfall() {
         val now = nowNoon()
         val meals = twoMainMeals(1, now, daysAgo = 1) +
             meal(3, at(now, 2, 8), listOf(MealFoodEntry("包子", "主食")), "早餐")
@@ -258,9 +258,10 @@ class MealWeekStatsTest {
 
         val days = MealWeekStats.byDay(meals, now, waters = waters)
 
-        assertEquals(DietStatus.WARN, waterOf(days[5]).status)
+        // 记全的一天和记录不全的一天都一样：水记得少多半是没记全，不判「需补」。
+        assertEquals(DietStatus.INFO, waterOf(days[5]).status)
+        assertEquals("这天只记了约 300 ml 饮水，可能没记全。", waterOf(days[5]).detail)
         assertEquals(DietStatus.INFO, waterOf(days[4]).status)
-        assertEquals("这天饮水约 300 ml。", waterOf(days[4]).detail)
     }
 
     @Test

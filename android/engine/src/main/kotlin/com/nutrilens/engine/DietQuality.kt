@@ -272,6 +272,9 @@ object DietQuality {
     /** 过去某天至少记了这么多顿正餐，才把它当作记录完整的一天来评估和算日均。 */
     const val COMPLETE_DAY_MAIN_MEALS = 2
 
+    private const val WATER_TARGET_ML = 1500
+    private const val WATER_LOW_ML = 800
+
     private val MAIN_MEALS = listOf("早餐", "午餐", "晚餐")
 
     private class Facts(val tagSets: List<Set<FoodTag>>) {
@@ -286,8 +289,9 @@ object DietQuality {
      * 还没到时间的餐次既不算漏餐也不用来下结论。历史日期或完整一天传 null，文案说「这天」。
      *
      * [flagIncompleteRecord] 为 true 且 [now] 为空时，正餐不足 [COMPLETE_DAY_MAIN_MEALS] 顿的日子
-     * 标为记录不全（见 [DietDayReport.recordIncomplete]）。默认关闭：调用方传 null 时未必是过去的日子，
-     * 也可能是它认定的完整一天，只有周报这类明确在看「过去几天」的调用方才打开。
+     * 标为记录不全（见 [DietDayReport.recordIncomplete]），记到的饮水很少时也只标「留意」。
+     * 默认关闭：调用方传 null 时未必是过去的日子，也可能是它认定的完整一天，
+     * 只有周报这类明确在看「过去几天」的调用方才打开。
      */
     fun analyzeDay(
         meals: List<DietMeal>,
@@ -329,7 +333,7 @@ object DietQuality {
         val glycemicDetail = if (isToday) glycemic.detail else glycemic.detail.replace("今天", "这天")
         dims += DietDimension(ID_GLYCEMIC, "升糖倾向", glycemic.status, glycemicDetail, glycemic.advice)
         dims += regularity(meals, now)
-        dims += water(waterMl, isToday)
+        dims += water(waterMl, isToday, logMayBePartial = flagIncompleteRecord && !isToday)
 
         val mainCount = mainMealCount(meals)
         val incomplete = flagIncompleteRecord && !isToday && mainCount < COMPLETE_DAY_MAIN_MEALS
@@ -591,14 +595,20 @@ object DietQuality {
         return DietDimension(ID_REGULARITY, "规律进餐", status, parts.joinToString("，") + "。", "三餐规律，定时定量")
     }
 
-    private fun water(waterMl: Int, isToday: Boolean): DietDimension {
+    /**
+     * [logMayBePartial]：回看过去的日子时，记到的水很少多半是没记全。这时不判「需补」，
+     * 否则记了一杯的日子比一杯没记的日子评价更差。
+     */
+    private fun water(waterMl: Int, isToday: Boolean, logMayBePartial: Boolean): DietDimension {
+        val sparse = waterMl in 1 until WATER_LOW_ML
         val status = when {
             waterMl <= 0 -> DietStatus.INFO
-            waterMl >= 1500 -> DietStatus.GOOD
-            waterMl >= 800 -> DietStatus.INFO
+            waterMl >= WATER_TARGET_ML -> DietStatus.GOOD
+            !sparse || logMayBePartial -> DietStatus.INFO
             else -> DietStatus.WARN
         }
         val detail = when {
+            sparse && logMayBePartial -> "这天只记了约 $waterMl ml 饮水，可能没记全。"
             waterMl > 0 -> "${if (isToday) "今天" else "这天"}饮水约 $waterMl ml。"
             isToday -> "今天还没有饮水记录。"
             else -> "这天没有饮水记录。"

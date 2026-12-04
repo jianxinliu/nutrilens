@@ -60,4 +60,22 @@ class ConsultAutoScrollTest {
         assertTrue(ConsultAutoScroll.shouldScroll(userSentNew = true, following = false))
         assertTrue(ConsultAutoScroll.shouldScroll(userSentNew = true, following = true))
     }
+
+    @Test
+    fun `换到提问条数相同的另一段对话也算新对话`() {
+        assertTrue(ConsultAutoScroll.isNewTurnOrConversation(userTurns = 2, lastUserTurns = 2, conversationId = 8, lastConversationId = 5))
+        assertTrue(ConsultAutoScroll.isNewTurnOrConversation(userTurns = 0, lastUserTurns = 0, conversationId = null, lastConversationId = 5))
+    }
+
+    @Test
+    fun `新对话第一次存进历史拿到编号不算换对话`() {
+        assertFalse(ConsultAutoScroll.isNewTurnOrConversation(userTurns = 1, lastUserTurns = 1, conversationId = 9, lastConversationId = null))
+        assertFalse(ConsultAutoScroll.isNewTurnOrConversation(userTurns = 3, lastUserTurns = 3, conversationId = 9, lastConversationId = 9))
+    }
+
+    @Test
+    fun `提问条数变了就是新的一轮`() {
+        assertTrue(ConsultAutoScroll.isNewTurnOrConversation(userTurns = 3, lastUserTurns = 2, conversationId = 9, lastConversationId = 9))
+        assertTrue(ConsultAutoScroll.isNewTurnOrConversation(userTurns = 1, lastUserTurns = -1, conversationId = null, lastConversationId = null))
+    }
 }

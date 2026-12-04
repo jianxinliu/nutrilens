@@ -1,6 +1,23 @@
 package com.nutrilens.app.ui.screens
 
 import android.app.TimePickerDialog
+import java.util.TimeZone
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,7 +105,6 @@ import kotlin.math.roundToInt
 
 private val MEAL_TYPES = listOf("早餐", "午餐", "晚餐", "加餐")
 private fun timeLabel(millis: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
-private fun dateLabel(millis: Long) = SimpleDateFormat("M月d日", Locale.getDefault()).format(Date(millis))
 
 /**
  * ViewModel 便捷入口，供 AppRoot 直接调用。
@@ -168,24 +184,52 @@ fun MealConfirmScreen(
     val totalMin = remember(draft.foods) { draft.foods.mapNotNull { it.kcalMin }.sum() }
     val totalMax = remember(draft.foods) { draft.foods.mapNotNull { it.kcalMax }.sum() }
 
+    val baseline = rememberSaveable(draft.editingMealId) { mealDraftFingerprint(draft) }
+    // 改到一半、还没写回草稿的食物名称；按卡片记录
+    val pendingNames = remember { mutableStateListOf<String>() }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    fun requestBack() {
+        val pending = addingName.isNotBlank() || pendingNames.isNotEmpty()
+        if (hasUnsavedMealChanges(baseline, draft, pending)) confirmDiscard = true else onBack()
+    }
+    BackHandler { requestBack() }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("放弃改动？") },
+            text = { Text("这一餐还没保存。") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onBack()
+                }) { Text("放弃", color = MaterialTheme.extraColors.danger) }
+            }
+        )
+    }
+
+    // 全面屏下键盘不会缩小窗口，要自己留白。外层 Scaffold 已留出导航栏高度，这里扣掉避免重复
     Column(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
     ) {
+        // 顶栏自带水平内边距，放在内容容器外，才能和其他二级页对齐
+        AppTopBar(
+            title = if (draft.editingMealId != null) "编辑这一餐" else "核对这一餐",
+            subtitle = draft.origin?.label,
+            onBack = { requestBack() }
+        )
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.screenH)
         ) {
-            Spacer(Modifier.height(Spacing.sm))
-            AppTopBar(
-                title = if (draft.editingMealId != null) "编辑这一餐" else "核对这一餐",
-                subtitle = draft.origin?.label,
-                onBack = onBack
-            )
-            Spacer(Modifier.height(Spacing.md))
 
             if (draft.imagePath != null) {
                 AppCard(contentPadding = Spacing.xs) {
@@ -246,7 +290,8 @@ fun MealConfirmScreen(
                 }
             } else {
                 draft.foods.forEachIndexed { idx, entry ->
-                    key(entry.name + "#" + idx) {
+                    val cardKey = entry.name + "#" + idx
+                    key(cardKey) {
                     val avoidHit = AllergyAdvisor.hitReason(entry.name, entry.category, avoidMemos)
                     MealFoodCard(
                         entry = entry,
@@ -254,7 +299,10 @@ fun MealConfirmScreen(
                         onRename = { onRenameFood(idx, it) },
                         onCategoryChange = { onCategoryChange(idx, it) },
                         onGramsChange = { onGramsChange(idx, it) },
-                        onRemove = { onRemoveFood(idx) }
+                        onRemove = { onRemoveFood(idx) },
+                        onPendingName = { pending ->
+                            if (pending) pendingNames.add(cardKey) else pendingNames.remove(cardKey)
+                        }
                     )
                     Spacer(Modifier.height(Spacing.sm))
                     }
@@ -444,7 +492,8 @@ private fun MealFoodCard(
     onRename: (String) -> Unit,
     onCategoryChange: (String) -> Unit,
     onGramsChange: (Double) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onPendingName: (Boolean) -> Unit
 ) {
     var editingMeta by remember(entry.category) { mutableStateOf(false) }
     // 名字先在这里改。每打一个字就写回草稿会重算营养，卡片重建，键盘也被收起。
@@ -452,6 +501,11 @@ private fun MealFoodCard(
     fun commitName() {
         val next = nameDraft.trim()
         if (next.isNotEmpty() && next != entry.name) onRename(next)
+    }
+    val namePending = nameDraft.trim().let { it.isNotEmpty() && it != entry.name }
+    DisposableEffect(namePending) {
+        if (namePending) onPendingName(true)
+        onDispose { if (namePending) onPendingName(false) }
     }
     val grams = entry.grams ?: 100.0
     val nut = entry.nutrition
@@ -462,20 +516,24 @@ private fun MealFoodCard(
         offset = (offset + delta).coerceIn(-revealPx, 0f)
     }
 
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg))) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(MaterialTheme.extraColors.danger)
-                .clickable(onClick = onRemove),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "删除",
-                tint = MaterialTheme.extraColors.onDanger,
-                modifier = Modifier.padding(end = Spacing.lg)
-            )
+    Box(Modifier.fillMaxWidth()) {
+        // 静止时不画底层，否则它会从卡片圆角的抗锯齿边缘露出一圈
+        if (offset != 0f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(Radius.lgShape)
+                    .background(MaterialTheme.extraColors.danger)
+                    .clickable(onClick = onRemove),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = "删除",
+                    tint = MaterialTheme.extraColors.onDanger,
+                    modifier = Modifier.padding(end = Spacing.lg)
+                )
+            }
         }
         Box(Modifier.offset { IntOffset(offset.toInt(), 0) }.draggable(
             state = drag,
@@ -519,6 +577,14 @@ private fun MealFoodCard(
                 editingMeta = !editingMeta
             }) {
                 Text(if (editingMeta) "收起" else "改名", style = MaterialTheme.typography.labelMedium)
+            }
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Outlined.DeleteOutline,
+                    contentDescription = "删除${entry.name}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 
@@ -752,28 +818,53 @@ private fun AddFoodCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MealTimeRow(mealTime: Long, onChange: (Long) -> Unit) {
     val ctx = LocalContext.current
     val cal = remember(mealTime) { Calendar.getInstance().apply { timeInMillis = mealTime } }
-    val today = Calendar.getInstance()
-    val dayOffset = remember(mealTime) { dayOffsetFromToday(cal, today) }
+    val now = System.currentTimeMillis()
+    val dayOffset = mealDayOffset(mealTime, now)
+    var pickingDate by remember { mutableStateOf(false) }
 
-    Row(
+    if (pickingDate) {
+        MealDatePickerDialog(
+            mealTime = mealTime,
+            onPick = { utcDate ->
+                onChange(moveMealToDate(mealTime, utcDate, System.currentTimeMillis()))
+                pickingDate = false
+            },
+            onDismiss = { pickingDate = false }
+        )
+    }
+
+    FlowRow(
         Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
+        // 快捷三天之外的记录显示实际日期，避免看起来像没选日期
+        if (dayOffset !in -2..0) {
+            FilterChip(
+                selected = true,
+                onClick = { pickingDate = true },
+                label = { Text(mealDateLabel(mealTime, now), style = MaterialTheme.typography.labelMedium) }
+            )
+        }
         listOf(0 to "今天", -1 to "昨天", -2 to "前天").forEach { (offset, label) ->
             FilterChip(
                 selected = dayOffset == offset,
-                onClick = { onChange(withDayOffset(mealTime, offset)) },
+                onClick = { onChange(moveMealByDayOffset(mealTime, offset, System.currentTimeMillis())) },
                 label = { Text(label, style = MaterialTheme.typography.labelMedium) }
             )
         }
-        Spacer(Modifier.weight(1f))
+        FilterChip(
+            selected = false,
+            onClick = { pickingDate = true },
+            label = { Text("更早", style = MaterialTheme.typography.labelMedium) }
+        )
         Row(
             Modifier
+                .align(Alignment.CenterVertically)
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable {
@@ -798,8 +889,7 @@ private fun MealTimeRow(mealTime: Long, onChange: (Long) -> Unit) {
             Icon(Icons.Outlined.AccessTime, contentDescription = "选择时间", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(4.dp))
             Text(
-                if (dayOffset !in -2..0) "${dateLabel(mealTime)} ${timeLabel(mealTime)}"
-                else timeLabel(mealTime),
+                timeLabel(mealTime),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -807,21 +897,28 @@ private fun MealTimeRow(mealTime: Long, onChange: (Long) -> Unit) {
     }
 }
 
-private fun dayOffsetFromToday(target: Calendar, today: Calendar): Int {
-    fun startOfDay(c: Calendar): Long = Calendar.getInstance().apply {
-        set(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    return ((startOfDay(target) - startOfDay(today)) / 86_400_000L).toInt()
-}
-
-private fun withDayOffset(currentTime: Long, offsetDays: Int): Long {
-    val src = Calendar.getInstance().apply { timeInMillis = currentTime }
-    return Calendar.getInstance().apply {
-        add(Calendar.DAY_OF_YEAR, offsetDays)
-        set(Calendar.HOUR_OF_DAY, src.get(Calendar.HOUR_OF_DAY))
-        set(Calendar.MINUTE, src.get(Calendar.MINUTE))
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MealDatePickerDialog(mealTime: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+    val today = localDateAsUtcMillis(System.currentTimeMillis())
+    val thisYear = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = today }.get(Calendar.YEAR)
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = minOf(localDateAsUtcMillis(mealTime), today),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today
+            override fun isSelectableYear(year: Int) = year <= thisYear
+        }
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = { state.selectedDateMillis?.let(onPick) },
+                enabled = state.selectedDateMillis != null
+            ) { Text("确定") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    ) {
+        DatePicker(state = state)
+    }
 }

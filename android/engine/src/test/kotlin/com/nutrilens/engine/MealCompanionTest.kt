@@ -118,4 +118,19 @@ class MealCompanionTest {
         // 早餐 1 次、晚餐 1 次平票，不应硬点名某单一餐次
         assertEquals("近期容易吃撑", satiety.title)
     }
+
+    @Test
+    fun positiveFeelingPatternTitleDoesNotReadAsHighCalorie() {
+        val records = (1..2).map { day ->
+            MealCompanionRecord(
+                dateKey = "2026-11-2$day",
+                mealType = "午餐",
+                eatenAt = 1_700_000_000_000L + day,
+                foods = listOf(DietFood("西兰花", "蔬菜"), DietFood("鸡蛋", "蛋白质")),
+                feelings = setOf("精力好")
+            )
+        }
+        val pattern = MealCompanion.analyzePatterns(records).single { it.id == "positive_feeling" }
+        assertEquals("吃完状态好的搭配", pattern.title)
+    }
 }

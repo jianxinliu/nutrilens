@@ -19,10 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +38,7 @@ import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SegmentedControl
+import com.nutrilens.app.ui.components.SettingRow
 import com.nutrilens.app.ui.components.StatusBadge
 import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.theme.FontSize
@@ -50,9 +53,11 @@ fun AppearanceScreen(
     themeMode: String,
     fontSize: String,
     visualStyle: String = VisualStyle.BENTO.key,
+    syncLauncherIcon: Boolean = true,
     onThemeMode: (String) -> Unit,
     onFontSize: (String) -> Unit,
     onVisualStyle: (String) -> Unit = {},
+    onSyncLauncherIcon: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val themeModes = ThemeMode.entries
@@ -79,6 +84,22 @@ fun AppearanceScreen(
                         onClick = { onVisualStyle(st.key) }
                     )
                 }
+            }
+            Spacer(Modifier.height(Spacing.md))
+            AppCard(contentPadding = 0.dp) {
+                SettingRow(
+                    title = "桌面图标跟随风格",
+                    subtitle = if (syncLauncherIcon) "切换风格时同步更换桌面图标（回主屏生效）" else "固定使用默认温润便当图标",
+                    icon = Icons.Rounded.AutoAwesome,
+                    onClick = { onSyncLauncherIcon(!syncLauncherIcon) },
+                    showChevron = false,
+                    trailing = {
+                        Switch(
+                            checked = syncLauncherIcon,
+                            onCheckedChange = onSyncLauncherIcon
+                        )
+                    }
+                )
             }
 
             Spacer(Modifier.height(Spacing.xl))
@@ -186,7 +207,7 @@ private fun StyleOptionCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Filled.Check,
+                        Icons.Rounded.Check,
                         contentDescription = "已选中",
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(15.dp)

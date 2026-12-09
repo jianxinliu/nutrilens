@@ -126,6 +126,14 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_VISUAL_STYLE] = v }
     }
 
+    /** 外观：切换视觉风格时同步更换桌面图标（默认开启）。 */
+    val syncLauncherIconFlow: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_SYNC_LAUNCHER_ICON] ?: true }
+
+    suspend fun setSyncLauncherIcon(v: Boolean) {
+        context.dataStore.edit { it[KEY_SYNC_LAUNCHER_ICON] = v }
+    }
+
     /** 饮水：用户常用杯子容量（毫升），记住后不再反复询问。 */
     val waterCupMlFlow: Flow<Int> = context.dataStore.data.map { it[KEY_WATER_CUP_ML] ?: 250 }
 
@@ -220,5 +228,6 @@ class SettingsRepository(private val context: Context) {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_FONT_SIZE = stringPreferencesKey("font_size")
         private val KEY_VISUAL_STYLE = stringPreferencesKey("visual_style")
+        private val KEY_SYNC_LAUNCHER_ICON = booleanPreferencesKey("sync_launcher_icon")
     }
 }

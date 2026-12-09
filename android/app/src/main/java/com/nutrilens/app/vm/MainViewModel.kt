@@ -605,6 +605,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val visualStyle: StateFlow<String> =
         settings.visualStyleFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "bento")
 
+    /** 切换风格时是否同步更换桌面图标 */
+    val syncLauncherIcon: StateFlow<Boolean> =
+        settings.syncLauncherIconFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     fun setThemeMode(mode: String) {
         viewModelScope.launch { settings.setThemeMode(mode) }
     }
@@ -614,7 +618,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setVisualStyle(style: String) {
-        viewModelScope.launch { settings.setVisualStyle(style) }
+        viewModelScope.launch {
+            settings.setVisualStyle(style)
+            val sync = settings.syncLauncherIconFlow.first()
+            com.nutrilens.app.ui.theme.LauncherIconManager.apply(
+                getApplication(),
+                com.nutrilens.app.ui.theme.VisualStyle.fromKey(style),
+                sync
+            )
+        }
+    }
+
+    fun setSyncLauncherIcon(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setSyncLauncherIcon(enabled)
+            val style = settings.visualStyleFlow.first()
+            com.nutrilens.app.ui.theme.LauncherIconManager.apply(
+                getApplication(),
+                com.nutrilens.app.ui.theme.VisualStyle.fromKey(style),
+                enabled
+            )
+        }
     }
 
     // ---------------- 饮食流派偏好 ----------------
@@ -1058,6 +1082,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val purged = purgeDuplicateRecordsInternal()
                 settings.setBackupDedupeVersion(com.nutrilens.app.data.SettingsRepository.CURRENT_BACKUP_DEDUPE_VERSION)
+                // 若备份里的视觉风格或跟随开关与本机不同，立即同步桌面图标
+                com.nutrilens.app.ui.theme.LauncherIconManager.apply(
+                    application,
+                    com.nutrilens.app.ui.theme.VisualStyle.fromKey(settings.visualStyleFlow.first()),
+                    settings.syncLauncherIconFlow.first()
+                )
                 buildString {
                     append("已导入：标签记录 ${st.history} 条、餐食 ${st.meals} 条、咨询 ${st.consults} 条、记忆 ${st.memories} 条、图片 ${st.images} 张")
                     if (st.customStandards > 0) append("、自定义标准 ${st.customStandards} 条")

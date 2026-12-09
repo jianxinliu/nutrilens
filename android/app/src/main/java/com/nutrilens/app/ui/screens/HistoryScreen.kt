@@ -27,13 +27,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -159,7 +159,7 @@ fun HistoryScreen(
                 HistoryQuickScanPill(onClick = onScan)
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "更多", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -173,7 +173,7 @@ fun HistoryScreen(
 
         if (items.isEmpty()) {
             EmptyState(
-                icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 title = "还没有记录",
                 subtitle = "扫描一个食品标签后，结果会保存到这里，方便随时回看。",
                 modifier = Modifier.fillMaxSize().padding(top = Spacing.xxxl),
@@ -181,7 +181,7 @@ fun HistoryScreen(
                     PrimaryButton(
                         text = "去拍照识别",
                         onClick = onScan,
-                        icon = Icons.Filled.PhotoCamera,
+                        icon = Icons.Rounded.PhotoCamera,
                         modifier = Modifier.width(200.dp)
                     )
                 }
@@ -305,7 +305,7 @@ private fun HistoryQuickScanPill(onClick: () -> Unit) {
             Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.CameraAlt, contentDescription = "拍一张", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+            Icon(Icons.Rounded.CameraAlt, contentDescription = "拍一张", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
             Text("拍一张", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
         }
@@ -359,7 +359,7 @@ private fun DayHeader(day: ScanSessions.Day, open: Boolean, onToggle: () -> Unit
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                if (open) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight,
+                if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
@@ -434,7 +434,7 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Icon(
-                    Icons.Filled.Delete,
+                    Icons.Rounded.Delete,
                     contentDescription = "删除",
                     tint = MaterialTheme.extraColors.onDanger,
                     modifier = Modifier.padding(end = Spacing.lg)
@@ -470,7 +470,7 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ReceiptLong,
+                                Icons.AutoMirrored.Rounded.ReceiptLong,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp)
@@ -513,7 +513,7 @@ private fun HistoryCard(item: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
                     }
                     Spacer(Modifier.width(Spacing.xs))
                     Icon(
-                        Icons.Filled.ChevronRight,
+                        Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.outline
                     )

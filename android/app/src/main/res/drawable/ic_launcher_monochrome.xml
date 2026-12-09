@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 品牌单色轮廓（Android 13+ 主题图标）：鼠尾草叶 + 镜片圆环 + 果实点，居中在 66dp 安全区 -->
+    <path
+        android:pathData="M34,72 C34,46 50,30 76,28 C74,54 60,72 38,74"
+        android:strokeWidth="5.2"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M32,76 L54,54"
+        android:strokeWidth="4.2"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M56,38 A14,14 0 1,0 56,66 A14,14 0 1,0 56,38 Z"
+        android:strokeWidth="4.4"
+        android:strokeColor="#000000" />
+    <path
+        android:pathData="M38,71 A5.5,5.5 0 1,0 38,82 A5.5,5.5 0 1,0 38,71 Z"
+        android:fillColor="#000000" />
+</vector>

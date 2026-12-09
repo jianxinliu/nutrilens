@@ -11,14 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -130,7 +130,7 @@ fun ProfileScreen(
             SettingRow(
                 title = "我的记忆",
                 subtitle = memoryEntrySubtitle(memoryCount, memoryPendingChoices),
-                icon = Icons.Filled.Psychology,
+                icon = Icons.Rounded.Psychology,
                 iconTint = MaterialTheme.colorScheme.primary,
                 iconContainer = MaterialTheme.colorScheme.primaryContainer,
                 onClick = onOpenMemory,
@@ -151,7 +151,7 @@ fun ProfileScreen(
             SettingRow(
                 title = "身体指标",
                 subtitle = "体重、腰围、血压、血糖、尿酸，自己记自己看",
-                icon = Icons.Filled.Favorite,
+                icon = Icons.Rounded.Favorite,
                 iconTint = MaterialTheme.colorScheme.primary,
                 iconContainer = MaterialTheme.colorScheme.primaryContainer,
                 onClick = onOpenBodyMetrics
@@ -164,7 +164,7 @@ fun ProfileScreen(
             SettingRow(
                 title = "AI 设置",
                 subtitle = if (aiConfigured) "$aiProviderLabel · 回答方式" else "尚未就绪 · 私用构建需内置 Key",
-                icon = Icons.Filled.AutoAwesome,
+                icon = Icons.Rounded.AutoAwesome,
                 iconTint = MaterialTheme.extraColors.warmAccent,
                 iconContainer = MaterialTheme.extraColors.warmContainer,
                 onClick = onOpenAiSettings
@@ -173,7 +173,7 @@ fun ProfileScreen(
             SettingRow(
                 title = "AI 费用与用量",
                 subtitle = usageSummary.ifBlank { "查看每次调用的 token 与估算费用" },
-                icon = Icons.Filled.BarChart,
+                icon = Icons.Rounded.BarChart,
                 iconTint = MaterialTheme.extraColors.info,
                 iconContainer = MaterialTheme.extraColors.infoContainer,
                 onClick = onOpenUsage
@@ -188,7 +188,7 @@ fun ProfileScreen(
                 subtitle = if (lastBackupAt > 0)
                     "上次备份：${java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(lastBackupAt))} · 支持增量"
                 else "打包记录、记忆、照片与设置，默认存到「下载/NutriLens」",
-                icon = Icons.Filled.CloudUpload,
+                icon = Icons.Rounded.CloudUpload,
                 iconTint = MaterialTheme.colorScheme.primary,
                 iconContainer = MaterialTheme.colorScheme.primaryContainer,
                 onClick = { showExportDialog = true },
@@ -198,7 +198,7 @@ fun ProfileScreen(
             SettingRow(
                 title = "从备份恢复",
                 subtitle = "选择之前导出的 zip，追加记录与记忆并恢复设置",
-                icon = Icons.Filled.CloudDownload,
+                icon = Icons.Rounded.CloudDownload,
                 iconTint = MaterialTheme.extraColors.warmAccent,
                 iconContainer = MaterialTheme.extraColors.warmContainer,
                 onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
@@ -227,7 +227,7 @@ fun ProfileScreen(
             SettingRow(
                 title = "外观",
                 subtitle = "${VisualStyle.fromKey(visualStyle).label} · ${ThemeMode.fromKey(themeMode).label} · 字体${FontSize.fromKey(fontSize).label}",
-                icon = Icons.Filled.Palette,
+                icon = Icons.Rounded.Palette,
                 iconTint = MaterialTheme.extraColors.info,
                 iconContainer = MaterialTheme.extraColors.infoContainer,
                 onClick = onOpenAppearance
@@ -236,7 +236,7 @@ fun ProfileScreen(
             SettingRow(
                 title = "关于食鉴",
                 subtitle = "版本 ${BuildConfig.VERSION_NAME}",
-                icon = Icons.Filled.Info,
+                icon = Icons.Rounded.Info,
                 iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                 iconContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
                 onClick = onOpenAbout

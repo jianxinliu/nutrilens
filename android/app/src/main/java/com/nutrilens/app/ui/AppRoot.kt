@@ -16,12 +16,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -85,7 +89,13 @@ import com.nutrilens.app.vm.ScanMode
 import com.nutrilens.app.vm.AiTopic
 import com.nutrilens.app.vm.Screen
 
-private data class TabItem(val screen: Screen, val label: String, val icon: ImageVector)
+private data class TabItem(
+    val screen: Screen,
+    val label: String,
+    val icon: ImageVector,
+    val unselectedIcon: ImageVector = icon,
+    val customIcon: (@Composable (selected: Boolean, tint: androidx.compose.ui.graphics.Color) -> Unit)? = null
+)
 
 /** 健康咨询的开场卡片（可多选）。 */
 
@@ -151,6 +161,7 @@ fun AppRoot(vm: MainViewModel) {
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val fontSize by vm.fontSize.collectAsStateWithLifecycle()
     val visualStyle by vm.visualStyle.collectAsStateWithLifecycle()
+    val syncLauncherIcon by vm.syncLauncherIcon.collectAsStateWithLifecycle()
     val dietSchoolId by vm.dietSchoolId.collectAsStateWithLifecycle()
     val dietSchoolFit by vm.dietSchoolFit.collectAsStateWithLifecycle()
     val dietSchoolFocusId by vm.dietSchoolFocusId.collectAsStateWithLifecycle()
@@ -345,9 +356,11 @@ fun AppRoot(vm: MainViewModel) {
                     themeMode = themeMode,
                     fontSize = fontSize,
                     visualStyle = visualStyle,
+                    syncLauncherIcon = syncLauncherIcon,
                     onThemeMode = vm::setThemeMode,
                     onFontSize = vm::setFontSize,
                     onVisualStyle = vm::setVisualStyle,
+                    onSyncLauncherIcon = vm::setSyncLauncherIcon,
                     onBack = { vm.back() }
                 )
                 Screen.SCAN -> ScanScreen(
@@ -518,16 +531,56 @@ fun AppRoot(vm: MainViewModel) {
         }
         if (showBar) {
             val tabs = listOf(
-                TabItem(Screen.HOME, "首页", Icons.Filled.Home),
-                TabItem(Screen.HISTORY, "记录", Icons.AutoMirrored.Filled.List),
-                TabItem(Screen.MEAL, "饮食", Icons.Filled.Restaurant),
-                TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
-                TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
+                TabItem(
+                    screen = Screen.HOME,
+                    label = "首页",
+                    icon = Icons.Rounded.Home,
+                    unselectedIcon = Icons.Outlined.Home,
+                    customIcon = { selected, tint ->
+                        com.nutrilens.app.ui.components.BrandLeafLensIcon(
+                            selected = selected,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                ),
+                TabItem(
+                    screen = Screen.HISTORY,
+                    label = "记录",
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                    unselectedIcon = Icons.AutoMirrored.Outlined.ReceiptLong
+                ),
+                TabItem(
+                    screen = Screen.MEAL,
+                    label = "饮食",
+                    icon = Icons.Rounded.Restaurant,
+                    unselectedIcon = Icons.Outlined.Restaurant
+                ),
+                TabItem(
+                    screen = Screen.CONSULT,
+                    label = "咨询",
+                    icon = Icons.Rounded.Forum,
+                    unselectedIcon = Icons.Outlined.Forum
+                ),
+                TabItem(
+                    screen = Screen.SETTINGS,
+                    label = "我的",
+                    icon = Icons.Rounded.Person,
+                    unselectedIcon = Icons.Outlined.Person
+                )
             )
             val selectedIdx = tabs.indexOfFirst { AppNavChrome.isTabSelected(it.screen, ui.screen) }
                 .coerceAtLeast(0)
             com.nutrilens.app.ui.components.LiquidGlassDock(
-                tabs = tabs.map { com.nutrilens.app.ui.components.DockTab(it.screen.name, it.label, it.icon) },
+                tabs = tabs.map {
+                    com.nutrilens.app.ui.components.DockTab(
+                        id = it.screen.name,
+                        label = it.label,
+                        icon = it.icon,
+                        unselectedIcon = it.unselectedIcon,
+                        customIcon = it.customIcon
+                    )
+                },
                 selectedIndex = selectedIdx,
                 onSelect = { idx -> vm.navigate(tabs[idx].screen) },
                 modifier = Modifier.align(Alignment.BottomCenter)

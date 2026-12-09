@@ -262,6 +262,7 @@ object Backup {
             put("themeMode", settings.themeModeFlow.first())
             put("fontSize", settings.fontSizeFlow.first())
             put("visualStyle", settings.visualStyleFlow.first())
+            put("syncLauncherIcon", settings.syncLauncherIconFlow.first())
             // 本地偏好：不带上这些，换机恢复后会出现「记忆回来了但记忆开关还是关的」
             put("memoryEnabled", settings.memoryEnabledFlow.first())
             put("waterCupMl", settings.waterCupMlFlow.first())
@@ -758,6 +759,7 @@ object Backup {
             s.optString("themeMode").takeIf { it.isNotBlank() }?.let { settings.setThemeMode(it) }
             s.optString("fontSize").takeIf { it.isNotBlank() }?.let { settings.setFontSize(it) }
             s.optString("visualStyle").takeIf { it.isNotBlank() }?.let { settings.setVisualStyle(it) }
+            if (s.has("syncLauncherIcon")) settings.setSyncLauncherIcon(s.optBoolean("syncLauncherIcon"))
             // 旧备份没有这几项，缺失时保留本机设置，不要覆盖成默认值
             if (s.has("memoryEnabled")) settings.setMemoryEnabled(s.optBoolean("memoryEnabled"))
             if (s.has("waterCupMl")) s.optInt("waterCupMl").takeIf { it > 0 }?.let { settings.setWaterCupMl(it) }

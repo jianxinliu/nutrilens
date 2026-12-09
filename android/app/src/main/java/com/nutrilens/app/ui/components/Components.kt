@@ -20,10 +20,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -190,7 +190,12 @@ fun SectionHeader(
     }
 }
 
-/** 带底色的图标磁贴。手账新粗野下带细墨描边。 */
+/**
+ * 随视觉风格自适应的图标磁贴：
+ * - 温润便当：轻黏土柔和斜向高光 + 浅色微影
+ * - 极光玻璃：半透明磨砂底 + 细亮玻璃边
+ * - 手账粗野：高饱和贴纸底 + 粗墨描边 + 硬偏移阴影
+ */
 @Composable
 fun IconTile(
     icon: ImageVector,
@@ -199,14 +204,59 @@ fun IconTile(
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     size: Dp = Sizes.iconTile
 ) {
-    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
+    val style = MaterialTheme.appStyle.style
+    val isDark = MaterialTheme.extraColors.isDark
+    val isNeo = style == VisualStyle.NEO
+    val isAurora = style == VisualStyle.AURORA
+    val corner = when (style) {
+        VisualStyle.NEO -> 9.dp
+        VisualStyle.AURORA -> (size * 0.30f).coerceAtLeast(10.dp)
+        VisualStyle.BENTO -> (size * 0.28f).coerceAtLeast(10.dp)
+    }
+    val shape = RoundedCornerShape(corner)
+    val neoShadow = if (isDark) Color.Black.copy(alpha = 0.72f) else MaterialTheme.colorScheme.outline
+    val stroke = when {
+        isNeo -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+        isAurora && isDark -> BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
+        isAurora -> BorderStroke(1.dp, Color.White.copy(alpha = 0.80f))
+        !isDark -> BorderStroke(0.8.dp, Color.White.copy(alpha = 0.75f))
+        else -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.10f))
+    }
+    val surfaceBg = if (isAurora) container.copy(alpha = if (isDark) 0.56f else 0.76f) else container
+
     Surface(
-        modifier = modifier.size(size),
-        shape = Radius.smShape,
-        color = container,
-        border = if (isNeo) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
+        modifier = modifier
+            .padding(end = if (isNeo) 2.dp else 0.dp, bottom = if (isNeo) 2.dp else 0.dp)
+            .size(size)
+            .neoHardShadow(cornerRadius = corner, offset = if (isNeo) 2.dp else 0.dp, color = neoShadow)
+            .diffusedShadow(
+                color = tint.copy(alpha = if (isDark) 0.24f else 0.16f),
+                cornerRadius = corner,
+                blurRadius = 10.dp,
+                offsetY = 3.dp,
+                spread = (-2).dp,
+                enabled = !isNeo
+            ),
+        shape = shape,
+        color = surfaceBg,
+        border = stroke,
+        shadowElevation = 0.dp
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = if (!isNeo) {
+                Modifier.background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (isDark) 0.10f else 0.42f),
+                            Color.Transparent
+                        )
+                    )
+                )
+            } else {
+                Modifier
+            },
+            contentAlignment = Alignment.Center
+        ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
         }
     }
@@ -256,7 +306,7 @@ fun SettingRow(
             trailing()
         }
         if (showChevron && trailing == null) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
         }
     }
 }
@@ -492,7 +542,7 @@ fun AppTopBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
+                        Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "返回",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(20.dp)
@@ -603,7 +653,7 @@ fun EditorialSearchBar(
         shape = shape,
         leadingIcon = {
             Icon(
-                Icons.Filled.Search,
+                Icons.Rounded.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )
@@ -612,7 +662,7 @@ fun EditorialSearchBar(
             {
                 IconButton(onClick = { onValueChange("") }) {
                     Icon(
-                        Icons.Filled.Close,
+                        Icons.Rounded.Close,
                         contentDescription = "清除",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )

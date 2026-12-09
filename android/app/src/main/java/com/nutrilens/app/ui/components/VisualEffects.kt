@@ -589,7 +589,13 @@ fun AuroraThinkingOrb(
     }
 }
 
-data class DockTab(val id: String, val label: String, val icon: ImageVector)
+data class DockTab(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val unselectedIcon: ImageVector = icon,
+    val customIcon: (@Composable (selected: Boolean, tint: Color) -> Unit)? = null
+)
 
 /**
  * 真正半透悬浮的液态玻璃底栏（Liquid Glass / Neobrutalism 自适应）：
@@ -719,14 +725,22 @@ fun LiquidGlassDock(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = fg,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
-                            )
+                            Box(
+                                modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val custom = tab.customIcon
+                                if (custom != null) {
+                                    custom(selected, fg)
+                                } else {
+                                    Icon(
+                                        imageVector = if (selected) tab.icon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                        tint = fg,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = tab.label,

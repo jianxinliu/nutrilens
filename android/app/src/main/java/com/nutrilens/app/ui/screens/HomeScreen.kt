@@ -37,16 +37,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +87,7 @@ import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AuroraThinkingOrb
 import com.nutrilens.app.ui.components.ClayBadge
 import com.nutrilens.app.ui.components.EmptyState
+import com.nutrilens.app.ui.components.IconTile
 import com.nutrilens.app.ui.components.LiquidWaveFill
 import com.nutrilens.app.ui.components.ScrollProgressBar
 import com.nutrilens.app.ui.components.SectionHeader
@@ -252,7 +253,7 @@ fun HomeScreen(
                     BentoWikiTile(
                         title = "添加剂",
                         subtitle = "75 条速查",
-                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
                         tint = MaterialTheme.extraColors.warmAccent,
                         bg = MaterialTheme.extraColors.warmContainer,
                         onClick = onOpenAdditives,
@@ -261,7 +262,7 @@ fun HomeScreen(
                     BentoWikiTile(
                         title = "GB 标准",
                         subtitle = "对照条款",
-                        icon = Icons.Filled.Verified,
+                        icon = Icons.Rounded.Verified,
                         tint = MaterialTheme.extraColors.info,
                         bg = MaterialTheme.extraColors.infoContainer,
                         onClick = onOpenStandards,
@@ -270,7 +271,7 @@ fun HomeScreen(
                     BentoWikiTile(
                         title = "升糖 GI",
                         subtitle = "76 种食物",
-                        icon = Icons.AutoMirrored.Filled.TrendingUp,
+                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
                         tint = MaterialTheme.colorScheme.primary,
                         bg = MaterialTheme.colorScheme.primaryContainer,
                         onClick = onOpenGlycemic,
@@ -308,7 +309,7 @@ fun HomeScreen(
                             )
                         }
                         Icon(
-                            Icons.Filled.ChevronRight,
+                            Icons.Rounded.ChevronRight,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -329,7 +330,7 @@ fun HomeScreen(
                     if (recent.isEmpty()) {
                         AppCard {
                             EmptyState(
-                                icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                                 title = "还没有记录",
                                 subtitle = "拍一张营养成分表或配料表，开始积累你的饮食档案"
                             )
@@ -413,7 +414,7 @@ private fun QuickSearchPill(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                Icons.Filled.Search,
+                Icons.Rounded.Search,
                 contentDescription = "全局速查",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(15.dp)
@@ -473,7 +474,7 @@ private fun HomeQuickSearchSheet(
                 value = rawQuery,
                 onValueChange = { rawQuery = it },
                 placeholder = { Text("搜添加剂、GB 标准号、食物 GI 值…") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -516,7 +517,7 @@ private fun QuickCmdRow(title: String, subtitle: String, onClick: () -> Unit) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
         }
     }
 }
@@ -594,7 +595,7 @@ private fun BentoHeroScanCard(onClick: () -> Unit, modifier: Modifier = Modifier
                     verticalAlignment = Alignment.Top
                 ) {
                     ClayBadge(size = 44.dp, cornerRadius = 15.dp) {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
                     }
                     Text(
                         "支持多图",
@@ -688,7 +689,7 @@ private fun BentoWarmMealCard(onClick: () -> Unit, modifier: Modifier = Modifier
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Restaurant, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Restaurant, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
                     Text("+", style = MaterialTheme.typography.titleMedium, color = fg.copy(alpha = 0.92f))
                 }
                 Column {
@@ -763,7 +764,7 @@ private fun BentoWaterCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Filled.WaterDrop,
+                            Icons.Rounded.WaterDrop,
                             contentDescription = null,
                             tint = waterColor,
                             modifier = Modifier.size(15.dp)
@@ -818,22 +819,12 @@ private fun BentoWikiTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
     AppCard(
         modifier = modifier,
         onClick = onClick,
         contentPadding = 12.dp
     ) {
-        Surface(
-            modifier = Modifier.size(32.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = bg,
-            border = if (isNeo) BorderStroke(1.25.dp, MaterialTheme.colorScheme.outline) else null
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
-            }
-        }
+        IconTile(icon = icon, tint = tint, container = bg, size = 34.dp)
         Spacer(Modifier.height(Spacing.xs))
         Text(
             title,
@@ -1137,7 +1128,7 @@ private fun SwipeableRecentRow(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Delete, contentDescription = "删除", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -1200,7 +1191,7 @@ private fun RecentRowContent(item: HistoryEntity) {
             )
         }
         Icon(
-            Icons.Filled.ChevronRight,
+            Icons.Rounded.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(start = Spacing.xs)

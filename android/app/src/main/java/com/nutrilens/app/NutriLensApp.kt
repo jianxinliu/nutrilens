@@ -45,6 +45,7 @@ class NutriLensApp : Application() {
     override fun onCreate() {
         super.onCreate()
         seedBakedAiKey()
+        syncLauncherIcon()
         // 每次 AI 调用结束都记一条 token / 费用
         AiClient.usageListener = { r ->
             appScope.launch {
@@ -60,6 +61,19 @@ class NutriLensApp : Application() {
                         )
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * 启动时核对桌面图标与视觉风格是否一致（已一致时不触发 PackageManager 写入）。
+     */
+    private fun syncLauncherIcon() {
+        appScope.launch {
+            runCatching {
+                val style = com.nutrilens.app.ui.theme.VisualStyle.fromKey(settings.visualStyleFlow.first())
+                val sync = settings.syncLauncherIconFlow.first()
+                com.nutrilens.app.ui.theme.LauncherIconManager.apply(this@NutriLensApp, style, sync)
             }
         }
     }

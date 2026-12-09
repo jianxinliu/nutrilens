@@ -20,12 +20,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ui.theme.extraColors
@@ -35,7 +37,7 @@ import com.nutrilens.app.vm.AppMessageTone
 
 /**
  * 全局统一的轻提示：浮在页面之上，不参与布局，出现和消失都不会改变页面结构。
- * 按 tone 区分样式（信息/成功/警告/错误），颜色与图标不同。
+ * 按 tone 区分样式（信息/成功/警告/错误），支持可选操作按钮（如「撤销」）。
  */
 @Composable
 fun AppMessageHost(message: AppMessage?, onDismiss: () -> Unit) {
@@ -51,8 +53,9 @@ fun AppMessageHost(message: AppMessage?, onDismiss: () -> Unit) {
         exit = fadeOut() + slideOutVertically(targetOffsetY = { it })
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             color = container,
+            shadowElevation = 4.dp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)
         ) {
             Row(
@@ -66,8 +69,21 @@ fun AppMessageHost(message: AppMessage?, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = content,
                     maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                val label = current.actionLabel
+                val action = current.onAction
+                if (!label.isNullOrBlank() && action != null) {
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            action()
+                        }
+                    ) {
+                        Text(label, fontWeight = FontWeight.SemiBold, color = content)
+                    }
+                }
             }
         }
     }

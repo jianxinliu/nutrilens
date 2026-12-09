@@ -287,11 +287,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }.flatMapLatest { (start, end) -> waterDao.observeBetween(start, end) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 记一杯水，容量用用户保存的常用杯量。 */
+    /** 记一杯水，容量用用户保存的常用杯量，附带 4.5 秒撤销提示。 */
     fun addWaterCup() {
-        viewModelScope.launch(Dispatchers.IO) {
-            writeOrNotify("这杯水没记上，请再试一次") {
-                waterDao.insert(WaterEntity(at = System.currentTimeMillis(), ml = waterCupMl.value))
+        val cup = waterCupMl.value
+        viewModelScope.launch {
+            val ok = writeOrNotify("这杯水没记上，请再试一次") {
+                withContext(Dispatchers.IO) {
+                    waterDao.insert(WaterEntity(at = System.currentTimeMillis(), ml = cup))
+                }
+            }
+            if (ok) {
+                showMessage(
+                    text = "已记录饮水 +${cup} ml",
+                    tone = AppMessageTone.SUCCESS,
+                    durationMs = 4500L,
+                    actionLabel = "撤销",
+                    onAction = { undoLastWater() }
+                )
             }
         }
     }
@@ -589,12 +601,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val fontSize: StateFlow<String> =
         settings.fontSizeFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "default")
 
+    /** 界面视觉风格：bento / aurora / neo */
+    val visualStyle: StateFlow<String> =
+        settings.visualStyleFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "bento")
+
     fun setThemeMode(mode: String) {
         viewModelScope.launch { settings.setThemeMode(mode) }
     }
 
     fun setFontSize(size: String) {
         viewModelScope.launch { settings.setFontSize(size) }
+    }
+
+    fun setVisualStyle(style: String) {
+        viewModelScope.launch { settings.setVisualStyle(style) }
     }
 
     // ---------------- 饮食流派偏好 ----------------
@@ -1587,8 +1607,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (BuildConfig.DEBUG) android.util.Log.w("NutriLensWrite", what, t)
     }
 
-    fun showMessage(text: String, tone: AppMessageTone = AppMessageTone.INFO, durationMs: Long = 3500L) {
-        _appMessage.value = AppMessage(++messageSeq, text, tone, durationMs)
+    fun showMessage(
+        text: String,
+        tone: AppMessageTone = AppMessageTone.INFO,
+        durationMs: Long = 3500L,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ) {
+        _appMessage.value = AppMessage(++messageSeq, text, tone, durationMs, actionLabel, onAction)
     }
 
     fun deleteWater(water: WaterEntity) {

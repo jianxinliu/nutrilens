@@ -5,6 +5,11 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -85,6 +90,7 @@ import com.nutrilens.app.data.WaterEntity
 import com.nutrilens.app.ui.ScanThumbnail
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
+import com.nutrilens.app.ui.components.AuroraThinkingOrb
 import com.nutrilens.app.ui.components.DailyNutritionDashboard
 import com.nutrilens.app.ui.components.DietDimensionLegend
 import com.nutrilens.app.ui.components.DietGapRow
@@ -93,6 +99,7 @@ import com.nutrilens.app.ui.components.EditorialNoteCard
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.MealDetailDialog
 import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.ScrollProgressBar
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.SettingRow
 import com.nutrilens.app.ui.components.StatusBadge
@@ -185,10 +192,12 @@ fun MealDayScreen(
     var deletingMeal by remember { mutableStateOf<MealEntity?>(null) }
     var showRecordMenu by remember { mutableStateOf(false) }
 
+    val scrollState = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = Spacing.screenH, vertical = Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)
     ) {
@@ -310,7 +319,8 @@ fun MealDayScreen(
                         prevMealAt = entry.prevMealAt,
                         onOpen = { detailMeal = entry.meal },
                         onEdit = { onEditMeal(entry.meal) },
-                        onDelete = { deletingMeal = entry.meal }
+                        onDelete = { deletingMeal = entry.meal },
+                        onUpdateJournal = onUpdateMealJournal?.let { cb -> { meta -> cb(entry.meal, meta) } }
                     )
                     is TimelineEntry.Water -> WaterTimelineRow(entry.water)
                 }
@@ -340,6 +350,11 @@ fun MealDayScreen(
         } else if (personalPatterns.isNotEmpty()) {
             PersonalPatternsCard(patterns = personalPatterns, onOpenWeek = onOpenWeek)
         }
+    }
+    ScrollProgressBar(
+        scrollState = scrollState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     detailMeal?.let { meal ->
@@ -580,7 +595,8 @@ private fun MealJournalTimelineCard(
     prevMealAt: Long?,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onUpdateJournal: ((MealJournalMeta) -> Unit)? = null
 ) {
     val decoded = remember(meal.itemsJson) {
         runCatching { MealItemsCodec.decode(meal.itemsJson) }
@@ -610,6 +626,7 @@ private fun MealJournalTimelineCard(
         decoded.foods.joinToString("、") { it.name }.ifBlank { "未命名餐食" }
     }
     val journal = decoded.journal
+    var inlineFeelingsOpen by remember(meal.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val revealPx = with(density) { 76.dp.toPx() }
@@ -767,7 +784,18 @@ private fun MealJournalTimelineCard(
                     journal.feelings.take(2).forEach { f ->
                         MiniJournalTag(text = f, warm = true)
                     }
-                    if (journal.isEmpty) {
+                    if (onUpdateJournal != null) {
+                        Text(
+                            if (inlineFeelingsOpen) "收起体感" else if (journal.feelings.isEmpty()) "+ 记餐后体感" else "改体感",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.extraColors.warmAccent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(MaterialTheme.extraColors.warmContainer.copy(alpha = 0.68f))
+                                .clickable { inlineFeelingsOpen = !inlineFeelingsOpen }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    } else if (journal.isEmpty) {
                         Text(
                             "+ 记餐后体感",
                             style = MaterialTheme.typography.labelSmall,
@@ -776,6 +804,51 @@ private fun MealJournalTimelineCard(
                                 .clip(RoundedCornerShape(Radius.pill))
                                 .background(MaterialTheme.extraColors.warmContainer.copy(alpha = 0.65f))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // 行内直出常用餐后体感（Inline Editing，1 次点击即可标记，点击「更多」展开全部 6 项）
+                if (onUpdateJournal != null) {
+                    Spacer(Modifier.height(Spacing.xs))
+                    AppDivider()
+                    Spacer(Modifier.height(Spacing.xs))
+                    val quickOpts = if (inlineFeelingsOpen) MealJournalMeta.FEELING_OPTIONS
+                    else MealJournalMeta.FEELING_OPTIONS.take(4)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickOpts.forEach { opt ->
+                            val selected = opt in journal.feelings
+                            Text(
+                                text = if (selected) "✓ $opt" else opt,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                    .clickable {
+                                        val next = if (selected) journal.feelings - opt else journal.feelings + opt
+                                        onUpdateJournal(journal.copy(feelings = next))
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                        Text(
+                            text = if (inlineFeelingsOpen) "收起" else "更多…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.extraColors.warmAccent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(MaterialTheme.extraColors.warmContainer.copy(alpha = 0.6f))
+                                .clickable { inlineFeelingsOpen = !inlineFeelingsOpen }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -913,16 +986,12 @@ private fun DayReviewCard(
 ) {
     AppCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        elevated = false
+        elevated = false,
+        accentGradientBorder = true
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(Spacing.xs))
+            AuroraThinkingOrb(size = 18.dp)
+            Spacer(Modifier.width(Spacing.sm))
             Text(
                 "AI 陪伴小结",
                 style = MaterialTheme.typography.titleMedium,
@@ -951,7 +1020,7 @@ private fun DayReviewCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                AuroraThinkingOrb(size = 16.dp)
                 Text("正在结合今日记录整理小结…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             !error.isNullOrBlank() -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

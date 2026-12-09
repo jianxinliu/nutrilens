@@ -118,6 +118,14 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[KEY_FONT_SIZE] = v }
     }
 
+    /** 外观：界面视觉风格（bento/aurora/neo）。 */
+    val visualStyleFlow: Flow<String> =
+        context.dataStore.data.map { it[KEY_VISUAL_STYLE] ?: "bento" }
+
+    suspend fun setVisualStyle(v: String) {
+        context.dataStore.edit { it[KEY_VISUAL_STYLE] = v }
+    }
+
     /** 饮水：用户常用杯子容量（毫升），记住后不再反复询问。 */
     val waterCupMlFlow: Flow<Int> = context.dataStore.data.map { it[KEY_WATER_CUP_ML] ?: 250 }
 
@@ -211,5 +219,6 @@ class SettingsRepository(private val context: Context) {
 
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_FONT_SIZE = stringPreferencesKey("font_size")
+        private val KEY_VISUAL_STYLE = stringPreferencesKey("visual_style")
     }
 }

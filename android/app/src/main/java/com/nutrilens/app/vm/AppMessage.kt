@@ -11,5 +11,7 @@ data class AppMessage(
     val id: Long,
     val text: String,
     val tone: AppMessageTone = AppMessageTone.INFO,
-    val durationMs: Long = 3500L
+    val durationMs: Long = 3500L,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
 )

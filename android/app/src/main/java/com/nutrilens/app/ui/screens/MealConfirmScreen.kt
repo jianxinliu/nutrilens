@@ -211,7 +211,6 @@ fun MealConfirmScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
         // 顶栏自带水平内边距，放在内容容器外，才能和其他二级页对齐

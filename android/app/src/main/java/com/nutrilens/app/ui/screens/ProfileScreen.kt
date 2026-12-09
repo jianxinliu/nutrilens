@@ -45,6 +45,7 @@ import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.theme.FontSize
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.ThemeMode
+import com.nutrilens.app.ui.theme.VisualStyle
 import com.nutrilens.app.ui.theme.extraColors
 
 /**
@@ -62,6 +63,7 @@ fun ProfileScreen(
     usageSummary: String,
     themeMode: String,
     fontSize: String,
+    visualStyle: String = VisualStyle.BENTO.key,
     onOpenMemory: () -> Unit,
     onOpenBodyMetrics: () -> Unit = {},
     onSetMemoryEnabled: (Boolean) -> Unit,
@@ -224,7 +226,7 @@ fun ProfileScreen(
         AppCard(contentPadding = 0.dp) {
             SettingRow(
                 title = "外观",
-                subtitle = "${ThemeMode.fromKey(themeMode).label} · 字体${FontSize.fromKey(fontSize).label}",
+                subtitle = "${VisualStyle.fromKey(visualStyle).label} · ${ThemeMode.fromKey(themeMode).label} · 字体${FontSize.fromKey(fontSize).label}",
                 icon = Icons.Filled.Palette,
                 iconTint = MaterialTheme.extraColors.info,
                 iconContainer = MaterialTheme.extraColors.infoContainer,

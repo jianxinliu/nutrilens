@@ -66,16 +66,15 @@ fun ProfileIntroCard(
     val answers = remember { mutableStateMapOf<String, MutableSet<String>>() }
     var expanded by remember { mutableStateOf(true) }
 
-    // 颜色全部取自主题，深色模式下不会变成一块亮卡
+    // 颜色全部取自主题，自动跟随三套视觉风格
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.extraColors.brandSoft),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
+    com.nutrilens.app.ui.components.AppCard(
+        containerColor = MaterialTheme.extraColors.brandSoft,
+        accentGradientBorder = true,
+        contentPadding = 14.dp
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column {
             Row {
                 Column(Modifier.weight(1f)) {
                     Text("先认识一下你？", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = accent)

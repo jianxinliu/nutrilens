@@ -66,7 +66,6 @@ fun BodyMetricScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         AppTopBar(title = "身体指标", subtitle = "体重、腰围、血压、血糖、尿酸", onBack = onBack)
         Column(

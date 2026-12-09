@@ -12,6 +12,83 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** 界面视觉风格：温润便当 / 深色极光玻璃 / 手账新粗野。 */
+enum class VisualStyle(val key: String, val label: String, val subtitle: String) {
+    BENTO("bento", "温润液态便当", "柔和弥散光晕 · 有色环境投影 · 悬浮玻璃底栏"),
+    AURORA("aurora", "深色极光玻璃", "流动极光渐变 · 磨砂半透玻璃 · 渐变微光描边"),
+    NEO("neo", "手账新粗野", "2dp 粗墨描边 · 4dp 硬偏移影 · 复古印刷网点");
+
+    companion object {
+        fun fromKey(k: String?): VisualStyle = entries.firstOrNull { it.key == k } ?: BENTO
+    }
+}
+
+/** 驱动全应用换肤的结构化视觉令牌，所有公共组件统一读取，避免页面重复写多套样式。 */
+@Immutable
+data class AppStyleTokens(
+    val style: VisualStyle,
+    val cardRadius: Dp,
+    val smallRadius: Dp,
+    val borderWidth: Dp,
+    val hardShadowOffset: Dp,
+    val useAmbientMesh: Boolean,
+    val useAuroraFlow: Boolean,
+    val useFilmGrain: Boolean,
+    val useHalftone: Boolean,
+    val useGradientAccentBorder: Boolean,
+    val useSpecularHighlight: Boolean
+)
+
+private val BentoTokens = AppStyleTokens(
+    style = VisualStyle.BENTO,
+    cardRadius = 20.dp,
+    smallRadius = 14.dp,
+    borderWidth = 0.75.dp,
+    hardShadowOffset = 0.dp,
+    useAmbientMesh = true,
+    useAuroraFlow = false,
+    useFilmGrain = true,
+    useHalftone = false,
+    useGradientAccentBorder = true,
+    useSpecularHighlight = true
+)
+
+private val AuroraTokens = AppStyleTokens(
+    style = VisualStyle.AURORA,
+    cardRadius = 24.dp,
+    smallRadius = 16.dp,
+    borderWidth = 1.dp,
+    hardShadowOffset = 0.dp,
+    useAmbientMesh = true,
+    useAuroraFlow = true,
+    useFilmGrain = true,
+    useHalftone = false,
+    useGradientAccentBorder = true,
+    useSpecularHighlight = true
+)
+
+private val NeoTokens = AppStyleTokens(
+    style = VisualStyle.NEO,
+    cardRadius = 14.dp,
+    smallRadius = 10.dp,
+    borderWidth = 2.dp,
+    hardShadowOffset = 4.dp,
+    useAmbientMesh = false,
+    useAuroraFlow = false,
+    useFilmGrain = false,
+    useHalftone = true,
+    useGradientAccentBorder = false,
+    useSpecularHighlight = false
+)
+
+val LocalAppStyleTokens = staticCompositionLocalOf { BentoTokens }
+
+/** 便捷访问：MaterialTheme.appStyle */
+val MaterialTheme.appStyle: AppStyleTokens
+    @Composable get() = LocalAppStyleTokens.current
 
 /** 主题模式：跟随系统 / 浅色 / 深色 */
 enum class ThemeMode(val key: String, val label: String) {
@@ -176,15 +253,82 @@ private val AppShapes = Shapes(
 fun NutriLensTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     fontSize: FontSize = FontSize.DEFAULT,
+    visualStyle: VisualStyle = VisualStyle.BENTO,
     content: @Composable () -> Unit
 ) {
-    val dark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+    // 「深色极光玻璃」在跟随系统时默认启用深色极光基底，与 Demo 一致；用户手动选浅色时仍尊重浅色选择。
+    val dark = when {
+        themeMode == ThemeMode.DARK -> true
+        themeMode == ThemeMode.LIGHT -> false
+        visualStyle == VisualStyle.AURORA -> true
+        else -> isSystemInDarkTheme()
     }
-    val colors = if (dark) DarkColors else LightColors
-    val extra = if (dark) DarkExtra else LightExtra
+    val styleTokens = when (visualStyle) {
+        VisualStyle.BENTO -> BentoTokens
+        VisualStyle.AURORA -> AuroraTokens
+        VisualStyle.NEO -> NeoTokens
+    }
+    val baseColors = if (dark) DarkColors else LightColors
+    val colors = when (visualStyle) {
+        VisualStyle.BENTO -> baseColors
+        VisualStyle.AURORA -> if (dark) {
+            baseColors.copy(
+                primary = Color(0xFF56C28E),
+                primaryContainer = Color(0xFF1A3C2C),
+                secondary = Color(0xFFF08A5D),
+                secondaryContainer = Color(0xFF422316),
+                background = Color(0xFF11100F),
+                surface = Color(0xFF1D1A17),
+                surfaceContainerLow = Color(0xFF231F1C),
+                surfaceContainer = Color(0xFF282420),
+                surfaceContainerHigh = Color(0xFF332D28),
+                outlineVariant = Color(0xFF453E38)
+            )
+        } else {
+            baseColors.copy(
+                background = Color(0xFFF2F7F5),
+                surface = Color(0xFFFDFFFE),
+                surfaceContainerLow = Color(0xFFF6FBF8),
+                outlineVariant = Color(0xFFD2E2DA)
+            )
+        }
+        VisualStyle.NEO -> if (dark) {
+            baseColors.copy(
+                background = Color(0xFF171512),
+                surface = Color(0xFF23201B),
+                primaryContainer = Color(0xFF1E4E36),
+                secondaryContainer = Color(0xFF5E2B14),
+                outline = Color(0xFFF3EDE5),
+                outlineVariant = Color(0xFFF3EDE5)
+            )
+        } else {
+            baseColors.copy(
+                primary = Color(0xFF2B8A5B),
+                primaryContainer = Color(0xFFC9F2D9),
+                secondary = Color(0xFFF26430),
+                secondaryContainer = Color(0xFFFFD9C7),
+                background = Color(0xFFF8F3E6),
+                surface = Color(0xFFFFFDF7),
+                surfaceContainer = Color(0xFFF2E8CF),
+                surfaceContainerHigh = Color(0xFFEDE0BE),
+                outline = Color(0xFF161412),
+                outlineVariant = Color(0xFF161412)
+            )
+        }
+    }
+    val baseExtra = if (dark) DarkExtra else LightExtra
+    val extra = when (visualStyle) {
+        VisualStyle.NEO -> if (dark) baseExtra else baseExtra.copy(
+            successContainer = Color(0xFFC9F2D9),
+            warningContainer = Color(0xFFFFE7A8),
+            dangerContainer = Color(0xFFFFC9C2),
+            warmAccent = Color(0xFFF26430),
+            warmContainer = Color(0xFFFFD9C7),
+            infoContainer = Color(0xFFCBEBF2),
+            editorialSurface = Color(0xFFF2E8CF)
+        )
+        else -> baseExtra
+    }
 
     // 状态栏/导航栏图标跟着 App 实际主题走：强制深色时不能沿用系统的浅色图标，
     // 否则透明栏上的图标会在深色背景上看不清。
@@ -204,6 +348,7 @@ fun NutriLensTheme(
 
     CompositionLocalProvider(
         LocalAppExtraColors provides extra,
+        LocalAppStyleTokens provides styleTokens,
         LocalDensity provides Density(density.density, density.fontScale * fontSize.scale)
     ) {
         MaterialTheme(

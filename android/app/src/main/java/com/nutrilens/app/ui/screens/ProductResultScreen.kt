@@ -1,8 +1,14 @@
 package com.nutrilens.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,7 +44,9 @@ import com.nutrilens.app.vm.MemoryAlert
 import com.nutrilens.app.ui.ScanImagePreview
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.AuroraThinkingOrb
 import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.ScrollProgressBar
 import com.nutrilens.app.ui.components.SecondaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.components.StatusBadge
@@ -44,9 +54,12 @@ import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.components.severityTone
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.ui.theme.extraColors
+import com.nutrilens.engine.Additive
+import com.nutrilens.engine.AdditiveLibrary
 import com.nutrilens.engine.AnalysisResult
 import com.nutrilens.engine.BuyGuide
 import com.nutrilens.engine.BuyGuideLibrary
+import com.nutrilens.engine.FoodStandard
 import com.nutrilens.engine.FoodStandardLibrary
 import com.nutrilens.engine.IngredientAnalysis
 import com.nutrilens.engine.NutritionLabelFocus
@@ -56,7 +69,7 @@ import com.nutrilens.engine.ProcessingLevel
  * 识别结果页：先结论，再关键事实，再品类怎么选；细节默认收起。
  * 添加剂可点进百科；匹配到品类时展示目的/健康/效果/经济四维选购要点。
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ProductResultScreen(
     product: ProductInfo,
@@ -82,6 +95,20 @@ fun ProductResultScreen(
         BuyGuideLibrary.match(product.name, product.standardCode)
     }
     var showDetails by remember { mutableStateOf(false) }
+    var previewAdditive by remember { mutableStateOf<Additive?>(null) }
+    var previewStandard by remember { mutableStateOf<FoodStandard?>(null) }
+    val handleAdditiveTap: (String) -> Unit = { name ->
+        val matches = AdditiveLibrary.search(name)
+        val q = name.trim().lowercase()
+        val found = matches.firstOrNull {
+            it.name.lowercase() == q || it.aliases.any { a -> a.lowercase() == q }
+        } ?: matches.firstOrNull()
+        if (found != null) previewAdditive = found else onOpenAdditive(name)
+    }
+    val handleStandardTap: (String) -> Unit = { code ->
+        val found = FoodStandardLibrary.byCode(code)
+        if (found != null) previewStandard = found else onOpenStandard(code)
+    }
     val label2027 = remember(nutrition?.per100) {
         nutrition?.takeIf { it.ok }?.per100?.takeIf { it.isNotEmpty() }?.let { NutritionLabelFocus.assess(it) }
     }
@@ -90,21 +117,21 @@ fun ProductResultScreen(
             ?.let { ProcessingLevel.assess(it.rawText, it.additives.map { a -> a.name }) }
     }
 
+    val scrollState = rememberScrollState()
     // 顶栏自带水平内边距，放在内容的内边距容器之外，返回键才与其他二级页对齐
     Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxSize()
     ) {
     AppTopBar(
         title = product.name.ifBlank { "识别结果" },
         subtitle = sourceLabel.ifBlank { "营养标签分析" },
         onBack = onBack
     )
+    ScrollProgressBar(scrollState = scrollState)
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = Spacing.screenH)
     ) {
         Spacer(Modifier.height(Spacing.sm))
@@ -128,7 +155,7 @@ fun ProductResultScreen(
         Spacer(Modifier.height(Spacing.md))
 
         // 2. 关键事实（少而硬）
-        KeyFactsCard(nutrition = nutrition, ingredients = ingredients, onOpenAdditive = onOpenAdditive)
+        KeyFactsCard(nutrition = nutrition, ingredients = ingredients, onOpenAdditive = handleAdditiveTap)
         Spacer(Modifier.height(Spacing.md))
 
         // 2.1 糖与饱和脂肪、加工程度：解释「标签上有什么、算什么档」，不改结论口径
@@ -151,37 +178,146 @@ fun ProductResultScreen(
             Spacer(Modifier.height(Spacing.md))
         }
 
-        // 4. 细节（默认收起）
+        // 4. 细节（默认收起，渐进披露平滑展开）
         TextButton(onClick = { showDetails = !showDetails }) {
             Text(if (showDetails) "收起产品与配料细节" else "查看产品、营养与配料细节")
         }
-        if (showDetails) {
-            Spacer(Modifier.height(Spacing.sm))
-            ProductInfoCard(product = product, standards = standards, onOpenStandard = onOpenStandard)
-            if (nutrition != null) {
-                Spacer(Modifier.height(Spacing.md))
-                NutritionDetailCard(nutrition)
-            }
-            if (ingredients != null) {
-                Spacer(Modifier.height(Spacing.md))
-                IngredientsDetailCard(ingredients = ingredients, onOpenAdditive = onOpenAdditive)
+        AnimatedVisibility(
+            visible = showDetails,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column {
+                Spacer(Modifier.height(Spacing.sm))
+                ProductInfoCard(product = product, standards = standards, onOpenStandard = handleStandardTap)
+                if (nutrition != null) {
+                    Spacer(Modifier.height(Spacing.md))
+                    NutritionDetailCard(nutrition)
+                }
+                if (ingredients != null) {
+                    Spacer(Modifier.height(Spacing.md))
+                    IngredientsDetailCard(ingredients = ingredients, onOpenAdditive = handleAdditiveTap)
+                }
             }
         }
 
-        if (onLogAsMeal != null) {
+        if (onLogAsMeal != null && aiConfigured) {
             Spacer(Modifier.height(Spacing.md))
-            SecondaryButton(
-                text = "吃了这个？一键记入今日饮食",
-                onClick = onLogAsMeal,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        if (aiConfigured) {
-            Spacer(Modifier.height(Spacing.sm))
-            PrimaryButton(text = "继续问 AI", onClick = onOpenAi, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                SecondaryButton(
+                    text = "记入今日饮食",
+                    onClick = onLogAsMeal,
+                    modifier = Modifier.weight(1f)
+                )
+                PrimaryButton(
+                    text = "继续问 AI",
+                    onClick = onOpenAi,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            if (onLogAsMeal != null) {
+                Spacer(Modifier.height(Spacing.md))
+                SecondaryButton(
+                    text = "吃了这个？一键记入今日饮食",
+                    onClick = onLogAsMeal,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (aiConfigured) {
+                Spacer(Modifier.height(Spacing.sm))
+                PrimaryButton(text = "继续问 AI", onClick = onOpenAi, modifier = Modifier.fillMaxWidth())
+            }
         }
         Spacer(Modifier.height(Spacing.xxxl))
     }
+    }
+
+    // 添加剂速查 Bottom Sheet：不打断当前结果页阅读，需要更多说明再跳转百科
+    previewAdditive?.let { item ->
+        ModalBottomSheet(onDismissRequest = { previewAdditive = null }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.xl)
+                    .padding(bottom = Spacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatusBadge(text = item.category, tone = StatusTone.INFO)
+                }
+                if (item.function.isNotBlank()) {
+                    Text(item.function, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+                if (item.safetyNote.isNotBlank()) {
+                    Text(item.safetyNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (item.sensitiveGroups.isNotEmpty()) {
+                    Text(
+                        "留意人群：${item.sensitiveGroups.joinToString("、")}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.extraColors.warning
+                    )
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                SecondaryButton(
+                    text = "在添加剂百科中查看完整条目 ›",
+                    onClick = {
+                        val q = item.name
+                        previewAdditive = null
+                        onOpenAdditive(q)
+                    }
+                )
+            }
+        }
+    }
+
+    // 执行标准速查 Bottom Sheet
+    previewStandard?.let { std ->
+        ModalBottomSheet(onDismissRequest = { previewStandard = null }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.xl)
+                    .padding(bottom = Spacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        std.fullCode,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatusBadge(text = std.kind, tone = StatusTone.INFO)
+                }
+                Text(std.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                if (std.scope.isNotBlank()) {
+                    Text(std.scope, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                std.keyPoints.take(4).forEach { kp ->
+                    Text("· $kp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                }
+                if (std.howToPick.isNotBlank()) {
+                    Text("选购参考：${std.howToPick}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                SecondaryButton(
+                    text = "在食品标准百科中查看详情 ›",
+                    onClick = {
+                        val code = std.code
+                        previewStandard = null
+                        onOpenStandard(code)
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -221,7 +357,11 @@ private fun ConclusionCard(
     reviewError: String?,
     onRetryReview: () -> Unit
 ) {
-    AppCard(containerColor = MaterialTheme.extraColors.editorialSurface, elevated = false) {
+    AppCard(
+        containerColor = MaterialTheme.extraColors.editorialSurface,
+        elevated = false,
+        accentGradientBorder = true
+    ) {
         Text("综合判断 · 值不值得买", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(Spacing.xs))
         val slot = conclusionSlot(
@@ -237,7 +377,13 @@ private fun ConclusionCard(
             Spacer(Modifier.height(Spacing.sm))
         }
         when {
-            reviewLoading -> Text("正在综合分析…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            reviewLoading -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                AuroraThinkingOrb(size = 18.dp)
+                Text("正在综合分析营养、配料与执行标准…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             !review.isNullOrBlank() -> Text(review.replace("**", "").trim(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             reviewError != null -> Text(reviewError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.extraColors.danger)
             else -> Text("根据营养、配料、标准与厂家信息给出简短判断", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -277,11 +423,18 @@ private fun KeyFactsCard(
         SectionHeader(title = "关键信息")
         Spacer(Modifier.height(Spacing.sm))
         if (nutrition != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-                // 没标就显示「—」，不要用 0 冒充：糖未标注和「含糖 0 g」是两件事。
-                MacroValue("能量", nutrition.per100["energy"]?.let { it.toInt().toString() } ?: "—", "kJ", Modifier.weight(1f))
-                MacroValue("钠", nutrition.per100["sodium"]?.let { it.toInt().toString() } ?: "—", "mg", Modifier.weight(1f))
-                MacroValue("糖", nutrition.per100["sugar"]?.let { trim(it) } ?: "—", "g", Modifier.weight(1f))
+            // 2x2 Bento 核心指标卡（能量 / 蛋白质 / 钠 / 糖或脂肪），没标显示「—」不冒充 0
+            val fourthLabel = if (nutrition.per100["sugar"] != null) "糖" else "脂肪"
+            val fourthVal = (nutrition.per100["sugar"] ?: nutrition.per100["fat"])?.let { trim(it) } ?: "—"
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    MacroValue("能量 / 100g", nutrition.per100["energy"]?.let { it.toInt().toString() } ?: "—", "kJ", Modifier.weight(1f))
+                    MacroValue("蛋白质 / 100g", nutrition.per100["protein"]?.let { trim(it) } ?: "—", "g", Modifier.weight(1f), accent = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    MacroValue("钠 / 100g", nutrition.per100["sodium"]?.let { it.toInt().toString() } ?: "—", "mg", Modifier.weight(1f))
+                    MacroValue("$fourthLabel / 100g", fourthVal, "g", Modifier.weight(1f))
+                }
             }
             val warn = nutrition.warnings.take(2)
             if (warn.isNotEmpty()) {
@@ -442,11 +595,28 @@ private fun InfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun MacroValue(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
+private fun MacroValue(
+    label: String,
+    value: String,
+    unit: String,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+    ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
             Text(" $unit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

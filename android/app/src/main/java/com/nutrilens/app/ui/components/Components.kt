@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -43,14 +45,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nutrilens.app.ui.theme.BrandGreen500
 import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.SciBlue500
 import com.nutrilens.app.ui.theme.Sizes
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.Terracotta500
+import com.nutrilens.app.ui.theme.VisualStyle
+import com.nutrilens.app.ui.theme.appStyle
 import com.nutrilens.app.ui.theme.extraColors
 
 /**
- * 通用卡片：温暖杂志风默认采用无硬边框的柔和浮起白卡（浅色轻阴影 + 暖底色反差；深色轻描边）。
- * 传入 [border]=true 可保留细描边用于需要明确边界的表单或嵌套区；[elevated]=false 则呈扁平暖色面。
+ * 通用卡片：自动读取 [MaterialTheme.appStyle] 换肤：
+ * - 温润便当：大圆角 + 轻柔投影 + 顶边 1px 镜面高光
+ * - 极光玻璃：半透明磨砂玻璃面 + 细亮描边（可选渐变微光边）
+ * - 手账粗野：2dp 粗墨描边 + 4dp 硬偏移阴影
+ * 可点击时自动附带弹簧按压缩放。
  */
 @Composable
 fun AppCard(
@@ -60,32 +70,76 @@ fun AppCard(
     containerColor: Color = MaterialTheme.colorScheme.surface,
     border: Boolean = false,
     elevated: Boolean = true,
+    accentGradientBorder: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = Radius.lgShape
+    val style = MaterialTheme.appStyle
     val isDark = MaterialTheme.extraColors.isDark
+    val isNeo = style.style == VisualStyle.NEO
+    val isAurora = style.style == VisualStyle.AURORA
+    val shape = RoundedCornerShape(style.cardRadius)
     val isDefaultSurface = containerColor == MaterialTheme.colorScheme.surface
-    val elevation = when {
-        !elevated || isDark -> 0.dp
-        isDefaultSurface -> 2.dp
-        else -> 0.dp
+
+    val resolvedColor = when {
+        isAurora && isDefaultSurface -> containerColor.copy(alpha = if (isDark) 0.70f else 0.76f)
+        else -> containerColor
     }
     val stroke = when {
-        border -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        isDark && isDefaultSurface -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-        !isDark && isDefaultSurface && elevated -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        isNeo -> BorderStroke(style.borderWidth, MaterialTheme.colorScheme.outline)
+        accentGradientBorder && style.useGradientAccentBorder -> BorderStroke(
+            1.4.dp,
+            Brush.linearGradient(
+                listOf(
+                    BrandGreen500.copy(alpha = if (isDark) 0.72f else 0.62f),
+                    Terracotta500.copy(alpha = if (isDark) 0.62f else 0.50f),
+                    SciBlue500.copy(alpha = if (isDark) 0.68f else 0.52f)
+                )
+            )
+        )
+        border -> BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary)
+        isAurora && isDark -> BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        isAurora -> BorderStroke(1.dp, Color.White.copy(alpha = 0.80f))
+        isDark && isDefaultSurface -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f))
+        !isDark && isDefaultSurface && elevated -> BorderStroke(0.75.dp, Color(0xFF2D241A).copy(alpha = 0.06f))
         else -> null
     }
-    val base = modifier.fillMaxWidth()
-    val m = if (onClick != null) base.clip(shape).clickable { onClick() } else base
+    val neoShadowColor = if (isDark) Color.Black.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outline
+    val useSoftShadow = !isNeo && elevated && isDefaultSurface
+    val softShadowColor = if (isDark) Color.Black.copy(alpha = if (isAurora) 0.52f else 0.36f)
+    else Color(0xFF2D241A).copy(alpha = 0.085f)
+    val base = modifier
+        .fillMaxWidth()
+        .padding(
+            end = if (isNeo && elevated) style.hardShadowOffset else 0.dp,
+            bottom = if (isNeo && elevated) style.hardShadowOffset else 0.dp
+        )
+        .neoHardShadow(
+            cornerRadius = style.cardRadius,
+            offset = if (isNeo && elevated) style.hardShadowOffset else 0.dp,
+            color = neoShadowColor
+        )
+        .diffusedShadow(
+            color = softShadowColor,
+            cornerRadius = style.cardRadius,
+            blurRadius = 18.dp,
+            offsetY = 7.dp,
+            spread = (-4).dp,
+            enabled = useSoftShadow
+        )
+    val m = if (onClick != null) base.clip(shape).springClickable(onClick = onClick) else base
     Surface(
         modifier = m,
         shape = shape,
-        color = containerColor,
-        shadowElevation = elevation,
+        color = resolvedColor,
+        shadowElevation = 0.dp,
         border = stroke
     ) {
-        Column(Modifier.padding(contentPadding), content = content)
+        Column(
+            Modifier
+                .specularTopHighlight(enabled = style.useSpecularHighlight && elevated, isDark = isDark)
+                .padding(contentPadding),
+            content = content
+        )
     }
 }
 
@@ -136,7 +190,7 @@ fun SectionHeader(
     }
 }
 
-/** 带底色的图标磁贴。 */
+/** 带底色的图标磁贴。手账新粗野下带细墨描边。 */
 @Composable
 fun IconTile(
     icon: ImageVector,
@@ -145,11 +199,16 @@ fun IconTile(
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     size: Dp = Sizes.iconTile
 ) {
-    Box(
-        modifier.size(size).clip(Radius.smShape).background(container),
-        contentAlignment = Alignment.Center
+    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
+    Surface(
+        modifier = modifier.size(size),
+        shape = Radius.smShape,
+        color = container,
+        border = if (isNeo) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
+        }
     }
 }
 
@@ -202,7 +261,7 @@ fun SettingRow(
     }
 }
 
-/** 分段控制器：暖燕麦底轨 + 象牙白浮起胶囊。 */
+/** 分段控制器：自动适配三套视觉风格（磨砂胶囊 / 手账粗框）。 */
 @Composable
 fun SegmentedControl(
     options: List<String>,
@@ -210,38 +269,45 @@ fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(Radius.mdShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(4.dp)
+    val style = MaterialTheme.appStyle
+    val isDark = MaterialTheme.extraColors.isDark
+    val isNeo = style.style == VisualStyle.NEO
+    val outerShape = RoundedCornerShape(style.smallRadius)
+    val innerShape = RoundedCornerShape((style.smallRadius - 4.dp).coerceAtLeast(6.dp))
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = outerShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (style.style == VisualStyle.AURORA) 0.72f else 1f),
+        border = if (isNeo) BorderStroke(1.75.dp, MaterialTheme.colorScheme.outline) else null
     ) {
-        options.forEachIndexed { i, label ->
-            val selected = i == selectedIndex
-            val bg = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
-            val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(Radius.smShape)
-                    .clickable { onSelect(i) },
-                shape = Radius.smShape,
-                color = bg,
-                shadowElevation = if (selected && !MaterialTheme.extraColors.isDark) 1.dp else 0.dp
-            ) {
-                Box(
-                    Modifier.padding(vertical = Spacing.sm),
-                    contentAlignment = Alignment.Center
+        Row(Modifier.fillMaxWidth().padding(4.dp)) {
+            options.forEachIndexed { i, label ->
+                val selected = i == selectedIndex
+                val bg = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
+                val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(innerShape)
+                        .clickable { onSelect(i) },
+                    shape = innerShape,
+                    color = bg,
+                    border = if (selected && isNeo) BorderStroke(1.25.dp, MaterialTheme.colorScheme.outline) else null,
+                    shadowElevation = if (selected && !isDark && !isNeo) 1.dp else 0.dp
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                    Box(
+                        Modifier.padding(vertical = Spacing.sm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                    }
                 }
             }
         }
     }
 }
 
-/** 主按钮。 */
+/** 主按钮：自适应三套风格（彩色弥散影 / 手账粗框硬影 + 弹性按压）。 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -250,17 +316,86 @@ fun PrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
+    val style = MaterialTheme.appStyle
+    val isDark = MaterialTheme.extraColors.isDark
+    val isNeo = style.style == VisualStyle.NEO
     val bg = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
     val fg = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val radius = style.smallRadius
+    val shape = RoundedCornerShape(radius)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(end = if (isNeo && enabled) 3.dp else 0.dp, bottom = if (isNeo && enabled) 3.dp else 0.dp)
+            .height(Sizes.button)
+            .neoHardShadow(
+                cornerRadius = radius,
+                offset = if (isNeo && enabled) 3.dp else 0.dp,
+                color = if (isDark) Color.Black else MaterialTheme.colorScheme.outline
+            )
+            .diffusedShadow(
+                color = bg.copy(alpha = if (isDark) 0.42f else 0.34f),
+                cornerRadius = radius,
+                blurRadius = 16.dp,
+                offsetY = 6.dp,
+                spread = (-4).dp,
+                enabled = enabled && !isNeo
+            )
+            .clip(shape)
+            .springClickable(enabled = enabled, onClick = onClick),
+        shape = shape,
+        color = bg,
+        border = if (isNeo) BorderStroke(1.75.dp, MaterialTheme.colorScheme.outline) else null,
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            Modifier.specularTopHighlight(enabled = style.useSpecularHighlight && enabled, isDark = false),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(Spacing.sm))
+            }
+            Text(text, style = MaterialTheme.typography.labelLarge, color = fg)
+        }
+    }
+}
+
+/** 次按钮：自适应三套风格，带弹性按压。 */
+@Composable
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null
+) {
+    val style = MaterialTheme.appStyle
+    val isNeo = style.style == VisualStyle.NEO
+    val isAurora = style.style == VisualStyle.AURORA
+    val bg = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceContainer
+        isAurora -> MaterialTheme.colorScheme.surface.copy(alpha = if (MaterialTheme.extraColors.isDark) 0.72f else 0.80f)
+        isNeo -> MaterialTheme.colorScheme.surface
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val fg = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val radius = style.smallRadius
+    val shape = RoundedCornerShape(radius)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(Sizes.button)
-            .clip(Radius.mdShape)
-            .clickable(enabled = enabled) { onClick() },
-        shape = Radius.mdShape,
+            .clip(shape)
+            .springClickable(enabled = enabled, onClick = onClick),
+        shape = shape,
         color = bg,
-        shadowElevation = if (enabled && !MaterialTheme.extraColors.isDark) 2.dp else 0.dp
+        border = when {
+            isNeo -> BorderStroke(1.75.dp, MaterialTheme.colorScheme.outline)
+            isAurora -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            else -> null
+        }
     ) {
         Row(
             horizontalArrangement = Arrangement.Center,
@@ -275,35 +410,6 @@ fun PrimaryButton(
     }
 }
 
-/** 次按钮：柔和暖底，避免生硬透明描边。 */
-@Composable
-fun SecondaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: ImageVector? = null
-) {
-    val bg = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer
-    val fg = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(Sizes.button)
-            .clip(Radius.mdShape)
-            .background(bg)
-            .clickable(enabled = enabled) { onClick() },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(Spacing.sm))
-        }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = fg)
-    }
-}
-
 enum class StatusTone { SUCCESS, WARNING, DANGER, INFO, NEUTRAL }
 
 /** severity（good/warn/bad）→ 语义色 tone */
@@ -314,10 +420,11 @@ fun severityTone(level: String): StatusTone = when (level) {
     else -> StatusTone.NEUTRAL
 }
 
-/** 状态徽标：小圆点 + 文字，配色柔和。 */
+/** 状态徽标：小圆点 + 文字，手账新粗野下带细墨描边。 */
 @Composable
 fun StatusBadge(text: String, tone: StatusTone, modifier: Modifier = Modifier) {
     val extra = MaterialTheme.extraColors
+    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
     val fg: Color
     val bg: Color
     when (tone) {
@@ -327,19 +434,26 @@ fun StatusBadge(text: String, tone: StatusTone, modifier: Modifier = Modifier) {
         StatusTone.INFO -> { fg = extra.info; bg = extra.infoContainer }
         StatusTone.NEUTRAL -> { fg = MaterialTheme.colorScheme.onSurfaceVariant; bg = MaterialTheme.colorScheme.surfaceContainerHigh }
     }
-    Row(
-        modifier.clip(Radius.pillShape).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = modifier,
+        shape = Radius.pillShape,
+        color = bg,
+        border = if (isNeo) BorderStroke(1.25.dp, MaterialTheme.colorScheme.outline) else null
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.labelMedium,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.labelMedium,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -357,20 +471,33 @@ fun AppTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
-            Box(
-                Modifier
+            val style = MaterialTheme.appStyle
+            val isNeo = style.style == VisualStyle.NEO
+            Surface(
+                modifier = Modifier
                     .size(40.dp)
+                    .neoHardShadow(
+                        cornerRadius = 20.dp,
+                        offset = if (isNeo) 2.dp else 0.dp,
+                        color = if (MaterialTheme.extraColors.isDark) Color.Black else MaterialTheme.colorScheme.outline
+                    )
                     .clip(CircleShape)
-                    .background(MaterialTheme.extraColors.editorialSurface)
-                    .clickable { onBack() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(20.dp)
+                    .springClickable(onClick = onBack),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (style.style == VisualStyle.AURORA) 0.78f else 0.92f),
+                border = BorderStroke(
+                    if (isNeo) 1.75.dp else 0.75.dp,
+                    if (isNeo) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                 )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             Spacer(Modifier.width(Spacing.sm))
         } else {
@@ -435,7 +562,7 @@ fun AppDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(modifier.fillMaxWidth(), thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
 }
 
-/** 温暖杂志风搜索框：象牙白软面、轻轮廓，自带清除按钮。 */
+/** 搜索框：自动适配三套视觉风格（磨砂半透 / 暖纸弥散影 / 手账粗框硬影）。 */
 @Composable
 fun EditorialSearchBar(
     value: String,
@@ -443,13 +570,37 @@ fun EditorialSearchBar(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
+    val style = MaterialTheme.appStyle
+    val isDark = MaterialTheme.extraColors.isDark
+    val isNeo = style.style == VisualStyle.NEO
+    val isAurora = style.style == VisualStyle.AURORA
+    val shape = RoundedCornerShape(style.smallRadius)
+    val bg = when {
+        isAurora -> MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.72f else 0.80f)
+        else -> MaterialTheme.colorScheme.surface
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(end = if (isNeo) 3.dp else 0.dp, bottom = if (isNeo) 3.dp else 0.dp)
+            .neoHardShadow(
+                cornerRadius = style.smallRadius,
+                offset = if (isNeo) 3.dp else 0.dp,
+                color = if (isDark) Color.Black else MaterialTheme.colorScheme.outline
+            )
+            .diffusedShadow(
+                color = if (isDark) Color.Black.copy(alpha = 0.35f) else Color(0xFF2D241A).copy(alpha = 0.06f),
+                cornerRadius = style.smallRadius,
+                blurRadius = 14.dp,
+                offsetY = 5.dp,
+                spread = (-3).dp,
+                enabled = !isNeo
+            ),
         placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         singleLine = true,
-        shape = Radius.lgShape,
+        shape = shape,
         leadingIcon = {
             Icon(
                 Icons.Filled.Search,
@@ -470,10 +621,10 @@ fun EditorialSearchBar(
         } else null,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            focusedContainerColor = bg,
+            unfocusedContainerColor = bg,
+            focusedBorderColor = if (isNeo) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+            unfocusedBorderColor = if (isNeo) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
         )
     )
 }

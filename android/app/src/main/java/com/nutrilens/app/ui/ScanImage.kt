@@ -1,27 +1,36 @@
 package com.nutrilens.app.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,10 +48,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 import com.nutrilens.app.data.ImagePaths
 import com.nutrilens.app.data.ScanImageStore
 import com.nutrilens.app.ui.theme.Radius
@@ -166,14 +180,43 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
         val bmp = rememberScanBitmap(path, 2400)
         var scale by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
+        var magnifierMode by remember { mutableStateOf(false) }
+        var touchPos by remember { mutableStateOf<Offset?>(null) }
+        var containerSize by remember { mutableStateOf(IntSize.Zero) }
+        val density = LocalDensity.current
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        scale = (scale * zoom).coerceIn(1f, 6f)
-                        offset = if (scale == 1f) Offset.Zero else offset + pan
+                .background(Color.Black.copy(alpha = 0.94f))
+                .onSizeChanged { containerSize = it }
+                .pointerInput(magnifierMode) {
+                    if (magnifierMode) {
+                        detectDragGestures(
+                            onDragStart = { pos -> touchPos = pos },
+                            onDrag = { change, _ -> touchPos = change.position },
+                            onDragEnd = { touchPos = null },
+                            onDragCancel = { touchPos = null }
+                        )
+                    } else {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 6f)
+                            offset = if (scale == 1f) Offset.Zero else offset + pan
+                        }
+                    }
+                }
+                .pointerInput(magnifierMode) {
+                    if (!magnifierMode) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1.2f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.6f
+                                }
+                            }
+                        )
                     }
                 }
         ) {
@@ -197,10 +240,101 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
                             translationX = offset.x, translationY = offset.y
                         )
                 )
+
+                // 局部放大镜（Image Magnifier）：在手指上方悬浮圆形 2.5x 镜片，不遮挡细小配料文字
+                val finger = touchPos
+                if (magnifierMode && finger != null && containerSize.width > 0 && containerSize.height > 0) {
+                    val lensDp = 128.dp
+                    val lensPx = with(density) { lensDp.toPx() }
+                    val zoomFactor = 2.5f
+                    val lensX = (finger.x - lensPx / 2f).coerceIn(12f, (containerSize.width - lensPx - 12f).coerceAtLeast(12f))
+                    val lensY = (finger.y - lensPx - with(density) { 28.dp.toPx() }).coerceAtLeast(with(density) { 72.dp.toPx() })
+                    val cx = containerSize.width / 2f
+                    val cy = containerSize.height / 2f
+
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(lensX.roundToInt(), lensY.roundToInt()) }
+                            .size(lensDp)
+                            .clip(CircleShape)
+                            .background(Color.Black)
+                            .border(2.5.dp, Color(0xFF5BB488), CircleShape)
+                    ) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(
+                                    width = with(density) { containerSize.width.toDp() },
+                                    height = with(density) { containerSize.height.toDp() }
+                                )
+                                .graphicsLayer(
+                                    scaleX = scale * zoomFactor,
+                                    scaleY = scale * zoomFactor,
+                                    translationX = (cx - finger.x) * zoomFactor + (lensPx / 2f - cx),
+                                    translationY = (cy - finger.y) * zoomFactor + (lensPx / 2f - cy)
+                                )
+                        )
+                    }
+                }
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.md)) {
-                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
+
+            // 顶栏：放大镜开关 + 关闭按钮
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = Spacing.md, vertical = Spacing.lg),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (magnifierMode) Color(0xFF3A8A64) else Color.White.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            magnifierMode = !magnifierMode
+                            touchPos = null
+                            if (magnifierMode) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            }
+                        }
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.ZoomIn, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (magnifierMode) "放大镜已开 · 拖动查看小字" else "开启放大镜",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
+                }
             }
+
+            Text(
+                if (magnifierMode) "在包装文字上滑动即可 2.5 倍局部放大" else "双指缩放 · 双击放大或复原",
+                color = Color.White.copy(alpha = 0.72f),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = Spacing.xl)
+            )
         }
     }
 }

@@ -25,8 +25,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.AuroraThinkingOrb
+import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.ScrollProgressBar
+import com.nutrilens.app.ui.components.SecondaryButton
 import com.nutrilens.app.ui.components.SectionHeader
 import com.nutrilens.app.ui.theme.Spacing
 import com.nutrilens.app.vm.MainViewModel
@@ -50,12 +55,14 @@ fun DietSchoolScreen(
 ) {
     val focus = schools.firstOrNull { it.id == focusId } ?: DietSchoolFit.schoolOrDefault(focusId)
 
+    val scrollState = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
         AppTopBar(title = "饮食模式", subtitle = "选一个作为日常对照", onBack = onBack)
+        ScrollProgressBar(scrollState = scrollState)
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = Spacing.screenH)
                 .padding(bottom = Spacing.xxxl)
         ) {
@@ -142,17 +149,19 @@ fun DietSchoolScreen(
                 title = "按我常吃的生成一日样例",
                 subtitle = "优先用你的常吃食物，并做本土化替换"
             )
-            OutlinedButton(
+            PrimaryButton(
+                text = if (sample.loading) "生成中…" else "生成一日样例",
                 onClick = { onGenerateSample(focus.id) },
-                enabled = !sample.loading,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (sample.loading) "生成中…" else "生成一日样例")
-            }
+                enabled = !sample.loading
+            )
             when {
                 sample.loading -> {
                     Spacer(Modifier.height(Spacing.md))
-                    CircularProgressIndicator()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AuroraThinkingOrb(size = 18.dp)
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text("正在结合常吃食物生成一日样例…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 sample.error != null && sample.schoolId == focus.id -> {
                     Spacer(Modifier.height(Spacing.sm))
@@ -160,10 +169,10 @@ fun DietSchoolScreen(
                 }
                 !sample.text.isNullOrBlank() && sample.schoolId == focus.id -> {
                     Spacer(Modifier.height(Spacing.sm))
-                    AppCard {
+                    AppCard(accentGradientBorder = true) {
                         Text(sample.text!!, style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(Spacing.sm))
-                        OutlinedButton(onClick = onClearSample) { Text("清除样例") }
+                        SecondaryButton(text = "清除样例", onClick = onClearSample)
                     }
                 }
             }

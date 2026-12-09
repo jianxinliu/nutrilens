@@ -48,9 +48,14 @@ import androidx.compose.ui.unit.sp
 import com.nutrilens.app.ai.AskQuestion
 import com.nutrilens.app.ai.AskRequest
 import com.nutrilens.app.ui.components.AppCard
+import com.nutrilens.app.ui.components.AuroraThinkingOrb
+import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.springClickable
 import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Sizes
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.VisualStyle
+import com.nutrilens.app.ui.theme.appStyle
 import com.nutrilens.app.ui.theme.extraColors
 import kotlin.math.roundToInt
 
@@ -76,10 +81,12 @@ fun AskQuestionCard(
 
     AppCard(
         containerColor = MaterialTheme.extraColors.brandSoft,
-        border = false,
+        accentGradientBorder = true,
         contentPadding = Spacing.md
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            AuroraThinkingOrb(size = 18.dp)
+            Spacer(Modifier.width(Spacing.sm))
             Text(
                 if (total > 1) "想先确认几件事" else "想先确认一件事",
                 style = MaterialTheme.typography.titleMedium,
@@ -119,18 +126,11 @@ fun AskQuestionCard(
                 }
                 Spacer(Modifier.width(Spacing.xs))
             }
-            Button(
+            PrimaryButton(
+                text = if (last) "提交" else "下一个",
                 onClick = { if (last) onSubmit(answers.toMap()) else index = current + 1 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                shape = Radius.mdShape,
-                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
-                modifier = Modifier.weight(1f).height(Sizes.touch)
-            ) {
-                Text(if (last) "提交" else "下一个", style = MaterialTheme.typography.labelLarge)
-            }
+                modifier = Modifier.weight(1f)
+            )
             Spacer(Modifier.width(Spacing.sm))
             TextButton(onClick = onSkip) {
                 Text("跳过", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -225,14 +225,24 @@ private fun QuestionBlock(q: AskQuestion, value: String?, onChange: (String) -> 
 
 @Composable
 private fun OptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
+    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
+    val shape = RoundedCornerShape(MaterialTheme.appStyle.smallRadius)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Sizes.touch)
-            .clip(Radius.mdShape)
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, Radius.mdShape)
-            .clickable(onClick = onClick)
+            .clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+            .border(
+                if (isNeo) 1.5.dp else 1.dp,
+                when {
+                    isNeo -> MaterialTheme.colorScheme.outline
+                    selected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.outlineVariant
+                },
+                shape
+            )
+            .springClickable(onClick = onClick)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -259,12 +269,21 @@ private fun OptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun OptionChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
     Row(
         modifier = Modifier
             .clip(Radius.pillShape)
-            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, Radius.pillShape)
-            .clickable(onClick = onClick)
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+            .border(
+                if (isNeo) 1.5.dp else 1.dp,
+                when {
+                    isNeo -> MaterialTheme.colorScheme.outline
+                    selected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.outlineVariant
+                },
+                Radius.pillShape
+            )
+            .springClickable(onClick = onClick)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {

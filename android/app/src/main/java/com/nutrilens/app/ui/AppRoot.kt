@@ -150,6 +150,7 @@ fun AppRoot(vm: MainViewModel) {
     val memoryTidySummary by vm.memoryTidySummary.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val fontSize by vm.fontSize.collectAsStateWithLifecycle()
+    val visualStyle by vm.visualStyle.collectAsStateWithLifecycle()
     val dietSchoolId by vm.dietSchoolId.collectAsStateWithLifecycle()
     val dietSchoolFit by vm.dietSchoolFit.collectAsStateWithLifecycle()
     val dietSchoolFocusId by vm.dietSchoolFocusId.collectAsStateWithLifecycle()
@@ -193,59 +194,33 @@ fun AppRoot(vm: MainViewModel) {
 
     val imeVisible = WindowInsets.isImeVisible
     val showBar = AppNavChrome.showBottomBar(ui.screen, imeVisible)
+    val fullBleed = AppNavChrome.isFullBleed(ui.screen)
 
-    Scaffold(
-        snackbarHost = {
-            androidx.compose.foundation.layout.Column {
-                SnackbarHost(snackbar)
-                com.nutrilens.app.ui.components.AppMessageHost(message = appMessage, onDismiss = vm::dismissMessage)
-            }
-        },
-        bottomBar = {
-            if (showBar) {
-                val tabs = listOf(
-                    TabItem(Screen.HOME, "首页", Icons.Filled.Home),
-                    TabItem(Screen.HISTORY, "记录", Icons.AutoMirrored.Filled.List),
-                    TabItem(Screen.MEAL, "饮食", Icons.Filled.Restaurant),
-                    TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
-                    TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
-                )
-                Column {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                    )
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = AppNavChrome.isTabSelected(tab.screen, ui.screen),
-                            onClick = { vm.navigate(tab.screen) },
-                            icon = {
-                                // 图标统一尺寸，五个标签的文字才在同一条基线上
-                                Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(22.dp))
-                            },
-                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                            )
-                        )
-                    }
-                    }
+    Box(Modifier.fillMaxSize()) {
+        if (!fullBleed) {
+            com.nutrilens.app.ui.components.StyleCanvasBackground()
+        }
+        Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            snackbarHost = {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.padding(bottom = if (showBar) 86.dp else 0.dp)
+                ) {
+                    SnackbarHost(snackbar)
+                    com.nutrilens.app.ui.components.AppMessageHost(message = appMessage, onDismiss = vm::dismissMessage)
                 }
             }
-        }
-    ) { inner ->
-        // 相机页要真全屏：留着内容区 padding 会在刘海与手势条处露出主题色
-        val contentPadding = if (AppNavChrome.isFullBleed(ui.screen)) PaddingValues(0.dp) else inner
-        // 标记这部分系统栏 / 底栏高度已经留过：页面里的 imePadding 只补键盘超出的部分，不会叠出两层留白
-        Box(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding)) {
+        ) { inner ->
+        // 相机页要真全屏；有悬浮底栏的根页面保留顶部状态栏 inset，底部由悬浮底栏叠在内容上方形成液态玻璃穿透感
+        val contentPadding = if (fullBleed) PaddingValues(0.dp) else inner
+        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(contentPadding)
+                .padding(bottom = if (showBar) 74.dp else 0.dp)
+                .consumeWindowInsets(contentPadding)
+        ) {
             when (ui.screen) {
                 Screen.MEAL -> MealDayScreen(
                     meals = mealsToday,
@@ -315,10 +290,13 @@ fun AppRoot(vm: MainViewModel) {
                     onConsult = { vm.navigate(Screen.CONSULT) },
                     onOpenHistory = { vm.navigate(Screen.HISTORY) },
                     onOpenAdditives = { vm.openAdditiveLibrary() },
+                    onOpenAdditive = { name -> vm.openAdditiveLibrary(name) },
                     onOpenStandards = { vm.openFoodStandards() },
+                    onOpenStandard = { code -> vm.openFoodStandards(code) },
                     onOpenGlycemic = { vm.openGlycemicIndex() },
                     onOpenRecord = vm::openHistory,
                     onLogRecordAsMeal = vm::logHistoryAsMeal,
+                    onDeleteRecord = vm::deleteHistory,
                     mealsToday = mealsToday,
                     waterTodayMl = com.nutrilens.app.vm.WaterStats.totalMl(waterToday),
                     dailyTarget = dailyNutritionTarget,
@@ -343,6 +321,7 @@ fun AppRoot(vm: MainViewModel) {
                     usageSummary = usageSummary(aiUsage),
                     themeMode = themeMode,
                     fontSize = fontSize,
+                    visualStyle = visualStyle,
                     onOpenMemory = { vm.navigate(Screen.MEMORY) },
                     onOpenBodyMetrics = { vm.openBodyMetrics() },
                     onSetMemoryEnabled = vm::setMemoryEnabled,
@@ -365,8 +344,10 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.APPEARANCE -> AppearanceScreen(
                     themeMode = themeMode,
                     fontSize = fontSize,
+                    visualStyle = visualStyle,
                     onThemeMode = vm::setThemeMode,
                     onFontSize = vm::setFontSize,
+                    onVisualStyle = vm::setVisualStyle,
                     onBack = { vm.back() }
                 )
                 Screen.SCAN -> ScanScreen(
@@ -535,6 +516,25 @@ fun AppRoot(vm: MainViewModel) {
                 )
             }
         }
+        if (showBar) {
+            val tabs = listOf(
+                TabItem(Screen.HOME, "首页", Icons.Filled.Home),
+                TabItem(Screen.HISTORY, "记录", Icons.AutoMirrored.Filled.List),
+                TabItem(Screen.MEAL, "饮食", Icons.Filled.Restaurant),
+                TabItem(Screen.CONSULT, "咨询", Icons.Filled.Forum),
+                TabItem(Screen.SETTINGS, "我的", Icons.Filled.Person)
+            )
+            val selectedIdx = tabs.indexOfFirst { AppNavChrome.isTabSelected(it.screen, ui.screen) }
+                .coerceAtLeast(0)
+            com.nutrilens.app.ui.components.LiquidGlassDock(
+                tabs = tabs.map { com.nutrilens.app.ui.components.DockTab(it.screen.name, it.label, it.icon) },
+                selectedIndex = selectedIdx,
+                onSelect = { idx -> vm.navigate(tabs[idx].screen) },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+        }
+        }
     }
 
     if (ui.processing) {
@@ -608,7 +608,7 @@ private fun ProcessingOverlay(status: String) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                CircularProgressIndicator()
+                com.nutrilens.app.ui.components.AuroraThinkingOrb(size = 44.dp)
                 Spacer(Modifier.height(Spacing.md))
                 Text(status.ifBlank { "处理中…" }, style = MaterialTheme.typography.bodyMedium)
             }

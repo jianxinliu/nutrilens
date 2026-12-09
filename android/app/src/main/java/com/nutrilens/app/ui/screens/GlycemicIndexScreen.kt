@@ -230,7 +230,7 @@ private fun CategoryHeader(category: String) {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
             .padding(top = Spacing.sm, bottom = Spacing.xxs)
     ) {
         Text(

@@ -100,19 +100,35 @@ import com.nutrilens.app.ai.AiSource
 import com.nutrilens.app.data.ConsultSessionEntity
 import kotlinx.coroutines.launch
 import com.nutrilens.app.ui.ProfileIntroCard
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppDivider
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.AuroraThinkingOrb
 import com.nutrilens.app.ui.components.ChartBlock
 import com.nutrilens.app.ui.components.InlineBadge
 import com.nutrilens.app.ui.components.SourcesBlock
 import com.nutrilens.app.ui.components.SourcesParser
+import com.nutrilens.app.ui.components.StatusBadge
+import com.nutrilens.app.ui.components.StatusTone
 import com.nutrilens.app.ui.components.TableBlock
 import com.nutrilens.app.ui.components.TableSpecParser
 import com.nutrilens.app.ui.components.PrimaryButton
+import com.nutrilens.app.ui.components.diffusedShadow
+import com.nutrilens.app.ui.components.neoHardShadow
+import com.nutrilens.app.ui.components.specularTopHighlight
+import com.nutrilens.app.ui.components.springClickable
+import com.nutrilens.app.ui.theme.BrandGreen500
 import com.nutrilens.app.ui.theme.Radius
+import com.nutrilens.app.ui.theme.SciBlue500
 import com.nutrilens.app.ui.theme.Sizes
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.Terracotta500
+import com.nutrilens.app.ui.theme.VisualStyle
+import com.nutrilens.app.ui.theme.appStyle
 import com.nutrilens.app.ui.theme.extraColors
 
 /** 界面上的一次回答：思考 + 检索步骤 + 最终回答，由若干条 assistant/tool 消息合成。 */
@@ -216,7 +232,10 @@ fun AiAdvisorScreen(
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.background,
+                drawerContentColor = MaterialTheme.colorScheme.onBackground
+            ) {
                 ConsultHistorySheet(
                     sessions = consultSessions,
                     currentId = currentConsultId,
@@ -343,22 +362,100 @@ private fun AiAdvisorContent(
 
     // enableEdgeToEdge 下窗口不会因键盘改变大小，必须自己按 IME 高度留白，否则输入框会被键盘挡住
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        AppTopBar(
-            title = title,
-            // 服务商名对用户没有信息量；这一行固定在顶栏，兼作回答的参考性说明
-            subtitle = if (configured) "AI 生成，仅供参考" else null,
-            onBack = if (showBack) onBack else null,
-            actions = {
+        if (!showBack) {
+            // 主咨询页采用与首页、记录页、我的页统一的杂志页眉
+            val style = MaterialTheme.appStyle
+            val isNeo = style.style == VisualStyle.NEO
+            val isDark = MaterialTheme.extraColors.isDark
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.screenH)
+                    .padding(top = Spacing.lg, bottom = Spacing.sm),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (configured) "食鉴 · 营养顾问 · AI 生成仅供参考" else "食鉴 · 营养顾问",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
                 if (showHistory) {
-                    IconButton(onClick = onNewConsult) {
-                        Icon(Icons.Filled.Add, contentDescription = "新会话")
-                    }
-                    IconButton(onClick = onOpenHistory) {
-                        Icon(Icons.Filled.Menu, contentDescription = "咨询记录")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            modifier = Modifier
+                                .padding(end = if (isNeo) 2.dp else 0.dp, bottom = if (isNeo) 2.dp else 0.dp)
+                                .neoHardShadow(
+                                    cornerRadius = 999.dp,
+                                    offset = if (isNeo) 2.dp else 0.dp,
+                                    color = if (isDark) Color.Black else MaterialTheme.colorScheme.outline
+                                )
+                                .clip(Radius.pillShape)
+                                .springClickable(onClick = onNewConsult),
+                            shape = Radius.pillShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(
+                                if (isNeo) 1.5.dp else 0.75.dp,
+                                if (isNeo) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                            )
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "新会话", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text("新会话", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .neoHardShadow(
+                                    cornerRadius = 18.dp,
+                                    offset = if (isNeo) 2.dp else 0.dp,
+                                    color = if (isDark) Color.Black else MaterialTheme.colorScheme.outline
+                                )
+                                .clip(CircleShape)
+                                .springClickable(onClick = onOpenHistory),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (style.style == VisualStyle.AURORA) 0.78f else 0.96f),
+                            border = BorderStroke(
+                                if (isNeo) 1.5.dp else 0.75.dp,
+                                if (isNeo) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Menu, contentDescription = "咨询记录", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
             }
-        )
+        } else {
+            AppTopBar(
+                title = title,
+                subtitle = if (configured) "AI 生成，仅供参考" else null,
+                onBack = onBack,
+                actions = {
+                    if (showHistory) {
+                        IconButton(onClick = onNewConsult) {
+                            Icon(Icons.Filled.Add, contentDescription = "新会话")
+                        }
+                        IconButton(onClick = onOpenHistory) {
+                            Icon(Icons.Filled.Menu, contentDescription = "咨询记录")
+                        }
+                    }
+                }
+            )
+        }
 
         if (!configured) {
             Column(
@@ -415,15 +512,18 @@ private fun AiAdvisorContent(
                     .padding(horizontal = Spacing.screenH, vertical = Spacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Spacer(Modifier.height(Spacing.sm))
+                AuroraThinkingOrb(size = 54.dp)
+                Spacer(Modifier.height(Spacing.md))
                 Text(
-                    "需要我帮你做些什么？",
+                    "随时聊聊怎么吃",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
-                    "食品、营养、饮食习惯都可以问",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "结合今日饮食、扫描记录与本机记忆给你建议",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (showProfileIntro) {
@@ -491,113 +591,200 @@ private fun AiAdvisorContent(
         }
 
         if (consultImage != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screenH, vertical = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically
+            AppCard(
+                modifier = Modifier.padding(horizontal = Spacing.screenH, vertical = Spacing.xs),
+                contentPadding = Spacing.sm,
+                elevated = false,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                com.nutrilens.app.ui.ScanThumbnail(consultImage, 44.dp)
-                Spacer(Modifier.width(Spacing.sm))
-                Text("已添加图片，会一起发给模型", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                IconButton(onClick = onClearImage, modifier = Modifier.size(Sizes.touch)) {
-                    Icon(Icons.Filled.Close, contentDescription = "移除图片",
-                        modifier = Modifier.size(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.nutrilens.app.ui.ScanThumbnail(consultImage, 44.dp)
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text(
+                        "已添加图片，会一起发给模型",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onClearImage, modifier = Modifier.size(Sizes.touch)) {
+                        Icon(Icons.Filled.Close, contentDescription = "移除图片", modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
-        Row(
+        val composerStyle = MaterialTheme.appStyle
+        val composerNeo = composerStyle.style == VisualStyle.NEO
+        val composerAurora = composerStyle.style == VisualStyle.AURORA
+        val composerDark = MaterialTheme.extraColors.isDark
+        val composerRadius = if (composerNeo) 18.dp else 28.dp
+        val composerShape = RoundedCornerShape(composerRadius)
+        val composerBg = when {
+            composerAurora -> MaterialTheme.colorScheme.surface.copy(alpha = if (composerDark) 0.78f else 0.86f)
+            else -> MaterialTheme.colorScheme.surface
+        }
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            val imageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.GetContent()
-            ) { uri -> uri?.let(onAttachImage) }
-            // 相册选图
-            IconButton(onClick = { imageLauncher.launch("image/*") }, modifier = Modifier.size(Sizes.touch)) {
-                Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "添加图片",
-                    tint = MaterialTheme.colorScheme.primary)
-            }
-            // 长按输入框出现系统「粘贴」时，先把剪贴板里的图片接住；没有图片才走默认的文本粘贴
-            CompositionLocalProvider(LocalTextToolbar provides rememberClipboardImageToolbar(onAttachImage)) {
-                androidx.compose.material3.TextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text(if (ai.pendingAsk != null) "也可以直接打字回答…" else placeholder) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
-                    maxLines = 4,
-                    colors = androidx.compose.material3.TextFieldDefaults.colors(
-                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
-                    )
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                .padding(end = if (composerNeo) 3.dp else 0.dp, bottom = if (composerNeo) 3.dp else 0.dp)
+                .neoHardShadow(
+                    cornerRadius = composerRadius,
+                    offset = if (composerNeo) 3.dp else 0.dp,
+                    color = if (composerDark) Color.Black else MaterialTheme.colorScheme.outline
                 )
-            }
-            Spacer(Modifier.width(Spacing.sm))
-            if (ai.loading) {
-                IconButton(onClick = onStop, modifier = Modifier.size(Sizes.touch)) {
-                    Icon(Icons.Filled.Stop, contentDescription = "停止", tint = MaterialTheme.extraColors.danger)
+                .diffusedShadow(
+                    color = if (composerDark) Color.Black.copy(alpha = 0.45f) else Color(0xFF2D241A).copy(alpha = 0.10f),
+                    cornerRadius = composerRadius,
+                    blurRadius = 18.dp,
+                    offsetY = 6.dp,
+                    spread = (-4).dp,
+                    enabled = !composerNeo
+                ),
+            shape = composerShape,
+            color = composerBg,
+            border = BorderStroke(
+                if (composerNeo) 2.dp else 1.dp,
+                when {
+                    composerNeo -> MaterialTheme.colorScheme.outline
+                    composerDark -> Color.White.copy(alpha = 0.14f)
+                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
                 }
-            } else {
-                val enabled = input.isNotBlank()
-                val bg = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-                val fg = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .specularTopHighlight(enabled = composerStyle.useSpecularHighlight, isDark = composerDark)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                val imageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.GetContent()
+                ) { uri -> uri?.let(onAttachImage) }
+                // 左右按钮统一 44dp + bottom 6dp，中心高度 28dp 与单行 TextField（56dp/2）严格齐平，多行时对称贴底
                 Box(
-                    Modifier
-                        .size(Sizes.touch)
+                    modifier = Modifier
+                        .padding(start = 2.dp, bottom = 6.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
-                        .background(bg)
-                        .clickable(enabled = enabled) {
-                            val q = input.trim()
-                            if (q.isNotEmpty()) { input = ""; onSend(q) }
-                        },
+                        .springClickable { imageLauncher.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", tint = fg, modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Filled.AddPhotoAlternate,
+                        contentDescription = "添加图片",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                CompositionLocalProvider(LocalTextToolbar provides rememberClipboardImageToolbar(onAttachImage)) {
+                    androidx.compose.material3.TextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = { Text(if (ai.pendingAsk != null) "也可以直接打字回答…" else placeholder) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                        maxLines = 4,
+                        colors = androidx.compose.material3.TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        )
+                    )
+                }
+                Spacer(Modifier.width(Spacing.xs))
+                if (ai.loading) {
+                    Surface(
+                        modifier = Modifier
+                            .padding(end = 2.dp, bottom = 6.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .springClickable(onClick = onStop),
+                        shape = CircleShape,
+                        color = MaterialTheme.extraColors.dangerContainer,
+                        border = if (composerNeo) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Stop, contentDescription = "停止", tint = MaterialTheme.extraColors.danger, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                } else {
+                    val enabled = input.isNotBlank()
+                    val bg = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+                    val fg = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    Surface(
+                        modifier = Modifier
+                            .padding(end = 2.dp, bottom = 6.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .springClickable(enabled = enabled) {
+                                val q = input.trim()
+                                if (q.isNotEmpty()) { input = ""; onSend(q) }
+                            },
+                        shape = CircleShape,
+                        color = bg,
+                        border = if (composerNeo && enabled) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", tint = fg, modifier = Modifier.size(19.dp))
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** 空态推荐问题：点一下直接发送，居中排布。 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 空态推荐问题：自适应三套主题的卡片式开场提问，点一下直接发送。 */
 @Composable
 private fun StarterPrompts(starters: List<String>, onSend: (String) -> Unit) {
-    FlowRow(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         starters.forEach { q ->
-            FilterChip(
-                selected = false,
+            AppCard(
                 onClick = { onSend(q) },
-                label = { Text(q, style = MaterialTheme.typography.labelMedium) },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    labelColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
+                contentPadding = Spacing.md
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        q,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(Spacing.sm))
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }
 
 /**
- * 追问卡片（模型顺带生成）：点一下选中/取消，可多选；选一张直接问，选多张一起问。
+ * 追问卡片（模型顺带生成）：自适应三套主题的多选胶囊，带弹性按压与合并发送按钮。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Unit) {
     var selected by remember(cards) { mutableStateOf(listOf<String>()) }
-    // 发送按钮选中第一项后才出现，位置在列表最底下，会被输入框挡住一半；等它排好版后滚进可见区。
     val sendButton = remember { BringIntoViewRequester() }
+    val style = MaterialTheme.appStyle
+    val isNeo = style.style == VisualStyle.NEO
+    val isAurora = style.style == VisualStyle.AURORA
+    val isDark = MaterialTheme.extraColors.isDark
+
     LaunchedEffect(selected.isNotEmpty()) {
         if (selected.isNotEmpty()) {
             withFrameNanos { }
@@ -606,33 +793,50 @@ private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Uni
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
-            if (selected.isEmpty()) "可多选" else "已选 ${selected.size} 个",
+            if (selected.isEmpty()) "可多选追问" else "已选 ${selected.size} 个问题",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             cards.forEach { q ->
                 val on = q in selected
-                FilterChip(
-                    selected = on,
-                    onClick = { selected = if (on) selected - q else selected + q },
-                    label = { Text(q, style = MaterialTheme.typography.labelMedium) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                val bg = when {
+                    on -> MaterialTheme.colorScheme.primary
+                    isAurora -> MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.74f else 0.84f)
+                    else -> MaterialTheme.colorScheme.surface
+                }
+                val fg = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                Surface(
+                    modifier = Modifier
+                        .clip(Radius.pillShape)
+                        .springClickable { selected = if (on) selected - q else selected + q },
+                    shape = Radius.pillShape,
+                    color = bg,
+                    border = BorderStroke(
+                        if (isNeo) 1.5.dp else 0.9.dp,
+                        when {
+                            isNeo -> MaterialTheme.colorScheme.outline
+                            on -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        }
                     )
-                )
+                ) {
+                    Text(
+                        text = if (on) "✓ $q" else q,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = fg,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
         if (selected.isNotEmpty()) {
             Box(Modifier.bringIntoViewRequester(sendButton)) {
                 PrimaryButton(
-                    text = if (selected.size == 1) "问这个" else "一起问（${selected.size}）",
+                    text = if (selected.size == 1) "问这个" else "合并发送已选的 ${selected.size} 个问题",
                     onClick = { val qs = selected; selected = emptyList(); onSendMany(qs) }
                 )
             }
@@ -642,29 +846,92 @@ private fun FollowUpCards(cards: List<String>, onSendMany: (List<String>) -> Uni
 
 @Composable
 private fun UserBubble(text: String) {
+    val style = MaterialTheme.appStyle
+    val isNeo = style.style == VisualStyle.NEO
+    val isDark = MaterialTheme.extraColors.isDark
+    val shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Box(
-            Modifier
+        Surface(
+            modifier = Modifier
                 .fillMaxWidth(0.82f)
-                .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                .padding(end = if (isNeo) 3.dp else 0.dp, bottom = if (isNeo) 3.dp else 0.dp)
+                .neoHardShadow(
+                    cornerRadius = 18.dp,
+                    offset = if (isNeo) 3.dp else 0.dp,
+                    color = if (isDark) Color.Black else MaterialTheme.colorScheme.outline
+                )
+                .diffusedShadow(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.36f else 0.28f),
+                    cornerRadius = 18.dp,
+                    blurRadius = 14.dp,
+                    offsetY = 6.dp,
+                    spread = (-4).dp,
+                    enabled = !isNeo
+                ),
+            shape = shape,
+            color = MaterialTheme.colorScheme.primary,
+            border = if (isNeo) androidx.compose.foundation.BorderStroke(1.75.dp, MaterialTheme.colorScheme.outline) else null
         ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
+            Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
+            }
         }
     }
 }
 
 @Composable
 private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
-    Column(
-        Modifier
-            .fillMaxWidth(0.92f)
+    val style = MaterialTheme.appStyle
+    val isDark = MaterialTheme.extraColors.isDark
+    val isNeo = style.style == VisualStyle.NEO
+    val isAurora = style.style == VisualStyle.AURORA
+    val shape = RoundedCornerShape(6.dp, style.cardRadius, style.cardRadius, style.cardRadius)
+    val bg = when {
+        isAurora -> MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.72f else 0.80f)
+        isNeo -> MaterialTheme.colorScheme.surface
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val border = when {
+        isNeo -> androidx.compose.foundation.BorderStroke(style.borderWidth, MaterialTheme.colorScheme.outline)
+        style.useGradientAccentBorder -> androidx.compose.foundation.BorderStroke(
+            if (a.live) 1.5.dp else 1.1.dp,
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(
+                    BrandGreen500.copy(alpha = if (isDark) 0.65f else 0.48f),
+                    Terracotta500.copy(alpha = if (isDark) 0.55f else 0.40f),
+                    SciBlue500.copy(alpha = if (isDark) 0.60f else 0.42f)
+                )
+            )
+        )
+        else -> null
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth(0.94f)
+            .padding(end = if (isNeo) 3.dp else 0.dp, bottom = if (isNeo) 3.dp else 0.dp)
             .animateContentSize()
-            .clip(RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(Spacing.md)
+            .neoHardShadow(
+                cornerRadius = style.cardRadius,
+                offset = if (isNeo) 3.dp else 0.dp,
+                color = if (isDark) Color.Black else MaterialTheme.colorScheme.outline
+            )
+            .diffusedShadow(
+                color = if (isDark) Color.Black.copy(alpha = 0.45f) else Color(0xFF2D241A).copy(alpha = 0.08f),
+                cornerRadius = style.cardRadius,
+                blurRadius = 16.dp,
+                offsetY = 6.dp,
+                spread = (-4).dp,
+                enabled = !isNeo
+            ),
+        shape = shape,
+        color = bg,
+        border = border
     ) {
+        Column(
+            Modifier
+                .specularTopHighlight(enabled = style.useSpecularHighlight, isDark = isDark)
+                .padding(Spacing.md)
+        ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "顾问",
@@ -674,9 +941,9 @@ private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
             )
             Spacer(Modifier.weight(1f))
             if (a.live) {
-                CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                AuroraThinkingOrb(size = 16.dp)
                 Spacer(Modifier.width(Spacing.xs))
-                Text(liveStatus(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(liveStatus(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             } else if (a.elapsedMs > 0) {
                 Text(
                     buildString {
@@ -704,6 +971,7 @@ private fun AnswerCard(a: ChatItem.Answer, showThinking: Boolean = false) {
         if (a.sources.isNotEmpty() && !a.live) {
             Spacer(Modifier.height(Spacing.sm))
             SourceList(a.sources)
+        }
         }
     }
 }
@@ -1062,13 +1330,13 @@ private fun MemoryCandidateCard(
     onConfirm: () -> Unit,
     onUndo: () -> Unit
 ) {
-    AppCard(contentPadding = Spacing.md) {
+    AppCard(contentPadding = Spacing.md, accentGradientBorder = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.extraColors.success))
+            AuroraThinkingOrb(size = 16.dp)
             Spacer(Modifier.width(Spacing.xs))
             Text("记住这件事？", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.weight(1f))
-            Text("仅本机", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            StatusBadge(text = "仅本机", tone = StatusTone.SUCCESS)
         }
         Spacer(Modifier.height(Spacing.xs))
         Text(
@@ -1165,14 +1433,32 @@ private fun ConsultHistorySheet(
     var menuFor by remember { mutableStateOf<Long?>(null) }
     var renameTarget by remember { mutableStateOf<ConsultSessionEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<ConsultSessionEntity?>(null) }
+    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("咨询记录", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = onNew) {
-                Icon(Icons.Filled.Add, contentDescription = "新对话")
+            Column(Modifier.weight(1f)) {
+                Text("食鉴 · 对话档案", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text("咨询记录", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+            }
+            Surface(
+                modifier = Modifier
+                    .clip(Radius.pillShape)
+                    .springClickable(onClick = onNew),
+                shape = Radius.pillShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = if (isNeo) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "新对话", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("新对话", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
             }
         }
         if (sessions.isEmpty()) {
@@ -1196,17 +1482,23 @@ private fun ConsultHistorySheet(
                 }
                 items(list, key = { it.id }) { s ->
                     val selected = s.id == currentId
-                    Row(
+                    val rowShape = RoundedCornerShape(12.dp)
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                else androidx.compose.ui.graphics.Color.Transparent
-                            )
-                            .clickable { onOpen(s.id) }
-                            .padding(start = 16.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 10.dp, vertical = 2.dp)
+                            .clip(rowShape)
+                            .clickable { onOpen(s.id) },
+                        shape = rowShape,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f) else Color.Transparent,
+                        border = if (selected && isNeo) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
                     ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         if (s.pinned) {
                             Icon(
                                 Icons.Filled.PushPin,
@@ -1250,6 +1542,7 @@ private fun ConsultHistorySheet(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

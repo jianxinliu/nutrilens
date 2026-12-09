@@ -35,12 +35,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nutrilens.app.data.MemoryEntity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
 import com.nutrilens.app.ui.components.AppCard
 import com.nutrilens.app.ui.components.AppTopBar
+import com.nutrilens.app.ui.components.AuroraThinkingOrb
 import com.nutrilens.app.ui.components.EditorialNoteCard
 import com.nutrilens.app.ui.components.EmptyState
 import com.nutrilens.app.ui.components.SectionHeader
+import com.nutrilens.app.ui.components.springClickable
+import com.nutrilens.app.ui.theme.Radius
 import com.nutrilens.app.ui.theme.Spacing
+import com.nutrilens.app.ui.theme.VisualStyle
+import com.nutrilens.app.ui.theme.appStyle
 import com.nutrilens.app.ui.theme.extraColors
 import com.nutrilens.engine.MemoryCategory
 import com.nutrilens.engine.MemoryConsolidator
@@ -73,7 +81,24 @@ fun MemoryScreen(
             onBack = onBack,
             actions = {
                 if (memories.isNotEmpty()) {
-                    TextButton(onClick = onTidy) { Text("整理") }
+                    val isNeo = MaterialTheme.appStyle.style == VisualStyle.NEO
+                    Surface(
+                        modifier = Modifier
+                            .clip(Radius.pillShape)
+                            .springClickable(onClick = onTidy),
+                        shape = Radius.pillShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = if (isNeo) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AuroraThinkingOrb(size = 14.dp)
+                            Spacer(Modifier.width(4.dp))
+                            Text("整理", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
                 }
             }
         )

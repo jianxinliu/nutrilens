@@ -9,9 +9,9 @@ import { useApp, useAppState, type AppStore } from './AppContext'
 import { AppIcon, BrandLeafLensIcon, type IconName } from '../components/BrandIcons'
 import { HomeScreenView } from '../../features/home/HomeScreenView'
 import { HistoryScreenView } from '../../features/home/HistoryScreenView'
-import { ResultScreenView } from '../../features/home/ResultScreenView'
-import { IngredientResultScreenView } from '../../features/home/IngredientResultScreenView'
-import { ProductResultScreenView } from '../../features/home/ProductResultScreenView'
+import { ResultScreenView } from '../../features/results/ResultScreenView'
+import { IngredientResultScreenView } from '../../features/results/IngredientResultScreenView'
+import { ProductResultScreenView } from '../../features/results/ProductResultScreenView'
 import { MealDayScreenView } from '../../features/meal/MealDayScreenView'
 import { MealConfirmScreenView } from '../../features/meal/MealConfirmScreenView'
 import { MealWeekScreenView } from '../../features/meal/MealWeekScreenView'
@@ -45,6 +45,7 @@ interface ShellApp extends AppStore {
   themeMode: string
   fontSize: string
   visualStyle: string
+  navigate(screen: Screen): void
   back(): boolean
   dismissMessage(): void
   dismissError(): void
@@ -246,7 +247,7 @@ export function AppShell() {
       {app.ui.processing && (
         <div className="nl-overlay" role="alert" aria-live="assertive">
           <div className="nl-processing">
-            <BrandLeafLensIcon size={38} />
+            <BrandLeafLensIcon size={38} selected={false} />
             <p>{app.ui.statusText || '处理中…'}</p>
           </div>
         </div>

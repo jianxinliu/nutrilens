@@ -1,0 +1,31 @@
+# Android → Web 移植约定
+
+## 范围
+
+- 以 `android/engine/src/main/kotlin/com/nutrilens/engine/` 为规格，逐文件移植到 `web/src/core/engine/`。
+- 以 `android/engine/src/test/kotlin/com/nutrilens/engine/` 的每个 `@Test` 为一条 Vitest `test`，断言与输入保持一致。
+- 中文提示、阈值、标准号、枚举字符串一律逐字保留。
+
+## 命名
+
+- 类型/接口/对象用 PascalCase，函数与属性用 camelCase，顶层常量用 SCREAMING_SNAKE_CASE。
+- Kotlin `object Foo` → `export const Foo = { ... }`（无状态时）或 `export class Foo`（有状态时）。
+- Kotlin `data class` → `export interface`；可空字段写 `| null`；默认参数 → TS 参数默认值。
+- Kotlin `enum class` → `export enum`，成员名为 Kotlin 原名，字符串值沿用 Kotlin 的序列化键。
+- Kotlin `Map<String, T>` → `Record<string, T>`（字符串键）；需要保持顺序时用对象字面量或 `Map`。
+- Kotlin 扩展函数/成员 getter → 导出函数（如 `hasSevereIssue(result)`）。
+
+## 行为
+
+- 数值相等按 Kotlin 语义：`toFixed(n)` 对齐 `"%.nf".format`；`Math.round` 对齐 `roundToInt`（正数）。
+- 正则使用同一模式的 JS 字面量；注意 JS `\b`、`.trim()` 与 Java 的差异（两者都是 Unicode 空白外的常见空白）。
+- 日期用本地时区 `new Date(ms)`，对齐 `Calendar.getInstance()`；不用 UTC。
+- 列表排序保持稳定；需要 `LinkedHashMap` 语义时用普通对象/Map 的插入顺序。
+- 不要引入新的第三方依赖；只允许 TS 标准库与 `web/package.json` 中已有依赖。
+- `web/src/core/**` 禁止依赖 React/DOM（数据层 IndexedDB 除外）。
+
+## 测试与交付
+
+- 测试文件与源文件同目录，命名 `*.test.ts`；使用 `describe/test/expect`。
+- 完成后在 `web/` 下运行 `pnpm test` 与 `pnpm typecheck`，全部通过再提交。
+- 不修改 `package.json`、`vite.config.ts`、`tsconfig.json`；需要新增文件只在分配目录内。

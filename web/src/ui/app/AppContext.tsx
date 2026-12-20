@@ -1,0 +1,34 @@
+/**
+ * [INPUT]: 依赖 react 的 createContext/useContext/useSyncExternalStore 与 ReactNode
+ * [OUTPUT]: 导出 AppStore、AppProvider、useApp、useAppState
+ * [POS]: 页面与 AppModel 之间的唯一连接点；页面用 useApp 读取状态并调用动作，useAppState 订阅整体状态版本触发重渲染
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/ui/CLAUDE.md
+ */
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
+
+/** AppModel 必须实现的最小存储契约：订阅变更并暴露一个会变化的版本快照。 */
+export interface AppStore {
+  subscribe(listener: () => void): () => void
+  getStateVersion(): unknown
+}
+
+const AppContext = createContext<AppStore | null>(null)
+
+export function AppProvider({ value, children }: { value: AppStore; children: ReactNode }) {
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
+
+/**
+ * 读取 AppModel。页面按自己用到的成员声明局部接口，例如 `useApp<HomeApp>()`；
+ * 真实 AppModel 只需在结构上满足该局部接口。
+ */
+export function useApp<T extends AppStore>(): T {
+  const value = useContext(AppContext)
+  if (!value) throw new Error('useApp 必须在 AppProvider 内使用')
+  return value as T
+}
+
+/** 订阅 AppModel 的整体状态版本；任意状态写入后触发当前组件重渲染。 */
+export function useAppState(app: AppStore): void {
+  useSyncExternalStore(app.subscribe, app.getStateVersion, app.getStateVersion)
+}

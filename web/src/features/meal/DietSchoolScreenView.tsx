@@ -5,6 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { useEffect, useRef, useState } from 'react'
+import './meal.css'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { AppCard, PrimaryButton, SecondaryButton, SectionHeader } from '../../ui/components'
 import { AppIcon } from '../../ui/components/BrandIcons'

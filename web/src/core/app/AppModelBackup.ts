@@ -1,0 +1,189 @@
+/* [INPUT]: 依赖 ./AppModel 的 AppModel、../data/Backup 的 exportBackup/importBackup/purgeDuplicateRecords/exportCountsTotal、../data/SettingsStore 的 CURRENT_BACKUP_DEDUPE_VERSION、./AppModelConstants 的 7 天阈值
+ * [OUTPUT]: 导出 backupActions 原型对象（prepareExport/exportBackup/exportBackupDefault/importBackup/maybePromptBackup/maybePurgeDuplicateRecords）与 BackupActions 接口、BackupFile 类型
+ * [POS]: src/core/app 的备份导出/导入/提醒动作，混入 AppModel.prototype；对应 MainViewModel 备份方法
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/core/app/CLAUDE.md
+ */
+import type { AppModel } from './AppModel'
+import { errorMessage } from './AppModel'
+import { CURRENT_BACKUP_DEDUPE_VERSION } from '../data/SettingsStore'
+import {
+  exportBackup as collectAndPackBackup,
+  exportCountsTotal,
+  importBackup as importBackupArchive,
+  purgeDuplicateRecords,
+} from '../data/Backup'
+import type { BackupStats, PurgeResult } from '../data/Backup'
+
+/** 导出结果：文件名（不含路径）+ zip Blob；由 shell 负责下载或保存。 */
+export interface BackupFile {
+  fileName: string
+  blob: Blob
+}
+
+export interface BackupActions {
+  exportBackupDefault(includeApiKey?: boolean, incremental?: boolean): Promise<BackupFile | null>
+  exportBackup(includeApiKey?: boolean, incremental?: boolean): Promise<BackupFile | null>
+  importBackup(file: Blob | ArrayBuffer | Uint8Array): Promise<void>
+  prepareExport(incremental: boolean, onProceed: () => void): void
+  maybePromptBackup(): void
+  maybePurgeDuplicateRecords(): Promise<void>
+}
+
+const NO_NEW_BACKUP_TEXT = '没有新增的记录、餐食、咨询或记忆，无需备份'
+const BACKUP_PROMPT_INTERVAL_MS = 7 * 24 * 3600 * 1000
+
+function purgeSummary(purged: PurgeResult): string {
+  return [
+    ['标签', purged.historyRemoved],
+    ['餐食', purged.mealsRemoved],
+    ['记忆', purged.memoriesRemoved],
+    ['咨询', purged.consultsRemoved],
+    ['饮水', purged.waterRemoved],
+  ]
+    .filter(([, n]) => (n as number) > 0)
+    .map(([label, n]) => `${label} ${n} 条`)
+    .join('、')
+}
+
+function buildImportedMessage(stats: BackupStats, purged: PurgeResult): string {
+  const parts: string[] = [
+    `已导入：标签记录 ${stats.history} 条、餐食 ${stats.meals} 条、咨询 ${stats.consults} 条、记忆 ${stats.memories} 条、图片 ${stats.images} 张`,
+  ]
+  const extras: string[] = []
+  if (stats.customStandards > 0) extras.push(`自定义标准 ${stats.customStandards} 条`)
+  if (stats.customGi > 0) extras.push(`食物升糖指数 ${stats.customGi} 条`)
+  if (stats.bodyMetrics > 0) extras.push(`身体指标 ${stats.bodyMetrics} 条`)
+  if (stats.usage > 0) extras.push(`AI 用量 ${stats.usage} 条`)
+  for (const extra of extras) parts.push(`、${extra}`)
+  parts.push('；设置与本地偏好已按备份恢复')
+  const skipped: Array<[string, number]> = [
+    ['标签', stats.skippedHistory],
+    ['餐食', stats.skippedMeals],
+    ['记忆', stats.skippedMemories],
+    ['咨询', stats.skippedConsults],
+    ['饮水', stats.skippedWater],
+  ]
+  const skippedText = skipped.filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join('、')
+  if (skippedText !== '') parts.push(`（跳过重复：${skippedText}）`)
+  if (purged.totalRemoved > 0) parts.push(`；已清理本地重复：${purgeSummary(purged)}`)
+  return parts.join('')
+}
+
+async function purgeInternal(app: AppModel): Promise<PurgeResult> {
+  const purged = purgeDuplicateRecords(app.database)
+  for (const path of purged.imagePaths) {
+    try {
+      await app.database.images.delete(path)
+    } catch {
+      // 图片记录已不在压缩/删除后无碍，继续清理其余文件。
+    }
+  }
+  return purged
+}
+
+export const backupActions: BackupActions = {
+  prepareExport(this: AppModel, incremental, onProceed) {
+    if (!incremental) {
+      onProceed()
+      return
+    }
+    let hasNew: boolean
+    try {
+      const since = this.settings.lastBackupAt()
+      hasNew =
+        this.database.history.all().some((it) => it.createdAt > since) ||
+        this.database.meal.all().some((it) => it.createdAt > since) ||
+        this.database.consultSession.all().some((it) => it.updatedAt > since) ||
+        this.database.water.all().some((it) => it.at > since) ||
+        this.database.memory.allActive().some((it) => Math.max(it.firstSeenAt, it.lastSeenAt) > since)
+    } catch {
+      // 判断有无新增失败时宁可让用户继续导出。
+      hasNew = true
+    }
+    if (hasNew) {
+      onProceed()
+    } else {
+      this.showMessage(NO_NEW_BACKUP_TEXT, 'INFO')
+    }
+  },
+
+  exportBackupDefault(this: AppModel, includeApiKey = true, incremental = false) {
+    return this.exportBackup(includeApiKey, incremental)
+  },
+
+  async exportBackup(this: AppModel, includeApiKey = true, incremental = false): Promise<BackupFile | null> {
+    const now = this.now()
+    try {
+      const since = incremental ? this.settings.lastBackupAt() : 0
+      const res = await collectAndPackBackup(this.database, this.settings, { includeApiKey, since, now })
+      if (incremental && exportCountsTotal(res.counts) === 0) {
+        this.showMessage(NO_NEW_BACKUP_TEXT, 'SUCCESS', 4000)
+        return null
+      }
+      this.settings.setLastBackupAt(now)
+      this.lastBackupAt = now
+      const text = incremental
+        ? `已导出增量备份（${exportCountsTotal(res.counts)} 条新增）`
+        : '已导出完整备份'
+      this.showMessage(text, 'SUCCESS', 4000)
+      return { fileName: res.filename, blob: res.blob }
+    } catch (err) {
+      this.showMessage(`导出失败：${errorMessage(err)}`, 'ERROR', 4000)
+      return null
+    }
+  },
+
+  async importBackup(this: AppModel, file: Blob | ArrayBuffer | Uint8Array): Promise<void> {
+    try {
+      const input = file instanceof ArrayBuffer ? new Uint8Array(file) : file
+      const stats = await importBackupArchive(this.database, this.settings, input, this.now())
+      const purged = await purgeInternal(this)
+      this.settings.setBackupDedupeVersion(CURRENT_BACKUP_DEDUPE_VERSION)
+      this.applySettingsFromStore()
+      this.restoreCustomExtras()
+      this.refreshDerived()
+      this.emit()
+      this.showMessage(buildImportedMessage(stats, purged), 'SUCCESS', 5000)
+    } catch (err) {
+      this.showMessage(`导入失败：${errorMessage(err)}`, 'ERROR', 5000)
+    }
+  },
+
+  maybePromptBackup(this: AppModel) {
+    try {
+      const now = this.now()
+      const last = this.settings.lastBackupAt()
+      const prompted = this.settings.backupPromptedAt()
+      const history = this.database.history.all()
+      const meals = this.database.meal.all()
+      const memories = this.database.memory.allActive()
+      if (history.length === 0 && meals.length === 0 && memories.length === 0) return
+      const earliestRecord = Math.min(
+        ...history.map((it) => it.createdAt),
+        ...meals.map((it) => it.createdAt),
+        ...memories.map((it) => Math.min(it.firstSeenAt, it.lastSeenAt)),
+      )
+      const lastTouch = last > 0 ? last : earliestRecord
+      if (now - lastTouch < BACKUP_PROMPT_INTERVAL_MS) return
+      if (now - prompted < BACKUP_PROMPT_INTERVAL_MS) return
+      this.settings.setBackupPromptedAt(now)
+      this.showMessage('距上次备份已超过 7 天，建议到「我的 → 备份与恢复」导出增量备份', 'WARNING', 5000)
+    } catch {
+      // 备份提醒失败不打扰用户，下次前台恢复再判断。
+    }
+  },
+
+  async maybePurgeDuplicateRecords(this: AppModel): Promise<void> {
+    try {
+      const current = CURRENT_BACKUP_DEDUPE_VERSION
+      if (this.settings.backupDedupeVersion() >= current) return
+      const purged = await purgeInternal(this)
+      this.settings.setBackupDedupeVersion(current)
+      if (purged.totalRemoved > 0) {
+        this.showMessage(`已清理重复记录：${purgeSummary(purged)}`, 'INFO', 4000)
+      }
+    } catch {
+      // 去重失败不阻断启动；下次启动按版本号重试。
+    }
+  },
+}

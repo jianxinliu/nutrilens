@@ -1,5 +1,5 @@
 /* [INPUT]: 依赖 theme.css 的颜色/圆角/安全区变量与 base.css 的 .app-shell/.app-main/.tabbar */
-/* [OUTPUT]: 提供启动态、全局浮层（提示条/处理中/对话框）与外壳级样式 */
+/* [OUTPUT]: 提供启动态与全局浮层（处理中/对话框）外壳级样式 */
 /* [POS]: AppShell 与 App.tsx 的专属样式；页面样式各自在 features 目录，不在这里堆页面规则 */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 
@@ -37,60 +37,6 @@
   color: var(--text-faint);
   font-size: 12px;
   line-height: 1.6;
-}
-
-.nl-toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(var(--safe-bottom) + var(--tabbar-height) + 24px);
-  transform: translateX(-50%);
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(480px, calc(100vw - 32px));
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-soft);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.nl-toast-success { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
-.nl-toast-warning { border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); }
-.nl-toast-error { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); }
-
-.nl-toast-text {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.nl-toast-action {
-  flex: none;
-  border: 0;
-  background: transparent;
-  color: var(--brand);
-  font-weight: 600;
-  padding: 6px 4px;
-  cursor: pointer;
-}
-
-.nl-toast-close {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
 }
 
 .nl-overlay {

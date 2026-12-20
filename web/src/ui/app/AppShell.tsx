@@ -7,6 +7,7 @@ import { Screen, TAB_ROOTS, type UiState } from '../../core/app/Navigation'
 import type { AppMessage } from '../../core/logic/AppMessage'
 import { useApp, useAppState, type AppStore } from './AppContext'
 import { AppIcon, BrandLeafLensIcon, type IconName } from '../components/BrandIcons'
+import { AppMessageHost } from '../components/AppMessageHost'
 import { HomeScreenView } from '../../features/home/HomeScreenView'
 import { HistoryScreenView } from '../../features/home/HistoryScreenView'
 import { ResultScreenView } from '../../features/results/ResultScreenView'
@@ -172,13 +173,6 @@ export function AppShell() {
     }
   }, [screen])
 
-  // 轻提示：AppModel 负责写状态，这里兜底按 durationMs 自动消失。
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => app.dismissMessage(), Math.max(1000, toast.durationMs))
-    return () => window.clearTimeout(timer)
-  }, [app, toast?.id])
-
   // 回到前台时执行幂等检查（整理记忆、备份提醒、周报标记、当日点评刷新）。
   useEffect(() => {
     const run = () => {
@@ -223,26 +217,7 @@ export function AppShell() {
         </nav>
       )}
 
-      {toast && (
-        <div className={`nl-toast nl-toast-${toast.tone.toLowerCase()}`} role="status" aria-live="polite">
-          <span className="nl-toast-text">{toast.text}</span>
-          {toast.actionLabel && (
-            <button
-              type="button"
-              className="nl-toast-action"
-              onClick={() => {
-                toast.onAction?.()
-                app.dismissMessage()
-              }}
-            >
-              {toast.actionLabel}
-            </button>
-          )}
-          <button type="button" className="nl-toast-close" aria-label="关闭提示" onClick={() => app.dismissMessage()}>
-            <AppIcon name="close" size={14} />
-          </button>
-        </div>
-      )}
+      <AppMessageHost message={toast} onDismiss={() => app.dismissMessage()} />
 
       {app.ui.processing && (
         <div className="nl-overlay" role="alert" aria-live="assertive">

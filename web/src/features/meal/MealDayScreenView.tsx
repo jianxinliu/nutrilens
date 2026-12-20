@@ -1,0 +1,244 @@
+/**
+ * [INPUT]: 依赖 useApp<MealApp>/useAppState、共享组件、MealCards/DietPlate/MealDetailSheet/MealTextDialog、MealDayStats/MealCompanion
+ * [OUTPUT]: 导出零参数页面 MealDayScreenView（Screen.MEAL 的 root：今日饮食手账）
+ * [POS]: 饮食 tab 首页：空态引导记第一餐；有记录后依次是定性摘要、膳食结构、下一餐建议、时间线、AI 点评、周报入口、个人规律、常吃组合与饮食模式
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import { useEffect, useMemo, useState } from 'react'
+import './meal.css'
+import { useApp, useAppState } from '../../ui/app/AppContext'
+import { AppCard, EmptyState, PrimaryButton, SecondaryButton, SectionHeader, SettingRow } from '../../ui/components'
+import { AppIcon } from '../../ui/components/BrandIcons'
+import { Screen, type MealJournalMeta } from '../../core/app/Navigation'
+import type { MealEntity } from '../../core/data/Entities'
+import { MealCompanion } from '../../core/engine/MealCompanion'
+import { MealDayStats } from '../../core/logic/MealDayStats'
+import { formatMonthDay } from './mealModel'
+import { buildTimeline } from './mealModel'
+import {
+  DayReviewCard,
+  DaySummaryCard,
+  DietStructureCard,
+  FrequentCombosCard,
+  MealTimeline,
+  NextMealCard,
+  PersonalPatternsCard,
+  WeekReportSummaryCard,
+} from './MealCards'
+import { MealDetailSheet } from './MealDetailSheet'
+import { MealTextDialog } from './MealTextDialog'
+import type { MealApp } from './MealApp'
+
+/** AppModel 的可选刷新动作；未提供时页面只展示当前状态。 */
+function runOptional(action: (() => void | Promise<void>) | undefined): void {
+  if (!action) return
+  try {
+    void Promise.resolve(action()).catch(() => undefined)
+  } catch {
+    // AppModel 会把可展示的失败写进 dayReviewError 等状态；这里只兜住同步抛出，避免打断页面。
+  }
+}
+
+export function MealDayScreenView() {
+  const app = useApp<MealApp>()
+  useAppState(app)
+
+  const meals = app.mealsToday ?? []
+  const waters = app.waterToday ?? []
+  const waterTotal = useMemo(
+    () => waters.reduce((sum, water) => sum + (Number.isFinite(water.ml) && water.ml > 0 ? water.ml : 0), 0),
+    [waters],
+  )
+  const now = Date.now()
+  const dateLabel = formatMonthDay(now)
+  const summary = MealDayStats.compute(meals, waterTotal, app.dietGroups, now)
+  const report = app.dietWeekReport ?? null
+  const fresh = app.weekReportIsFresh === true
+  const streakDays = app.mealStreakDays ?? 0
+
+  const loggedMealTypes = useMemo(() => new Set(meals.map((meal) => meal.mealType)), [meals])
+  const nextMeal =
+    meals.length > 0
+      ? MealCompanion.suggestNextMeal(
+          summary.report,
+          summary.nutrition,
+          app.dailyNutritionTarget ?? null,
+          now,
+          app.dietSchoolFit ?? null,
+          loggedMealTypes,
+        )
+      : null
+
+  const timeline = useMemo(() => buildTimeline(meals, waters), [meals, waters])
+
+  const [detailId, setDetailId] = useState<number | null>(null)
+  const [textOpen, setTextOpen] = useState(false)
+  const detailMeal = detailId === null ? null : (meals.find((meal) => meal.id === detailId) ?? null)
+
+  const hasAnyRecord = meals.length > 0 || waterTotal > 0
+  const currentSchoolTitle =
+    app.dietSchoolFit?.schoolTitle ??
+    app.dietSchools?.find((school) => school.id === app.dietSchoolId)?.title ??
+    '选择参考模式'
+
+  // 挂载（含从别的页面 navigate(MEAL)）时刷新当天点评与周报红点；AppModel 内部幂等。
+  useEffect(() => {
+    runOptional(app.refreshDayReviewIfVisible)
+    runOptional(app.maybeRefreshWeekReportBadge)
+  }, [app])
+
+  // 从后台回到可见状态时，若仍停在饮食页，也补一次当天点评刷新。
+  useEffect(() => {
+    const onVisible = (): void => {
+      if (document.visibilityState !== 'visible') return
+      if (app.ui.screen !== Screen.MEAL) return
+      runOptional(app.refreshDayReviewIfVisible)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [app])
+
+  const openWeek = (): void => {
+    if (fresh) app.markWeekReportSeen()
+    app.navigate(Screen.MEAL_WEEK)
+  }
+
+  const openSchool = (): void => {
+    if (app.openDietSchool) app.openDietSchool()
+    else app.navigate(Screen.DIET_SCHOOL)
+  }
+
+  const openMeal = (meal: MealEntity): void => setDetailId(meal.id)
+
+  const editMeal = (meal: MealEntity): void => {
+    setDetailId(null)
+    app.editMeal(meal)
+  }
+
+  const deleteMeal = (meal: MealEntity): void => {
+    setDetailId(null)
+    void app.deleteMeal(meal)
+  }
+
+  const updateJournal = (meal: MealEntity, journal: MealJournalMeta): void => {
+    void app.updateMealJournal(meal, journal)
+  }
+
+  const retryReview = app.retryDayReview
+    ? () => runOptional(app.retryDayReview)
+    : undefined
+
+  return (
+    <div className="meal-page meal-page--day">
+      {hasAnyRecord ? (
+        <>
+          {meals.length > 0 ? (
+            <DaySummaryCard summary={summary} streakDays={streakDays} dateLabel={dateLabel} />
+          ) : (
+            <>
+              <header className="meal-page__hero">
+                <p className="meal-eyebrow">饮食 · {dateLabel}</p>
+                <h1 className="meal-page__title">今日饮食手账</h1>
+              </header>
+              <AppCard className="meal-water-only">
+                <p className="meal-eyebrow">今天只记了饮水</p>
+                <p className="meal-water-only__value">已饮水 {waterTotal} ml</p>
+                <p className="meal-water-only__note">记一餐后，这里会给出膳食结构和下一餐建议。</p>
+              </AppCard>
+            </>
+          )}
+
+          {meals.length > 0 && (
+            <DietStructureCard
+              summary={summary}
+              schoolFit={app.dietSchoolFit ?? null}
+              schoolTitle={currentSchoolTitle}
+              onOpenSchool={openSchool}
+            />
+          )}
+
+          {nextMeal !== null && (
+            <NextMealCard suggestion={nextMeal} onPlanWithAi={() => app.askAboutDayDiet('plan')} />
+          )}
+
+          <section className="meal-day__timeline" aria-label="今日时间线">
+            <SectionHeader
+              title="今日食光轴"
+              subtitle={`${meals.length} 餐${waterTotal > 0 ? ` · 饮水 ${waterTotal} ml` : ''}`}
+            />
+            <MealTimeline items={timeline} onOpenMeal={openMeal} />
+          </section>
+
+          <DayReviewCard
+            review={app.dayReview ?? null}
+            loading={app.dayReviewLoading === true}
+            error={app.dayReviewError ?? null}
+            hasMeals={meals.length > 0}
+            onAsk={(kind) => app.askAboutDayDiet(kind)}
+            onRetry={retryReview}
+          />
+
+          <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
+
+          <PersonalPatternsCard patterns={app.personalPatterns ?? []} />
+
+          <FrequentCombosCard combos={app.mealCombos ?? []} onApply={(combo) => app.applyMealCombo(combo)} />
+
+          <AppCard className="meal-school-entry">
+            <SettingRow
+              title="饮食模式"
+              subtitle={`当前：${currentSchoolTitle}`}
+              icon={<AppIcon name="leaf" size={18} />}
+              onClick={openSchool}
+              showChevron
+            />
+          </AppCard>
+        </>
+      ) : (
+        <>
+          <header className="meal-page__hero">
+            <p className="meal-eyebrow">饮食 · {dateLabel}</p>
+            <h1 className="meal-page__title">今日饮食手账</h1>
+          </header>
+          <AppCard className="meal-empty">
+            <EmptyState
+              icon={<AppIcon name="utensils" size={28} />}
+              title="今天还没有餐食记录"
+              subtitle="拍一张照片，或者用文字说说吃了什么。先记下第一餐，再来看今天的膳食结构。"
+              action={
+                <div className="meal-empty__actions">
+                  <PrimaryButton
+                    text="记录第一餐"
+                    icon={<AppIcon name="camera" size={18} />}
+                    onClick={() => app.openMealScan()}
+                  />
+                  <SecondaryButton
+                    text="文字记一餐"
+                    icon={<AppIcon name="edit" size={16} />}
+                    onClick={() => setTextOpen(true)}
+                  />
+                </div>
+              }
+            />
+            <p className="meal-empty__hint">拍照记录会先让你确认份量与食物，再保存。</p>
+          </AppCard>
+          <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
+        </>
+      )}
+
+      {detailMeal !== null && (
+        <MealDetailSheet
+          key={detailMeal.id}
+          meal={detailMeal}
+          avoidMemos={app.avoidMemos ?? []}
+          onEdit={editMeal}
+          onDelete={deleteMeal}
+          onUpdateJournal={updateJournal}
+          onClose={() => setDetailId(null)}
+        />
+      )}
+
+      {textOpen && <MealTextDialog onClose={() => setTextOpen(false)} />}
+    </div>
+  )
+}

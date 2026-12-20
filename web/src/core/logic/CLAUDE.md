@@ -21,4 +21,11 @@ members:
   WaterIntake.test.ts: 纯水与计水匹配 7 个用例
   MealItemsCodec.ts: 餐食草稿条目与 itemsJson 编解码（对应 Android vm/MealItemsCodec.kt）
   MealItemsCodec.test.ts: itemsJson 编解码往返与旧数据兼容 11 个用例
+  MealHydration.ts: 餐食识别分流（纯水即记/非纯水双记/进确认页）与保存后计水（对应 Android vm/MealHydration.kt）
+  MealHydration.test.ts: 识别分流与计水 4 个用例
+  MealDayStats.ts: 单条餐食到引擎模型转换与当天饮食聚合统计（对应 Android vm/MealDayStats.kt）
+  MealDayStats.test.ts: 当天统计与结构评估 11 个用例
+  MealWeekStats.ts: 近 7 天饮食汇总、膳食结构周报与日均（对应 Android vm/MealWeekStats.kt）
+  MealWeekStats.test.ts: 周汇总、日均、饮水归天与分段 17 个用例
+  MealWeekStatsByDay.test.ts: 近 7 天日期窗口与本地日边界 3 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

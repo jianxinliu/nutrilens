@@ -112,7 +112,9 @@ export class SettingsStore {
 
   private bool(key: string, fallback: boolean): boolean {
     const raw = this.storage.getItem(key)
-    return raw === null ? fallback : raw === 'true'
+    if (raw === 'true') return true
+    if (raw === 'false') return false
+    return fallback
   }
 
   // ---- AI ----
@@ -292,7 +294,8 @@ export class SettingsStore {
 
   setBackupDedupeVersion(v: number): void {
     this.storage.setItem(SETTINGS_KEYS.BACKUP_DEDUPE_VERSION, String(v))
-    this.storage.setItem(SETTINGS_KEYS.BACKUP_DEDUPE_DONE, String(v > 0))
+    if (v > 0) this.storage.setItem(SETTINGS_KEYS.BACKUP_DEDUPE_DONE, 'true')
+    else this.storage.removeItem(SETTINGS_KEYS.BACKUP_DEDUPE_DONE)
   }
 
   // ---- 备份导出 ----

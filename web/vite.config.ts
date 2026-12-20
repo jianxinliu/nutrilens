@@ -9,6 +9,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png'],
       manifest: {
+        id: '/',
         name: '食鉴 · NutriLens',
         short_name: '食鉴',
         description: '读懂营养成分表与配料表，记录每天怎么吃。',

@@ -12,6 +12,19 @@ members:
   MealLog.ts: 餐食记录模型、日历日切分与记录条目（对应 MealLog.kt）
   MealFoodsData.ts: 本地常见食物营养数据表 332 条（对应 MealFoodsData.kt）
   MealNutritionEstimator.ts: 餐食热量与宏量四层估算、CookingMethod（对应 MealNutritionEstimator.kt）
+  AdvisorKnowledge.ts: 饮食流派/生活方式/指南/FAQ 知识模型与检索（对应 AdvisorKnowledge.kt）
+  AdvisorKnowledgeData.ts: 38 条顾问知识数据（对应 AdvisorKnowledgeData.kt）
+  AiPricing.ts: 模型定价表、DeepSeek 峰谷计价与 AiUsage 累计（对应 AiPricing.kt）
+  BodyMetrics.ts: BMI、基础代谢、每日能量与宏量目标推算（对应 BodyMetrics.kt）
+  DrugFoodRules.ts: 10 条药物-食物相互作用提示规则（对应 DrugFoodRules.kt）
+  NutritionLabelFocus.ts: 营养素关注权重与标签阅读重点（对应 NutritionLabelFocus.kt）
+  FoodStandards.ts: 食品标准模型、标准号匹配与分类检索（对应 FoodStandards.kt）
+  FoodStandardsData.ts: 按规范化标准号去重的标准库入口 52 条（对应 FoodStandardsData.kt）
+  FoodStandardsGeneral.ts: 18 条通用与标签类食品标准
+  FoodStandardsCondiment.ts: 16 条调味品类食品标准
+  FoodStandardsStaple.ts: 16 条主食与谷薯类食品标准
+  FoodStandardsDrink.ts: 14 条饮料与乳品等食品标准
+  BuyGuide.ts: 36 个品类的选购指南与检索（对应 BuyGuide.kt）
   LabelParser.ts: OCR 文本解析营养标签、单位换算与可信度评分（对应 LabelParser.kt）
   Analyzer.ts: 每 100g 归一化、供能比、声称、警示、每日上限与综合判定（对应 Analyzer.kt）
   NumericText.test.ts: 数值归一化 5 个用例
@@ -25,4 +38,10 @@ members:
   MealLog.test.ts: 餐食记录与日历日 11 个用例
   MealFoodsData.test.ts: 本地食物数据表 7 个用例
   MealNutritionEstimator.test.ts: 餐食营养估算 8 个用例
+  AdvisorKnowledge.test.ts: 顾问知识检索 5 个用例
+  AiPricing.test.ts: 价格与用量 4 个用例
+  BodyMetrics.test.ts: 身体指标 6 个用例
+  FoodStandards.test.ts: 食品标准库 6 个用例
+  FoodStandardExtras.test.ts: 标准补充与去重 3 个用例
+  BuyGuide.test.ts: 选购指南 5 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

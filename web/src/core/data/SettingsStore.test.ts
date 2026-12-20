@@ -68,10 +68,10 @@ describe('AiSettings 默认值与能力判定', () => {
   })
 
   it('缺地址或方向未选不算已配置（自定义服务可无 Key）；非看图模型不能识别；关闭联网/识别后能力关闭', () => {
-    expect(isAiConfigured({ provider: 'deepseek', baseUrl: 'https://x', apiKey: '', model: 'deepseek-flash' })).toBe(true)
-    expect(isAiConfigured({ provider: 'off', baseUrl: 'https://x', apiKey: '', model: 'm' })).toBe(false)
-    expect(isAiConfigured({ provider: 'deepseek', baseUrl: 'https://x', apiKey: 'k', model: '' })).toBe(false)
-    expect(isAiConfigured({ provider: 'deepseek', baseUrl: '', apiKey: 'k', model: 'deepseek-flash' })).toBe(false)
+    expect(isAiConfigured(makeAiSettings({ provider: 'deepseek', baseUrl: 'https://x', apiKey: '', model: 'deepseek-flash' }))).toBe(true)
+    expect(isAiConfigured(makeAiSettings({ provider: 'off', baseUrl: 'https://x', apiKey: '', model: 'm' }))).toBe(false)
+    expect(isAiConfigured(makeAiSettings({ provider: 'deepseek', baseUrl: 'https://x', apiKey: 'k', model: '' }))).toBe(false)
+    expect(isAiConfigured(makeAiSettings({ provider: 'deepseek', baseUrl: '', apiKey: 'k', model: 'deepseek-flash' }))).toBe(false)
     const plain = makeAiSettings({
       provider: 'openai',
       baseUrl: 'https://example.test/v1',

@@ -1,5 +1,5 @@
 /* [INPUT]: 无；仅对齐 Android ui/theme/Color.kt、Type.kt、Dimens.kt、Theme.kt 的令牌 */
-/* [OUTPUT]: 全局 CSS 自定义属性：浅/深色语义色、三套视觉风格、间距/圆角/字阶与安全区变量 */
+/* [OUTPUT]: 全局 CSS 自定义属性：浅/深色语义色、三套视觉风格、间距/圆角/字阶、安全区与通用组件语义令牌 */
 /* [POS]: Web 端设计令牌唯一入口；feature 样式只引用变量，不写死颜色与圆角 */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 ../../CLAUDE.md */
 
@@ -282,5 +282,142 @@
     --accent: #f26430;
     --border: rgba(243, 237, 229, 0.35);
     --card-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   UI 组件语义令牌（ui/components）：CTA 渐变、玻璃卡片、悬浮底栏、
+   极光球与浅色批注。组件 CSS 只引用这些变量，不写死颜色。
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --on-cta: #f6f1ea;
+  --cta-botanical-from: #3a8a64;
+  --cta-botanical-to: #46a074;
+  --cta-botanical-glow: rgba(58, 138, 100, 0.36);
+  --cta-warm-from: #e06a38;
+  --cta-warm-to: #f08458;
+  --cta-warm-glow: rgba(224, 106, 56, 0.36);
+
+  --card-surface: var(--surface);
+  --card-outline: var(--border);
+  --card-accent-border: linear-gradient(
+    135deg,
+    rgba(91, 180, 136, 0.62),
+    rgba(240, 132, 88, 0.5),
+    rgba(71, 137, 150, 0.52)
+  );
+
+  --dock-bg: color-mix(in srgb, var(--surface) 78%, transparent);
+  --dock-border: color-mix(in srgb, var(--surface) 92%, transparent);
+  --dock-pill: color-mix(in srgb, var(--brand-soft) 90%, transparent);
+  --dock-shadow: 0 12px 28px rgba(35, 28, 20, 0.16);
+
+  --orb-base: #1a3a32;
+  --orb-green: #4ade80;
+  --orb-teal: #34d399;
+  --orb-blue: #38bdf8;
+  --orb-deep-blue: #2f6d7a;
+  --orb-orange: #fb923c;
+  --orb-deep-orange: #e06a38;
+}
+
+:root[data-theme='dark'] {
+  --cta-botanical-from: #214a37;
+  --cta-botanical-to: #2f6b4c;
+  --cta-botanical-glow: rgba(58, 138, 100, 0.45);
+  --cta-warm-from: #8c3f21;
+  --cta-warm-to: #b35731;
+  --cta-warm-glow: rgba(224, 106, 56, 0.45);
+
+  --card-surface: var(--surface);
+  --card-outline: rgba(255, 255, 255, 0.08);
+  --card-accent-border: linear-gradient(
+    135deg,
+    rgba(91, 180, 136, 0.72),
+    rgba(240, 132, 88, 0.62),
+    rgba(71, 137, 150, 0.68)
+  );
+
+  --dock-bg: color-mix(in srgb, var(--surface) 76%, transparent);
+  --dock-border: rgba(255, 255, 255, 0.18);
+  --dock-pill: color-mix(in srgb, var(--brand) 24%, transparent);
+  --dock-shadow: 0 16px 34px rgba(0, 0, 0, 0.58);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --cta-botanical-from: #214a37;
+    --cta-botanical-to: #2f6b4c;
+    --cta-botanical-glow: rgba(58, 138, 100, 0.45);
+    --cta-warm-from: #8c3f21;
+    --cta-warm-to: #b35731;
+    --cta-warm-glow: rgba(224, 106, 56, 0.45);
+
+    --card-surface: var(--surface);
+    --card-outline: rgba(255, 255, 255, 0.08);
+    --card-accent-border: linear-gradient(
+      135deg,
+      rgba(91, 180, 136, 0.72),
+      rgba(240, 132, 88, 0.62),
+      rgba(71, 137, 150, 0.68)
+    );
+
+    --dock-bg: color-mix(in srgb, var(--surface) 76%, transparent);
+    --dock-border: rgba(255, 255, 255, 0.18);
+    --dock-pill: color-mix(in srgb, var(--brand) 24%, transparent);
+    --dock-shadow: 0 16px 34px rgba(0, 0, 0, 0.58);
+  }
+}
+
+:root[data-style='aurora'] {
+  --card-surface: color-mix(in srgb, var(--surface) 76%, transparent);
+  --card-outline: rgba(255, 255, 255, 0.8);
+  --dock-bg: color-mix(in srgb, var(--surface) 80%, transparent);
+  --dock-border: rgba(255, 255, 255, 0.92);
+}
+
+:root[data-theme='dark'][data-style='aurora'] {
+  --card-surface: color-mix(in srgb, var(--surface) 70%, transparent);
+  --card-outline: rgba(255, 255, 255, 0.14);
+  --dock-bg: color-mix(in srgb, var(--surface) 76%, transparent);
+  --dock-border: rgba(255, 255, 255, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'])[data-style='aurora'] {
+    --card-surface: color-mix(in srgb, var(--surface) 70%, transparent);
+    --card-outline: rgba(255, 255, 255, 0.14);
+    --dock-bg: color-mix(in srgb, var(--surface) 76%, transparent);
+    --dock-border: rgba(255, 255, 255, 0.18);
+  }
+}
+
+:root[data-style='neo'] {
+  --card-surface: var(--surface);
+  --card-outline: var(--border);
+  --dock-bg: var(--surface);
+  --dock-border: var(--border);
+  --dock-pill: color-mix(in srgb, var(--brand) 20%, var(--surface));
+  --dock-shadow: 4px 4px 0 rgba(35, 31, 28, 0.12);
+  --surface-highlight: none;
+}
+
+:root[data-theme='dark'][data-style='neo'] {
+  --card-surface: var(--surface);
+  --card-outline: var(--border);
+  --dock-bg: var(--surface);
+  --dock-border: var(--border);
+  --dock-pill: color-mix(in srgb, var(--brand) 22%, transparent);
+  --dock-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'])[data-style='neo'] {
+    --card-surface: var(--surface);
+    --card-outline: var(--border);
+    --dock-bg: var(--surface);
+    --dock-border: var(--border);
+    --dock-pill: color-mix(in srgb, var(--brand) 22%, transparent);
+    --dock-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
   }
 }

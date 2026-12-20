@@ -1,0 +1,672 @@
+/* [INPUT]: 依赖 src/styles/theme.css 的语义色、字号、间距、圆角、动效安全区与三套视觉令牌 */
+/* [OUTPUT]: 提供 ui/components 的卡片、按钮、图标、表单与状态样式，供全部同名 TSX 组件引用 */
+/* [POS]: ui/components 的组件样式层，对应 Android Components.kt 及后续视觉组件的 Compose 绘制逻辑 */
+/* [PROTOCOL]: 变更时更新此头部，然后检查 ../../../CLAUDE.md */
+
+/* ── 基础与触控 ─────────────────────────────────────────────── */
+.nl-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.nl-pressable {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.nl-pressable:active {
+  transform: scale(0.968);
+}
+
+.nl-button:focus-visible,
+.nl-card--interactive:focus-visible,
+.nl-setting-row--interactive:focus-visible,
+.nl-segmented__item:focus-visible,
+.nl-search__clear:focus-visible,
+.nl-topbar__back:focus-visible {
+  outline: var(--space-xxs) solid var(--brand);
+  outline-offset: var(--space-xxs);
+}
+
+/* ── 品牌叶镜 ───────────────────────────────────────────────── */
+.nl-brand-leaf {
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+  color: var(--nl-brand-tint, currentColor);
+}
+
+.nl-brand-leaf__leaf {
+  transition: fill 200ms ease;
+}
+
+.nl-brand-leaf--selected .nl-brand-leaf__leaf {
+  fill: color-mix(in srgb, var(--nl-brand-tint, currentColor) 22%, transparent);
+}
+
+/* ── 通用卡片 ───────────────────────────────────────────────── */
+.nl-card {
+  --nl-card-fill: var(--card-surface);
+  position: relative;
+  width: 100%;
+  border: var(--card-border-width) solid var(--card-outline);
+  border-radius: var(--card-radius);
+  background: var(--nl-card-fill);
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.nl-card--elevated {
+  box-shadow: var(--card-shadow);
+}
+
+.nl-card--elevated::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 8%;
+  left: 8%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--text) 9%, transparent) 30%,
+    color-mix(in srgb, var(--text) 9%, transparent) 70%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.nl-card--border {
+  border-color: color-mix(in srgb, var(--brand) 44%, var(--card-outline));
+}
+
+.nl-card--interactive {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.nl-card--interactive:active {
+  transform: scale(0.985);
+}
+
+.nl-card__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: var(--nl-card-pad, var(--space-lg));
+}
+
+.nl-card--accent {
+  border-color: transparent;
+}
+
+.nl-card--accent::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  padding: 1.4px;
+  border-radius: inherit;
+  background: var(--card-accent-border);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+:root[data-style='aurora'] .nl-card {
+  backdrop-filter: blur(22px) saturate(1.12);
+  -webkit-backdrop-filter: blur(22px) saturate(1.12);
+}
+
+:root[data-style='neo'] .nl-card--accent {
+  border-color: var(--border);
+}
+
+:root[data-style='neo'] .nl-card--accent::after,
+:root[data-style='neo'] .nl-card--elevated::before {
+  content: none;
+}
+
+/* ── 分区标题 ───────────────────────────────────────────────── */
+.nl-section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.nl-section-header__text {
+  min-width: 0;
+}
+
+.nl-section-header__title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--fs-headline-sm);
+  font-weight: 700;
+  line-height: var(--lh-headline-sm);
+}
+
+.nl-section-header__subtitle {
+  margin: var(--space-xxs) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  line-height: var(--lh-label-md);
+}
+
+.nl-section-header__trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* ── 图标磁贴 ───────────────────────────────────────────────── */
+.nl-icon-tile {
+  display: inline-flex;
+  width: var(--nl-icon-size, 40px);
+  height: var(--nl-icon-size, 40px);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: calc(var(--nl-icon-size, 40px) * 0.28);
+  background: var(--nl-icon-bg, var(--brand-soft));
+  color: var(--nl-icon-tint, var(--brand));
+  box-shadow: var(--shadow-soft);
+}
+
+.nl-icon-tile__glyph {
+  display: inline-flex;
+  width: 52%;
+  height: 52%;
+  align-items: center;
+  justify-content: center;
+}
+
+.nl-icon-tile__glyph > svg {
+  width: 100%;
+  height: 100%;
+}
+
+:root[data-style='aurora'] .nl-icon-tile {
+  border-radius: calc(var(--nl-icon-size, 40px) * 0.3);
+  background: color-mix(in srgb, var(--nl-icon-bg, var(--brand-soft)) 68%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+:root[data-style='neo'] .nl-icon-tile {
+  border: 1.5px solid var(--border);
+  border-radius: calc(var(--nl-icon-size, 40px) * 0.225);
+  box-shadow: var(--space-xxs) var(--space-xxs) 0 var(--border);
+}
+
+/* ── 设置行 ─────────────────────────────────────────────────── */
+.nl-setting-row {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-xs);
+  border-radius: var(--radius-md);
+}
+
+.nl-setting-row--interactive:active {
+  background: var(--surface-variant);
+}
+
+.nl-setting-row__icon {
+  flex: none;
+}
+
+.nl-setting-row__text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xxs);
+}
+
+.nl-setting-row__title {
+  color: var(--text);
+  font-size: var(--fs-body-md);
+  font-weight: 600;
+  line-height: var(--lh-body-md);
+}
+
+.nl-setting-row__subtitle {
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  line-height: var(--lh-label-sm);
+}
+
+.nl-setting-row__trailing,
+.nl-setting-row__chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-faint);
+}
+
+/* ── 分段控制器 ─────────────────────────────────────────────── */
+.nl-segmented {
+  display: flex;
+  gap: var(--space-xxs);
+  padding: var(--space-xs);
+  border: 1px solid var(--card-outline);
+  border-radius: var(--radius-pill);
+  background: var(--surface-variant);
+}
+
+.nl-segmented__item {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 40px;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-sm) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  line-height: var(--lh-label-md);
+  text-align: center;
+}
+
+.nl-segmented__item.is-selected {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+}
+
+.nl-segmented__item:active {
+  transform: scale(0.97);
+}
+
+:root[data-style='neo'] .nl-segmented {
+  border: 1.5px solid var(--border);
+  border-radius: var(--card-radius-sm);
+  background: var(--surface);
+}
+
+:root[data-style='neo'] .nl-segmented__item {
+  border-radius: calc(var(--card-radius-sm) - var(--space-xs));
+  font-weight: 700;
+}
+
+:root[data-style='neo'] .nl-segmented__item.is-selected {
+  background: var(--brand-soft);
+  box-shadow: none;
+}
+
+:root[data-style='aurora'] .nl-segmented__item.is-selected {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+/* ── 按钮 ───────────────────────────────────────────────────── */
+.nl-button {
+  display: inline-flex;
+  width: 100%;
+  min-height: var(--button-h);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-xl);
+  border: 0;
+  border-radius: var(--card-radius-sm);
+  font-size: var(--fs-label-lg);
+  font-weight: 600;
+  line-height: var(--lh-label-lg);
+  text-align: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.nl-button__icon {
+  display: inline-flex;
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.nl-button__icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.nl-button--primary {
+  background: var(--brand);
+  color: var(--on-brand);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--brand) 30%, transparent);
+}
+
+.nl-button--secondary {
+  border: 1px solid var(--card-outline);
+  background: var(--surface-variant);
+  color: var(--text);
+}
+
+.nl-button.is-disabled,
+.nl-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+:root[data-style='neo'] .nl-button {
+  border: 2px solid var(--border);
+  border-radius: var(--card-radius-sm);
+  box-shadow: 4px 4px 0 var(--border);
+  font-weight: 700;
+}
+
+:root[data-style='neo'] .nl-button--secondary {
+  background: var(--surface);
+}
+
+:root[data-style='neo'] .nl-button.is-disabled,
+:root[data-style='neo'] .nl-button:disabled {
+  box-shadow: none;
+}
+
+:root[data-style='aurora'] .nl-button--primary {
+  border: 1px solid color-mix(in srgb, var(--on-brand) 24%, transparent);
+  background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 76%, var(--brand-500)));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--brand) 28%, transparent);
+}
+
+:root[data-style='aurora'] .nl-button--secondary {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* ── 状态徽标 ───────────────────────────────────────────────── */
+.nl-status-badge {
+  --nl-tone: var(--text-muted);
+  --nl-tone-soft: var(--surface-high);
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid color-mix(in srgb, var(--nl-tone) 15%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--nl-tone-soft);
+  color: var(--nl-tone);
+  font-size: var(--fs-label-sm);
+  font-weight: 600;
+  line-height: var(--lh-label-sm);
+}
+
+.nl-status-badge--success {
+  --nl-tone: var(--success);
+  --nl-tone-soft: var(--success-soft);
+}
+
+.nl-status-badge--warning {
+  --nl-tone: var(--warning);
+  --nl-tone-soft: var(--warning-soft);
+}
+
+.nl-status-badge--danger {
+  --nl-tone: var(--danger);
+  --nl-tone-soft: var(--danger-soft);
+}
+
+.nl-status-badge--info {
+  --nl-tone: var(--info);
+  --nl-tone-soft: var(--info-soft);
+}
+
+.nl-status-badge__dot {
+  width: var(--space-sm);
+  height: var(--space-sm);
+  flex: none;
+  border-radius: 50%;
+  background: var(--nl-tone);
+}
+
+.nl-status-badge__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-style='neo'] .nl-status-badge {
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-weight: 700;
+}
+
+:root[data-style='neo'] .nl-status-badge__dot {
+  display: none;
+}
+
+/* ── 顶栏 ───────────────────────────────────────────────────── */
+.nl-topbar {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.nl-topbar__back {
+  display: inline-flex;
+  width: var(--touch);
+  height: var(--touch);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nl-topbar__back--placeholder {
+  cursor: default;
+}
+
+.nl-topbar__text {
+  min-width: 0;
+  flex: 1;
+}
+
+.nl-topbar__title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--fs-headline-sm);
+  font-weight: 700;
+  line-height: var(--lh-headline-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nl-topbar__subtitle {
+  margin: var(--space-xxs) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  line-height: var(--lh-label-sm);
+}
+
+.nl-topbar__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* ── 空状态与分隔线 ─────────────────────────────────────────── */
+.nl-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-3xl) var(--space-lg);
+  text-align: center;
+}
+
+.nl-empty-state__icon {
+  display: inline-flex;
+  width: 72px;
+  height: 72px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.nl-empty-state__icon > svg {
+  width: 32px;
+  height: 32px;
+}
+
+.nl-empty-state__title {
+  margin: var(--space-lg) 0 0;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--fs-title-lg);
+  font-weight: 700;
+  line-height: var(--lh-title-lg);
+}
+
+.nl-empty-state__subtitle {
+  max-width: 280px;
+  margin: var(--space-sm) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: var(--lh-body-sm);
+}
+
+.nl-empty-state__action {
+  margin-top: var(--space-xl);
+}
+
+.nl-divider {
+  width: 100%;
+  height: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* ── 搜索框 ─────────────────────────────────────────────────── */
+.nl-search {
+  display: flex;
+  width: 100%;
+  min-height: var(--touch);
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--card-outline);
+  border-radius: var(--radius-pill);
+  background: var(--surface-container);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.nl-search:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
+}
+
+.nl-search__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.nl-search__input {
+  min-width: 0;
+  flex: 1;
+  padding: var(--space-md) 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body-md);
+  line-height: var(--lh-body-md);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.nl-search__input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.nl-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.nl-search__clear {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-high);
+  color: var(--text-muted);
+}
+
+:root[data-style='aurora'] .nl-search {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+:root[data-style='neo'] .nl-search {
+  border: 2px solid var(--border);
+  border-radius: var(--card-radius-sm);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-pressable,
+  .nl-button,
+  .nl-card,
+  .nl-brand-leaf__leaf {
+    transition: none;
+  }
+
+  .nl-pressable:active,
+  .nl-card--interactive:active,
+  .nl-segmented__item:active {
+    transform: none;
+  }
+}

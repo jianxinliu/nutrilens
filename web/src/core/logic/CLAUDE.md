@@ -15,4 +15,6 @@ members:
   TrustOrigin.test.ts: 来源映射与标注 5 个用例
   WriteGuard.test.ts: 写入守卫 3 个用例
   FineRecognition.test.ts: 裁剪几何 3 个用例
+  WaterStats.ts: 饮水按天累加与默认杯量/目标（对应 Android vm/WaterStats.kt）
+  WaterStats.test.ts: 饮水汇总与默认值 3 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

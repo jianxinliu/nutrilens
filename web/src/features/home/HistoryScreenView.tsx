@@ -1,0 +1,433 @@
+/**
+ * [INPUT]: 依赖 AppContext、ScanSessions、Components、HomeSheets、Photos 与 homeModel
+ * [OUTPUT]: 导出零参数页面组件 HistoryScreenView
+ * [POS]: 记录页：按名称搜索、结论筛选、按天折叠、AI 点评、长按/更多菜单、删除与清空确认
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { AppIcon } from '../../ui/components/BrandIcons'
+import {
+  AppCard,
+  EmptyState,
+  EditorialSearchBar,
+  PrimaryButton,
+  StatusBadge,
+  severityTone,
+} from '../../ui/components/Components'
+import { ScanSessions } from '../../core/data/ScanSessions'
+import type { HistoryEntity } from '../../core/data/Entities'
+import { useApp, useAppState } from '../../ui/app/AppContext'
+import { PhotoThumb } from './Photos'
+import { ConfirmDialog, Modal } from './HomeSheets'
+import {
+  HISTORY_FILTERS,
+  filterHistory,
+  formatHistoryTime,
+  historyCounts,
+  initialCollapsedDayKeys,
+  isSearching,
+  type HistoryFilterKey,
+} from './homeModel'
+import type { HistoryApp } from './types'
+import './home.css'
+
+type ConfirmState = { kind: 'delete'; item: HistoryEntity } | { kind: 'clear' } | null
+
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return now
+}
+
+function filterCount(counts: ReturnType<typeof historyCounts>, key: HistoryFilterKey): number {
+  if (key === 'GOOD') return counts.good
+  if (key === 'ATTENTION') return counts.attention
+  return counts.all
+}
+
+export function HistoryScreenView() {
+  const app = useApp<HistoryApp>()
+  useAppState(app)
+  const now = useNow()
+  const history = app.historyForDisplay
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<HistoryFilterKey>('ALL')
+  const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set())
+  const [selected, setSelected] = useState<HistoryEntity | null>(null)
+  const [confirmState, setConfirmState] = useState<ConfirmState>(null)
+
+  const counts = useMemo(() => historyCounts(history), [history])
+  const filtered = useMemo(() => filterHistory(history, query, filter), [history, query, filter])
+  const days = useMemo(() => ScanSessions.groupByDay(filtered), [filtered])
+  const searching = isSearching(query, filter)
+  const collapsedInitialized = useRef(false)
+
+  useEffect(() => {
+    // 首次拿到记录时默认收起较早的日期；之后搜索、筛选与新增记录都保留用户的展开选择。
+    if (collapsedInitialized.current || days.length === 0) return
+    collapsedInitialized.current = true
+    setCollapsed(initialCollapsedDayKeys(days))
+  }, [days])
+
+  const toggleDay = (key: number) => {
+    if (searching) return
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  return (
+    <div className="history-page">
+      <header className="history-topbar">
+        <button
+          type="button"
+          className="history-icon-button nl-pressable"
+          aria-label="返回"
+          onClick={() => app.back()}
+        >
+          <AppIcon name="arrow-left" size={22} />
+        </button>
+        <div className="history-topbar__text">
+          <p className="history-eyebrow">食鉴 · 扫描档案</p>
+          <h1 className="history-title">{history.length === 0 ? '记录' : `记录 · ${history.length}`}</h1>
+        </div>
+        {history.length > 0 && (
+          <>
+            <button type="button" className="history-scan-pill nl-pressable" onClick={() => app.openScan()}>
+              <AppIcon name="camera" size={15} />
+              <span>拍一张</span>
+            </button>
+            <button
+              type="button"
+              className="history-icon-button history-clear-button nl-pressable"
+              aria-label="清空记录"
+              onClick={() => setConfirmState({ kind: 'clear' })}
+            >
+            <AppIcon name="trash" size={20} />
+          </button>
+          </>
+        )}
+      </header>
+
+      {history.length === 0 ? (
+        <AppCard contentPadding="16px" elevated={false} border className="history-empty">
+          <EmptyState
+            icon={<AppIcon name="book" size={28} />}
+            title="还没有记录"
+            subtitle="扫描一个食品标签后，结果会保存到这里，方便随时回看。"
+          />
+          <PrimaryButton
+            text="去拍照识别"
+            icon={<AppIcon name="camera" size={18} />}
+            onClick={() => app.openScan()}
+          />
+        </AppCard>
+      ) : (
+        <>
+          <div className="history-controls">
+            <EditorialSearchBar
+              value={query}
+              onValueChange={setQuery}
+              placeholder="按名称搜索已扫描食品…"
+              ariaLabel="搜索历史记录"
+              className="history-search"
+            />
+            <div className="history-filters" role="tablist" aria-label="按结论筛选">
+              {HISTORY_FILTERS.map((option) => {
+                const active = filter === option.key
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`history-filter nl-pressable${active ? ' history-filter--active' : ''}`}
+                    onClick={() => setFilter(option.key)}
+                  >
+                    {option.label} {filterCount(counts, option.key)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <AppCard contentPadding="16px" elevated={false} border className="history-empty">
+              <p className="history-no-result">没有符合条件的记录</p>
+              <button
+                type="button"
+                className="home-link-button nl-pressable history-reset"
+                onClick={() => {
+                  setQuery('')
+                  setFilter('ALL')
+                }}
+              >
+                清空筛选条件
+              </button>
+            </AppCard>
+          ) : (
+            <div className="history-days">
+              {days.map((day) => {
+                const open = searching || dayListIsOpen(collapsed, day.key)
+                return (
+                  <section key={day.key} className="history-day">
+                    <div className="history-day__head">
+                      <button
+                        type="button"
+                        className="history-day__toggle nl-pressable"
+                        aria-expanded={open}
+                        aria-label={`${ScanSessions.dayTitle(day, now)}，${open ? '收起' : '展开'}`}
+                        onClick={() => toggleDay(day.key)}
+                      >
+                        <AppIcon name={open ? 'chevron-down' : 'chevron-right'} size={18} />
+                        <span className="history-day__heading">
+                          <span className="history-day__title">{ScanSessions.dayTitle(day, now)}</span>
+                          <span className="history-day__summary">{ScanSessions.daySummary(day.items)}</span>
+                        </span>
+                      </button>
+                      {!searching && day.items.length >= 2 && app.askAboutSession && (
+                        <button
+                          type="button"
+                          className="history-ask-pill nl-pressable"
+                          onClick={() => app.askAboutSession(day.items)}
+                        >
+                          <AppIcon name="chat" size={14} />
+                          <span>AI 点评</span>
+                        </button>
+                      )}
+                    </div>
+                    {open && (
+                      <ul className="history-list">
+                        {day.items.map((item) => (
+                          <HistoryRow
+                            key={item.id}
+                            item={item}
+                            now={now}
+                            onOpen={() => app.openHistory(item)}
+                            onMore={() => setSelected(item)}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {selected && (
+        <HistoryActionSheet
+          item={selected}
+          onClose={() => setSelected(null)}
+          onOpen={() => {
+            const target = selected
+            setSelected(null)
+            app.openHistory(target)
+          }}
+          onAsk={app.askAboutSession
+            ? () => {
+                const target = selected
+                setSelected(null)
+                app.askAboutSession([target])
+              }
+            : undefined}
+          onDelete={() => {
+            const target = selected
+            setSelected(null)
+            setConfirmState({ kind: 'delete', item: target })
+          }}
+        />
+      )}
+      {confirmState && (
+        <ConfirmDialog
+          title={confirmState.kind === 'clear' ? '清空记录' : '删除这条记录？'}
+          message={
+            confirmState.kind === 'clear'
+              ? '确定要删除全部历史记录吗？此操作不可恢复。'
+              : `「${ScanSessions.displayName(confirmState.item)}」的识别结果会一并删除，无法恢复。`
+          }
+          confirmLabel={confirmState.kind === 'clear' ? '清空' : '删除'}
+          cancelLabel="取消"
+          destructive
+          onCancel={() => setConfirmState(null)}
+          onConfirm={() => {
+            if (confirmState.kind === 'clear') app.clearHistory()
+            else app.deleteHistory(confirmState.item)
+            setConfirmState(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function dayListIsOpen(collapsed: ReadonlySet<number>, key: number): boolean {
+  return !collapsed.has(key)
+}
+
+const LONG_PRESS_MS = 520
+
+interface HistoryRowProps {
+  item: HistoryEntity
+  now: number
+  onOpen: () => void
+  onMore: () => void
+}
+
+function HistoryRow({ item, now, onOpen, onMore }: HistoryRowProps) {
+  const timerRef = useRef<number | null>(null)
+  const suppressTimerRef = useRef<number | null>(null)
+  const suppressClickRef = useRef(false)
+  const name = ScanSessions.displayName(item)
+  const summary = ScanSessions.cardSummary(item)
+  const verdict = ScanSessions.displayVerdictTitle(item.verdictTitle)
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current)
+    },
+    [],
+  )
+
+  const startPress = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    clearTimer()
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      suppressClickRef.current = true
+      // 长按抬手后浏览器不一定派发 click；稍后自动解除抑制，避免吞掉下一次正常点击。
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressTimerRef.current = null
+        suppressClickRef.current = false
+      }, 600)
+      onMore()
+    }, LONG_PRESS_MS)
+  }
+
+  const handleClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current)
+        suppressTimerRef.current = null
+      }
+      return
+    }
+    onOpen()
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      onOpen()
+    } else if (event.key === ' ' || event.key === 'ContextMenu') {
+      event.preventDefault()
+      onMore()
+    }
+  }
+
+  return (
+    <li className="history-item">
+      <div
+        className="history-row"
+        role="button"
+        tabIndex={0}
+        aria-label={`${name}${verdict ? `，${verdict}` : ''}`}
+        aria-haspopup="dialog"
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        onPointerDown={startPress}
+        onPointerUp={clearTimer}
+        onPointerCancel={clearTimer}
+        onPointerLeave={clearTimer}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          clearTimer()
+          onMore()
+        }}
+      >
+        <PhotoThumb path={item.imagePath} className="history-row__thumb" />
+        <div className="history-row__body">
+          <div className="history-row__title-line">
+            <span className="history-row__name">{name}</span>
+            <span className="history-row__time">{formatHistoryTime(item.createdAt, now)}</span>
+          </div>
+          {verdict.trim() !== '' && (
+            <div className="history-row__verdict">
+              <StatusBadge text={verdict} tone={severityTone(item.verdictLevel)} />
+              {item.isSample && <span className="history-row__sample">示例</span>}
+            </div>
+          )}
+          {summary.trim() !== '' && <p className="history-row__summary">{summary}</p>}
+        </div>
+        <button
+          type="button"
+          className="history-row__more nl-pressable"
+          aria-label={`更多操作：${name}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            clearTimer()
+            onMore()
+          }}
+          onPointerDown={(event) => {
+            event.stopPropagation()
+            clearTimer()
+          }}
+        >
+          <span className="history-more-dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        </button>
+      </div>
+    </li>
+  )
+}
+
+interface HistoryActionSheetProps {
+  item: HistoryEntity
+  onOpen: () => void
+  onAsk?: () => void
+  onDelete: () => void
+  onClose: () => void
+}
+
+function HistoryActionSheet({ item, onOpen, onAsk, onDelete, onClose }: HistoryActionSheetProps) {
+  const name = ScanSessions.displayName(item)
+  return (
+    <Modal title={name} onClose={onClose} variant="sheet">
+      <div className="history-actions">
+        <button type="button" className="history-action nl-pressable" onClick={onOpen}>
+          <AppIcon name="book" size={20} />
+          <span>查看详情</span>
+        </button>
+        {onAsk && (
+          <button type="button" className="history-action nl-pressable" onClick={onAsk}>
+          <AppIcon name="chat" size={20} />
+            <span>问 AI 顾问</span>
+          </button>
+        )}
+        <button type="button" className="history-action history-action--danger nl-pressable" onClick={onDelete}>
+          <AppIcon name="trash" size={20} />
+          <span>删除记录</span>
+        </button>
+      </div>
+    </Modal>
+  )
+}

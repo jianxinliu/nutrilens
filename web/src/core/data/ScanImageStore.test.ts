@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto'
-import { deflateRawSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AppDatabase } from './AppDatabase'
 import {
@@ -13,6 +12,38 @@ import {
   writeZip,
   zipBlob
 } from './index'
+
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((n, p) => n + p.length, 0)
+  const out = new Uint8Array(total)
+  let at = 0
+  for (const part of parts) {
+    out.set(part, at)
+    at += part.length
+  }
+  return out
+}
+
+function findBytes(haystack: Uint8Array, needle: Uint8Array): number {
+  outer: for (let i = 0; i + needle.length <= haystack.length; i++) {
+    for (let j = 0; j < needle.length; j++) {
+      if (haystack[i + j] !== needle[j]) continue outer
+    }
+    return i
+  }
+  return -1
+}
+
+async function deflateRaw(data: Uint8Array): Promise<Uint8Array> {
+  const stream = new CompressionStream('deflate-raw')
+  const writer = stream.writable.getWriter()
+  const copy = new Uint8Array(data.length)
+  copy.set(data)
+  await writer.write(copy)
+  await writer.close()
+  return new Uint8Array(await new Response(stream.readable).arrayBuffer())
+}
 
 let seq = 0
 const names: string[] = []
@@ -190,50 +221,52 @@ describe('Zip：STORE 写入与读取（含 DEFLATE 兼容）', () => {
     await expect(readZip(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(/不是有效的 ZIP/)
     const bytes = writeZip([{ name: 'a.txt', data: new TextEncoder().encode('hello') }])
     // 在备份文件名（"a.txt"）之后找到数据起始位置并翻转一个字节
-    const at = Buffer.from(bytes).indexOf(Buffer.from('a.txt')) + 5
+    const at = findBytes(bytes, new TextEncoder().encode('a.txt')) + 5
     const broken = bytes.slice()
     broken[at] ^= 0xff
     await expect(readZip(broken)).rejects.toThrow(/CRC/)
   })
 
   it('能读取 DEFLATE（method 8）条目，兼容 Android 系统的压缩 ZIP', async () => {
-    const nameBytes = Buffer.from('backup.json')
-    const data = Buffer.from('{"hello":"压缩"}')
-    const compressed = deflateRawSync(data)
-    const crc = crc32(new Uint8Array(data)) >>> 0
+    const nameBytes = new TextEncoder().encode('backup.json')
+    const data = new TextEncoder().encode('{"hello":"压缩"}')
+    const compressed = await deflateRaw(data)
+    const crc = crc32(data) >>> 0
 
-    const local = Buffer.alloc(30)
-    local.writeUInt32LE(0x04034b50, 0)
-    local.writeUInt16LE(20, 4)
-    local.writeUInt16LE(0x0800, 6)
-    local.writeUInt16LE(8, 8)
-    local.writeUInt32LE(crc, 14)
-    local.writeUInt32LE(compressed.length, 18)
-    local.writeUInt32LE(data.length, 22)
-    local.writeUInt16LE(nameBytes.length, 26)
-    const localPart = Buffer.concat([local, nameBytes, compressed])
+    const local = new Uint8Array(30)
+    const lv = new DataView(local.buffer)
+    lv.setUint32(0, 0x04034b50, true)
+    lv.setUint16(4, 20, true)
+    lv.setUint16(6, 0x0800, true)
+    lv.setUint16(8, 8, true)
+    lv.setUint32(14, crc, true)
+    lv.setUint32(18, compressed.length, true)
+    lv.setUint32(22, data.length, true)
+    lv.setUint16(26, nameBytes.length, true)
+    const localPart = concatBytes([local, nameBytes, compressed])
 
-    const central = Buffer.alloc(46)
-    central.writeUInt32LE(0x02014b50, 0)
-    central.writeUInt16LE(20, 4)
-    central.writeUInt16LE(20, 6)
-    central.writeUInt16LE(0x0800, 8)
-    central.writeUInt16LE(8, 10)
-    central.writeUInt32LE(crc, 16)
-    central.writeUInt32LE(compressed.length, 20)
-    central.writeUInt32LE(data.length, 24)
-    central.writeUInt16LE(nameBytes.length, 28)
-    const centralPart = Buffer.concat([central, nameBytes])
+    const central = new Uint8Array(46)
+    const cv = new DataView(central.buffer)
+    cv.setUint32(0, 0x02014b50, true)
+    cv.setUint16(4, 20, true)
+    cv.setUint16(6, 20, true)
+    cv.setUint16(8, 0x0800, true)
+    cv.setUint16(10, 8, true)
+    cv.setUint32(16, crc, true)
+    cv.setUint32(20, compressed.length, true)
+    cv.setUint32(24, data.length, true)
+    cv.setUint16(28, nameBytes.length, true)
+    const centralPart = concatBytes([central, nameBytes])
 
-    const eocd = Buffer.alloc(22)
-    eocd.writeUInt32LE(0x06054b50, 0)
-    eocd.writeUInt16LE(1, 8)
-    eocd.writeUInt16LE(1, 10)
-    eocd.writeUInt32LE(centralPart.length, 12)
-    eocd.writeUInt32LE(localPart.length, 16)
+    const eocd = new Uint8Array(22)
+    const ev = new DataView(eocd.buffer)
+    ev.setUint32(0, 0x06054b50, true)
+    ev.setUint16(8, 1, true)
+    ev.setUint16(10, 1, true)
+    ev.setUint32(12, centralPart.length, true)
+    ev.setUint32(16, localPart.length, true)
 
-    const zip = Buffer.concat([localPart, centralPart, eocd])
-    const entries = await readZip(new Uint8Array(zip))
+    const entries = await readZip(concatBytes([localPart, centralPart, eocd]))
     expect(entries).toHaveLength(1)
     expect(entries[0].name).toBe('backup.json')
     expect(new TextDecoder().decode(entries[0].data)).toBe('{"hello":"压缩"}')

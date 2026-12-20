@@ -12,6 +12,12 @@ members:
   MealLog.ts: 餐食记录模型、日历日切分与记录条目（对应 MealLog.kt）
   MealFoodsData.ts: 本地常见食物营养数据表 332 条（对应 MealFoodsData.kt）
   MealNutritionEstimator.ts: 餐食热量与宏量四层估算、CookingMethod（对应 MealNutritionEstimator.kt）
+  GlycemicIndex.ts: GI/GL 食物库与血糖指数分级、计算 76 条（对应 GlycemicIndex.kt）
+  GlycemicRules.ts: 血糖负荷告警与单餐糖负荷提示（对应 GlycemicRules.kt）
+  DietQuality.ts: 单日与单餐膳食结构评估、FoodTag/FoodTagger/DietGroupRules（对应 DietQuality.kt）
+  DietWeek.ts: 近 7 天膳食结构汇总与每日趋势（对应 DietWeek.kt）
+  DietSchoolFit.ts: 饮食流派适配度排序与说明（对应 DietSchoolFit.kt）
+  MealCompanion.ts: 下一餐建议、个人规律洞察与陪伴摘要（对应 MealCompanion.kt）
   AdvisorKnowledge.ts: 饮食流派/生活方式/指南/FAQ 知识模型与检索（对应 AdvisorKnowledge.kt）
   AdvisorKnowledgeData.ts: 38 条顾问知识数据（对应 AdvisorKnowledgeData.kt）
   AiPricing.ts: 模型定价表、DeepSeek 峰谷计价与 AiUsage 累计（对应 AiPricing.kt）
@@ -44,4 +50,10 @@ members:
   FoodStandards.test.ts: 食品标准库 6 个用例
   FoodStandardExtras.test.ts: 标准补充与去重 3 个用例
   BuyGuide.test.ts: 选购指南 5 个用例
+  GlycemicIndexTest.test.ts: GI 查找与分级 12 个用例
+  DietQuality.test.ts: 膳食结构评估 39 个用例
+  DietWeek.test.ts: 七日膳食汇总 8 个用例
+  DietSchoolFit.test.ts: 流派适配 10 个用例
+  MealCompanion.test.ts: 下一餐建议与陪伴 6 个用例
+  HealthRules.test.ts: 单餐糖负荷（MealBurdenTest）4 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

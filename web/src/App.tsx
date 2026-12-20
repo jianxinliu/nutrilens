@@ -1,48 +1,72 @@
-import { useState } from 'react'
+/* [INPUT]: 依赖 React 的 useEffect/useState、AppModel.open、AppProvider/AppShell 与基础样式 */
+/* [OUTPUT]: 导出默认 App 组件：打开本地数据库与 AppModel，渲染启动态/错误态/应用外壳 */
+/* [POS]: 浏览器入口组件；main.tsx 渲染它；负责异步启动资源与 AppProvider 注入，不承担页面与导航逻辑 */
+/* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
+import { useEffect, useState } from 'react'
+import { AppModel } from './core/app/AppModel'
+import { AppProvider } from './ui/app/AppContext'
+import { AppShell } from './ui/app/AppShell'
+import { BrandLeafLensIcon } from './ui/components/BrandIcons'
+import './ui/app/AppShell.css'
+import './styles/theme.css'
+import './styles/base.css'
 
-const TABS = [
-  { key: 'home', title: '首页', icon: '⌂' },
-  { key: 'history', title: '记录', icon: '◷' },
-  { key: 'meal', title: '饮食', icon: '✿' },
-  { key: 'consult', title: '咨询', icon: '✦' },
-  { key: 'profile', title: '我的', icon: '☺' }
-] as const
-
-type TabKey = (typeof TABS)[number]['key']
+/** 同一页面里 StrictMode 会重复执行副作用；复用一个打开结果，避免重复初始化 IndexedDB。 */
+let opening: Promise<AppModel> | null = null
+function openModel(): Promise<AppModel> {
+  if (!opening) opening = AppModel.open()
+  return opening
+}
 
 export default function App() {
-  const [tab, setTab] = useState<TabKey>('home')
-  const active = TABS.find((item) => item.key === tab) ?? TABS[0]
+  const [model, setModel] = useState<AppModel | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    setError(null)
+    if (attempt > 0) opening = null
+    openModel().then(
+      (opened) => {
+        if (!cancelled) setModel(opened)
+      },
+      (reason) => {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [attempt])
+
+  if (error) {
+    return (
+      <div className="nl-boot">
+        <BrandLeafLensIcon size={44} selected={false} />
+        <h1 className="nl-boot-title">食鉴打不开本地数据</h1>
+        <p className="nl-boot-text">{error}</p>
+        <p className="nl-boot-hint">如果浏览器禁用了本地存储或处于无痕模式，数据无法保存。换普通窗口后重试。</p>
+        <button type="button" className="nl-modal-primary" onClick={() => setAttempt((n) => n + 1)}>
+          重试
+        </button>
+      </div>
+    )
+  }
+
+  if (!model) {
+    return (
+      <div className="nl-boot" role="status" aria-live="polite">
+        <BrandLeafLensIcon size={44} selected={false} />
+        <h1 className="nl-boot-title">食鉴</h1>
+        <p className="nl-boot-text">正在打开你的饮食手账…</p>
+      </div>
+    )
+  }
 
   return (
-    <div className="app-shell">
-      <main className="app-main">
-        <header className="app-header">
-          <p className="eyebrow">食鉴 · 饮食手账</p>
-          <h1>{active.title}</h1>
-        </header>
-
-        <section className="placeholder-card">
-          <div className="placeholder-orb" aria-hidden="true" />
-          <h2>移动端 Web 版正在搭建</h2>
-          <p>引擎、数据层与页面将按 Android 版本逐一移植，数据保存在本机浏览器。</p>
-        </section>
-      </main>
-
-      <nav className="tabbar" aria-label="主导航">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={item.key === tab ? 'tab tab-active' : 'tab'}
-            aria-current={item.key === tab ? 'page' : undefined}
-            onClick={() => setTab(item.key)}
-          >
-            <span className="tab-icon" aria-hidden="true">{item.icon}</span>
-            <span>{item.title}</span>
-          </button>
-        ))}
-      </nav>
-    </div>
+    <AppProvider value={model}>
+      <AppShell />
+    </AppProvider>
   )
 }

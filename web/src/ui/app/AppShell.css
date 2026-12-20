@@ -1,0 +1,146 @@
+/* [INPUT]: 依赖 theme.css 的颜色/圆角/安全区变量与 base.css 的 .app-shell/.app-main/.tabbar */
+/* [OUTPUT]: 提供启动态与全局浮层（处理中/对话框）外壳级样式 */
+/* [POS]: AppShell 与 App.tsx 的专属样式；页面样式各自在 features 目录，不在这里堆页面规则 */
+/* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
+
+.nl-boot {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 28px calc(32px + var(--safe-bottom));
+  text-align: center;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.nl-boot-title {
+  margin: 6px 0 0;
+  font-family: var(--font-serif);
+  font-size: 26px;
+}
+
+.nl-boot-text {
+  margin: 0;
+  max-width: 32ch;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.nl-boot-hint {
+  margin: 0;
+  max-width: 34ch;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.nl-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + var(--safe-top)) 22px calc(24px + var(--safe-bottom));
+  background: rgba(10, 8, 6, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.nl-processing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 32px;
+  min-width: 190px;
+  max-width: min(360px, 100%);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+  text-align: center;
+}
+
+.nl-processing p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.nl-modal {
+  width: min(360px, 100%);
+  max-height: 82dvh;
+  overflow-y: auto;
+  padding: 22px 20px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-soft);
+}
+
+.nl-modal-wide { width: min(480px, 100%); }
+
+.nl-modal h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.nl-modal-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.nl-debug-text {
+  margin: 0;
+  max-height: 46dvh;
+  overflow: auto;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-variant);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.nl-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.nl-modal-primary,
+.nl-modal-ghost {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nl-modal-primary {
+  background: var(--brand);
+  color: #fff;
+}
+
+.nl-modal-ghost {
+  background: transparent;
+  color: var(--text-muted);
+}

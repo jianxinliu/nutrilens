@@ -7,4 +7,5 @@ members:
   home/: 首页、记录页与记餐菜单（L2：home/CLAUDE.md）
   scan/: 识别包装与拍餐入口页（L2：scan/CLAUDE.md）
   results/: 营养、配料与商品结果页（L2：results/CLAUDE.md）
+  consult/: 咨询与 AI 解读页（AiAdvisorScreenView：消息流、提问卡、输入栏、会话抽屉）（L2：consult/CLAUDE.md）
 protocol: 变更时更新此头部，然后检查 ../CLAUDE.md

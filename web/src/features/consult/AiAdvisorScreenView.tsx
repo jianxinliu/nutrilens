@@ -10,8 +10,7 @@ import { AiTopic, Screen } from '../../core/app/Navigation'
 import type { AiMessage } from '../../core/ai/AiModels'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { AppIcon, BrandLeafLensIcon } from '../../ui/components/BrandIcons'
-import { AppCard, AppTopBar, PrimaryButton } from '../../ui/components/Components'
-import { AskQuestionCard } from './AskQuestionCard'
+import { AppCard, AppTopBar, AskQuestionCard, PrimaryButton, ProfileIntroCard } from '../../ui/components'
 import type { ConsultApp } from './ConsultApp'
 import { ConsultComposer } from './ConsultComposer'
 import {
@@ -21,7 +20,6 @@ import {
   MemoryCandidateCard,
 } from './ConsultMessageViews'
 import { ConsultSessionsSheet } from './ConsultSessionsSheet'
-import { ProfileIntroCard } from './ProfileIntroCard'
 import {
   buildChatItems,
   followingAfterScroll,
@@ -207,7 +205,7 @@ export function AiAdvisorScreenView() {
               <div className="consult-empty__profile">
                 <ProfileIntroCard
                   onSave={(answers) => {
-                    void app.saveProfileIntro(answers)
+                    void app.saveProfileIntro(Object.fromEntries(answers))
                   }}
                   onDismiss={() => {
                     void app.dismissProfileIntro()
@@ -296,7 +294,7 @@ export function AiAdvisorScreenView() {
                 key={`ask-${pendingAsk.toolCallId}`}
                 ask={pendingAsk}
                 onSubmit={(answers) => {
-                  void app.submitAskAnswers(answers)
+                  void app.submitAskAnswers(Object.fromEntries(answers))
                 }}
                 onSkip={() => {
                   void app.skipAsk()

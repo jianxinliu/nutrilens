@@ -8,6 +8,7 @@ directory:
   src/core/ai/: AI 协议、模型与提示词的 TypeScript 对照移植（L2：src/core/ai/CLAUDE.md）
   src/core/data/: 设置、实体、存储与备份的 TypeScript 移植（L2：src/core/data/CLAUDE.md）
   src/core/logic/: 应用层纯逻辑辅助函数（L2：src/core/logic/CLAUDE.md）
+  src/core/app/: 导航与 AppModel 应用状态层（L2：src/core/app/CLAUDE.md）
   src/styles/: 设计令牌与基础样式（暖色期刊风）
   src/: 应用入口与五 tab 外壳
 config:

@@ -1,0 +1,680 @@
+/* [INPUT]: 依赖全局主题变量（theme.css 的语义色、间距、圆角、字号）与 ui/components/components.css 的卡片/按钮样式 */
+/* [OUTPUT]: scan 与 results 共用的语义色类、扫描页、原图预览灯箱、记忆提醒、已选图片网格与文字记餐弹窗样式 */
+/* [POS]: features/scan 的样式表；results.css 也依赖其中 .nl-tone--* 与 .nl-lightbox */
+/* [PROTOCOL]: 变更时更新此头部，然后检查 ../../CLAUDE.md */
+
+/* ── 语义色变量：供页面内圆点、圆徽与进度条使用 ───────────────── */
+.nl-tone--success {
+  --tone: var(--success);
+  --tone-soft: var(--success-soft);
+}
+.nl-tone--warning {
+  --tone: var(--warning);
+  --tone-soft: var(--warning-soft);
+}
+.nl-tone--danger {
+  --tone: var(--danger);
+  --tone-soft: var(--danger-soft);
+}
+.nl-tone--info {
+  --tone: var(--info);
+  --tone-soft: var(--info-soft);
+}
+.nl-tone--neutral {
+  --tone: var(--text-muted);
+  --tone-soft: var(--surface-high);
+}
+.nl-tone-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--tone, var(--text-muted));
+}
+
+/* ── 扫描页外壳（包装识别 / 拍餐） ─────────────────────────────── */
+.nl-scan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-bottom: calc(var(--tabbar-height, 64px) + var(--space-xl));
+  overflow-x: clip;
+}
+.nl-scan--meal {
+  --scan-accent: var(--warning);
+}
+
+.nl-scan__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.nl-scan__setup .nl-card__content,
+.nl-scan__capture .nl-card__content,
+.nl-scan__samples .nl-card__content,
+.nl-scan__examples .nl-card__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.nl-scan__setup-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+.nl-scan__setup-title {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: var(--fs-title-sm, 16px);
+  font-weight: 700;
+  line-height: 1.35;
+}
+.nl-scan__setup-text {
+  margin: 0;
+  color: var(--text-2, var(--text-muted));
+  font-size: var(--fs-body-sm, 13px);
+  line-height: 1.6;
+}
+
+.nl-scan__section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nl-scan__title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--fs-title-lg, 20px);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.nl-scan__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm, 13px);
+  line-height: 1.65;
+}
+
+.nl-scan__file {
+  display: none;
+}
+
+.nl-scan__pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+}
+.nl-scan__pick .nl-button {
+  padding-inline: var(--space-sm);
+  min-width: 0;
+}
+
+.nl-scan__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.nl-scan__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: 2px;
+}
+
+.nl-scan__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.nl-scan__note--warn {
+  color: var(--warning);
+}
+
+.nl-scan__link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  align-self: flex-start;
+  justify-content: center;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 10px);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.nl-scan__link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── 示例图片卡 ─────────────────────────────────────────────── */
+.nl-scan__sample-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nl-scan__sample {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: var(--space-xs) var(--space-sm);
+  align-items: center;
+  padding: var(--space-sm);
+  border: 1px solid var(--line-soft, var(--line));
+  border-radius: var(--radius-lg, 16px);
+  background: var(--surface-low, var(--surface-container));
+}
+.nl-scan__sample-img {
+  grid-row: span 2;
+  width: 68px;
+  height: 68px;
+  border-radius: var(--radius-md, 12px);
+  object-fit: cover;
+  background: var(--surface-high);
+}
+.nl-scan__sample-text {
+  min-width: 0;
+}
+.nl-scan__sample-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.nl-scan__sample-meta {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.nl-scan__sample-action {
+  grid-column: 2;
+}
+.nl-scan__sample-action .nl-button {
+  min-height: 44px;
+  padding-block: 8px;
+  font-size: 14px;
+}
+
+/* ── 手动输入入口 ───────────────────────────────────────────── */
+.nl-scan__manual {
+  display: flex;
+  width: 100%;
+  min-height: 60px;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line, var(--border));
+  border-radius: var(--radius-xl, 20px);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.nl-scan__manual:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.nl-scan__manual > span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.nl-scan__manual-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.nl-scan__manual-sub {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ── 已选图片网格 ───────────────────────────────────────────── */
+.nl-draft__caption {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.nl-draft__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nl-draft__item {
+  position: relative;
+  min-width: 0;
+}
+.nl-draft__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--line-soft, var(--line));
+  border-radius: var(--radius-md, 12px);
+  overflow: hidden;
+  background: var(--surface-high);
+  cursor: zoom-in;
+}
+.nl-draft__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nl-draft__remove {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.nl-draft__remove::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.nl-draft__remove svg {
+  position: relative;
+  z-index: 1;
+  color: var(--text);
+}
+
+/* ── 文本域 ─────────────────────────────────────────────────── */
+.nl-scan__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nl-scan__field-label {
+  color: var(--text-2, var(--text-muted));
+  font-size: 13px;
+  font-weight: 600;
+}
+.nl-scan__textarea {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, var(--border));
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface-low, var(--surface-container));
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.nl-scan__textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+.nl-scan__textarea:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+.nl-scan__textarea:disabled {
+  opacity: 0.6;
+}
+
+/* ── 拍餐示例描述 ───────────────────────────────────────────── */
+.nl-scan__example-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nl-scan__example {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px dashed var(--line, var(--border));
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface-low, var(--surface-container));
+  color: var(--text-2, var(--text));
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+.nl-scan__example:active {
+  background: var(--surface-high);
+}
+.nl-scan__example:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── 记忆提醒卡（结果页复用） ─────────────────────────────────── */
+.nl-memory-alert .nl-card__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.nl-memory-alert__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.nl-memory-alert__title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-title-sm, 16px);
+  font-weight: 700;
+  line-height: 1.4;
+}
+.nl-memory-alert__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nl-memory-alert__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+.nl-memory-alert__text {
+  min-width: 0;
+}
+.nl-memory-alert__row-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.nl-memory-alert__detail {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.nl-trust-note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ── 识别原图预览（结果页复用） ────────────────────────────────── */
+.nl-scan-image {
+  position: relative;
+  border-radius: var(--radius-xl, 20px);
+  overflow: hidden;
+  background: var(--surface-high);
+}
+.nl-scan-image__track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.nl-scan-image__track::-webkit-scrollbar {
+  display: none;
+}
+.nl-scan-image__slide {
+  display: flex;
+  flex: 0 0 100%;
+  height: 220px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: var(--surface-high);
+  scroll-snap-align: center;
+  cursor: zoom-in;
+}
+.nl-scan-image__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.nl-scan-image__count {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(15, 14, 12, 0.68);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.nl-scan-image__dots {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  display: inline-flex;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(15, 14, 12, 0.5);
+  transform: translateX(-50%);
+}
+.nl-scan-image__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+.nl-scan-image__dot.is-active {
+  width: 16px;
+  border-radius: 3px;
+  background: #fff;
+}
+
+/* ── 原生 dialog：原图灯箱 / 文字记餐弹窗 ───────────────────────── */
+dialog.nl-lightbox {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+dialog.nl-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.nl-lightbox::backdrop {
+  background: rgba(8, 8, 7, 0.86);
+}
+.nl-lightbox__bar {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+  color: #fff;
+}
+.nl-lightbox__count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.nl-lightbox__actions {
+  display: inline-flex;
+  gap: 8px;
+}
+.nl-lightbox__btn {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 250, 0.12);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nl-lightbox__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nl-lightbox__stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 12px;
+}
+.nl-lightbox__stage.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.nl-lightbox__img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 12px;
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.nl-lightbox__stage.is-zoomed .nl-lightbox__img {
+  max-width: none;
+  max-height: none;
+  width: 200%;
+  height: auto;
+  border-radius: 0;
+  cursor: zoom-out;
+}
+.nl-lightbox__nav {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ── 文字记餐弹窗 ───────────────────────────────────────────── */
+.nl-scan-dialog__body {
+  display: flex;
+  width: min(100% - 24px, 520px);
+  max-height: calc(100dvh - 48px);
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: auto;
+  padding: var(--space-lg, 20px);
+  border-radius: var(--radius-xl, 20px);
+  background: var(--surface);
+  color: var(--text);
+  overflow-y: auto;
+  box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.25));
+}
+.nl-scan-dialog__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.nl-scan-dialog__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.nl-scan-dialog__textarea {
+  background: var(--surface-low, var(--surface-container));
+  color: var(--text);
+}
+.nl-scan-dialog__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nl-scan-dialog__chip {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line, var(--border));
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-low, var(--surface-container));
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.nl-scan-dialog__chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.nl-scan-dialog__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.nl-scan-dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nl-scan__manual,
+  .nl-draft__thumb,
+  .nl-scan__example,
+  .nl-lightbox__btn {
+    transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+  }
+}

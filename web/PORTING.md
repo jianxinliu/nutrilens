@@ -44,6 +44,8 @@
 - `web/src/core/app/AppModel.ts` 导出 `AppModel`，字段名与 `MainViewModel` 的 StateFlow 状态一致（如 `ui`、`history`、`meals`、`waters`、`ai`、`aiSettings` 等），方法名沿用 Kotlin 的驼峰命名。
 - 状态用普通字段持有；每次变更后调用内部 `notify()`。`AppModel` 提供 `subscribe(listener)` 与 `getSnapshot()`，React 侧用 `useSyncExternalStore` 驱动重渲染（`web/src/app/AppContext.tsx` 的 `useApp()`）。
 - UI 只通过 `app` 字段/方法读写状态，stub 与 mock 不进入 `src/features/`。
+- 各 UI 模块可以声明自己需要的局部 `App` 接口（只含本模块用到的字段与方法，名称与 `MainViewModel` 一致），最终由 `useApp()` 提供的 `AppModel` 结构性满足；不得在页面内直接读写浏览器存储或调用 `AiClient`。
+- AppModel 的方法保持 Kotlin 的同步语义（内部自行触发异步任务）；只有需要把结果交回 UI 的操作（备份文件、模型列表等）可以返回 Promise。
 
 
 ## 测试与交付

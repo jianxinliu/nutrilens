@@ -59,3 +59,33 @@ describe('ProcessingLevelGroup', () => {
     }
   })
 })
+
+/** 对应 Kotlin `HealthRulesTest.kt` 中的 `ProcessingLevelTest`。 */
+describe('ProcessingLevelTest', () => {
+  test('long industrial ingredient list is ultra processed', () => {
+    const r = ProcessingLevel.assess(
+      '小麦粉，白砂糖，植物油，全脂乳粉，麦芽糊精，食用盐，香精，单硬脂酸甘油酯，碳酸氢钠，柠檬酸'
+    )
+    expect(r.group).toBe(NovaGroup.FOUR)
+    expect(r.markers).toContain('乳化剂')
+    expect(r.markers).toContain('香精香料')
+  })
+
+  test('single additive is processed not ultra', () => {
+    const r = ProcessingLevel.assess('高粱，水，食用盐，焦糖色')
+    expect(r.group).toBe(NovaGroup.THREE)
+  })
+
+  test('single food is one and multi ingredient product is at least three', () => {
+    const one = ProcessingLevel.assess('菠菜')
+    expect(one.group).toBe(NovaGroup.ONE)
+    const three = ProcessingLevel.assess('小麦粉，饮用水，食用盐')
+    expect(three.group).toBe(NovaGroup.THREE)
+  })
+
+  test('empty ingredients does not guess', () => {
+    const r = ProcessingLevel.assess('')
+    expect(r.insufficient).toBe(true)
+    expect(r.detail.includes('无法判断')).toBe(true)
+  })
+})

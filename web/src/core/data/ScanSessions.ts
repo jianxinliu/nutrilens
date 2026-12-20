@@ -102,10 +102,6 @@ function sameDay(a: number, b: number): boolean {
   return dayKey(a) === dayKey(b)
 }
 
-function yearOf(t: number): number {
-  return Number(partsOf(t, undefined).year)
-}
-
 function timeOf(t: number): string {
   const p = partsOf(t, undefined, true)
   return `${p.hour.padStart(2, '0')}:${p.minute.padStart(2, '0')}`
@@ -228,13 +224,8 @@ export const ScanSessions = {
     if (sameDay(s.start, now)) day = '今天'
     else if (sameDay(s.start, now - 86_400_000)) day = '昨天'
     else {
-      const d = new Date(s.start)
-      const p = partsOf(s.start, undefined)
-      const date = d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
-      day =
-        yearOf(s.start) === yearOf(now)
-          ? `${date} ${weekdayOf(p)}`
-          : `${yearOf(s.start)}年${date} ${weekdayOf(p)}`
+      // 复用按天分组的中文日期格式，避免 toLocaleDateString 在不同 ICU 下输出 11/2。
+      day = ScanSessions.dayTitle({ key: dayKey(s.start), items: s.items }, now)
     }
     const range = s.end - s.start < 60_000 ? timeOf(s.start) : `${timeOf(s.start)}–${timeOf(s.end)}`
     return `${day} ${range}`

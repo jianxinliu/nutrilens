@@ -1,0 +1,8 @@
+module: src/features/
+level: L2
+parent: ../CLAUDE.md
+members:
+  settings/: 「我的」分组页面（Profile/Appearance/AI 设置/Memory/About/Usage）（L2：settings/CLAUDE.md）
+  reference/: 参考页（Additive/FoodStandard/GlycemicIndex/BodyMetric/ManualEntry）（L2：reference/CLAUDE.md）
+  home/: 首页、记录页与记餐菜单（L2：home/CLAUDE.md）
+protocol: 变更时更新此头部，然后检查 ../CLAUDE.md

@@ -28,4 +28,15 @@ members:
   MealWeekStats.ts: 近 7 天饮食汇总、膳食结构周报与日均（对应 Android vm/MealWeekStats.kt）
   MealWeekStats.test.ts: 周汇总、日均、饮水归天与分段 17 个用例
   MealWeekStatsByDay.test.ts: 近 7 天日期窗口与本地日边界 3 个用例
+  MealDigest.ts: 当天饮食摘要文本（餐次、食物、估算宏量、饮水、膳食结构与特定人群关注）（对应 Android vm/MealDigest.kt）
+  MealDigest.test.ts: 当天摘要文本 4 个用例
+  MealDigestWater.test.ts: 仅饮水与空摘要 2 个用例
+  MealDietQuery.ts: 餐食查询日期范围解析（from+to > date > days > 今天）与按日列表/结构摘要格式化（对应 Android vm/MealDietQuery.kt）
+  MealDietQuery.test.ts: 日期窗口解析、区间校验与文本格式化 8 个用例
+  MealFrequentFoods.ts: 按历史记录统计常吃食物频次与上限（对应 Android vm/MealFrequentFoods.kt）
+  MealFrequentFoods.test.ts: 常吃食物排序与上限 3 个用例
+  MealCombos.ts: 同餐次重复食物组合查找与标签文案（对应 Android vm/MealCombos.kt）
+  MealCombos.test.ts: 常吃组合分组与上限 4 个用例
+  DietSchoolNote.ts: 咨询里当天餐食对照饮食流派的一句话提醒（对应 Android vm/DietSchoolNote.kt）
+  DietSchoolNote.test.ts: 流派缺口提醒文案 3 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

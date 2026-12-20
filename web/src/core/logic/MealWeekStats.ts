@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./MealItemsCodec、./MealDayStats 的 toDietMeal/resolvedNutrition/toCompanionRecord、./WaterStats、../ai/MealVision 的 MealCategories、../app/Navigation 的 MealFoodEntry、../data/Entities 的 MealEntity/WaterEntity、../engine/DietQuality 的 DietQuality/DietStatus、../engine/DietWeek 的 DietWeek/DietWeekDay/DietWeekReport、../engine/MealClock 的 MealClock、../engine/MealCompanion 的 MealCompanion、../engine/MealLog 的 FoodNutrition/DailyNutritionTarget、../engine/MealCompanion 的 PersonalPattern
- * [OUTPUT]: 导出 DayDetail、Insight、MealWeekTone、WeekIntake、DaySegmentRecorded/DaySegmentEmpty/DaySegment 类型与 MealWeekStats（byDay、isCompleteDay、weekIntake、daySegments、foldedGoodLabel、weekReport、personalPatterns、streakDays、insights）
+ * [OUTPUT]: 导出 dayDetail 工厂、DayDetail、Insight、MealWeekTone、WeekIntake、DaySegmentRecorded/DaySegmentEmpty/DaySegment 类型与 MealWeekStats（byDay、isCompleteDay、weekIntake、daySegments、foldedGoodLabel、weekReport、personalPatterns、streakDays、insights）
  * [POS]: 近 7 天饮食汇总（膳食结构 + 营养趋势 + 个人体感/场景规律）（对应 Android vm/MealWeekStats.kt）
  * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/core/logic/CLAUDE.md
  */
@@ -95,15 +95,19 @@ function startOfDay(ts: number): number {
   return d.getTime()
 }
 
-function makeDayDetail(
+/**
+ * DayDetail 工厂：对齐 Kotlin 数据类构造参数与默认值（report 默认空日评估，nutrition=null，completeRecord=false）；
+ * categories/hasVegetable/hasProtein 与 statusOf 为派生成员。
+ */
+export function dayDetail(
   dateKey: string,
   label: string,
   mealCount: number,
   foods: MealFoodEntry[],
   meals: MealEntity[],
-  report: DietDayReport,
-  nutrition: FoodNutrition | null,
-  completeRecord: boolean,
+  report: DietDayReport = DietQuality.analyzeDay([]),
+  nutrition: FoodNutrition | null = null,
+  completeRecord = false,
 ): DayDetail {
   const categories = MealCategories.orderedPresent(new Set(foods.map((it) => it.category)))
   return {
@@ -181,7 +185,7 @@ export const MealWeekStats = {
       }
       const nut = mealNuts.length > 0 ? mealNuts.reduce((a, b) => a.plus(b), FoodNutrition.ZERO) : null
       const complete = MealWeekStats.isCompleteDay(report, key === todayKey, now)
-      out.push(makeDayDetail(key, dayLabel(ts), list.length, foods, list, report, nut, complete))
+      out.push(dayDetail(key, dayLabel(ts), list.length, foods, list, report, nut, complete))
       cal.setDate(cal.getDate() + 1)
     }
     return out

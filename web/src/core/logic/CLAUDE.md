@@ -19,4 +19,6 @@ members:
   WaterStats.test.ts: 饮水汇总与默认值 3 个用例
   WaterIntake.ts: 纯水识别与计水判定（对应 Android vm/WaterIntake.kt）
   WaterIntake.test.ts: 纯水与计水匹配 7 个用例
+  MealItemsCodec.ts: 餐食草稿条目与 itemsJson 编解码（对应 Android vm/MealItemsCodec.kt）
+  MealItemsCodec.test.ts: itemsJson 编解码往返与旧数据兼容 11 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

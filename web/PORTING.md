@@ -24,6 +24,15 @@
 - 不要引入新的第三方依赖；只允许 TS 标准库与 `web/package.json` 中已有依赖。
 - `web/src/core/**` 禁止依赖 React/DOM（数据层 IndexedDB 除外）。
 
+## 分层对照
+
+- `android/engine` → `web/src/core/engine/`（纯函数，Vitest 覆盖）
+- `android/app/data` → `web/src/core/data/`（内存同步 DAO + IndexedDB 持久化）
+- `android/app/ai` → `web/src/core/ai/`
+- `android/app/vm` 的纯逻辑 → `web/src/core/logic/`；`MainViewModel.kt` → `web/src/core/app/AppModel.ts`
+- `android/app/ui/theme` → `web/src/styles/`；`ui/components` → `web/src/components/`；`ui/screens` → `web/src/features/<模块>/`
+- Android `Screen` 枚举与返回栈在 Web 端由路由状态 + 浏览器返回配合实现；数据表、备份格式与文案保持一致。
+
 ## 测试与交付
 
 - 测试文件与源文件同目录，命名 `*.test.ts`；使用 `describe/test/expect`。

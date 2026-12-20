@@ -31,6 +31,11 @@ members:
   FoodStandardsStaple.ts: 16 条主食与谷薯类食品标准
   FoodStandardsDrink.ts: 14 条饮料与乳品等食品标准
   BuyGuide.ts: 36 个品类的选购指南与检索（对应 BuyGuide.kt）
+  Additives.ts: 73 条食品添加剂库、风险分级与配料检索（对应 Additives.kt）
+  IngredientParser.ts: 配料表切分、添加剂识别与速评分（对应 IngredientParser.kt）
+  IngredientInsights.ts: 配料健康要点与致敏物分组（对应 IngredientInsights.kt）
+  ProcessingLevel.ts: NOVA 加工程度分级与判断（对应 ProcessingLevel.kt）
+  AiLabelText.ts: 标签与配料文本按份量归一化供 AI 使用（对应 AiLabelText.kt）
   LabelParser.ts: OCR 文本解析营养标签、单位换算与可信度评分（对应 LabelParser.kt）
   Analyzer.ts: 每 100g 归一化、供能比、声称、警示、每日上限与综合判定（对应 Analyzer.kt）
   NumericText.test.ts: 数值归一化 5 个用例
@@ -56,4 +61,10 @@ members:
   DietSchoolFit.test.ts: 流派适配 10 个用例
   MealCompanion.test.ts: 下一餐建议与陪伴 6 个用例
   HealthRules.test.ts: 单餐糖负荷（MealBurdenTest）4 个用例
+  AdditiveTest.test.ts: 添加剂库与配料检索 26 个用例
+  AiLabelTextTest.test.ts: AI 文本归一化 5 个用例
+  ProcessingLevelGroupTest.test.ts: NOVA 加工程度分组 7 + 规则 4 个用例
+  RealOcrFixtureTest.test.ts: 真实 OCR 配料夹具 8 个用例
+  NutritionLabelFocus.test.ts: 糖与饱和脂肪分档 3 个用例
+  DrugFoodRules.test.ts: 药物-食物提醒 5 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

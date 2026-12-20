@@ -5,6 +5,7 @@ stack: TypeScript 7 + React 19 + Vite 8 + vite-plugin-pwa + Vitest 5 + idb
 directory:
   public/icons/: PWA 图标（192/512，由 Android 启动图标生成）
   src/core/engine/: Android engine 模块的 TypeScript 对照移植，纯函数（L2：src/core/engine/CLAUDE.md）
+  src/core/ai/: AI 协议、模型与提示词的 TypeScript 对照移植（L2：src/core/ai/CLAUDE.md）
   src/styles/: 设计令牌与基础样式（暖色期刊风）
   src/: 应用入口与五 tab 外壳
 config:

@@ -1,0 +1,1074 @@
+/* [INPUT]: 依赖 theme.css 颜色/字号/间距变量与 components.css 的卡片、按钮、徽章类 */
+/* [OUTPUT]: 营养/配料/商品结果页与底部速查弹层的全部样式（移动优先，390–430px，支持暗色） */
+/* [POS]: features/results 的样式入口，由三个结果页各自引入 */
+/* [PROTOCOL]: 变更时更新此头部，然后检查 ../CLAUDE.md */
+
+.nl-result {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  min-width: 0;
+  padding-bottom: calc(var(--tabbar-height, 64px) + var(--space-3xl));
+}
+
+.nl-result__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap, 14px);
+  padding-top: var(--space-sm);
+  min-width: 0;
+}
+
+/* 无边框语义色卡片 */
+.nl-card.nl-tone-card {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* ---------- 结论卡（营养） ---------- */
+.nl-verdict .nl-card__content {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-lg);
+}
+
+.nl-verdict__mark {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: var(--fs-headline-lg, 25px);
+  color: var(--tone, var(--brand));
+  background: var(--tone-soft, var(--brand-soft));
+}
+
+.nl-verdict__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nl-verdict__title {
+  margin: 0;
+  font-size: var(--fs-title-lg, 18px);
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-verdict__summary {
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text-2, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.nl-verdict__trust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.nl-verdict__basis {
+  margin: 0;
+  font-size: var(--fs-label-sm, 11px);
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-allergen-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  margin-top: 2px;
+}
+
+.nl-allergen-row__label {
+  flex: none;
+  color: var(--danger);
+  font-size: var(--fs-label-lg, 14px);
+  font-weight: 650;
+}
+
+.nl-allergen-row__value {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 通用卡片内部排版 ---------- */
+.nl-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+  min-width: 0;
+}
+
+.nl-stack--loose {
+  gap: var(--space-md);
+}
+
+.nl-card-heading-slot .nl-card__content {
+  gap: var(--space-sm);
+}
+
+.nl-muted {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.65;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-body-text {
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.65;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.nl-primary-text {
+  color: var(--brand);
+  font-weight: 650;
+}
+
+.nl-warning-text {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.nl-science-note {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--text-muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 重点关注 / 解读条目 ---------- */
+.nl-focus-list,
+.nl-warn-list,
+.nl-flag-list,
+.nl-suggestion-list,
+.nl-science-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-focus-item,
+.nl-warn-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--tone, var(--brand));
+}
+
+.nl-suggestion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+
+.nl-suggestion__num {
+  flex: none;
+  width: 20px;
+  color: var(--brand);
+  font-size: var(--fs-label-lg, 14px);
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* ---------- AI 入口卡 ---------- */
+.nl-ai-card .nl-card__content {
+  gap: var(--space-sm);
+  align-items: flex-start;
+}
+
+.nl-ai-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nl-ai-card__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-title-md, 15px);
+  font-weight: 700;
+  color: var(--brand);
+  line-height: 1.4;
+}
+
+.nl-ai-card .nl-button {
+  margin-top: 2px;
+}
+
+/* ---------- 供能比 ---------- */
+.nl-energy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nl-energy__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nl-energy__label {
+  font-size: var(--fs-body-md, 13.5px);
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nl-energy__pct {
+  flex: none;
+  font-size: var(--fs-label-lg, 14px);
+  font-weight: 650;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.nl-ratio-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-high);
+  overflow: hidden;
+}
+
+.nl-ratio-bar__fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+}
+
+.nl-energy__msg {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.6;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-warn-dot {
+  background: var(--warning);
+}
+
+/* ---------- 每日建议上限 ---------- */
+.nl-daily-binding {
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nl-daily-binding__title {
+  margin: 0;
+  font-size: var(--fs-title-md, 15px);
+  font-weight: 650;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-daily-binding__line {
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-daily-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-sm);
+}
+
+.nl-daily-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 10px 0;
+}
+
+.nl-daily-row__name {
+  font-size: var(--fs-body-md, 13.5px);
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nl-daily-row__value {
+  flex: none;
+  font-size: var(--fs-label-lg, 14px);
+  font-weight: 650;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 营养成分表 ---------- */
+.nl-nutri-table {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: var(--space-sm);
+}
+
+.nl-nutri-row {
+  display: grid;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 4px;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.nl-nutri-row--striped {
+  background: var(--surface-low);
+}
+
+.nl-nutri-row--head {
+  font-size: var(--fs-label-sm, 11px);
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  background: transparent;
+  padding-bottom: 8px;
+}
+
+.nl-nutri-row__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.nl-nutri-row--head .nl-nutri-row__name {
+  font-weight: 500;
+}
+
+.nl-nutri-row__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nl-nutri-row__muted {
+  text-align: right;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nl-nutri-row__claim {
+  display: flex;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.nl-nutri-row__claim .nl-status-badge {
+  min-height: 22px;
+  padding-block: 1px;
+}
+
+.nl-details-toggle {
+  width: 100%;
+  min-height: var(--touch, 48px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--brand);
+  font-size: var(--fs-label-lg, 14px);
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nl-details-toggle:active {
+  background: var(--surface-high);
+}
+
+/* ---------- 配料表结果：解读条目 ---------- */
+.nl-flag-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nl-flag-item__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nl-flag-item__title {
+  margin: 0;
+  font-size: var(--fs-title-sm, 13.5px);
+  font-weight: 650;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-flag-item__detail {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.65;
+  color: var(--text-2, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.nl-flag-item__source {
+  margin: 0;
+  font-size: var(--fs-label-sm, 11px);
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 成分清单 ---------- */
+.nl-ingredient-list {
+  list-style: none;
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.nl-ingredient-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  min-width: 0;
+}
+
+.nl-ingredient-row + .nl-ingredient-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.nl-ingredient-row__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+}
+
+.nl-ingredient-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nl-ingredient-row__text {
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-ingredient-row__additives {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.55;
+  color: var(--warning);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 添加剂速查条目 ---------- */
+.nl-additive-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.nl-additive-brief {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--surface-high);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nl-additive-brief:active {
+  transform: scale(0.992);
+}
+
+.nl-additive-brief--success {
+  background: var(--success-soft);
+}
+
+.nl-additive-brief--warning {
+  background: var(--warning-soft);
+}
+
+.nl-additive-brief--danger {
+  background: var(--danger-soft);
+}
+
+.nl-additive-brief--info {
+  background: var(--info-soft);
+}
+
+.nl-additive-brief__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nl-additive-brief__name {
+  font-size: var(--fs-title-md, 15px);
+  font-weight: 650;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-additive-brief__meta {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.55;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-additive-brief__note {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-library-button {
+  margin-top: var(--space-sm);
+}
+
+/* ---------- 商品结果：原图、关键信息、选购卡 ---------- */
+.nl-product-image .nl-card__content {
+  padding: var(--space-sm);
+}
+
+.nl-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.nl-macro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  min-width: 0;
+}
+
+.nl-macro__label {
+  font-size: var(--fs-label-sm, 11px);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.nl-macro__value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nl-macro__value strong {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.nl-macro--accent .nl-macro__value strong {
+  color: var(--brand);
+}
+
+.nl-macro__unit {
+  font-size: var(--fs-label-sm, 11px);
+  color: var(--text-muted);
+}
+
+.nl-fact-line {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.65;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-fact-line--strong {
+  font-size: var(--fs-body-md, 13.5px);
+  color: var(--text);
+}
+
+.nl-additive-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--space-sm);
+}
+
+.nl-additive-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-high);
+  color: var(--brand);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nl-additive-chip:active {
+  background: var(--brand-soft);
+}
+
+.nl-guide-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--space-sm);
+}
+
+.nl-guide-line {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.65;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-guide-line__label {
+  display: block;
+  font-size: var(--fs-label-sm, 11px);
+  font-weight: 650;
+  color: var(--brand);
+}
+
+/* ---------- 商品结果：综合判断卡 ---------- */
+.nl-conclusion .nl-card__content {
+  gap: var(--space-sm);
+}
+
+.nl-conclusion__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nl-conclusion__review {
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.75;
+  color: var(--text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.nl-conclusion__loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.nl-thinking-orb {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background:
+    radial-gradient(circle at 35% 30%, var(--surface) 0%, transparent 55%),
+    conic-gradient(from 0deg, var(--brand), var(--brand-soft), var(--brand));
+  animation: nl-orb-spin 1.4s linear infinite;
+}
+
+@keyframes nl-orb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-thinking-orb {
+    animation: none;
+  }
+}
+
+.nl-conclusion__error {
+  margin: 0;
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.6;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.nl-conclusion__evidence-label {
+  margin: 0;
+  font-size: var(--fs-label-sm, 11px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.nl-conclusion__fallback {
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.nl-text-button {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 8px;
+  margin-left: -4px;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body-md, 13.5px);
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nl-text-button:active {
+  opacity: 0.7;
+}
+
+.nl-conclusion__disclaimer {
+  margin: 2px 0 0;
+  font-size: var(--fs-label-sm, 11px);
+  line-height: 1.6;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 商品结果：产品信息 ---------- */
+.nl-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--space-sm);
+  min-width: 0;
+}
+
+.nl-info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nl-info-row__label {
+  flex: none;
+  width: 72px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+.nl-info-row__value {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-standard-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nl-standard-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nl-standard-row__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.nl-standard-row__code {
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-standard-row__title {
+  margin: 0;
+  font-size: var(--fs-label-sm, 11px);
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-inline-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  margin: -8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body-md, 13.5px);
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- 商品结果：底部动作 ---------- */
+.nl-product-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
+.nl-product-actions__row {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.nl-product-actions__row > .nl-button,
+.nl-product-actions__row > * {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- 底部速查弹层 ---------- */
+dialog.nl-sheet {
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  overflow: hidden;
+}
+
+dialog.nl-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+dialog.nl-sheet::backdrop {
+  background: rgba(8, 8, 7, 0.62);
+}
+
+.nl-sheet__body {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nl-sheet__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nl-sheet__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-title-lg, 18px);
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-sheet__subtitle {
+  margin: 0;
+  font-size: var(--fs-label-sm, 11px);
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nl-sheet__line {
+  margin: 0;
+  font-size: var(--fs-body-md, 13.5px);
+  line-height: 1.65;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nl-sheet__line--muted {
+  font-size: var(--fs-body-sm, 12px);
+  color: var(--text-muted);
+}
+
+.nl-sheet__line--warning {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.nl-sheet__points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nl-sheet__point {
+  font-size: var(--fs-body-sm, 12px);
+  line-height: 1.65;
+  color: var(--text-2, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.nl-sheet__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+  padding-bottom: var(--space-sm);
+}
+
+/* ---------- 空态 ---------- */
+.nl-empty-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+  max-width: 240px;
+}
+
+.nl-result__empty {
+  padding-top: var(--space-2xl);
+}
+
+/* ---------- 可点击控件键盘焦点 ---------- */
+.nl-additive-brief:focus-visible,
+.nl-additive-chip:focus-visible,
+.nl-text-button:focus-visible,
+.nl-details-toggle:focus-visible,
+.nl-inline-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (min-width: 720px) {
+  .nl-result {
+    max-width: 640px;
+  }
+}

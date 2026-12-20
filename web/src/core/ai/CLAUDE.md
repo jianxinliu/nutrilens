@@ -26,4 +26,14 @@ members:
   StreamGuard.ts: 流式回答截断判定（对应 StreamGuard.kt）
   ToolPolicy.ts: 工具准入/运行类别与循环上限（对应 ToolPolicy.kt）
   UrlPolicy.ts: http(s) URL 合法性、主机名与内网地址判定（对应 UrlPolicy.kt）
+  AdvisorCapabilities.ts: 本次咨询能力说明文本（对应 AdvisorCapabilities.kt）
+  SessionCostGuard.ts: 单次咨询会话成本软上限与降级说明（对应 SessionCostGuard.kt）
+  AiSettingsDraft.ts: 设置页编辑态转待保存配置，保留未编辑字段并裁剪数值（对应 AiSettingsDraft.kt）
+  ConsultChatCodec.ts: 咨询会话消息持久化编解码（对应 ConsultChatCodec.kt）
+  ConsultDigest.ts: 咨询记录摘要与问答对压缩（对应 ConsultDigest.kt）
+  AiSettingsDraft.test.ts: 编辑态草稿 2 个用例
+  ConsultChatCodec.test.ts: 会话消息编解码 4 个用例
+  ConsultDigest.test.ts: 咨询摘要 4 个用例
+  SessionCostGuard.test.ts: 会话成本软上限 4 个用例
+  AgentEval.test.ts: 提示词约束与卡片解析等 25 个用例
 protocol: 变更时更新此头部，然后检查 ../../../CLAUDE.md

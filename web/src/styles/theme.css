@@ -1,42 +1,286 @@
+/* [INPUT]: 无；仅对齐 Android ui/theme/Color.kt、Type.kt、Dimens.kt、Theme.kt 的令牌 */
+/* [OUTPUT]: 全局 CSS 自定义属性：浅/深色语义色、三套视觉风格、间距/圆角/字阶与安全区变量 */
+/* [POS]: Web 端设计令牌唯一入口；feature 样式只引用变量，不写死颜色与圆角 */
+/* [PROTOCOL]: 变更时更新此头部，然后检查 ../../CLAUDE.md */
+
 :root {
   color-scheme: light;
 
-  --canvas: #faf7f2;
-  --surface: #fffdf9;
-  --surface-soft: #f4efe6;
-  --text: #231f1c;
-  --text-muted: #7a7168;
-  --brand: #2f6b4f;
-  --brand-soft: #e4efe7;
-  --accent: #c85d32;
-  --accent-soft: #fbe9df;
+  /* Brand sage green (Color.kt) */
+  --brand-900: #163626;
+  --brand-700: #3a8a64;
+  --brand-600: #46a074;
+  --brand-500: #5bb488;
+  --brand-300: #9ad4b6;
+  --brand-100: #e6f6ed;
+  --brand-50: #f4fbf7;
+
+  /* Terracotta warm accent */
+  --accent-900: #5b230e;
+  --accent-700: #e06a38;
+  --accent-500: #f08458;
+  --accent-300: #f7b392;
+  --accent-100: #fff1ea;
+  --accent-50: #fff8f4;
+
+  /* Info blue */
+  --info-700: #2f6d7a;
+  --info-500: #478996;
+  --info-100: #e1eff2;
+
+  /* Semantic light colours */
+  --canvas: #fbf9f6;
+  --surface: #ffffff;
+  --surface-variant: #f6f2ec;
+  --surface-low: #fcfbf8;
+  --surface-container: #f7f3ee;
+  --surface-high: #f1ebe4;
+  --surface-highest: #e9e2d8;
+  --editorial-surface: #f7f3ee;
+
+  --text: #1a1613;
+  --text-2: #3a332c;
+  --text-muted: #5e554c;
+  --text-faint: #8c8176;
+  --line: #e6e0d8;
+  --line-soft: #f7f4f0;
   --border: rgba(35, 31, 28, 0.09);
-  --shadow: 0 10px 30px rgba(58, 45, 30, 0.08);
 
-  --radius-sm: 12px;
-  --radius-md: 18px;
-  --radius-lg: 26px;
+  --brand: var(--brand-700);
+  --brand-soft: var(--brand-100);
+  --on-brand: #ffffff;
+  --accent: var(--accent-700);
+  --accent-soft: var(--accent-100);
+  --info: var(--info-700);
+  --info-soft: var(--info-100);
+  --success: #2e7d4f;
+  --success-soft: #e1f2e7;
+  --warning: #b86a12;
+  --warning-soft: #fff6e8;
+  --danger: #c94a38;
+  --danger-soft: #fce6e2;
+  --scrim: rgba(20, 18, 16, 0.45);
+  --camera-scrim: #141210;
+  --on-camera: #f6f1ea;
+
+  /* Shape & elevation (Bento default, Theme.kt AppStyleTokens) */
+  --card-radius: 20px;
+  --card-radius-sm: 14px;
+  --card-border-width: 0.75px;
+  --card-shadow: 0 10px 30px rgba(35, 31, 28, 0.07);
+  --shadow-soft: 0 2px 10px rgba(35, 31, 28, 0.05);
+  --shadow-hard: none;
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --ambient: none;
+
+  /* Spacing (Dimens.kt) */
+  --space-xxs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+  --screen-h: 20px;
+  --screen-v: 16px;
+  --card-gap: 14px;
+  --row-gap: 10px;
+  --touch: 48px;
+  --button-h: 52px;
   --tabbar-height: 64px;
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-top: env(safe-area-inset-top, 0px);
 
+  /* Radii */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-2xl: 30px;
+  --radius-pill: 999px;
+
+  /* Type families */
   --font-serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', Georgia, serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Segoe UI', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+    'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Type scale, base sizes from Type.kt (fontScale applied through --font-scale) */
+  --fs-display-lg: calc(38px * var(--font-scale, 1));
+  --lh-display-lg: calc(44px * var(--font-scale, 1));
+  --fs-display-md: calc(32px * var(--font-scale, 1));
+  --lh-display-md: calc(38px * var(--font-scale, 1));
+  --fs-display-sm: calc(26px * var(--font-scale, 1));
+  --lh-display-sm: calc(32px * var(--font-scale, 1));
+  --fs-headline-lg: calc(25px * var(--font-scale, 1));
+  --lh-headline-lg: calc(31px * var(--font-scale, 1));
+  --fs-headline-md: calc(22px * var(--font-scale, 1));
+  --lh-headline-md: calc(28px * var(--font-scale, 1));
+  --fs-headline-sm: calc(19px * var(--font-scale, 1));
+  --lh-headline-sm: calc(25px * var(--font-scale, 1));
+  --fs-title-lg: calc(18px * var(--font-scale, 1));
+  --lh-title-lg: calc(24px * var(--font-scale, 1));
+  --fs-title-md: calc(15px * var(--font-scale, 1));
+  --lh-title-md: calc(21px * var(--font-scale, 1));
+  --fs-title-sm: calc(13.5px * var(--font-scale, 1));
+  --lh-title-sm: calc(18px * var(--font-scale, 1));
+  --fs-body-lg: calc(15px * var(--font-scale, 1));
+  --lh-body-lg: calc(23px * var(--font-scale, 1));
+  --fs-body-md: calc(13.5px * var(--font-scale, 1));
+  --lh-body-md: calc(21px * var(--font-scale, 1));
+  --fs-body-sm: calc(12px * var(--font-scale, 1));
+  --lh-body-sm: calc(18px * var(--font-scale, 1));
+  --fs-label-lg: calc(14px * var(--font-scale, 1));
+  --lh-label-lg: calc(19px * var(--font-scale, 1));
+  --fs-label-md: calc(12px * var(--font-scale, 1));
+  --lh-label-md: calc(16px * var(--font-scale, 1));
+  --fs-label-sm: calc(11px * var(--font-scale, 1));
+  --lh-label-sm: calc(14px * var(--font-scale, 1));
+
+  /* Safe areas (viewport-fit=cover) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* Dark palette */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #141210;
+  --surface: #1d1a17;
+  --surface-variant: #26221e;
+  --surface-low: #100e0c;
+  --surface-container: #1d1a17;
+  --surface-high: #2e2924;
+  --surface-highest: #38322c;
+  --editorial-surface: #24201c;
+
+  --text: #f3ede5;
+  --text-2: #e6ddd2;
+  --text-muted: #aba196;
+  --text-faint: #8c8176;
+  --line: #36302a;
+  --line-soft: #2a2621;
+  --border: rgba(255, 255, 255, 0.09);
+
+  --brand: #79b896;
+  --brand-soft: #1b2b23;
+  --accent: #f0a074;
+  --accent-soft: #3b241a;
+  --info: #7ec1ce;
+  --info-soft: #193941;
+  --success: #74c995;
+  --success-soft: #1a3a27;
+  --warning: #f0b45a;
+  --warning-soft: #473011;
+  --danger: #ec8a7a;
+  --danger-soft: #4e2019;
+  --card-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+  --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.3);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
     --canvas: #141210;
     --surface: #1d1a17;
-    --surface-soft: #27231f;
-    --text: #f3ede4;
-    --text-muted: #a99f93;
+    --surface-variant: #26221e;
+    --surface-low: #100e0c;
+    --surface-container: #1d1a17;
+    --surface-high: #2e2924;
+    --surface-highest: #38322c;
+    --editorial-surface: #24201c;
+
+    --text: #f3ede5;
+    --text-2: #e6ddd2;
+    --text-muted: #aba196;
+    --text-faint: #8c8176;
+    --line: #36302a;
+    --line-soft: #2a2621;
+    --border: rgba(255, 255, 255, 0.09);
+
     --brand: #79b896;
-    --brand-soft: #1f3228;
-    --accent: #e58a5f;
-    --accent-soft: #3a251c;
-    --border: rgba(243, 237, 228, 0.1);
-    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --brand-soft: #1b2b23;
+    --accent: #f0a074;
+    --accent-soft: #3b241a;
+    --info: #7ec1ce;
+    --info-soft: #193941;
+    --success: #74c995;
+    --success-soft: #1a3a27;
+    --warning: #f0b45a;
+    --warning-soft: #473011;
+    --danger: #ec8a7a;
+    --danger-soft: #4e2019;
+    --card-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+    --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.3);
+    --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+}
+
+/* Visual style: Aurora (Theme.kt AURORA) */
+:root[data-style='aurora'] {
+  --card-radius: 24px;
+  --card-radius-sm: 16px;
+  --card-border-width: 1px;
+  --card-shadow: 0 18px 44px rgba(47, 107, 79, 0.12);
+  --ambient: radial-gradient(120% 60% at 15% 0%, rgba(154, 212, 182, 0.35), transparent 60%),
+    radial-gradient(90% 55% at 95% 12%, rgba(247, 179, 146, 0.28), transparent 62%);
+  --canvas: #f2f7f5;
+  --surface: #fdfffe;
+  --brand: #2f7d5a;
+  --brand-soft: #e0f1e9;
+}
+:root[data-theme='dark'][data-style='aurora'] {
+  --canvas: #11100f;
+  --surface: #1b1d1b;
+  --surface-variant: #232824;
+  --brand: #56c28e;
+  --accent: #f08a5d;
+  --ambient: radial-gradient(120% 60% at 15% 0%, rgba(86, 194, 142, 0.22), transparent 60%),
+    radial-gradient(90% 55% at 95% 12%, rgba(240, 138, 93, 0.18), transparent 62%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'])[data-style='aurora'] {
+    --canvas: #11100f;
+    --surface: #1b1d1b;
+    --surface-variant: #232824;
+    --brand: #56c28e;
+    --accent: #f08a5d;
+    --ambient: radial-gradient(120% 60% at 15% 0%, rgba(86, 194, 142, 0.22), transparent 60%),
+      radial-gradient(90% 55% at 95% 12%, rgba(240, 138, 93, 0.18), transparent 62%);
+  }
+}
+
+/* Visual style: Neo (Theme.kt NEO) */
+:root[data-style='neo'] {
+  --card-radius: 14px;
+  --card-radius-sm: 10px;
+  --card-border-width: 2px;
+  --card-shadow: 4px 4px 0 rgba(35, 31, 28, 0.12);
+  --canvas: #f8f3e6;
+  --surface: #fffdf7;
+  --brand: #2b8a5b;
+  --accent: #f26430;
+  --border: #1a1613;
+}
+:root[data-theme='dark'][data-style='neo'] {
+  --canvas: #171512;
+  --surface: #201d19;
+  --text: #f3ede5;
+  --brand: #f3ede5;
+  --accent: #f26430;
+  --border: rgba(243, 237, 229, 0.35);
+  --card-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'])[data-style='neo'] {
+    --canvas: #171512;
+    --surface: #201d19;
+    --text: #f3ede5;
+    --brand: #f3ede5;
+    --accent: #f26430;
+    --border: rgba(243, 237, 229, 0.35);
+    --card-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
   }
 }

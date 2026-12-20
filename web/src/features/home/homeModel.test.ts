@@ -12,6 +12,7 @@ import {
   initialCollapsedDayKeys,
   isSearching,
   mealHint,
+  mealRecordPickableScans,
   quickSearch,
   shortDimensionLabel,
   sortDimensionsForDisplay,
@@ -279,6 +280,17 @@ describe('记录页筛选与分组', () => {
     expect(isSearching('   ', 'ALL')).toBe(false)
     expect(isSearching('牛', 'ALL')).toBe(true)
     expect(isSearching('', 'GOOD')).toBe(true)
+  })
+
+  it('从识别记录加入时跳过示例记录并最多取 8 条', () => {
+    const sample = history({ id: 90, createdAt: at(1), title: '示例', isSample: true })
+    const real = Array.from({ length: 10 }, (_, i) =>
+      history({ id: 100 + i, createdAt: at(2, i), title: `食品${i}` }),
+    )
+    const picked = mealRecordPickableScans([sample, ...real])
+    expect(picked.map((i) => i.id)).toEqual([100, 101, 102, 103, 104, 105, 106, 107])
+    expect(mealRecordPickableScans([sample])).toEqual([])
+    expect(mealRecordPickableScans([...real, sample], 3).map((i) => i.id)).toEqual([100, 101, 102])
   })
 
   it('24 小时内只显示时分，更早带日期', () => {

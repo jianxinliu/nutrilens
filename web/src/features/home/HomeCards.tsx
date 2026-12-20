@@ -1,0 +1,523 @@
+/**
+ * [INPUT]: 依赖通用卡片/徽标/图标、homeModel 的展示排序与 useImageUrl 缩略图
+ * [OUTPUT]: 导出 HomeHeader、NoAiNotice、BentoActions、DietStructureCard、WikiTiles、ConsultTile、RecentSection
+ * [POS]: 首页各区块的展示组件；只接收已计算的 props 与回调，不直接访问 AppModel
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { AppIcon } from '../../ui/components/BrandIcons'
+import {
+  AppCard,
+  EditorialNoteCard,
+  EmptyState,
+  IconTile,
+  StatusBadge,
+  StatusTone,
+  severityTone,
+} from '../../ui/components/Components'
+import type { HistoryEntity } from '../../core/data/Entities'
+import { ScanSessions } from '../../core/data/ScanSessions'
+import { PhotoThumb } from './Photos'
+import {
+  WATER_GOAL_ML,
+  formatHistoryTime,
+  shortDimensionLabel,
+  sortDimensionsForDisplay,
+  waterFillFraction,
+  type HomeDaySummary,
+  type HomeGreeting,
+} from './homeModel'
+
+export function HomeHeader({ greeting, onQuickSearch }: { greeting: HomeGreeting; onQuickSearch: () => void }) {
+  return (
+    <header className="home-header">
+      <div className="home-header__greeting">
+        <p className="home-header__eyebrow">{greeting.eyebrow}</p>
+        <h1 className="home-header__title">{greeting.title}</h1>
+      </div>
+      <button
+        type="button"
+        className="home-quick-pill nl-pressable"
+        aria-label="全局速查"
+        onClick={onQuickSearch}
+      >
+        <AppIcon name="search" size={15} />
+        <span>速查</span>
+      </button>
+    </header>
+  )
+}
+
+export function NoAiNotice({ onConfigure }: { onConfigure: () => void }) {
+  return (
+    <div className="home-ai-notice">
+      <EditorialNoteCard contentPadding="10px 12px" className="home-ai-notice__card">
+        <div className="home-ai-notice__row">
+          <span className="home-ai-notice__text">未配置 AI，看图识别与文字记餐暂不可用。</span>
+          <button type="button" className="home-link-button home-link-button--strong nl-pressable" onClick={onConfigure}>
+            去配置
+          </button>
+        </div>
+      </EditorialNoteCard>
+    </div>
+  )
+}
+
+export interface BentoActionsProps {
+  waterMl: number
+  waterCupMl: number
+  onPhoto: () => void
+  onMealMenu: () => void
+  onWater: () => void
+}
+
+export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater }: BentoActionsProps) {
+  return (
+    <section className="home-bento" aria-label="快捷记录">
+      <button type="button" className="home-bento__capture nl-pressable" onClick={onPhoto}>
+        <span className="home-bento__capture-glow" aria-hidden="true" />
+        <span className="home-bento__capture-top">
+          <span className="home-bento__camera" aria-hidden="true">
+            <AppIcon name="camera" size={20} />
+          </span>
+          <span className="home-bento__chip">支持多图</span>
+        </span>
+        <span className="home-bento__capture-bottom">
+          <span className="home-bento__capture-title">拍照识别包装</span>
+          <span className="home-bento__capture-sub">读懂营养表、配料与值不值得买</span>
+        </span>
+      </button>
+      <div className="home-bento__side">
+        <button
+          type="button"
+          className="home-bento__meal nl-pressable"
+          aria-label="记录一餐"
+          aria-haspopup="dialog"
+          onClick={onMealMenu}
+        >
+          <span className="home-bento__meal-top">
+            <AppIcon name="utensils" size={18} />
+            <span className="home-bento__plus" aria-hidden="true">
+              <AppIcon name="plus" size={14} />
+            </span>
+          </span>
+          <span className="home-bento__meal-text">
+            <span className="home-bento__meal-title">记录一餐</span>
+            <span className="home-bento__meal-sub">拍餐 · 文字</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="home-bento__water nl-pressable"
+          aria-label={`喝一杯水，加 ${waterCupMl} 毫升`}
+          onClick={onWater}
+        >
+          <span
+            className="home-bento__water-fill"
+            style={{ height: `${Math.round(waterFillFraction(waterMl) * 100)}%` }}
+            aria-hidden="true"
+          />
+          <span className="home-bento__water-content">
+            <span className="home-bento__water-top">
+              <span className="home-bento__water-label">
+                <AppIcon name="water" size={15} />
+                饮水
+              </span>
+              <span className="home-bento__water-chip">+{waterCupMl}</span>
+            </span>
+            <span className="home-bento__water-bottom">
+              <span className="home-bento__water-value">{waterMl}</span>
+              <span className="home-bento__water-unit">/ {WATER_GOAL_ML}ml</span>
+            </span>
+          </span>
+        </button>
+      </div>
+    </section>
+  )
+}
+
+const RING_RADIUS = 18
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+
+export interface DietStructureCardProps {
+  summary: HomeDaySummary
+  dailyTargetKcal: number | null
+  onOpen: () => void
+}
+
+export function DietStructureCard({ summary, dailyTargetKcal, onOpen }: DietStructureCardProps) {
+  const { report, mealCount, foodNames, waterMl, totalKcal, photoPaths, hint } = summary
+  const empty = mealCount === 0
+  const ratio = Math.min(1, Math.max(0, report.foodKinds / Math.max(1, report.foodKindTarget)))
+  const targetKcal =
+    dailyTargetKcal !== null && Number.isFinite(dailyTargetKcal) && dailyTargetKcal > 0
+      ? Math.trunc(dailyTargetKcal)
+      : null
+
+  return (
+    <AppCard onClick={onOpen} contentPadding="12px" className="home-diet-card" ariaLabel="今日膳食结构">
+      <div className="home-diet-top">
+        <div className="home-diet-ring" aria-hidden="true">
+          <svg viewBox="0 0 46 46" width="46" height="46">
+            <circle className="home-diet-ring__track" cx="23" cy="23" r={RING_RADIUS} />
+            <circle
+              className="home-diet-ring__value"
+              cx="23"
+              cy="23"
+              r={RING_RADIUS}
+              strokeDasharray={`${RING_CIRCUMFERENCE}`}
+              strokeDashoffset={`${RING_CIRCUMFERENCE * (1 - ratio)}`}
+              transform="rotate(-90 23 23)"
+            />
+          </svg>
+          <span className="home-diet-ring__num">{report.foodKinds}</span>
+        </div>
+        <div className="home-diet-head">
+          <div className="home-diet-head__row">
+            <h2 className="home-diet-head__title">今日膳食结构</h2>
+            {empty ? (
+              <StatusBadge text="待记录" tone={StatusTone.NEUTRAL} />
+            ) : (
+              <StatusBadge text="详情 ›" tone={StatusTone.SUCCESS} />
+            )}
+          </div>
+          <p className="home-diet-head__sub">
+            {empty
+              ? '今天还没记下第一餐'
+              : `已记 ${mealCount} 餐 · 食物种类 ${report.foodKinds}/${report.foodKindTarget} 种`}
+          </p>
+        </div>
+      </div>
+      {empty ? (
+        <p className="home-diet-empty">
+          {waterMl > 0
+            ? `已记饮水 ${waterMl} ml；拍一餐或说一句，开始今天的结构追踪。`
+            : '拍张餐盘或说一句吃了什么，帮你整理食物种类与下一餐建议。'}
+        </p>
+      ) : (
+        <>
+          <div className="home-diet-body">
+            <div className="home-diet-text">
+              <p className="home-diet-foods">
+                {foodNames.length > 0 ? foodNames.slice(0, 5).join('、') : '已记录一餐'}
+              </p>
+              <p className="home-diet-hint">{hint}</p>
+            </div>
+            {photoPaths.length > 0 && (
+              <div className="home-diet-photos" aria-hidden="true">
+                {photoPaths.slice(0, 3).map((path, index) => (
+                  <PhotoThumb key={`${path}-${index}`} path={path} className="home-diet-photo" />
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="home-diet-pills">
+            {totalKcal !== null && (
+              <span className="home-diet-pill home-diet-pill--kcal">
+                {targetKcal !== null
+                  ? `约 ${Math.round(totalKcal)}/${targetKcal} kcal`
+                  : `约 ${Math.round(totalKcal)} kcal`}
+              </span>
+            )}
+            {sortDimensionsForDisplay(report.dimensions).map((dim) => (
+              <span key={dim.id} className={`home-diet-pill home-diet-pill--${dim.status.toLowerCase()}`}>
+                <span className="home-diet-pill__dot" aria-hidden="true" />
+                {shortDimensionLabel(dim.id)}
+              </span>
+            ))}
+          </div>
+          {report.special.length > 0 && (
+            <p className="home-diet-special">
+              特别关注：{report.special.map((dim) => dim.title).join('、')}
+            </p>
+          )}
+        </>
+      )}
+    </AppCard>
+  )
+}
+
+export interface WikiTilesProps {
+  onAdditives: () => void
+  onStandards: () => void
+  onGlycemic: () => void
+}
+
+export function WikiTiles({ onAdditives, onStandards, onGlycemic }: WikiTilesProps) {
+  const tiles = [
+    {
+      key: 'additives',
+      title: '添加剂',
+      subtitle: '75 条速查',
+      icon: <AppIcon name="book" size={18} />,
+      tint: 'var(--accent)',
+      container: 'var(--accent-soft)',
+      action: onAdditives,
+    },
+    {
+      key: 'standards',
+      title: 'GB 标准',
+      subtitle: '对照条款',
+      icon: <AppIcon name="check" size={20} />,
+      tint: 'var(--info)',
+      container: 'var(--info-soft)',
+      action: onStandards,
+    },
+    {
+      key: 'glycemic',
+      title: '升糖 GI',
+      subtitle: '76 种食物',
+      icon: <AppIcon name="leaf" size={18} />,
+      tint: 'var(--brand)',
+      container: 'var(--brand-soft)',
+      action: onGlycemic,
+    },
+  ]
+  return (
+    <div className="home-wiki-row">
+      {tiles.map((tile) => (
+        <AppCard
+          key={tile.key}
+          onClick={tile.action}
+          contentPadding="12px"
+          className="home-wiki-tile"
+          ariaLabel={tile.title}
+        >
+          <IconTile icon={tile.icon} size={34} tint={tile.tint} container={tile.container} />
+          <span className="home-wiki-title">{tile.title}</span>
+          <span className="home-wiki-sub">{tile.subtitle}</span>
+        </AppCard>
+      ))}
+    </div>
+  )
+}
+
+export function ConsultTile({ onOpen }: { onOpen: () => void }) {
+  return (
+    <AppCard
+      onClick={onOpen}
+      accentGradientBorder
+      contentPadding="12px"
+      className="home-consult-card"
+      ariaLabel="问营养顾问"
+    >
+      <div className="home-consult-row">
+        <span className="home-consult-orb" aria-hidden="true" />
+        <span className="home-consult-text">
+          <span className="home-consult-title">问营养顾问</span>
+          <span className="home-consult-sub">结合今日饮食与记忆，随时聊聊怎么吃</span>
+        </span>
+        <AppIcon name="chevron-right" size={20} />
+      </div>
+    </AppCard>
+  )
+}
+
+const RECENT_REVEAL = 128
+
+function clampOffset(value: number): number {
+  return Math.max(-RECENT_REVEAL, Math.min(0, value))
+}
+
+interface SwipeDrag {
+  pointerId: number
+  startX: number
+  startY: number
+  startOffset: number
+  lastX: number
+  horizontal: boolean | null
+}
+
+export interface RecentSectionProps {
+  items: HistoryEntity[]
+  now: number
+  onOpenAll: () => void
+  onOpen: (item: HistoryEntity) => void
+  onLogMeal: (item: HistoryEntity) => void
+  onDelete: (item: HistoryEntity) => void
+}
+
+export function RecentSection({ items, now, onOpenAll, onOpen, onLogMeal, onDelete }: RecentSectionProps) {
+  return (
+    <section className="home-recent" aria-labelledby="home-recent-title">
+      <div className="home-recent-head">
+        <div className="home-recent-head__text">
+          <h2 id="home-recent-title" className="home-recent-head__title">
+            最近记录
+          </h2>
+          {items.length > 0 && <p className="home-recent-head__sub">左滑可快速记一餐或删除</p>}
+        </div>
+        {items.length > 0 && (
+          <button type="button" className="home-link-button nl-pressable" onClick={onOpenAll}>
+            查看全部
+          </button>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <AppCard contentPadding="8px" elevated={false} border>
+          <EmptyState
+            icon={<AppIcon name="book" size={28} />}
+            title="还没有记录"
+            subtitle="拍一张营养成分表或配料表，开始积累你的饮食档案"
+          />
+        </AppCard>
+      ) : (
+        <div className="home-recent-list">
+          {items.map((item) => (
+            <SwipeableRecentRow
+              key={item.id}
+              item={item}
+              now={now}
+              onOpen={onOpen}
+              onLogMeal={onLogMeal}
+              onDelete={onDelete}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+interface SwipeableRecentRowProps {
+  item: HistoryEntity
+  now: number
+  onOpen: (item: HistoryEntity) => void
+  onLogMeal: (item: HistoryEntity) => void
+  onDelete: (item: HistoryEntity) => void
+}
+
+function SwipeableRecentRow({ item, now, onOpen, onLogMeal, onDelete }: SwipeableRecentRowProps) {
+  const [offset, setOffset] = useState(0)
+  const dragRef = useRef<SwipeDrag | null>(null)
+  const suppressClickRef = useRef(false)
+  const name = ScanSessions.displayName(item)
+  const verdictTitle = ScanSessions.displayVerdictTitle(item.verdictTitle)
+  const open = offset < 0
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    dragRef.current = null
+    if (!drag.horizontal) return
+    const finalOffset = clampOffset(drag.startOffset + (drag.lastX - drag.startX))
+    setOffset(finalOffset < -56 ? -RECENT_REVEAL : 0)
+    if (Math.abs(drag.lastX - drag.startX) > 6) {
+      suppressClickRef.current = true
+      window.setTimeout(() => {
+        suppressClickRef.current = false
+      }, 0)
+    }
+  }
+
+  const handleOpen = () => {
+    if (suppressClickRef.current) return
+    if (open) {
+      setOffset(0)
+      return
+    }
+    onOpen(item)
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      handleOpen()
+    }
+  }
+
+  return (
+    <div className="home-recent-swipe">
+      <div className="home-recent-swipe__actions" aria-hidden={!open}>
+        <button
+          type="button"
+          className="home-recent-action home-recent-action--meal"
+          tabIndex={open ? 0 : -1}
+          aria-label={`记一餐：${name}`}
+          onClick={() => {
+            setOffset(0)
+            onLogMeal(item)
+          }}
+        >
+          <AppIcon name="utensils" size={18} />
+          <span>记一餐</span>
+        </button>
+        <button
+          type="button"
+          className="home-recent-action home-recent-action--delete"
+          tabIndex={open ? 0 : -1}
+          aria-label={`删除：${name}`}
+          onClick={() => {
+            setOffset(0)
+            onDelete(item)
+          }}
+        >
+          <AppIcon name="trash" size={18} />
+          <span>删除</span>
+        </button>
+      </div>
+      <div
+        className="home-recent-row"
+        role="button"
+        tabIndex={0}
+        aria-label={`查看记录：${name}`}
+        style={{ transform: `translateX(${offset}px)` }}
+        onPointerDown={(event) => {
+          if (event.pointerType === 'mouse' && event.button !== 0) return
+          dragRef.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            startOffset: offset,
+            lastX: event.clientX,
+            horizontal: null,
+          }
+        }}
+        onPointerMove={(event) => {
+          const drag = dragRef.current
+          if (!drag || drag.pointerId !== event.pointerId) return
+          drag.lastX = event.clientX
+          const dx = event.clientX - drag.startX
+          const dy = event.clientY - drag.startY
+          if (drag.horizontal === null) {
+            if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+            drag.horizontal = Math.abs(dx) > Math.abs(dy)
+            if (drag.horizontal) {
+              try {
+                event.currentTarget.setPointerCapture(event.pointerId)
+              } catch {
+                // 某些浏览器在合成事件里不提供活动指针，拖动仍由后续 move 事件继续。
+              }
+            }
+          }
+          if (!drag.horizontal) return
+          setOffset(clampOffset(drag.startOffset + dx))
+        }}
+        onPointerUp={endDrag}
+        onPointerCancel={(event) => {
+          dragRef.current = null
+          setOffset(0)
+          void event
+        }}
+        onClick={handleOpen}
+        onKeyDown={handleKeyDown}
+      >
+        <PhotoThumb path={item.imagePath} className="home-recent-thumb" />
+        <div className="home-recent-body">
+          <div className="home-recent-title-row">
+            <span className="home-recent-title">{name}</span>
+            <span className="home-recent-time">{formatHistoryTime(item.createdAt, now)}</span>
+          </div>
+          {verdictTitle.trim() !== '' && (
+            <div className="home-recent-badge">
+              <StatusBadge text={verdictTitle} tone={severityTone(item.verdictLevel)} />
+            </div>
+          )}
+        </div>
+        <span className="home-recent-chevron" aria-hidden="true">
+          <AppIcon name="chevron-right" size={18} />
+        </span>
+      </div>
+    </div>
+  )
+}

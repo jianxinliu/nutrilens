@@ -318,6 +318,14 @@ export function isSearching(query: string, filter: HistoryFilterKey): boolean {
   return query.trim().length > 0 || filter !== 'ALL'
 }
 
+/** 「从识别记录加入」的可选项：示例记录不算真实吃过，只取最近 limit 条。 */
+export function mealRecordPickableScans(
+  history: readonly HistoryEntity[],
+  limit = 8,
+): HistoryEntity[] {
+  return history.filter((item) => !item.isSample).slice(0, limit)
+}
+
 /** 记录时间：24 小时内只显示时分，更早的带日期。 */
 export function formatHistoryTime(ts: number, now: number): string {
   const date = new Date(ts)

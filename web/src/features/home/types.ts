@@ -22,7 +22,6 @@ export interface HomeApp extends AppStore {
   mealRecognizing: boolean
   mealTextError: string | null
   scanNeedsAiSetup?: boolean
-  aiSettings?: { apiKey?: string; canRecognize?: boolean } | null
   imageUrl(path: string): Promise<string | null>
   navigate(screen: Screen): void
   back(): void

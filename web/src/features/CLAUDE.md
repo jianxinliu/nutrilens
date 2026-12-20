@@ -8,4 +8,5 @@ members:
   scan/: 识别包装与拍餐入口页（L2：scan/CLAUDE.md）
   results/: 营养、配料与商品结果页（L2：results/CLAUDE.md）
   consult/: 咨询与 AI 解读页（AiAdvisorScreenView：消息流、提问卡、输入栏、会话抽屉）（L2：consult/CLAUDE.md）
+  meal/: 饮食日页、确认页、周报、流派页与单餐详情（L2：meal/CLAUDE.md）
 protocol: 变更时更新此头部，然后检查 ../CLAUDE.md

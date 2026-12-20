@@ -15,6 +15,7 @@ import type { SettingsStore } from '../data/SettingsStore'
 import type { StoredReview } from '../data/MealReviewStore'
 
 export type { StoredReview }
+export type { MemoryAlert } from './Navigation'
 
 /** 模型下拉列表状态（对应 Android `ModelListState`）。 */
 export interface ModelListState {

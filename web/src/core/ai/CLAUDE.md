@@ -41,6 +41,8 @@ members:
   ConsultChatCodec.test.ts: 会话消息编解码 4 个用例
   ConsultDigest.test.ts: 咨询摘要 4 个用例
   SessionCostGuard.test.ts: 会话成本软上限 4 个用例
+  AgentTools.ts: 本地工具提供者（AiLocalToolProvider）：15 个工具定义、用途白名单 namesFor/specsFor/handles、JSON 参数解析与精简文本结果（对应 Android ai/AgentTools.kt）
+  AgentTools.test.ts: 工具定义与白名单、空库回退、扫描/餐食查询、记忆与标准写入确认流 11 个用例
   AiClient.ts: OpenAI 兼容 AI 客户端：SSE 流式对话、工具循环、看图识别、模型列表、测试连接与用量上报（对应 AiClient.kt；fetch 经 setAiClientFetch 可注入）
   AiClientPayload.ts: AiClient 的请求体/消息序列化、SSE 累积解析与工具参数摘要纯逻辑（对应 AiClient.kt 内部辅助）
   AiClient.test.ts: 请求体/SSE/工具循环/ask 暂停/错误取消/模型与识别的 41 个用例

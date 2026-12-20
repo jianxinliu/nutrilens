@@ -14,6 +14,10 @@ members:
   AiChatState.ts: AI 咨询页瞬时状态与 hasAnswer 判定（对应 AiChatState.kt）
   BaseUrlPolicy.ts: 服务地址规范化与 http/https/内网校验（对应 BaseUrlPolicy.kt）
   ChatContext.ts: 咨询历史压缩摘要、关键词提权与卡片/文本清理（对应 ChatContext.kt）
+  ConsultStarterAi.ts: 咨询页空态开场问题提示词与解析（对应 ConsultStarterAi.kt）
+  ConsultTitles.ts: 咨询历史短标题提示词与解析（对应 ConsultTitles.kt）
+  DietSchoolSample.ts: 一日食谱样例提示词与用户文本（对应 DietSchoolSample.kt）
+  GlycemicLookup.ts: 食物升糖指数 AI 补查提示词与解析（对应 GlycemicLookup.kt）
   HealthAdvisorPrompt.ts: 营养标签解读系统提示词与上下文构造（对应 HealthAdvisorPrompt.kt）
   IngredientAdvisorPrompt.ts: 配料表解读系统提示词与上下文构造（对应 IngredientAdvisorPrompt.kt）
   LabelVision.ts: 标签看图识别提示词、JSON 解析与产品名清洗（对应 LabelVision.kt）
@@ -22,8 +26,26 @@ members:
   OpenFoodFacts.ts: OFF 条码查询 JSON 转换与异步 lookup（对应 OpenFoodFacts.kt）
   ProductInfo.ts: 包装产品信息模型与空白判定（对应 ProductInfo.kt）
   ProductRecord.ts: 标签识别记录 history.rawText 的编码/解码（对应 ProductRecord.kt）
+  ProductReview.ts: 「这款值不值得买」综合解读提示词与用户文本（对应 ProductReview.kt）
   SessionStatus.ts: 本会话工具/资料动作状态栏（对应 SessionStatus.kt）
+  StandardLookup.ts: 食品标准 AI 补查提示词与 JSON 解析（对应 StandardLookup.kt）
   StreamGuard.ts: 流式回答截断判定（对应 StreamGuard.kt）
   ToolPolicy.ts: 工具准入/运行类别与循环上限（对应 ToolPolicy.kt）
   UrlPolicy.ts: http(s) URL 合法性、主机名与内网地址判定（对应 UrlPolicy.kt）
+  LabelVisionTest.test.ts: 产品名清洗 4 个用例
+  MealReviewTest.test.ts: 当日饮食小结 11 个用例
+  MealVisionTest.test.ts: 餐食识别解析与标签 17 个用例
+  OpenFoodFactsTest.test.ts: 条码数据解析 4 个用例
+  ProductRecordTest.test.ts: 标签记录编解码 5 个用例
+  ProductReviewTest.test.ts: 综合解读提示词 2 个用例
+  StandardLookupTest.test.ts: 标准补查解析 4 个用例
+  GlycemicLookupTest.test.ts: GI 补查解析 4 个用例
+  ConsultTitlesTest.test.ts: 咨询标题解析 4 个用例
+  ConsultStarterAiTest.test.ts: 开场问题解析 4 个用例
+  StreamTruncatedTest.test.ts: 流式截断判定 4 个用例
+  ChatContextTest.test.ts: 上下文压缩与摘要 8 个用例
+  ToolPolicyTest.test.ts: 工具准入与运行类别 8 个用例
+  SessionStatusTest.test.ts: 会话状态栏 4 个用例
+  UrlPolicyTest.test.ts: URL 合法性 7 个用例
+  BaseUrlPolicyTest.test.ts: 服务地址校验 5 个用例
 protocol: 变更时更新此头部，然后检查 ../../../CLAUDE.md

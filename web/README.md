@@ -34,4 +34,12 @@ pnpm preview        # 预览构建产物
 
 ## 状态
 
-引擎、数据层、AI 提示词/协议与 UI 基础组件已移植。逻辑助手、AiClient、AppModel 与各页面正在收尾，外壳接入后本 README 会更新验收状态。
+- Android 1.3.42 的引擎、数据层、AI 协议与提示词、应用逻辑、AppModel 与全部页面已移植为 TypeScript + React；`AppModel` 由 `AppShell` 接入，24 个页面按 `ui.screen` 渲染。
+- 自动验证：`pnpm typecheck` 通过、`pnpm test` 964 个用例通过、`pnpm build` 生成含 Service Worker 的 `dist/`。
+- 已做验证：桌面 Chrome 打开首页可见示例记录与速查入口；iPhone 14 视口模拟（390×844）。整站逐页点击巡检、真机主屏安装、离线缓存、图片识别/相机、备份 zip 与真实 AI 联网尚待人工验收。
+
+## 已知限制
+
+- AI Key 只存当前浏览器 localStorage（无后端）；换设备或清理站点数据后需重新填写/恢复备份。
+- 备份为 Android 兼容 zip，经浏览器下载与文件选择导入；iOS 主屏 PWA 的存储可能被系统清理，重要数据请定期导出。
+- 相机入口使用系统文件选择器（`capture="environment"`），不调用原生相机取景；桌面体验与手机不同。

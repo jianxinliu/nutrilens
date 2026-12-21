@@ -133,10 +133,7 @@ export function AiSettingsScreenView() {
           <AppIcon name="info" size={18} />
           <p className="st-status-card__title">{capabilityLabel(draft)}</p>
         </div>
-        <p className="st-status-card__hint">
-          {aiSetupHint(isAiConfigured(draft))}
-          Web 版不内置 API Key，Key 只保存在这台设备的浏览器里。
-        </p>
+        <p className="st-status-card__hint">{aiSetupHint(isAiConfigured(draft))}</p>
       </AppCard>
 
       <AppCard className="st-form-card">
@@ -153,9 +150,6 @@ export function AiSettingsScreenView() {
               </option>
             ))}
           </select>
-          <span className="st-field__hint">
-            选「关闭」会停用 AI 解读与看图识别，本地记录不受影响。
-          </span>
         </label>
 
         <label className="st-field">
@@ -171,9 +165,6 @@ export function AiSettingsScreenView() {
             placeholder={preset?.baseUrl || 'https://api.example.com/v1'}
             onChange={(event) => patchForm({ baseUrl: event.target.value })}
           />
-          <span className="st-field__hint">
-            预设服务商已自动带入官方地址；使用代理或自建服务时可改成对应地址。
-          </span>
         </label>
 
         <div className="st-field">
@@ -203,9 +194,7 @@ export function AiSettingsScreenView() {
               {showKey ? '隐藏' : '显示'}
             </button>
           </div>
-          <span className="st-field__hint">
-            Key 仅保存在当前浏览器，只在调用你配置的 Base URL 时发送。
-          </span>
+          <span className="st-field__hint">只保存在当前浏览器。</span>
         </div>
 
         <div className="st-field">
@@ -227,11 +216,6 @@ export function AiSettingsScreenView() {
           {modelsError && (
             <span className="st-field__error" role="alert">
               {modelsError}
-            </span>
-          )}
-          {!modelsLoading && !modelsError && hasProvider && models.length === 0 && (
-            <span className="st-field__hint">
-              点「刷新模型列表」按当前地址获取模型；也可以直接填写模型名称。
             </span>
           )}
           {models.length > 0 && (
@@ -262,7 +246,6 @@ export function AiSettingsScreenView() {
       <AppCard className="st-choice-card">
         <div className="st-choice-block">
           <span className="st-choice-title">思考深度</span>
-          <span className="st-choice-subtitle">越深越准确，也越慢；简单问题建议保持「低」</span>
           <SegmentedControl
             options={AI_THINKING_OPTIONS.map((option) => option.label)}
             selectedIndex={thinkingIndex}
@@ -276,7 +259,6 @@ export function AiSettingsScreenView() {
 
         <div className="st-choice-block">
           <span className="st-choice-title">显示思考过程</span>
-          <span className="st-choice-subtitle">关闭时思考照常进行，只是回答里不展示</span>
           <SegmentedControl
             options={AI_SHOW_THINKING_OPTIONS.map((option) => option.label)}
             selectedIndex={form.showThinking ? 1 : 0}
@@ -287,7 +269,6 @@ export function AiSettingsScreenView() {
 
         <div className="st-choice-block">
           <span className="st-choice-title">回答风格</span>
-          <span className="st-choice-subtitle">决定 AI 回答的语气与详略</span>
           <SegmentedControl
             options={AI_STYLE_OPTIONS.map((option) => option.label)}
             selectedIndex={styleIndex}
@@ -301,7 +282,6 @@ export function AiSettingsScreenView() {
 
         <div className="st-choice-block">
           <span className="st-choice-title">回答语言</span>
-          <span className="st-choice-subtitle">问答与追问卡片使用同一语言</span>
           <SegmentedControl
             options={AI_LANGUAGE_OPTIONS.map((option) => option.label)}
             selectedIndex={languageIndex}
@@ -319,8 +299,8 @@ export function AiSettingsScreenView() {
           title="联网搜索"
           subtitle={
             webSearchSupported
-              ? '解读时可按需查询标准与权威资料，并在回答里附链接'
-              : '当前服务商未开放联网检索，开启后也不会发起搜索'
+              ? '可按需联网核对资料'
+              : '当前服务商未开放联网检索'
           }
           icon={<AppIcon name="search" size={20} />}
           iconContainer="var(--info-soft)"
@@ -341,8 +321,8 @@ export function AiSettingsScreenView() {
           title="AI 看图识别"
           subtitle={
             visionSupported
-              ? '拍照后由所选模型直接读标签并估算'
-              : '当前模型不支持看图，但会尝试按能力判断；也可换支持看图的模型'
+              ? '由模型直接读标签并估算'
+              : '当前模型不支持看图'
           }
           icon={<AppIcon name="camera" size={20} />}
           iconContainer="var(--brand-soft)"
@@ -362,9 +342,7 @@ export function AiSettingsScreenView() {
         />
       </AppCard>
       {hasProvider && !canRecognize(draft) && (
-        <p className="st-foot-hint">
-          当前组合下 AI 看图识别不会生效；仍可手动输入文字或换用支持看图的模型。
-        </p>
+        <p className="st-foot-hint">当前组合下 AI 看图识别不会生效。</p>
       )}
 
       <AppCard contentPadding="0" className="st-advanced-card">
@@ -372,7 +350,6 @@ export function AiSettingsScreenView() {
           <summary className="st-advanced__summary">
             <span className="st-advanced__summary-text">
               <span className="st-advanced__summary-title">高级参数</span>
-              <span className="st-advanced__summary-subtitle">自定义指令、温度与最大输出</span>
             </span>
             <span className="st-advanced__chevron" aria-hidden="true">
               <AppIcon name="chevron-down" size={20} />
@@ -389,7 +366,6 @@ export function AiSettingsScreenView() {
                 placeholder="例如：回答尽量简短，先给结论，再给可执行的饮食建议"
                 onChange={(event) => patchForm({ customPrompt: event.target.value })}
               />
-              <span className="st-field__hint">会追加到系统提示词里，留空则使用默认指令。</span>
             </label>
             <div className="st-field-grid">
               <label className="st-field">
@@ -403,7 +379,6 @@ export function AiSettingsScreenView() {
                   placeholder="0.2"
                   onChange={(event) => patchForm({ temperatureText: event.target.value })}
                 />
-                <span className="st-field__hint">越低越稳定，越高越发散</span>
               </label>
               <label className="st-field">
                 <span className="st-field__label">最大输出 Tokens</span>
@@ -416,7 +391,6 @@ export function AiSettingsScreenView() {
                   placeholder="8000"
                   onChange={(event) => patchForm({ maxTokensText: event.target.value })}
                 />
-                <span className="st-field__hint">单次回答的输出上限</span>
               </label>
             </div>
           </div>
@@ -455,11 +429,7 @@ export function AiSettingsScreenView() {
           />
         </div>
         <p className="st-foot-hint">
-          {saved
-            ? '已保存，新的对话与识别会使用这套配置。'
-            : dirty
-              ? '有未保存的修改。'
-              : '测试使用当前填写的内容；修改后需点「保存」才会生效。'}
+          {saved ? '已保存。' : dirty ? '有未保存的修改。' : ''}
         </p>
       </div>
     </SettingsPage>

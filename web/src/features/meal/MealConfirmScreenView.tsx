@@ -153,7 +153,6 @@ function MealEstimateSummary({ foods }: { foods: readonly MealFoodEntry[] }) {
           </div>
         </div>
       )}
-      <p className="meal-estimate__note">估算值仅供参考；不改份量也可以直接保存。</p>
     </AppCard>
   )
 }
@@ -548,7 +547,7 @@ function JournalCard({
       >
         <span className="meal-journal-card__heading">
           <span className="meal-card-title">用餐情境与体感（选填）</span>
-          <span className="meal-card-sub">{summary === '' ? '记一下外卖/自制或饱腹感，帮 AI 发现你的规律' : summary}</span>
+          {summary !== '' && <span className="meal-card-sub">{summary}</span>}
         </span>
         <AppIcon name="chevron-down" size={18} className={open ? 'meal-chevron is-open' : 'meal-chevron'} />
       </button>
@@ -709,7 +708,6 @@ function MealTimeRow({
           />
         </label>
       </div>
-      <p className="meal-datetime__hint">时间按手机所在时区记录；记得更准，规律进餐和当日点评会更贴近你。</p>
     </div>
   )
 }
@@ -744,13 +742,12 @@ export function MealConfirmScreenView() {
   if (draft === null) {
     return (
       <div className="meal-page meal-page--sub meal-confirm">
-        <AppTopBar title="核对这一餐" subtitle="确认食物与份量" onBack={goBack} />
+        <AppTopBar title="核对这一餐" onBack={goBack} />
         <div className="meal-confirm__scroll">
           <AppCard className="meal-confirm__empty">
             <EmptyState
               icon={<AppIcon name="utensils" size={28} />}
               title="没有待确认的餐食"
-              subtitle="可能是这次的记录已经保存，或者已经取消了。回到饮食页可以看看今天的记录。"
               action={<SecondaryButton text="返回上一页" onClick={goBack} />}
             />
           </AppCard>
@@ -788,7 +785,7 @@ export function MealConfirmScreenView() {
 
   return (
     <div className="meal-page meal-page--sub meal-confirm">
-      <AppTopBar title={isEditing ? '编辑这一餐' : '核对这一餐'} subtitle="确认食物、份量与时间" onBack={goBack} />
+      <AppTopBar title={isEditing ? '编辑这一餐' : '核对这一餐'} onBack={goBack} />
 
       <div className="meal-confirm__scroll">
         {draft.imagePath !== null && draft.imagePath.trim() !== '' && (
@@ -879,9 +876,9 @@ export function MealConfirmScreenView() {
           onNote={(value) => app.setMealJournalNote(value)}
         />
 
-        <p className="meal-confirm__save-hint">
-          {hasNamedFood ? '保存后可在时间线里查看、改份量或补记体感。' : '至少写一个食物名，才能保存这一餐。'}
-        </p>
+        {!hasNamedFood && (
+          <p className="meal-confirm__save-hint">至少写一个食物名，才能保存这一餐。</p>
+        )}
         {localError !== null && (
           <p className="meal-confirm__error" role="alert">
             <AppIcon name="warning" size={14} />

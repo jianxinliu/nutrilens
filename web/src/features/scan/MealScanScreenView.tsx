@@ -98,7 +98,6 @@ export function MealScanScreenView() {
     <div className="nl-scan nl-scan--meal" aria-busy={busy}>
       <AppTopBar
         title="拍餐记录"
-        subtitle="拍下这一餐，或直接描述吃了什么"
         onBack={() => {
           app.back()
         }}
@@ -116,9 +115,7 @@ export function MealScanScreenView() {
               />
               <div>
                 <h2 className="nl-scan__setup-title">拍餐识别需要 AI 看图</h2>
-                <p className="nl-scan__setup-text">
-                  先在 AI 设置里配置一个支持看图的模型，再回来拍照记餐。文字记餐可以在饮食页直接使用。
-                </p>
+                <p className="nl-scan__setup-text">配置支持看图的模型后才能拍照记餐。</p>
               </div>
             </div>
             <SecondaryButton
@@ -132,9 +129,6 @@ export function MealScanScreenView() {
         <AppCard className="nl-scan__capture">
           <div className="nl-scan__section-head">
             <h2 className="nl-scan__title">拍下这一餐</h2>
-            <p className="nl-scan__hint">
-              拍清餐盘里的食物或饮品；也可以从相册选多张，或直接用文字描述这一餐。
-            </p>
           </div>
 
           <input
@@ -175,15 +169,13 @@ export function MealScanScreenView() {
               icon={<AppIcon name="image" size={20} />}
             />
           </div>
-          <p className="nl-scan__meta">
-            网页端没有原生相机：拍照会打开系统相机或文件选择，一次最多识别 {MAX_MEAL_IMAGES} 张。
-          </p>
+          <p className="nl-scan__meta">一次最多识别 {MAX_MEAL_IMAGES} 张。</p>
 
           <ImageDraftGrid
             images={draft.images}
             onRemove={draft.remove}
             onPreview={setPreviewIndex}
-            caption={`已选 ${draft.images.length} 张 · 点图片可预览，点右上角移除`}
+            caption={`已选 ${draft.images.length} 张`}
           />
 
           <label className="nl-scan__field">
@@ -225,9 +217,6 @@ export function MealScanScreenView() {
         <AppCard className="nl-scan__examples">
           <div className="nl-scan__section-head">
             <h2 className="nl-scan__title">描述示例</h2>
-            <p className="nl-scan__hint">
-              文字记餐时，写清「主食 + 菜 + 饮品」和大致份量，估算会更准。点示例可填入输入框。
-            </p>
           </div>
           <ul className="nl-scan__example-list">
             {MEAL_TEXT_EXAMPLES.map((example) => (
@@ -266,9 +255,7 @@ export function MealScanScreenView() {
       >
         <div className="nl-scan-dialog__body">
           <h2 className="nl-scan-dialog__title">只用文字记录这一餐</h2>
-          <p className="nl-scan-dialog__hint">
-            不拍照，直接描述你吃了什么，例如「一碗米饭、一份番茄炒蛋、一杯牛奶」。
-          </p>
+          <p className="nl-scan-dialog__hint">例如「一碗米饭、一份番茄炒蛋、一杯牛奶」。</p>
           <textarea
             className="nl-scan__textarea nl-scan-dialog__textarea"
             value={manualText}

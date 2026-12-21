@@ -154,7 +154,7 @@ export function ProductResultScreenView() {
     <div className="nl-result">
       <AppTopBar
         title={title ? title.slice(0, 24) : '识别结果'}
-        subtitle={sourceLabel || '营养标签分析'}
+        subtitle={sourceLabel || undefined}
         onBack={() => {
           app.back()
         }}
@@ -296,7 +296,7 @@ export function ProductResultScreenView() {
               <p className="nl-fact-line">
                 {label2027.missing.length === 0
                   ? '能量、蛋白质、脂肪、饱和脂肪、碳水、糖、钠都标了。'
-                  : `标签上没标：${label2027.missing.join('、')}。很多包装目前只标能量和四大项，看不到不代表不合格。`}
+                  : `标签上没标：${label2027.missing.join('、')}。`}
               </p>
               {label2027.sugarPer100 != null && label2027.sugarLevel && (
                 <p className="nl-fact-line nl-fact-line--strong">
@@ -309,7 +309,7 @@ export function ProductResultScreenView() {
                   {label2027.saturatedFatLevel}
                 </p>
               )}
-              <p className="nl-muted">以上只是标签数值的分档参考，不是「合格/不合格」判断。</p>
+              <p className="nl-muted">仅为分档参考，不是合格判断。</p>
             </div>
           </AppCard>
         )}
@@ -340,10 +340,7 @@ export function ProductResultScreenView() {
 
         {buyGuide && (
           <AppCard border={false} elevated={false} className="nl-section-card">
-            <SectionHeader
-              title={`${buyGuide.title}怎么选`}
-              subtitle="目的 · 健康 · 效果 · 经济"
-            />
+            <SectionHeader title={`${buyGuide.title}怎么选`} />
             <div className="nl-guide-lines">
               {buyGuide.purpose && (
                 <p className="nl-guide-line">

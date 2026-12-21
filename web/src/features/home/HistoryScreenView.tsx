@@ -120,7 +120,7 @@ export function HistoryScreenView() {
           <EmptyState
             icon={<AppIcon name="book" size={28} />}
             title="还没有记录"
-            subtitle="扫描一个食品标签后，结果会保存到这里，方便随时回看。"
+            subtitle="扫描标签后会保存在这里"
           />
           <PrimaryButton
             text="去拍照识别"

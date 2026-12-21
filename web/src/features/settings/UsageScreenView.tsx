@@ -95,7 +95,6 @@ export function UsageScreenView() {
   return (
     <SettingsPage
       title="AI 费用与用量"
-      subtitle="只统计本机发起的 AI 调用"
       onBack={() => goBack(app)}
       actions={actions}
     >
@@ -175,7 +174,7 @@ export function UsageScreenView() {
         <AppCard>
           <p className="st-empty-note">
             {app.aiUsage.length === 0
-              ? '还没有 AI 调用记录。用 AI 识别标签或生成解读后，这里会记录每次的 token 和费用。'
+              ? '还没有 AI 调用记录。'
               : '这个时间段没有记录。'}
           </p>
         </AppCard>

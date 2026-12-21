@@ -295,7 +295,7 @@ export function MealWeekScreenView() {
 
   return (
     <div className="meal-page meal-page--sub meal-week">
-      <AppTopBar title="近 7 天周报" subtitle="趋势、规律与每天记录" onBack={() => app.back()} />
+      <AppTopBar title="近 7 天周报" onBack={() => app.back()} />
 
       <div className="meal-week__scroll">
         <AppCard className="meal-week-overview">
@@ -364,14 +364,13 @@ export function MealWeekScreenView() {
             <EmptyState
               icon={<AppIcon name="edit" size={26} />}
               title="还没有可看的记录"
-              subtitle="从首页记几餐后，这里会按天汇总趋势与规律。"
+              subtitle="记录几餐后，这里会按天汇总。"
             />
           </AppCard>
         ) : (
           <>
             <div className="meal-week__section">
               <h2 className="meal-week__section-title">每天明细</h2>
-              <p className="meal-week__section-sub">点一天展开结构评估与餐食照片</p>
             </div>
             <StatusLegend />
             <div className="meal-week__days">

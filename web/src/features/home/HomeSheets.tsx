@@ -216,7 +216,6 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
             <SheetRow
               icon={<AppIcon name="camera" size={18} />}
               title="拍照识别食品包装"
-              subtitle="一次读取营养表与配料"
               tint="var(--brand)"
               container="var(--brand-soft)"
               onClick={() => runThenClose(() => app.openScan())}
@@ -224,7 +223,6 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
             <SheetRow
               icon={<AppIcon name="water" size={18} />}
               title={`快捷喝一杯水 (+${app.waterCupMl} ml)`}
-              subtitle="乐观更新，4.5 秒内可撤销"
               tint="var(--info)"
               container="var(--info-soft)"
               onClick={() => runThenClose(() => app.addWaterCup())}
@@ -232,7 +230,6 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
             <SheetRow
               icon={<AppIcon name="chat" size={18} />}
               title="进入 AI 营养顾问"
-              subtitle="结合今日饮食与记忆提问"
               tint="var(--accent)"
               container="var(--accent-soft)"
               onClick={() => runThenClose(() => app.openConsult())}
@@ -277,13 +274,10 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
         </section>
       ) : (
         <section className="home-sheet-section home-sheet-empty" aria-label="未匹配提示">
-          <p className="home-sheet-empty__text">
-            本地百科暂未匹配「{q}」，可前往对应百科或问 AI 顾问核查。
-          </p>
+          <p className="home-sheet-empty__text">本地百科未匹配「{q}」。</p>
           <SheetRow
             icon={<AppIcon name="chat" size={18} />}
             title={`去问 AI 顾问「${q}」`}
-            subtitle="联网查阅权威资料"
             tint="var(--brand)"
             container="var(--brand-soft)"
             onClick={() => runThenClose(() => app.openConsult())}

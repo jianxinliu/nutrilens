@@ -1043,12 +1043,6 @@
   line-height: var(--lh-body-md);
 }
 
-.st-advanced__summary-subtitle {
-  color: var(--text-muted);
-  font-size: var(--fs-label-sm);
-  line-height: var(--lh-label-sm);
-}
-
 .st-advanced__chevron {
   display: inline-flex;
   flex: none;

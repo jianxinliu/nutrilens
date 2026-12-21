@@ -93,7 +93,6 @@ export function ScanScreenView() {
     <div className="nl-scan" aria-busy={busy}>
       <AppTopBar
         title="识别包装"
-        subtitle="营养成分表 · 配料表 · 产品信息"
         onBack={() => {
           app.back()
         }}
@@ -112,7 +111,7 @@ export function ScanScreenView() {
               <div>
                 <h2 className="nl-scan__setup-title">拍照识别需要 AI 看图</h2>
                 <p className="nl-scan__setup-text">
-                  先在 AI 设置里配置一个支持看图的模型，再回来识别包装。也可以直接输入标签文字，本地就能分析。
+                  配置支持看图的模型后才能识别包装。
                 </p>
               </div>
             </div>
@@ -127,9 +126,6 @@ export function ScanScreenView() {
         <AppCard className="nl-scan__capture">
           <div className="nl-scan__section-head">
             <h2 className="nl-scan__title">拍下营养成分表或配料表</h2>
-            <p className="nl-scan__hint">
-              一次识别会同时读取营养表、配料与产品信息；支持多角度连续添加，字小的地方可以靠近拍。
-            </p>
           </div>
 
           <input
@@ -170,15 +166,13 @@ export function ScanScreenView() {
               icon={<AppIcon name="image" size={20} />}
             />
           </div>
-          <p className="nl-scan__meta">
-            网页端没有原生相机：拍照会打开系统相机或文件选择，一次最多识别 {MAX_LABEL_IMAGES} 张。
-          </p>
+          <p className="nl-scan__meta">一次最多识别 {MAX_LABEL_IMAGES} 张。</p>
 
           <ImageDraftGrid
             images={draft.images}
             onRemove={draft.remove}
             onPreview={setPreviewIndex}
-            caption={`已选 ${draft.images.length} 张 · 点图片可预览，点右上角移除`}
+            caption={`已选 ${draft.images.length} 张`}
           />
 
           {draft.images.length > 0 && (
@@ -195,9 +189,6 @@ export function ScanScreenView() {
                 enabled={canSubmit}
                 ariaLabel="精细识别（把图片分成重叠局部再读一遍）"
               />
-              <p className="nl-scan__note">
-                小字看不清时可试「精细识别」：会把图片裁成有重叠的局部再读一遍，耗时更长。
-              </p>
               <button
                 type="button"
                 className="nl-scan__link"
@@ -216,11 +207,6 @@ export function ScanScreenView() {
         <AppCard className="nl-scan__samples">
           <div className="nl-scan__section-head">
             <h2 className="nl-scan__title">手边没有包装？</h2>
-            <p className="nl-scan__hint">
-              {needsSetup
-                ? '未配置 AI 时，可以直接用示例文字走本地解析，看看结果页长什么样。'
-                : '用示例图片走一遍完整识别流程。'}
-            </p>
           </div>
           <ul className="nl-scan__sample-list">
             {LABEL_SAMPLES.map((sample) => (

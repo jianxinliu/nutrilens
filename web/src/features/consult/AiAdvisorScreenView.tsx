@@ -170,7 +170,6 @@ export function AiAdvisorScreenView() {
       ) : (
         <AppTopBar
           title={title}
-          subtitle={configured ? 'AI 生成，仅供参考' : undefined}
           onBack={() => {
             void app.back()
           }}
@@ -180,10 +179,9 @@ export function AiAdvisorScreenView() {
       {!configured ? (
         <div className="consult-unconfigured">
           <h2 className="consult-unconfigured__title">开始营养咨询</h2>
-          <p className="consult-unconfigured__lead">配置你选择的 AI 服务后，即可讨论营养、食品与日常饮食。</p>
+          <p className="consult-unconfigured__lead">配置 AI 服务后即可开始对话。</p>
           <AppCard containerColor="var(--surface)" className="consult-unconfigured__card">
             <h3 className="consult-unconfigured__card-title">连接 AI 服务</h3>
-            <p className="consult-unconfigured__card-body">在设置中选择服务商并完成模型配置，即可开始对话。</p>
             <PrimaryButton
               text="去配置 AI"
               onClick={() => {
@@ -200,7 +198,7 @@ export function AiAdvisorScreenView() {
               <BrandLeafLensIcon selected size={26} />
             </div>
             <h2 className="consult-empty__title">随时聊聊怎么吃</h2>
-            <p className="consult-empty__sub">结合今日饮食、扫描记录与本机记忆给你建议</p>
+            <p className="consult-empty__sub">结合你的记录与记忆</p>
             {isConsult && app.showProfileIntro && (
               <div className="consult-empty__profile">
                 <ProfileIntroCard

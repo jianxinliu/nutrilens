@@ -90,7 +90,7 @@ export function ProfileIntroCard({
     >
       <h3 className="nl-profile__title">先认识一下你？</h3>
       <p className="nl-profile__desc">
-        告诉我几件小事，之后给建议就不用再问年龄、忌口这些啦。都可以跳过，答案只存在这台手机上。
+        了解一下你的情况，之后不再重复问；都可跳过，仅存本机。
       </p>
       <button
         type="button"

@@ -35,9 +35,9 @@ export function AppearanceScreenView() {
   const fontIndex = FONT_SIZES.findIndex((item) => item.key === resolvedFont)
 
   return (
-    <SettingsPage title="外观" subtitle="风格、主题与字体" onBack={() => goBack(app)}>
+    <SettingsPage title="外观" onBack={() => goBack(app)}>
       <section className="st-group">
-        <SectionHeader title="界面风格" subtitle="可与浅色 / 深色模式自由搭配" />
+        <SectionHeader title="界面风格" />
         <div className="st-style-list" role="group" aria-label="界面风格">
           {VISUAL_STYLES.map((style) => {
             const selected = style.key === selectedStyle
@@ -74,11 +74,7 @@ export function AppearanceScreenView() {
         <AppCard contentPadding="0" className="st-list-card">
           <SettingRow
             title="桌面图标跟随风格"
-            subtitle={
-              app.syncLauncherIcon
-                ? '切换风格时同步更换桌面图标（桌面端支持时生效）'
-                : '固定使用默认温润便当图标'
-            }
+            subtitle={app.syncLauncherIcon ? '切换风格时同步更换图标' : '固定使用默认图标'}
             icon={<AppIcon name="image" size={20} />}
             iconContainer="var(--brand-soft)"
             iconTint="var(--brand)"
@@ -93,11 +89,6 @@ export function AppearanceScreenView() {
             }
           />
         </AppCard>
-        <EditorialNoteCard>
-          <p className="st-privacy-note">
-            Web 版通过浏览器访问或安装，桌面图标由浏览器管理，暂不支持随界面风格切换；这个偏好会保留并随备份导出，便于之后同步到支持的客户端。
-          </p>
-        </EditorialNoteCard>
       </section>
 
       <section className="st-group">

@@ -143,7 +143,6 @@ export function MealDayScreenView() {
               <AppCard className="meal-water-only">
                 <p className="meal-eyebrow">今天只记了饮水</p>
                 <p className="meal-water-only__value">已饮水 {waterTotal} ml</p>
-                <p className="meal-water-only__note">记一餐后，这里会给出膳食结构和下一餐建议。</p>
               </AppCard>
             </>
           )}
@@ -204,7 +203,7 @@ export function MealDayScreenView() {
             <EmptyState
               icon={<AppIcon name="utensils" size={28} />}
               title="今天还没有餐食记录"
-              subtitle="拍一张照片，或者用文字说说吃了什么。先记下第一餐，再来看今天的膳食结构。"
+              subtitle="先记下第一餐，再来看今天的膳食结构。"
               action={
                 <div className="meal-empty__actions">
                   <PrimaryButton
@@ -220,7 +219,6 @@ export function MealDayScreenView() {
                 </div>
               }
             />
-            <p className="meal-empty__hint">拍照记录会先让你确认份量与食物，再保存。</p>
           </AppCard>
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
         </>

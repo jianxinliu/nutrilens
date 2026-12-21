@@ -151,7 +151,7 @@ export function DietSchoolScreenView() {
 
   return (
     <div className="meal-page meal-page--sub meal-school">
-      <AppTopBar title="饮食模式" subtitle="选一个作为日常对照" onBack={() => app.back()} />
+      <AppTopBar title="饮食模式" onBack={() => app.back()} />
 
       <div className="meal-school__scroll">
         <SectionHeader title="选择模式" />
@@ -186,19 +186,14 @@ export function DietSchoolScreenView() {
           )}
         </AppCard>
         <p className="meal-school__current" role="status">
-          {focus.id === selectedId
-            ? `当前饮食页已按「${focus.title}」做对照提醒。`
-            : `正在查看「${focus.title}」的说明，在列表中点选即可切换。`}
+          {focus.id === selectedId ? `当前模式：${focus.title}` : `查看「${focus.title}」说明`}
         </p>
 
         {fit !== null && fit.gaps.length + fit.notes.length > 0 && (
           <SchoolFitCard fit={fit} />
         )}
 
-        <SectionHeader
-          title="按我常吃的生成一日样例"
-          subtitle="优先用你的常吃食物，并做本土化替换"
-        />
+        <SectionHeader title="按我常吃的生成一日样例" />
         <div className="meal-school__sample-actions">
           <PrimaryButton
             text={sampleLoading ? '生成中…' : '生成一日样例'}

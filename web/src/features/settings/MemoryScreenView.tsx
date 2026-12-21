@@ -72,8 +72,8 @@ export function MemoryScreenView() {
           title="记忆功能"
           subtitle={
             app.memoryEnabled
-              ? '已开启 · 会记住你的健康状况、饮食目标与忌口'
-              : '已关闭 · 不再新增记忆，已有记忆仍可查看和删除'
+              ? '已开启 · 会自动记住'
+              : '已关闭 · 已有记忆保留'
           }
           icon={<AppIcon name="leaf" size={20} />}
           iconContainer="var(--brand-soft)"
@@ -135,12 +135,10 @@ export function MemoryScreenView() {
 
       <EditorialNoteCard>
         <p className="st-note-title">隐私与整理</p>
-        <p className="st-note-body">
-          记忆只保存在本机，可随时修改或删除。识别或咨询时会作为参考发送给你配置的 AI 服务商。
-        </p>
+        <p className="st-note-body">只保存在本机；咨询时会作为参考发给 AI 服务商。</p>
         <p className="st-note-meta">
           {app.memoryTidySummary.trim() === ''
-            ? '开启后每天闲时自动整理：合并重复、归档长期未再提及的内容。'
+            ? '每天自动合并重复、归档未再提及的内容。'
             : `${app.memoryTidySummary}（合并重复、归档过期）`}
         </p>
       </EditorialNoteCard>
@@ -149,7 +147,7 @@ export function MemoryScreenView() {
         <EmptyState
           icon={<AppIcon name="leaf" size={32} />}
           title="还没有记忆"
-          subtitle="聊天时告诉我你的健康状况、饮食目标或忌口，我会记住"
+          subtitle="告诉顾问你的健康状况或目标，会自动记住"
         />
       ) : (
         <>

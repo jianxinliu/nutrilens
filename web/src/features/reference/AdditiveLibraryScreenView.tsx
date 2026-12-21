@@ -51,7 +51,6 @@ export function AdditiveLibraryScreenView() {
     <main className="ref-page">
       <AppTopBar
         title="添加剂百科"
-        subtitle="查常见配料与参考摄入量"
         onBack={() => {
           app.back()
         }}
@@ -74,7 +73,7 @@ export function AdditiveLibraryScreenView() {
       <EditorialNoteCard>
         <p className="ref-tip-title">阅读提示</p>
         <p className="ref-note__text">
-          食品添加剂不能抛开剂量谈毒性。「允许使用」不等于可以无限吃，重点看产品是否正规、配料表整体结构与你的饮食总量。
+          剂量决定风险，「允许使用」不等于可以无限吃。
         </p>
       </EditorialNoteCard>
 

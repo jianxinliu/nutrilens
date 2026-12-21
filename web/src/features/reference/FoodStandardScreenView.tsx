@@ -84,7 +84,6 @@ export function FoodStandardScreenView() {
     <main className="ref-page">
       <AppTopBar
         title="食品标准百科"
-        subtitle="看懂包装上的国标与行标"
         onBack={() => {
           app.back()
         }}
@@ -140,13 +139,13 @@ export function FoodStandardScreenView() {
               enabled={!app.standardLookupLoading}
               onClick={() => app.lookupMissingStandard(query.trim())}
             />
-            <p className="ref-hint">会调用你配置的 AI 服务商，可能产生费用。</p>
+            <p className="ref-hint">调用你配置的 AI 服务商，可能产生费用。</p>
           </div>
         </AppCard>
       )}
 
       {!app.standardLookupLoading && results.length === 0 && query.trim() === '' && (
-        <p className="ref-hint">没有匹配的标准。换个关键词，或点「全部」看看。</p>
+        <p className="ref-hint">没有匹配的标准。</p>
       )}
 
       {!lookupPendingEmpty &&

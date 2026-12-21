@@ -716,13 +716,6 @@
   font-weight: 700;
 }
 
-.home-recent-head__sub {
-  margin: 2px 0 0;
-  color: var(--text-faint);
-  font-size: var(--fs-label-sm);
-  line-height: var(--lh-label-sm);
-}
-
 .home-recent-list {
   display: flex;
   flex-direction: column;

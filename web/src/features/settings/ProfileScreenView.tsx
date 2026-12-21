@@ -150,7 +150,7 @@ export function ProfileScreenView() {
           <AppCard contentPadding="0" className="st-list-card">
             <SettingRow
               title="身体指标"
-              subtitle="体重、腰围、血压、血糖、尿酸，自己记自己看"
+              subtitle="体重、血压、血糖等"
               icon={<AppIcon name="heart" size={20} />}
               iconContainer="var(--accent-soft)"
               iconTint="var(--accent)"
@@ -200,7 +200,6 @@ export function ProfileScreenView() {
             <AppDivider />
             <SettingRow
               title="从备份恢复"
-              subtitle="选择之前导出的 zip，追加记录与记忆并恢复设置"
               icon={<AppIcon name="history" size={20} />}
               iconContainer="var(--info-soft)"
               iconTint="var(--info)"
@@ -217,9 +216,7 @@ export function ProfileScreenView() {
           />
           <EditorialNoteCard containerColor="var(--accent-soft)">
             <p className="st-backup-note__title">卸载或换机前请先导出备份</p>
-            <p className="st-backup-note__body">
-              卸载会清空本地记录、记忆和照片且无法恢复；清理浏览器站点数据也会清空，建议定期导出。
-            </p>
+            <p className="st-backup-note__body">卸载或清理浏览器站点数据会清空记录与照片。</p>
           </EditorialNoteCard>
         </section>
 

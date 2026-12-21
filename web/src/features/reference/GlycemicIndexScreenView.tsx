@@ -86,7 +86,6 @@ export function GlycemicIndexScreenView() {
     <main className="ref-page">
       <AppTopBar
         title="食物升糖指数"
-        subtitle="常见食物的 GI 参考值"
         onBack={() => {
           app.back()
         }}
@@ -148,7 +147,7 @@ export function GlycemicIndexScreenView() {
       {grouped && (
         <EditorialNoteCard>
           <p className="ref-note__text">
-            低 ≤55 · 中 55–70 · 高 &gt;70（70 属中）。同种食物因品种、做法不同会有差异，数值只作参考。
+            低 ≤55 · 中 55–70 · 高 &gt;70（70 属中）；数值仅供参考。
           </p>
         </EditorialNoteCard>
       )}
@@ -177,7 +176,7 @@ export function GlycemicIndexScreenView() {
               onClick={() => app.lookupMissingGlycemic(query.trim())}
             />
             <p className="ref-hint">
-              只采信公开权威来源，查到会写入本地并标「AI 补充」；会调用你配置的 AI 服务商，可能产生费用。
+              调用你配置的 AI 服务商，可能产生费用。
             </p>
           </div>
         </AppCard>

@@ -393,7 +393,7 @@ async function run() {
     await clickTab('我的', '数据与记忆')
     await openSubPage('我的记忆', '记忆功能', '数据与记忆')
     await openSubPage('身体指标', '记一次', '数据与记忆')
-    await openSubPage('AI 费用与用量', '只统计本机发起的 AI 调用', '数据与记忆')
+    await openSubPage('AI 费用与用量', '估算费用', '数据与记忆')
     await openSubPage('外观', '界面风格', '数据与记忆')
     await openSubPage('关于食鉴', '食鉴 NutriLens', '数据与记忆')
     await clickOrFail('关于食鉴')

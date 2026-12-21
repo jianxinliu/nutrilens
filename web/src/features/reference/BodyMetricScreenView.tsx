@@ -98,7 +98,6 @@ export function BodyMetricScreenView() {
     <main className="ref-page">
       <AppTopBar
         title="身体指标"
-        subtitle="体重、腰围、血压、血糖、尿酸"
         onBack={() => {
           app.back()
         }}
@@ -106,7 +105,7 @@ export function BodyMetricScreenView() {
 
       <EditorialNoteCard>
         <p className="ref-note__text">
-          只记录你自己测到的数：异常先安静休息后复测，持续异常再带着记录咨询医生。这里不做诊断。
+          只记录你测到的数值，不做诊断。
         </p>
       </EditorialNoteCard>
 
@@ -199,7 +198,7 @@ export function BodyMetricScreenView() {
 
       {groups.length === 0 ? (
         <p className="ref-empty-text">
-          还没有记录。体重和腰围每周同一时间量一次就够；血压血糖按医生说的频次记。
+          还没有记录。
         </p>
       ) : (
         groups.map((group) => {
@@ -271,7 +270,7 @@ export function BodyMetricScreenView() {
       )}
 
       {groups.length > 0 && (
-        <p className="ref-hint">参考范围只是常见成人标准，儿童、孕期、患病期间以医生给出的目标为准。</p>
+        <p className="ref-hint">参考范围为常见成人标准，特殊人群以医生目标为准。</p>
       )}
     </main>
   )

@@ -48,7 +48,6 @@ export function ResultScreenView() {
   const topbar = (
     <AppTopBar
       title={productTitle}
-      subtitle="营养成分分析"
       onBack={() => {
         app.back()
       }}
@@ -170,8 +169,8 @@ export function ResultScreenView() {
           </div>
           <p className="nl-muted">
             {aiConfigured
-              ? '结合本地分析与膳食指南，解读营养特点与食用建议。会发送营养数据、标签文字和照片。'
-              : '配置 AI Provider 后，可由 AI 结合膳食指南进一步解读。'}
+              ? '解读营养特点与食用建议（会发送营养数据、文字和照片）。'
+              : '配置 AI 后可进一步解读。'}
           </p>
           {aiConfigured ? (
             <PrimaryButton

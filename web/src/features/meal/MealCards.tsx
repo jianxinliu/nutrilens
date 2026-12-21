@@ -457,9 +457,7 @@ export function DayReviewCard({ review, loading, error, hasMeals, onAsk, onRetry
 
       {!loading && !showReview && errorText === '' && (
         <p className="meal-review__empty">
-          {hasMeals
-            ? '今天的点评还在准备中，先看看下面的补法。'
-            : '记录一餐后，AI 会结合今天的膳食结构给你一句点评。'}
+          {hasMeals ? '点评生成中…' : '记录一餐后生成点评。'}
         </p>
       )}
 
@@ -468,7 +466,7 @@ export function DayReviewCard({ review, loading, error, hasMeals, onAsk, onRetry
         {ask('plan', '配一餐')}
         {ask('trend', '看趋势')}
       </div>
-      <p className="meal-review__hint">点评与建议由 AI 生成，仅作饮食参考。</p>
+      <p className="meal-review__hint">由 AI 生成，仅供参考。</p>
     </AppCard>
   )
 }
@@ -577,12 +575,7 @@ export function FrequentCombosCard({ combos, onApply }: FrequentCombosCardProps)
         aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
       >
-        <span className="meal-combos__toggle-text">
-          <span className="meal-combos__title">常吃组合</span>
-          <span className="meal-combos__sub">
-            {expanded ? '点一下直接复用常见搭配' : `已发现 ${combos.length} 组，点一下直接复用`}
-          </span>
-        </span>
+        <span className="meal-combos__title">常吃组合</span>
         <AppIcon name={expanded ? 'chevron-down' : 'chevron-right'} size={20} />
       </button>
       {expanded && (

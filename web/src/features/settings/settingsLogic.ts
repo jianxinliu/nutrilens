@@ -16,7 +16,7 @@ import { MemoryConsolidator, type MemoryRecord } from '../../core/engine/MemoryC
 export const APP_VERSION = '1.3.42'
 
 export const PRIVACY_FOOTNOTE =
-  '数据都保存在本机；用到 AI 时，拍的照片、你的提问，以及相关的饮食记录和记忆摘要会发给 AI 服务商。'
+  '数据保存在本机；使用 AI 时，相关照片、提问与记录会发给 AI 服务商。'
 
 export interface LabeledChoice {
   key: string
@@ -341,9 +341,9 @@ export function backupExportSubtitle(lastBackupAt: number): string {
 /** 导出对话框正文；Web 端文件由浏览器下载，不提供系统文件夹/另存为选择。 */
 export function backupExportDialogBody(hasPrevious: boolean): string {
   const intro = hasPrevious
-    ? '增量备份只包含上次备份之后新增的记录和记忆，文件更小、更快。\n\n'
-    : '会打包全部记录、记忆、照片、AI 用量与费用、AI 点评、AI 设置、外观、记忆开关与整理记录、饮水杯量、饮食模式与自定义食品标准，之后可改为增量备份。\n\n'
-  return `${intro}导出后由浏览器下载 zip 文件，请自行保存到安全的位置。`
+    ? '增量备份只包含上次备份之后新增的记录和记忆。\n\n'
+    : '会打包全部记录、记忆、照片与设置，之后可改为增量备份。\n\n'
+  return `${intro}由浏览器下载 zip 文件。`
 }
 
 // ── AI 状态与设置表单 ──────────────────────────────────────────
@@ -478,9 +478,7 @@ export function canTestAiForm(form: AiFormState): boolean {
 
 /** 设置页顶部说明：Web 没有内置 Key，未配置时提示填写。 */
 export function aiSetupHint(configured: boolean): string {
-  return configured
-    ? 'AI 已配置，可在下方修改服务商、模型与回答方式。'
-    : '填入 API Key 就能开始。推荐 DeepSeek，支持看图识别标签。'
+  return configured ? 'AI 已配置' : '填入 API Key 即可开始。'
 }
 
 export function aiProfileRowSubtitle(configured: boolean, providerLabel: string): string {

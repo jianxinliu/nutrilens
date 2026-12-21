@@ -41,7 +41,6 @@ export function MealRecordMenu({
         <SheetRow
           icon={<AppIcon name="camera" size={19} />}
           title="拍照记录"
-          subtitle="拍下餐盘，估算营养与膳食结构"
           tint="var(--accent)"
           container="var(--accent-soft)"
           onClick={() => act(onPhoto)}
@@ -49,7 +48,6 @@ export function MealRecordMenu({
         <SheetRow
           icon={<AppIcon name="edit" size={19} />}
           title="文字记录"
-          subtitle="直接说吃了什么，自动识别"
           tint="var(--brand)"
           container="var(--brand-soft)"
           onClick={() => act(onText)}
@@ -57,7 +55,6 @@ export function MealRecordMenu({
         <SheetRow
           icon={<AppIcon name="book" size={19} />}
           title="从识别记录加入"
-          subtitle="把刚看过的包装记进这一餐"
           tint="var(--info)"
           container="var(--info-soft)"
           onClick={() => act(onPickScans)}
@@ -65,7 +62,7 @@ export function MealRecordMenu({
         <SheetRow
           icon={<AppIcon name="water" size={19} />}
           title="喝一杯"
-          subtitle={`按常用杯量 ${waterCupMl} ml 记一杯水`}
+          subtitle={`常用杯量 ${waterCupMl} ml`}
           tint="var(--info)"
           container="var(--info-soft)"
           onClick={() => act(onWater)}

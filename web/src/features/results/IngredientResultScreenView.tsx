@@ -80,7 +80,6 @@ export function IngredientResultScreenView() {
   const topbar = (
     <AppTopBar
       title={title ? title.slice(0, 24) : '配料表分析'}
-      subtitle="配料表分析"
       onBack={() => {
         app.back()
       }}
@@ -179,7 +178,7 @@ export function IngredientResultScreenView() {
               ))}
             </ul>
             <p className="nl-muted nl-stack nl-stack--loose">
-              配料按加入量从多到少排列（GB 7718-2011），排位只说明相对多少，具体含量请看营养成分表。
+              配料按加入量从多到少排列（GB 7718-2011）。
             </p>
           </AppCard>
         )}
@@ -196,8 +195,8 @@ export function IngredientResultScreenView() {
           </div>
           <p className="nl-muted">
             {aiConfigured
-              ? '结合国标与膳食指南，逐项解释主要配料和添加剂。会发送配料文字和标签照片。'
-              : '配置 AI Provider 后，可由 AI 进一步解读配料表；本地判断不受影响。'}
+              ? '逐项解读配料与添加剂（会发送配料文字和照片）。'
+              : '配置 AI 后可解读配料表。'}
           </p>
           {aiConfigured ? (
             <PrimaryButton

@@ -189,11 +189,7 @@ export function DietStructureCard({ summary, dailyTargetKcal, onOpen }: DietStru
         </div>
       </div>
       {empty ? (
-        <p className="home-diet-empty">
-          {waterMl > 0
-            ? `已记饮水 ${waterMl} ml；拍一餐或说一句，开始今天的结构追踪。`
-            : '拍张餐盘或说一句吃了什么，帮你整理食物种类与下一餐建议。'}
-        </p>
+        waterMl > 0 && <p className="home-diet-empty">已记饮水 {waterMl} ml</p>
       ) : (
         <>
           <div className="home-diet-body">
@@ -345,7 +341,6 @@ export function RecentSection({ items, now, onOpenAll, onOpen, onLogMeal, onDele
           <h2 id="home-recent-title" className="home-recent-head__title">
             最近记录
           </h2>
-          {items.length > 0 && <p className="home-recent-head__sub">左滑可快速记一餐或删除</p>}
         </div>
         {items.length > 0 && (
           <button type="button" className="home-link-button nl-pressable" onClick={onOpenAll}>
@@ -358,7 +353,7 @@ export function RecentSection({ items, now, onOpenAll, onOpen, onLogMeal, onDele
           <EmptyState
             icon={<AppIcon name="book" size={28} />}
             title="还没有记录"
-            subtitle="拍一张营养成分表或配料表，开始积累你的饮食档案"
+            subtitle="扫描标签后会保存在这里"
           />
         </AppCard>
       ) : (

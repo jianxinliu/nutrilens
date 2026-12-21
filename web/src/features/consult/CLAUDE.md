@@ -35,7 +35,7 @@ Android `AiAdvisorScreen.kt`（1620 行，最大单页）的 React 移植。同�
 
 ## 页面结构
 
-- 未配置 AI：不显示输入栏；展示「开始营养咨询 / 配置你选择的 AI 服务后，即可讨论营养、食品与日常饮食。/ 连接 AI 服务卡（去配置 AI → `navigate(Screen.AI_SETTINGS)`）/ 信任说明」，文案对齐 Android。
+- 未配置 AI：不显示输入栏；展示「开始营养咨询 / 配置 AI 服务后即可开始对话。/ 连接 AI 服务卡（去配置 AI → `navigate(Screen.AI_SETTINGS)`）/ 信任说明」，文案对齐 Android。
 - 空态（CONSULT 且已配置）：`BrandLeafLensIcon` 极光占位 → 「随时聊聊怎么吃」→ 副文案 → `ProfileIntroCard`（`showProfileIntro` 时）→ 三条 `consultStarters`（点击 `askAi(q)`）。进入空态/切换会话时调用 `refreshConsultStarters()`（不传 force；去重由 AppModel 负责）。
 - 消息区：`buildChatItems([...messages, ...streaming], loading, streaming.length > 0)` 合成条目 → 用户气泡（图片走 `app.imageUrl`）/ 助手答案卡。其下依次为错误卡（重试 `retryAi()`）、`pendingMemories` 候选卡（记住 / 不要）、`importantSkipped` 提示、`AskQuestionCard`、多选 `FollowUpCards`。
 - 答案卡：头部「顾问」+ 流式阶段文案（由 `liveStatusText` 给出）；已完成显示「用时 X 秒 · N tokens · ≈¥x」；思考块（`showThinking` 且 `reasoning` 非空，默认折叠，流式且还没有正文时展开显示最后 600 字）；工具步骤折叠（`stepsSummary` + `stepLabel`）；正文 `RichAnswer`；来源 `ConsultSourcesList`（完成后才显示，按 `authority` 降序）。

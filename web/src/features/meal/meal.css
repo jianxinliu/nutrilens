@@ -1069,8 +1069,8 @@
 
 .meal-review__error {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
   margin: var(--space-sm) 0 0;
   padding: 8px 10px;
   border-radius: var(--radius-md);
@@ -1078,6 +1078,17 @@
   color: var(--text);
   font-size: var(--fs-body-sm);
   line-height: var(--lh-body-sm);
+}
+
+.meal-review__error p {
+  margin: 0;
+}
+
+.meal-review__error .meal-text-button {
+  padding: 0;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .meal-review__error > span {

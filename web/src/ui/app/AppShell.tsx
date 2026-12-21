@@ -347,7 +347,7 @@ export function AppShell() {
       if (!touch) return
       const dx = touch.clientX - startX
       const dy = Math.abs(touch.clientY - startY)
-      if (dx >= 72 && dy <= 48 && dx > dy * 1.5) window.history.back()
+      if (dx >= 72 && dy <= 48 && dx > dy * 1.5) app.back()
     }
     const onCancel = () => {
       tracking = false
@@ -394,74 +394,81 @@ export function AppShell() {
     return () => media.removeEventListener('change', apply)
   }, [app, app.themeMode, app.fontSize, app.visualStyle])
 
-  // 浏览器历史与 Hash 同步：Tab 切换用 replaceState；入栈用 pushState，应用内出栈用 replaceState 不反向膨胀；首页不死锁返回键。
-  const pendingPop = useRef(false)
+  // 浏览器历史与 Hash 严格 1:1 对齐：
+  // - 5 个主 Tab 深度恒为 0，任意子页深度 >= 1；
+  // - 入栈 pushState、同深 replaceState、应用内返回通过 history.go(-delta) 真正消费浏览器历史，
+  //   避免应用内返回与系统返回键/右滑混用时历史栈错位跳变。
+  const effectiveDepth = TAB_ROOTS.has(screen) ? 0 : Math.max(1, depth)
+  const fromPopRef = useRef(false)
+  const ignorePopRef = useRef(0)
   const lastScreenRef = useRef<Screen | null>(null)
-  const lastStackDepthRef = useRef(depth)
   const historyDepthRef = useRef(0)
+  const appRef = useRef(app)
+  appRef.current = app
+
   useEffect(() => {
     const hashOf = (s: Screen) => `#/${s.toLowerCase()}`
     const onPop = (event: PopStateEvent) => {
-      const state = event.state as { screen?: Screen; depth?: number } | null
+      const currentApp = appRef.current
+      if (ignorePopRef.current > 0) {
+        ignorePopRef.current -= 1
+        // 自触发的 history.go(-delta) 完成后，确保地址栏 Hash 与当前真实页面一致。
+        const curScreen = currentApp.ui.screen
+        const curDepth = TAB_ROOTS.has(curScreen) ? 0 : Math.max(1, currentApp.screenStack?.size ?? 0)
+        historyDepthRef.current = curDepth
+        window.history.replaceState({ nl: true, depth: curDepth, screen: curScreen }, '', hashOf(curScreen))
+        return
+      }
+      const state = event.state as { nl?: boolean; screen?: Screen; depth?: number } | null
       const targetDepth = typeof state?.depth === 'number' ? state.depth : 0
-      // 浏览器「前进」：仅允许跳到合法 Tab 根页，其余情况将地址栏拉回当前真实页面，避免 URL 与画面分裂。
       if (targetDepth > historyDepthRef.current) {
-        if (state?.screen && TAB_ROOTS.has(state.screen)) {
-          historyDepthRef.current = 0
-          pendingPop.current = true
-          app.navigate(state.screen)
-        } else {
-          window.history.replaceState(
-            { screen: app.ui.screen, depth: historyDepthRef.current },
-            '',
-            hashOf(app.ui.screen),
-          )
-        }
+        // 阻止浏览器「前进」导致地址栏与内存状态分裂，拉回当前深度。
+        ignorePopRef.current += 1
+        window.history.go(historyDepthRef.current - targetDepth)
         return
       }
       historyDepthRef.current = targetDepth
-      pendingPop.current = true
-      if (!app.back()) {
+      fromPopRef.current = true
+      if (!currentApp.back()) {
         // 已在首页根页：不再强行 pushState 死锁浏览器返回键。
-        pendingPop.current = false
-        lastScreenRef.current = app.ui.screen
+        fromPopRef.current = false
+        lastScreenRef.current = currentApp.ui.screen
       }
     }
     window.addEventListener('popstate', onPop)
     if (lastScreenRef.current === null) {
-      lastScreenRef.current = app.ui.screen
-      lastStackDepthRef.current = app.screenStack?.size ?? 0
-      historyDepthRef.current = TAB_ROOTS.has(app.ui.screen) ? 0 : 1
-      window.history.replaceState(
-        { screen: app.ui.screen, depth: historyDepthRef.current },
-        '',
-        hashOf(app.ui.screen),
-      )
+      const initScreen = appRef.current.ui.screen
+      const initDepth = TAB_ROOTS.has(initScreen) ? 0 : Math.max(1, appRef.current.screenStack?.size ?? 0)
+      lastScreenRef.current = initScreen
+      historyDepthRef.current = initDepth
+      window.history.replaceState({ nl: true, depth: initDepth, screen: initScreen }, '', hashOf(initScreen))
     }
     return () => window.removeEventListener('popstate', onPop)
-  }, [app])
+  }, [])
+
   useEffect(() => {
     const hashOf = (s: Screen) => `#/${s.toLowerCase()}`
-    const prevDepth = lastStackDepthRef.current
-    lastStackDepthRef.current = depth
-    if (pendingPop.current) {
-      pendingPop.current = false
+    if (fromPopRef.current) {
+      fromPopRef.current = false
       lastScreenRef.current = screen
+      historyDepthRef.current = effectiveDepth
+      window.history.replaceState({ nl: true, depth: effectiveDepth, screen }, '', hashOf(screen))
       return
     }
-    if (lastScreenRef.current === screen) return
+    if (lastScreenRef.current === screen && historyDepthRef.current === effectiveDepth) return
     lastScreenRef.current = screen
-    if (TAB_ROOTS.has(screen)) {
-      historyDepthRef.current = 0
-      window.history.replaceState({ screen, depth: 0 }, '', hashOf(screen))
-    } else if (depth < prevDepth) {
-      // 应用内点击返回键回到上一层子页：对齐当前 URL 而不反向 pushState。
-      window.history.replaceState({ screen, depth: historyDepthRef.current }, '', hashOf(screen))
+    if (effectiveDepth > historyDepthRef.current) {
+      historyDepthRef.current = effectiveDepth
+      window.history.pushState({ nl: true, depth: effectiveDepth, screen }, '', hashOf(screen))
+    } else if (effectiveDepth < historyDepthRef.current) {
+      const delta = effectiveDepth - historyDepthRef.current
+      historyDepthRef.current = effectiveDepth
+      ignorePopRef.current += 1
+      window.history.go(delta)
     } else {
-      historyDepthRef.current += 1
-      window.history.pushState({ screen, depth: historyDepthRef.current }, '', hashOf(screen))
+      window.history.replaceState({ nl: true, depth: effectiveDepth, screen }, '', hashOf(screen))
     }
-  }, [screen, depth])
+  }, [screen, effectiveDepth])
 
   // 回到前台时执行幂等检查（整理记忆、备份提醒、周报标记、当日点评刷新）。
   useEffect(() => {

@@ -12,8 +12,8 @@ import { AI_LANGUAGE_LABELS, AI_STYLE_LABELS } from '../../core/data/SettingsSto
 import { MemoryCategory } from '../../core/engine/Memory'
 import { MemoryConsolidator, type MemoryRecord } from '../../core/engine/MemoryConsolidator'
 
-/** 与 Android BuildConfig.VERSION_NAME 对齐（android/app/build.gradle.kts）。 */
-export const APP_VERSION = '1.3.42'
+/** 构建期由 vite.config.ts 从 web/package.json 注入；测试环境回退当前版本号。 */
+export const APP_VERSION = typeof __APP_VERSION__ === 'string' && __APP_VERSION__ !== '' ? __APP_VERSION__ : '1.4.0'
 
 export const PRIVACY_FOOTNOTE =
   '数据保存在本机；使用 AI 时，相关照片、提问与记录会发给 AI 服务商。'

@@ -1,6 +1,7 @@
 {
   "name": "nutrilens",
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-01-01",
   "assets": {
     "directory": "./dist",

@@ -21,7 +21,7 @@ config:
   vitest.config.ts: Vitest 单测配置（node 环境）
   tsconfig.json: TypeScript 严格模式配置
   PORTING.md: Kotlin → TypeScript 移植约定
-  wrangler.jsonc: Cloudflare Workers 纯静态资源部署配置（dist、单页回退、meal.sdx88.com 自定义域与 workers_dev）；public/_headers 提供缓存头
+  wrangler.jsonc: Cloudflare Workers 纯静态资源部署配置（dist、单页回退、meal.sdx88.com 自定义域，已关闭 workers_dev）；public/_headers 提供缓存头
   index.html: 入口 HTML：PWA 元信息、iOS 主屏启动图链接（标记区间由 gen-splash 维护）、首帧主题内联脚本与启动画面（由 App 挂载替换）
 build:
   install: cd web && pnpm install

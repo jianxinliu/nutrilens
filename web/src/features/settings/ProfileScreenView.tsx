@@ -12,7 +12,8 @@ import {
   StatusBadge,
   StatusTone
 } from '../../ui/components/Components'
-import type { SettingsApp } from './app-types'
+import type { BackupFile, SettingsApp } from './app-types'
+import { backupDeliveryEnvironment, deliverBackupFile, downloadBackupFile, prefersShare } from './backupDelivery'
 import {
   APP_VERSION,
   PRIVACY_FOOTNOTE,
@@ -29,8 +30,7 @@ import {
   DialogActionButton,
   MemoryConsentDialog,
   SettingsDialog,
-  SettingsSwitch,
-  downloadBackupFile
+  SettingsSwitch
 } from './SettingsSupport'
 
 export function ProfileScreenView() {
@@ -40,6 +40,7 @@ export function ProfileScreenView() {
   const [exportOpen, setExportOpen] = useState(false)
   const [includeApiKey, setIncludeApiKey] = useState(true)
   const [memoryConsentOpen, setMemoryConsentOpen] = useState(false)
+  const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const exportingRef = useRef(false)
 
@@ -61,10 +62,29 @@ export function ProfileScreenView() {
     exportingRef.current = true
     try {
       const file = await app.exportBackupDefault(includeApiKey, incremental)
-      if (file) downloadBackupFile(file)
+      if (!file) return
+      if (prefersShare(backupDeliveryEnvironment().platform)) {
+        // 导出耗时可能超过用户手势有效期，先收下文件，让用户点按后再唤起分享面板
+        setPendingBackup(file)
+        return
+      }
+      downloadBackupFile(file)
     } finally {
       exportingRef.current = false
     }
+  }
+
+  async function sharePendingBackup() {
+    if (!pendingBackup) return
+    const file = pendingBackup
+    setPendingBackup(null)
+    await deliverBackupFile(file, backupDeliveryEnvironment())
+  }
+
+  function downloadPendingBackup() {
+    if (!pendingBackup) return
+    downloadBackupFile(pendingBackup)
+    setPendingBackup(null)
   }
 
   function startExport(incremental: boolean) {
@@ -262,6 +282,23 @@ export function ProfileScreenView() {
             />
             <span>把 API Key 一起写进备份（换机后免重填；文件请勿外传）</span>
           </label>
+        </SettingsDialog>
+      )}
+
+      {pendingBackup && (
+        <SettingsDialog
+          title="备份已生成"
+          onDismiss={() => setPendingBackup(null)}
+          footer={
+            <>
+              <DialogActionButton variant="primary" text="存储或分享…" onClick={() => void sharePendingBackup()} />
+              <DialogActionButton text="下载到文件" onClick={downloadPendingBackup} />
+              <DialogActionButton variant="quiet" text="取消" onClick={() => setPendingBackup(null)} />
+            </>
+          }
+        >
+          <p>{pendingBackup.fileName}</p>
+          <p>点「存储或分享…」可在系统面板里保存到「文件」、隔空投送或发到其他设备。</p>
         </SettingsDialog>
       )}
 

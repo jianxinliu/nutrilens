@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Screen } from '../../core/app/Navigation'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { AppTopBar } from '../../ui/components/Components'
-import type { BackupFile, SettingsApp } from './app-types'
+import type { SettingsApp } from './app-types'
 import './settings.css'
 
 /** 二级页外壳：安全区顶栏 + 可滚动内容，底部为外壳 tab 栏留白。 */
@@ -215,17 +215,3 @@ export function MemoryConsentDialog({
   )
 }
 
-/** 用隐藏的 `<a download>` 触发浏览器下载导出的备份 zip。 */
-export function downloadBackupFile(file: BackupFile): void {
-  const url = URL.createObjectURL(file.blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = file.fileName
-  anchor.rel = 'noopener'
-  anchor.style.display = 'none'
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  // 延迟回收，给移动端浏览器留出开始下载的时间
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}

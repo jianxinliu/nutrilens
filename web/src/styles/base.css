@@ -240,3 +240,28 @@ textarea {
     transition: none;
   }
 }
+
+/* ── iOS 软键盘：把固定遮罩层钉到可视视口，避免被键盘盖住 ───────── */
+html.nl-keyboard-open .nl-overlay,
+html.nl-keyboard-open .nl-dialog-layer,
+html.nl-keyboard-open .st-overlay,
+html.nl-keyboard-open .meal-modal-root,
+html.nl-keyboard-open .home-modal-root,
+html.nl-keyboard-open dialog.nl-lightbox {
+  top: var(--nl-vv-top, 0px);
+  bottom: auto;
+  height: var(--nl-vv-height, 100dvh);
+}
+
+/* 对话框自身的最大高度跟着可视视口收，避免头部被顶出屏幕。 */
+html.nl-keyboard-open .st-dialog {
+  max-height: calc(var(--nl-vv-height, 100dvh) - var(--space-3xl));
+}
+
+html.nl-keyboard-open .meal-modal-panel {
+  max-height: calc(var(--nl-vv-height, 100dvh) - 16px);
+}
+
+html.nl-keyboard-open .home-modal-panel {
+  max-height: calc(var(--nl-vv-height, 100dvh) - 16px);
+}

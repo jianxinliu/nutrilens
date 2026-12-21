@@ -1,11 +1,12 @@
-/* [INPUT]: 依赖 React hooks、Navigation 的页面枚举与 UiState、AppMessage、AppContext、BrandIcons 与全部功能页组件、AppShell.css */
-/* [OUTPUT]: 导出 AppShell：按 app.ui.screen 渲染页面，提供五 tab 底栏、主题同步、浏览器返回、轻提示、错误/调试/工具确认/处理中浮层与前台恢复 */
+/* [INPUT]: 依赖 React hooks、Navigation 的页面枚举与 UiState、AppMessage、AppContext、keyboardViewport、BrandIcons 与全部功能页组件、AppShell.css */
+/* [OUTPUT]: 导出 AppShell：按 app.ui.screen 渲染页面，提供五 tab 底栏、主题同步、浏览器返回、键盘可视视口变量、轻提示、错误/调试/工具确认/处理中浮层与前台恢复 */
 /* [POS]: 浏览器端根外壳，对齐 Android AppRoot；页面组件不自行持有导航与全局浮层；App.tsx 提供 AppProvider */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Screen, TAB_ROOTS, type UiState } from '../../core/app/Navigation'
 import type { AppMessage } from '../../core/logic/AppMessage'
 import { useApp, useAppState, type AppStore } from './AppContext'
+import { resolveKeyboardViewport } from './keyboardViewport'
 import { AppIcon, BrandLeafLensIcon, type IconName } from '../components/BrandIcons'
 import { AppMessageHost } from '../components/AppMessageHost'
 import { HomeScreenView } from '../../features/home/HomeScreenView'
@@ -162,6 +163,47 @@ export function AppShell() {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [screen])
+
+  // iOS 开键盘时布局视口不变：按可视视口高度与偏移写 CSS 变量，把咨询页和遮罩层钉在键盘上方。
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    let frame = 0
+    const root = document.documentElement
+    const apply = () => {
+      frame = 0
+      const next = resolveKeyboardViewport({
+        innerHeight: window.innerHeight,
+        height: viewport.height,
+        offsetTop: viewport.offsetTop,
+        scale: viewport.scale,
+      })
+      if (next.open) {
+        root.style.setProperty('--nl-vv-height', `${next.height}px`)
+        root.style.setProperty('--nl-vv-top', `${next.top}px`)
+      } else {
+        root.style.removeProperty('--nl-vv-height')
+        root.style.removeProperty('--nl-vv-top')
+      }
+      root.classList.toggle('nl-keyboard-open', next.open)
+    }
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(apply)
+    }
+    apply()
+    viewport.addEventListener('resize', schedule)
+    viewport.addEventListener('scroll', schedule)
+    window.addEventListener('resize', schedule)
+    return () => {
+      viewport.removeEventListener('resize', schedule)
+      viewport.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      if (frame !== 0) cancelAnimationFrame(frame)
+      root.classList.remove('nl-keyboard-open')
+      root.style.removeProperty('--nl-vv-height')
+      root.style.removeProperty('--nl-vv-top')
+    }
+  }, [])
 
   // iOS 主屏 Web App 没有 Safari 的边缘返回手势：左侧 16px 起手右滑返回上一页。
   const subpageRef = useRef(!showTabs)

@@ -30,6 +30,17 @@
   padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 10px);
 }
 
+/* iOS 开键盘：钉到可视视口，底部只留安全区，避免多余空白与底栏高度。 */
+html.nl-keyboard-open .consult-screen {
+  top: var(--nl-vv-top, 0px);
+  bottom: auto;
+  height: var(--nl-vv-height, 100dvh);
+}
+
+html.nl-keyboard-open .consult-screen--tab {
+  padding-bottom: var(--safe-bottom);
+}
+
 .consult-screen *,
 .consult-sheet-layer * {
   box-sizing: border-box;

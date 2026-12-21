@@ -594,6 +594,39 @@ async function run() {
     await clickOrFail('返回')
     await waitFor(async () => (await bodyText()).includes('扫描档案'), '配料结果返回记录')
     await send('Network.setBlockedURLs', { urls: [] })
+
+    // 可选：本地模拟 AI（NL_MOCK_AI_URL）验证浏览器端真实 fetch + SSE 流式咨询；不配置时跳过
+    const mockAiUrl = (process.env.NL_MOCK_AI_URL ?? '').trim()
+    if (mockAiUrl !== '') {
+      await evaluate(`(() => {
+        localStorage.setItem('ai_provider', 'deepseek');
+        localStorage.setItem('ai_base_url', ${JSON.stringify(mockAiUrl)});
+        localStorage.setItem('ai_model', 'mock-model');
+        localStorage.setItem('ai_api_key', 'sk-smoke-placeholder');
+        localStorage.setItem('ai_recognition', 'true');
+        return true;
+      })()`)
+      await send('Page.reload')
+      await waitFor(homeReady, '切换到本地模拟 AI 后加载', 96)
+      await clickTab('咨询', '随时聊聊怎么吃')
+      await waitFor(async () => (await bodyText()).includes('随时聊聊怎么吃'), '咨询空态（模拟 AI 已配置）', 96)
+      await waitFor(
+        async () => await evaluate(`Boolean(document.querySelector('textarea[aria-label="输入咨询内容"]'))`),
+        '咨询输入框',
+        48,
+      )
+      await fillTextarea('问问饮食与营养的问题', '晚饭怎么吃更均衡？')
+      await clickOrFail('发送')
+      await waitFor(async () => (await bodyText()).includes('LOCAL_MOCK_REPLY_OK'), '本地模拟 AI 流式回答', 200)
+      await sleep(700)
+      const streamedText = await bodyText()
+      report.steps.push({
+        page: '本地模拟 AI 流式咨询',
+        ok: streamedText.includes('LOCAL_MOCK_REPLY_OK'),
+        preview: streamedText.replace(/\n+/g, ' / ').slice(-160),
+      })
+      await waitFor(async () => (await bodyText()).includes('怎么看配料表？'), '模拟回答的追问卡片', 48)
+    }
   } finally {
     await sleep(250)
     for (const event of events) {

@@ -43,6 +43,8 @@ pnpm mock:ai        # 可选：本地 OpenAI 兼容模拟服务（127.0.0.1:4599
 
 ## 部署到 Cloudflare Workers
 
+当前线上地址：<https://nutrilens.jianxin-liu2017.workers.dev>（2026-12-21 首次部署）。
+
 纯静态资源，不需要 Worker 代码或后端，`wrangler.jsonc` 已配置好 `dist` 目录与单页回退：
 
 ```bash

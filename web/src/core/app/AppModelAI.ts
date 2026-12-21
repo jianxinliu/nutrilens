@@ -87,8 +87,14 @@ function consultTitle(messages: AiMessage[]): string {
   return '新对话'
 }
 
+const NETWORK_ERROR = /^(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed|fetch failed|Network request failed)$/i
+
 function errText(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message.trim() !== '') return err.message
+  if (err instanceof Error && err.message.trim() !== '') {
+    const message = err.message.trim()
+    if (NETWORK_ERROR.test(message)) return 'AI 请求失败，请检查网络与 AI 设置'
+    return message
+  }
   return fallback
 }
 

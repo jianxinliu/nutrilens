@@ -35,7 +35,7 @@ export interface ResultBaseApp extends AppStore {
 export interface ResultApp extends ResultBaseApp {
   result: AnalysisResult | null
   resultImage: string | null
-  resultTitle: string
+  resultTitle: string | null
   resultSource: RecognitionSource | null
 }
 
@@ -43,7 +43,7 @@ export interface ResultApp extends ResultBaseApp {
 export interface IngredientResultApp extends ResultBaseApp {
   ingredientResult: IngredientAnalysis | null
   ingredientImage: string | null
-  ingredientTitle: string
+  ingredientTitle: string | null
   ingredientSource: RecognitionSource | null
 }
 

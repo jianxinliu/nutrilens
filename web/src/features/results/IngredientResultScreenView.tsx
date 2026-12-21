@@ -76,7 +76,7 @@ export function IngredientResultScreenView() {
 
   const analysis = app.ingredientResult
   const aiConfigured = !app.scanNeedsAiSetup
-  const title = app.ingredientTitle.trim()
+  const title = (app.ingredientTitle ?? '').trim()
   const topbar = (
     <AppTopBar
       title={title ? title.slice(0, 24) : '配料表分析'}

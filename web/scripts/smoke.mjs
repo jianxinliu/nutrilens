@@ -339,6 +339,13 @@ async function run() {
     report.steps.push({ page: '营养结果', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
     await clickOrFail('返回')
     await waitFor(async () => (await bodyText()).includes('扫描档案'), '结果页返回记录')
+    // 配料表示例记录 → 配料结果页
+    await clickOrFail('香辣味薯片（配料表）')
+    await waitFor(async () => (await bodyText()).includes('打开食品添加剂百科'), '配料结果页')
+    await sleep(450)
+    report.steps.push({ page: '配料结果', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('扫描档案'), '配料结果返回记录')
     await clickTab('首页', '今日膳食结构')
 
     // 无 AI 记餐闭环：注入一条 product 识别记录（仅测试 profile）→ 从识别记录加入 → 确认页 → 保存 → 饮食日页
@@ -349,6 +356,16 @@ async function run() {
       return text.includes('今日膳食结构') && !text.includes('正在打开')
     }, '写入识别记录后重新加载')
     await sleep(500)
+    // 商品记录 → 商品结果页（未配置 AI 时解读报配置提示，不发网络请求）
+    await clickTab('记录', '扫描档案')
+    await clickOrFail('每日坚果混合装')
+    await waitFor(async () => (await bodyText()).includes('综合判断 · 值不值得买'), '商品结果页')
+    await waitFor(async () => (await bodyText()).includes('请先在「我的 → AI 设置」配置模型'), '商品解读未配置提示')
+    await sleep(450)
+    report.steps.push({ page: '商品结果', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('扫描档案'), '商品结果返回记录')
+    await clickTab('首页', '今日膳食结构')
     await clickOrFail('记录一餐')
     await waitFor(async () => (await bodyText()).includes('从识别记录加入'), '记餐菜单')
     await clickOrFail('从识别记录加入')
@@ -438,6 +455,31 @@ async function run() {
     await pressEscape()
     await waitFor(async () => !(await bodyText()).includes('从识别记录加入'), '记餐菜单关闭')
 
+    // 识别包装页（未配置 AI 也可进入，看配置提示与手动入口）→ 手动输入 → 返回
+    await clickTab('首页', '今日膳食结构')
+    await clickOrFail('拍照识别包装')
+    await waitFor(async () => {
+      const text = await bodyText()
+      return text.includes('识别包装') && text.includes('手动输入标签文字')
+    }, '扫描页')
+    await sleep(400)
+    report.steps.push({ page: '扫描待机', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    await clickOrFail('手动输入标签文字')
+    await waitFor(async () => (await bodyText()).includes('手动输入营养成分'), '手动输入页')
+    await sleep(400)
+    report.steps.push({ page: '手动输入', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('识别包装'), '手动输入返回扫描页')
+    // 示例配料走本地解析，生成一条真实配料记录（供后续已配置 AI 时打开 AI 解读）
+    await clickOrFail('解析示例配料')
+    await waitFor(async () => (await bodyText()).includes('打开食品添加剂百科'), '配料示例结果页')
+    await sleep(450)
+    report.steps.push({ page: '配料结果（示例解析）', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('识别包装'), '配料示例结果返回扫描页')
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('今日膳食结构'), '扫描页返回首页')
+
     // 咨询空态 → 去配置 AI → 返回
     await clickTab('咨询', '开始营养咨询')
     await openSubPage('去配置 AI', '服务商、模型与回答方式', '开始营养咨询')
@@ -511,6 +553,45 @@ async function run() {
     await send('Page.reload')
     await waitFor(homeReady, '恢复网络后重新加载', 96)
     report.steps.push({ page: '离线刷新（Service Worker）', ok: report.offlineReload === true, preview: 'offline reload' })
+
+    // 临时填入占位 AI 配置（不落真实 Key、不发请求）：拍餐入口才打开
+    await evaluate(`(() => {
+      localStorage.setItem('ai_provider', 'deepseek');
+      localStorage.setItem('ai_base_url', 'https://api.deepseek.com/v1');
+      localStorage.setItem('ai_model', 'deepseek-flash');
+      localStorage.setItem('ai_api_key', 'sk-smoke-placeholder');
+      localStorage.setItem('ai_recognition', 'true');
+      return true;
+    })()`)
+    await send('Page.reload')
+    await waitFor(homeReady, '填入占位 AI 配置后加载', 96)
+    await clickOrFail('记录一餐')
+    await waitFor(async () => (await bodyText()).includes('拍照记录'), '记餐菜单（已配置 AI）')
+    await clickOrFail('拍照记录')
+    await waitFor(async () => (await bodyText()).includes('拍下这一餐'), '拍餐页')
+    await sleep(400)
+    report.steps.push({ page: '拍餐页', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    await clickOrFail('返回')
+    await waitFor(homeReady, '拍餐页返回首页', 96)
+
+    // 拦掉 AI 请求后从记录页打开真实配料记录 → 生成 AI 解读：验证 Screen.AI 与失败提示，不真正联网
+    await send('Network.setBlockedURLs', { urls: ['*://api.deepseek.com/*'] })
+    await clickTab('记录', '扫描档案')
+    await clickOrFail('配料表 ·')
+    await waitFor(async () => (await bodyText()).includes('生成 AI 解读'), '配料结果页（已配置 AI）')
+    await clickOrFail('生成 AI 解读')
+    await waitFor(async () => (await bodyText()).includes('AI 配料表解读'), 'AI 解读页')
+    await waitFor(async () => {
+      const text = await bodyText()
+      return text.includes('AI 请求失败') || text.includes('Failed to fetch') || text.includes('请求失败')
+    }, 'AI 解读失败提示')
+    await sleep(400)
+    report.steps.push({ page: 'AI 解读（请求被拦截）', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('生成 AI 解读'), 'AI 解读返回配料结果')
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('扫描档案'), '配料结果返回记录')
+    await send('Network.setBlockedURLs', { urls: [] })
   } finally {
     await sleep(250)
     for (const event of events) {

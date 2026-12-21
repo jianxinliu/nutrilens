@@ -41,7 +41,7 @@ export function ResultScreenView() {
   const [showDetails, setShowDetails] = useState(false)
 
   const result = app.result
-  const title = app.resultTitle
+  const title = app.resultTitle ?? ''
   const aiConfigured = !app.scanNeedsAiSetup
   const productTitle = title.trim() ? title.trim().slice(0, 24) : '分析结果'
 

@@ -147,6 +147,7 @@ async function run() {
   let seq = 0
   const pending = new Map()
   const events = []
+  let offlineMode = false
   ws.onmessage = (message) => {
     const data = JSON.parse(message.data)
     if (data.id) {
@@ -155,6 +156,7 @@ async function run() {
       if (data.error) call.reject(new Error(JSON.stringify(data.error)))
       else call.resolve(data.result)
     } else {
+      if (offlineMode && (data.method === 'Runtime.consoleAPICalled' || data.method === 'Log.entryAdded')) return
       events.push(data)
     }
   }
@@ -185,7 +187,7 @@ async function run() {
   const click = async (text, exact = false) =>
     evaluate(`(() => {
       const norm = (e) => ((e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '')).replace(/\\s+/g, ' ').trim();
-      const els = [...document.querySelectorAll('button, a, [role="button"]')]
+      const els = [...document.querySelectorAll('button, a, [role="button"], [role="tab"], [role="radio"]')]
         .filter((e) => e.getClientRects().length > 0 && !e.disabled);
       const el = els.find((e) => ${exact ? `norm(e) === ${JSON.stringify(text)}` : `norm(e).includes(${JSON.stringify(text)})`});
       if (!el) return { ok: false, candidates: els.map(norm).slice(0, 30) };
@@ -292,6 +294,41 @@ async function run() {
     await clickTab('咨询', '开始营养咨询')
     await openSubPage('去配置 AI', '服务商、模型与回答方式', '开始营养咨询')
 
+    // 外观：切换风格/主题/字号 → 刷新后仍保持 → 恢复默认
+    const homeReady = async () => {
+      const text = await bodyText()
+      return text.includes('今日膳食结构') && !text.includes('正在打开')
+    }
+    await clickTab('我的', '数据与记忆')
+    await clickOrFail('外观')
+    await waitFor(async () => (await bodyText()).includes('界面风格'), '外观页')
+    await sleep(400)
+    await clickOrFail('深色极光玻璃')
+    await waitFor(async () => (await evaluate('document.documentElement.dataset.style')) === 'aurora', '风格切换 aurora')
+    await clickOrFail('深色', true)
+    await waitFor(async () => (await evaluate('document.documentElement.dataset.theme')) === 'dark', '主题切换 dark')
+    await clickOrFail('大', true)
+    const fontScaleExpr = "getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim()"
+    await waitFor(async () => (await evaluate(fontScaleExpr)) === '1.12', '字号切换 1.12')
+    await send('Page.reload')
+    await waitFor(homeReady, '外观设置刷新后回到首页', 96)
+    const kept = await evaluate(
+      "JSON.stringify({style: document.documentElement.dataset.style, theme: document.documentElement.dataset.theme, font: getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim()})",
+    )
+    if (kept !== '{"style":"aurora","theme":"dark","font":"1.12"}') fail(`外观设置刷新后未保持：${kept}`)
+    report.steps.push({ page: '外观（刷新后保持）', ok: true, preview: kept })
+    await clickTab('我的', '数据与记忆')
+    await clickOrFail('外观')
+    await waitFor(async () => (await bodyText()).includes('界面风格'), '外观页（恢复默认）')
+    await sleep(400)
+    await clickOrFail('温润液态便当')
+    await waitFor(async () => (await evaluate('document.documentElement.dataset.style')) === 'bento', '恢复默认风格')
+    await clickOrFail('跟随系统', true)
+    await clickOrFail('标准', true)
+    await waitFor(async () => (await evaluate(fontScaleExpr)) === '1', '恢复默认字号')
+    await clickOrFail('返回')
+    await waitFor(async () => (await bodyText()).includes('数据与记忆'), '外观返回我的')
+
     report.manifest = await evaluate(`(async () => {
       const link = document.querySelector('link[rel="manifest"]');
       if (!link) return null;
@@ -301,6 +338,31 @@ async function run() {
     report.serviceWorker = await evaluate(
       'navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => rs.length) : -1',
     )
+
+    // 离线：在线刷新一次让 SW 接管，再断网刷新，应用外壳与本地数据仍可打开
+    await send('Page.reload')
+    await waitFor(homeReady, '在线刷新让 Service Worker 接管', 96)
+    offlineMode = true
+    await send('Network.enable')
+    await send('Network.emulateNetworkConditions', {
+      offline: true,
+      latency: 0,
+      downloadThroughput: 0,
+      uploadThroughput: 0,
+    })
+    await send('Page.reload')
+    await waitFor(homeReady, '离线刷新后应用仍加载', 96)
+    report.offlineReload = await evaluate('Boolean(navigator.serviceWorker && navigator.serviceWorker.controller)')
+    await send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    })
+    offlineMode = false
+    await send('Page.reload')
+    await waitFor(homeReady, '恢复网络后重新加载', 96)
+    report.steps.push({ page: '离线刷新（Service Worker）', ok: report.offlineReload === true, preview: 'offline reload' })
   } finally {
     await sleep(250)
     for (const event of events) {
@@ -328,7 +390,8 @@ async function run() {
     report.ok =
       report.errors.length === 0 &&
       report.manifest?.display === 'standalone' &&
-      report.serviceWorker > 0
+      report.serviceWorker > 0 &&
+      report.offlineReload === true
   }
 }
 
@@ -337,6 +400,7 @@ function summarize() {
   if (report.steps.length === 0 && report.errors.length === 0) lines.push('  （未完成任何检查）')
   lines.push(`  manifest: ${JSON.stringify(report.manifest)}`)
   lines.push(`  serviceWorker 注册数: ${report.serviceWorker}`)
+  lines.push(`  离线刷新仍可用: ${report.offlineReload === true}`)
   if (report.errors.length > 0) {
     lines.push(`  捕获到 ${report.errors.length} 条错误：`)
     for (const error of report.errors) lines.push(`  ✗ ${error.type}: ${error.text}`)

@@ -1451,16 +1451,20 @@
   margin: 0;
 }
 
-.meal-confirm__when {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+/* 卡片内容由 AppCard 内的 .nl-card__content 承载，间距必须落在这层上。 */
+.meal-confirm__when > .nl-card__content {
+  gap: 10px;
+}
+
+/* 分段选择是「餐次」，快捷日期是辅助选择：多留一段空白，让两组控件不被读成同一种分段控件。 */
+.meal-confirm__when > .nl-card__content > .meal-datetime {
+  margin-top: 8px;
 }
 
 .meal-datetime {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .meal-daychips {
@@ -1473,19 +1477,21 @@
   min-height: 44px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-md);
-  background: var(--surface-container);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--card-outline);
   color: var(--text-2);
   font-size: var(--fs-label-md);
   font-weight: 500;
   line-height: var(--lh-label-md);
   cursor: pointer;
   touch-action: manipulation;
-  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
 }
 
 .meal-daychip.is-selected {
   background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 32%, transparent);
   color: var(--brand);
   font-weight: 600;
 }

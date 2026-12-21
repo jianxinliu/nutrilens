@@ -25,7 +25,7 @@ protocol: 变更时更新此头部，然后检查 ../CLAUDE.md
 - `app.imageUrl(path)` 是异步的，统一走 `useMealImageUrl`（按 path 缓存、卸载后忽略回包）；不要直接 `URL.createObjectURL`。
 - 营养估算来源文案在 `MealCards.tsx` 的 `sourceLabel`；热量只展示区间（`kcalMin–kcalMax`），不显示进度条，周报日均也仅对完整记录日计算。
 - 确认页：`app.mealDraft` 是唯一数据源，输入受控（改名 `setMealFoodName`、克数 `setMealFoodGrams`、删 `removeMealFood` 等）。`saving` 只是本地按钮锁，`app.saveMeal()` 成功后 AppModel 切页；`mealDraft` 变化或卸载时复位。
-- 确认页「餐次与时间」：快捷日期为三等分 `.meal-daychip`；日期与时间用自定义展示行 `.meal-picker`（标签 + 大号值 + 下箭头），原生 `input[type=date|time]` 透明覆盖整行，避免 iOS 原生控件的固定宽度把两列挤在一起；跨年日期由 `formatDateTitle` 带年份。
+- 确认页「餐次与时间」：快捷日期为三等分轮廓胶囊 `.meal-daychip`（选中走品牌浅底）；日期与时间用自定义展示行 `.meal-picker`（标签 + 大号值 + 下箭头），原生 `input[type=date|time]` 透明覆盖整行，避免 iOS 原生控件的固定宽度把两列挤在一起；跨年日期由 `formatDateTitle` 带年份。卡片间距落在 AppCard 内层 `.nl-card__content`（`gap: 10px`），快捷日期再上留 8px，与上方餐次分段选择分出层次。
 - 忌口/过敏命中：`allergyHitReason`（`core/logic/AllergyAdvisor`） + `app.avoidMemos` 匹配食物名和分类，命中显示标注。只做提醒，不阻止保存。
 - 餐后手账常数来自 `Navigation`（`MEAL_JOURNAL_CONTEXTS` / `SATIETY_OPTIONS` / `FEELING_OPTIONS`）；`journal` 是草稿的一部分，用 `app.setMealJournal*` / `toggleMealJournalFeeling` 更新。
 - 流派页：列表来自 `app.dietSchools`（稳定顺序），点选即 `app.setDietSchoolId(id)`（不设「保存」）；`app.dietSchoolFocusId` 变化时滚动到对应行；样例由 `app.generateDietSchoolSample()` 生成，`app.clearDietSchoolSample()` 清除。

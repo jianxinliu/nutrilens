@@ -129,6 +129,20 @@ export function HistoryScreenView() {
         </div>
         {history.length > 0 && (
           <>
+            {history.length >= 2 && (
+              <button
+                type="button"
+                className={`history-pk-pill nl-pressable${compareMode ? ' is-active' : ''}`}
+                aria-pressed={compareMode}
+                onClick={() => {
+                  setCompareMode((v) => !v)
+                  setCompareIds([])
+                  setOpenSwipeId(null)
+                }}
+              >
+                <span>{compareMode ? '取消对比' : 'PK 对比'}</span>
+              </button>
+            )}
             <button type="button" className="history-scan-pill nl-pressable" onClick={() => app.openScan()}>
               <AppIcon name="camera" size={15} />
               <span>拍一张</span>
@@ -202,20 +216,6 @@ export function HistoryScreenView() {
               >
                 避雷 {avoidCount}
               </button>
-              {history.length >= 2 && (
-                <button
-                  type="button"
-                  className={`history-filter history-filter--pk nl-pressable${compareMode ? ' history-filter--active' : ''}`}
-                  aria-pressed={compareMode}
-                  onClick={() => {
-                    setCompareMode((v) => !v)
-                    setCompareIds([])
-                    setOpenSwipeId(null)
-                  }}
-                >
-                  {compareMode ? '取消对比' : 'PK 对比'}
-                </button>
-              )}
             </div>
             {compareMode && (
               <p className="history-compare-banner" role="status">

@@ -503,7 +503,11 @@ async function run() {
     const fontScaleExpr = "getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim()"
     await waitFor(async () => (await evaluate(fontScaleExpr)) === '1.12', '字号切换 1.12')
     await send('Page.reload')
-    await waitFor(homeReady, '外观设置刷新后回到首页', 96)
+    // 刷新或 PWA 被系统重载后回到上次停留的 tab；此处停在「我的 → 外观」，恢复后应落在「我的」。
+    await waitFor(async () => {
+      const text = await bodyText()
+      return text.includes('数据与记忆') && !text.includes('正在打开')
+    }, '外观设置刷新后回到「我的」', 96)
     const kept = await evaluate(
       "JSON.stringify({style: document.documentElement.dataset.style, theme: document.documentElement.dataset.theme, font: getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim()})",
     )
@@ -531,6 +535,8 @@ async function run() {
       'navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => rs.length) : -1',
     )
 
+    // 回首页，后续几次刷新（SW 接管、离线、配置 AI）都会恢复到这个 tab
+    await clickTab('首页', '今日膳食结构')
     // 离线：在线刷新一次让 SW 接管，再断网刷新，应用外壳与本地数据仍可打开
     await send('Page.reload')
     await waitFor(homeReady, '在线刷新让 Service Worker 接管', 96)
@@ -598,6 +604,8 @@ async function run() {
     // 可选：本地模拟 AI（NL_MOCK_AI_URL）验证浏览器端真实 fetch + SSE 流式咨询；不配置时跳过
     const mockAiUrl = (process.env.NL_MOCK_AI_URL ?? '').trim()
     if (mockAiUrl !== '') {
+      // 上面停在「记录」tab；先回首页，下面换配置后的刷新才会恢复在首页。
+      await clickTab('首页', '今日膳食结构')
       await evaluate(`(() => {
         localStorage.setItem('ai_provider', 'deepseek');
         localStorage.setItem('ai_base_url', ${JSON.stringify(mockAiUrl)});

@@ -1,5 +1,5 @@
-/* [INPUT]: 依赖 React hooks、Navigation 的页面枚举与 UiState、AppMessage、AppContext、keyboardViewport、BrandIcons 与全部功能页组件、AppShell.css */
-/* [OUTPUT]: 导出 AppShell：按 app.ui.screen 渲染页面，提供五 tab 底栏、主题同步、浏览器返回、键盘可视视口变量、轻提示、错误/调试/工具确认/处理中浮层与前台恢复 */
+/* [INPUT]: 依赖 React hooks、Navigation 的页面枚举与 UiState、AppMessage、AppContext、keyboardViewport、lastTab、BrandIcons 与全部功能页组件、AppShell.css */
+/* [OUTPUT]: 导出 AppShell：按 app.ui.screen 渲染页面，提供五 tab 底栏、主题同步、浏览器返回、上次 tab 记录、键盘可视视口变量、轻提示、错误/调试/工具确认/处理中浮层与前台恢复 */
 /* [POS]: 浏览器端根外壳，对齐 Android AppRoot；页面组件不自行持有导航与全局浮层；App.tsx 提供 AppProvider */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
@@ -7,6 +7,7 @@ import { Screen, TAB_ROOTS, type UiState } from '../../core/app/Navigation'
 import type { AppMessage } from '../../core/logic/AppMessage'
 import { useApp, useAppState, type AppStore } from './AppContext'
 import { resolveKeyboardViewport } from './keyboardViewport'
+import { writeLastTab } from './lastTab'
 import { AppIcon, BrandLeafLensIcon, type IconName } from '../components/BrandIcons'
 import { AppMessageHost } from '../components/AppMessageHost'
 import { HomeScreenView } from '../../features/home/HomeScreenView'
@@ -162,6 +163,11 @@ export function AppShell() {
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
+  }, [screen])
+
+  // 记住停留的 tab：iOS 主屏 Web App 被系统回收后重载时，App 在首帧前恢复到这一页。
+  useEffect(() => {
+    writeLastTab(screen)
   }, [screen])
 
   // iOS 开键盘时布局视口不变：按可视视口高度与偏移写 CSS 变量，把咨询页和遮罩层钉在键盘上方。

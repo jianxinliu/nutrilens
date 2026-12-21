@@ -2,7 +2,7 @@ module: web/scripts/
 level: L2
 parent: ../CLAUDE.md
 members:
-  smoke.mjs: 390×844 移动视口 headless Chrome CDP 逐页冒烟，默认 26 步覆盖全部 24 个页面：五 tab 与参考页/结果页、示例配料本地解析、注入 product 历史后的记餐确认/保存、文字记餐未配置提示、外观切换与刷新保持、占位 AI 配置下拦截请求验证 AI 解读页、备份 zip 导出与选回导入、Service Worker 离线刷新；设置 NL_MOCK_AI_URL 时追加第 27 步经真实 fetch + SSE 验证咨询流式回答与追问卡片；自动选空闲端口、全新 profile、失败时清理 Chrome 并非零退出
+  smoke.mjs: 390×844 移动视口 headless Chrome CDP 逐页冒烟，默认 26 步覆盖全部 24 个页面（刷新会恢复到上次停留的 tab 根页，需要首页的步骤先点回首页）：五 tab 与参考页/结果页、示例配料本地解析、注入 product 历史后的记餐确认/保存、文字记餐未配置提示、外观切换与刷新保持、占位 AI 配置下拦截请求验证 AI 解读页、备份 zip 导出与选回导入、Service Worker 离线刷新；设置 NL_MOCK_AI_URL 时追加第 27 步经真实 fetch + SSE 验证咨询流式回答与追问卡片；自动选空闲端口、全新 profile、失败时清理 Chrome 并非零退出
   mock-ai-server.mjs: 仅监听 127.0.0.1 的 OpenAI 兼容模拟服务（默认 4599）：/v1/chat/completions 流式与非流式、/v1/models、/health、CORS；系统提示含「开场问题按钮文案」时返回开场问题 JSON，其余回复以 LOCAL_MOCK_REPLY_OK 开头并带 <cards> 追问卡片，仅用于 smoke 的 NL_MOCK_AI_URL 模式
   serve-https.mjs: 本地 HTTPS 预览（自用）：用 openssl 生成根 CA 与含当前局域网 IP SAN 的服务器证书，HTTPS 托管 dist 并在并行 HTTP 端口提供 CA 下载与 iPhone 安装说明；仅取 en0 等真实局域网网卡、跳过回环/虚拟网桥/VPN 与代理网段
 protocol: 变更时更新此头部，然后检查 ../CLAUDE.md

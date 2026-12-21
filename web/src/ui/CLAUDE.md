@@ -7,5 +7,7 @@ members:
   app/AppShell.css: 外壳级浮层与启动态样式，消费 theme.css 变量
   app/keyboardViewport.ts: 键盘可视区换算纯函数，把 visualViewport 映射为 --nl-vv-height/--nl-vv-top 与打开标记
   app/keyboardViewport.test.ts: 键盘落差、平移、双指缩放与阈值边界用例
+  app/lastTab.ts: 上次停留 tab 的存取：只接受五个 tab 根页，存储异常回落 HOME
+  app/lastTab.test.ts: 根页解析、二级页拒绝、存储读写与异常回落用例
   components/: 通用组件（L2：components/CLAUDE.md，由组件移植任务维护）
 protocol: 变更时更新此头部，然后检查 ../CLAUDE.md

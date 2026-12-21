@@ -41,6 +41,13 @@ export interface SettingsApp extends AppStore {
   memoryTidySummary: string
 
   lastBackupAt: number
+  cloudSyncToken?: string
+  cloudSyncAuto?: boolean
+  cloudSyncIncludeKey?: boolean
+  cloudLastSyncAt?: number
+  cloudSyncing?: boolean
+  cloudSyncProgress?: string
+  cloudSyncError?: string | null
   themeMode: string
   fontSize: string
   visualStyle: string
@@ -61,6 +68,17 @@ export interface SettingsApp extends AppStore {
   exportBackupDefault: (includeApiKey?: boolean, incremental?: boolean, deferTimestamp?: boolean) => Promise<BackupFile | null>
   markBackupDelivered?: (at: number, summaryText?: string) => void
   importBackup: (file: Blob) => Promise<void>
+  saveCloudSyncSettings?: (token: string, auto: boolean, includeApiKey: boolean) => void
+  testCloudSync?: (token?: string) => Promise<{
+    hasSnapshot: boolean
+    snapshotBytes: number
+    exportedAt: number
+    totalRecords: number
+    imageCount: number
+    historyCount: number
+  } | null>
+  pushCloudBackup?: (options?: { silent?: boolean; token?: string; includeApiKey?: boolean }) => Promise<boolean>
+  pullCloudBackup?: (token?: string) => Promise<boolean>
 
   setThemeMode: (mode: string) => void
   setFontSize: (size: string) => void

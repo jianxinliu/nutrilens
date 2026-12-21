@@ -38,6 +38,10 @@ export const SETTINGS_KEYS = {
   EATING_METHOD_ID: 'eating_method_id',
   EATING_WINDOW_START: 'eating_window_start',
   HISTORY_TAGS: 'history_tags',
+  CLOUD_SYNC_TOKEN: 'cloud_sync_token',
+  CLOUD_SYNC_AUTO: 'cloud_sync_auto',
+  CLOUD_SYNC_INCLUDE_KEY: 'cloud_sync_include_key',
+  CLOUD_LAST_SYNC_AT: 'cloud_last_sync_at',
   BACKUP_DEDUPE_DONE: 'backup_dedupe_done',
   BACKUP_DEDUPE_VERSION: 'backup_dedupe_version',
   LAST_BACKUP_AT: 'last_backup_at',
@@ -352,6 +356,40 @@ export class SettingsStore {
     } else {
       this.storage.setItem(SETTINGS_KEYS.HISTORY_TAGS, JSON.stringify(Object.fromEntries(entries)))
     }
+  }
+
+  cloudSyncToken(): string {
+    return this.str(SETTINGS_KEYS.CLOUD_SYNC_TOKEN, '')
+  }
+
+  setCloudSyncToken(token: string): void {
+    const t = token.trim()
+    if (t === '') this.storage.removeItem(SETTINGS_KEYS.CLOUD_SYNC_TOKEN)
+    else this.storage.setItem(SETTINGS_KEYS.CLOUD_SYNC_TOKEN, t)
+  }
+
+  cloudSyncAuto(): boolean {
+    return this.bool(SETTINGS_KEYS.CLOUD_SYNC_AUTO, false)
+  }
+
+  setCloudSyncAuto(enabled: boolean): void {
+    this.storage.setItem(SETTINGS_KEYS.CLOUD_SYNC_AUTO, String(Boolean(enabled)))
+  }
+
+  cloudSyncIncludeKey(): boolean {
+    return this.bool(SETTINGS_KEYS.CLOUD_SYNC_INCLUDE_KEY, true)
+  }
+
+  setCloudSyncIncludeKey(enabled: boolean): void {
+    this.storage.setItem(SETTINGS_KEYS.CLOUD_SYNC_INCLUDE_KEY, String(Boolean(enabled)))
+  }
+
+  cloudLastSyncAt(): number {
+    return this.int(SETTINGS_KEYS.CLOUD_LAST_SYNC_AT, 0)
+  }
+
+  setCloudLastSyncAt(at: number): void {
+    this.storage.setItem(SETTINGS_KEYS.CLOUD_LAST_SYNC_AT, String(Math.max(0, Math.trunc(at))))
   }
 
   // ---- 备份导出 ----

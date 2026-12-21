@@ -71,7 +71,10 @@ export default function App() {
       void model.database.flush().catch(() => undefined)
     }
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') flushPending()
+      if (document.visibilityState === 'hidden') {
+        flushPending()
+        model.maybeAutoCloudBackup()
+      }
     }
     window.addEventListener('pagehide', flushPending)
     document.addEventListener('visibilitychange', onVisibility)

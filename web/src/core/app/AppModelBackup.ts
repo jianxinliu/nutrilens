@@ -13,6 +13,12 @@ import {
   purgeDuplicateRecords,
 } from '../data/Backup'
 import type { BackupStats, PurgeResult } from '../data/Backup'
+import {
+  fetchCloudStatus,
+  pullCloudSync,
+  pushCloudSync,
+  type CloudSyncStatus,
+} from '../data/CloudSync'
 
 /** 导出结果：文件名（不含路径）+ zip Blob；由 shell 负责下载或保存。 */
 export interface BackupFile {
@@ -30,6 +36,11 @@ export interface BackupActions {
   prepareExport(incremental: boolean, onProceed: () => void): void
   maybePromptBackup(): void
   maybePurgeDuplicateRecords(): Promise<void>
+  saveCloudSyncSettings(token: string, auto: boolean, includeApiKey: boolean): void
+  testCloudSync(token?: string): Promise<CloudSyncStatus | null>
+  pushCloudBackup(options?: { silent?: boolean; token?: string; includeApiKey?: boolean }): Promise<boolean>
+  pullCloudBackup(token?: string): Promise<boolean>
+  maybeAutoCloudBackup(): void
 }
 
 const NO_NEW_BACKUP_TEXT = '没有新增的记录、餐食、咨询或记忆，无需备份'
@@ -204,5 +215,143 @@ export const backupActions: BackupActions = {
     } catch {
       // 去重失败不阻断启动；下次启动按版本号重试。
     }
+  },
+
+  saveCloudSyncSettings(this: AppModel, token: string, auto: boolean, includeApiKey: boolean) {
+    const trimmed = token.trim()
+    try {
+      this.settings.setCloudSyncToken(trimmed)
+      this.settings.setCloudSyncAuto(auto)
+      this.settings.setCloudSyncIncludeKey(includeApiKey)
+      this.cloudSyncToken = trimmed
+      this.cloudSyncAuto = auto
+      this.cloudSyncIncludeKey = includeApiKey
+      this.cloudSyncError = null
+      this.emit()
+    } catch {
+      this.showMessage('云同步设置没存上，请再试一次', 'ERROR')
+    }
+  },
+
+  async testCloudSync(this: AppModel, tokenOverride?: string): Promise<CloudSyncStatus | null> {
+    const token = (tokenOverride ?? this.cloudSyncToken).trim()
+    this.cloudSyncError = null
+    this.emit()
+    try {
+      return await fetchCloudStatus({ token })
+    } catch (err) {
+      this.cloudSyncError = errorMessage(err)
+      this.emit()
+      return null
+    }
+  },
+
+  async pushCloudBackup(
+    this: AppModel,
+    options: { silent?: boolean; token?: string; includeApiKey?: boolean } = {},
+  ): Promise<boolean> {
+    if (this.cloudSyncing) return false
+    const token = (options.token ?? this.cloudSyncToken).trim()
+    if (token === '') {
+      if (!options.silent) this.showMessage('请先填写云同步口令', 'WARNING')
+      return false
+    }
+    this.cloudSyncing = true
+    this.cloudSyncError = null
+    this.cloudSyncProgress = '正在准备云同步…'
+    this.emit()
+    try {
+      const now = this.now()
+      const res = await pushCloudSync(this.database, this.settings, {
+        token,
+        includeApiKey: options.includeApiKey ?? this.cloudSyncIncludeKey,
+        now,
+        onProgress: (text) => {
+          this.cloudSyncProgress = text
+          this.emit()
+        },
+      })
+      this.settings.setCloudLastSyncAt(now)
+      this.cloudLastSyncAt = now
+      this.cloudSyncError = null
+      if (!options.silent) {
+        const photoNote =
+          res.uploadedImages > 0
+            ? `，新上传 ${res.uploadedImages} 张照片`
+            : res.skippedImages > 0
+              ? '，照片均已同步'
+              : ''
+        this.showMessage(`云端备份完成${photoNote}`, 'SUCCESS', 4000)
+      }
+      return true
+    } catch (err) {
+      const msg = errorMessage(err)
+      this.cloudSyncError = msg
+      if (!options.silent) this.showMessage(`云备份失败：${msg}`, 'ERROR', 5000)
+      return false
+    } finally {
+      this.cloudSyncing = false
+      this.cloudSyncProgress = ''
+      this.emit()
+    }
+  },
+
+  async pullCloudBackup(this: AppModel, tokenOverride?: string): Promise<boolean> {
+    if (this.cloudSyncing) return false
+    const token = (tokenOverride ?? this.cloudSyncToken).trim()
+    if (token === '') {
+      this.showMessage('请先填写云同步口令', 'WARNING')
+      return false
+    }
+    this.cloudSyncing = true
+    this.cloudSyncError = null
+    this.cloudSyncProgress = '正在连接云端…'
+    this.emit()
+    try {
+      const now = this.now()
+      const res = await pullCloudSync(this.database, this.settings, {
+        token,
+        now,
+        onProgress: (text) => {
+          this.cloudSyncProgress = text
+          this.emit()
+        },
+      })
+      const purged = await purgeInternal(this)
+      await this.database.flush()
+      this.settings.setBackupDedupeVersion(CURRENT_BACKUP_DEDUPE_VERSION)
+      this.settings.setCloudLastSyncAt(now)
+      this.applySettingsFromStore()
+      this.restoreCustomExtras()
+      this.refreshDerived()
+      this.cloudSyncError = null
+      this.emit()
+      this.showMessage(buildImportedMessage(res.stats, purged), 'SUCCESS', 5000)
+      return true
+    } catch (err) {
+      const msg = errorMessage(err)
+      this.cloudSyncError = msg
+      this.showMessage(`云恢复失败：${msg}`, 'ERROR', 5000)
+      return false
+    } finally {
+      this.cloudSyncing = false
+      this.cloudSyncProgress = ''
+      this.emit()
+    }
+  },
+
+  maybeAutoCloudBackup(this: AppModel) {
+    if (!this.cloudSyncAuto || this.cloudSyncToken.trim() === '' || this.cloudSyncing) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    const now = this.now()
+    // 距离上次云备份不足 5 分钟不重复触发。
+    if (this.cloudLastSyncAt > 0 && now - this.cloudLastSyncAt < 5 * 60_000) return
+    const hasRealData =
+      this.database.history.all().some((h) => !h.isSample) ||
+      this.database.meal.all().length > 0 ||
+      this.database.consultSession.all().length > 0 ||
+      this.database.memory.allActive().length > 0
+    if (!hasRealData) return
+    void this.pushCloudBackup({ silent: true })
   },
 }

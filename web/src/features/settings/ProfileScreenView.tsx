@@ -40,6 +40,12 @@ export function ProfileScreenView() {
   const [exportOpen, setExportOpen] = useState(false)
   const [includeApiKey, setIncludeApiKey] = useState(true)
   const [memoryConsentOpen, setMemoryConsentOpen] = useState(false)
+  const [cloudOpen, setCloudOpen] = useState(false)
+  const [cloudTokenInput, setCloudTokenInput] = useState(() => app.cloudSyncToken ?? '')
+  const [cloudAutoInput, setCloudAutoInput] = useState(() => Boolean(app.cloudSyncAuto))
+  const [cloudKeyInput, setCloudKeyInput] = useState(() => app.cloudSyncIncludeKey !== false)
+  const [cloudTesting, setCloudTesting] = useState(false)
+  const [cloudInfo, setCloudInfo] = useState<string | null>(null)
   const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null)
   const [storageInfo, setStorageInfo] = useState<{
     usageMb: string | null
@@ -218,6 +224,29 @@ export function ProfileScreenView() {
           <SectionHeader title="备份与恢复" />
           <AppCard contentPadding="0" className="st-list-card">
             <SettingRow
+              title="私有云同步（Cloudflare R2）"
+              subtitle={
+                app.cloudSyncing
+                  ? app.cloudSyncProgress || '正在同步…'
+                  : (app.cloudSyncToken ?? '') !== ''
+                    ? app.cloudLastSyncAt && app.cloudLastSyncAt > 0
+                      ? `已配置 · 上次同步 ${backupExportSubtitle(app.cloudLastSyncAt).replace(/^上次备份：/, '')}`
+                      : '已配置口令 · 点击立即备份或恢复'
+                    : '照片增量存私有 R2，浏览器清缓存也不丢数据'
+              }
+              icon={<AppIcon name="check-circle" size={20} />}
+              iconContainer="var(--success-soft)"
+              iconTint="var(--success)"
+              onClick={() => {
+                setCloudTokenInput(app.cloudSyncToken ?? '')
+                setCloudAutoInput(Boolean(app.cloudSyncAuto))
+                setCloudKeyInput(app.cloudSyncIncludeKey !== false)
+                setCloudInfo(null)
+                setCloudOpen(true)
+              }}
+            />
+            <AppDivider />
+            <SettingRow
               title="导出备份"
               subtitle={backupExportSubtitle(app.lastBackupAt)}
               icon={<AppIcon name="check-circle" size={20} />}
@@ -316,6 +345,124 @@ export function ProfileScreenView() {
             />
             <span>把 API Key 一起写进备份（换机后免重填；文件请勿外传）</span>
           </label>
+        </SettingsDialog>
+      )}
+
+      {cloudOpen && (
+        <SettingsDialog
+          title="私有云同步（R2）"
+          onDismiss={app.cloudSyncing ? undefined : () => setCloudOpen(false)}
+          footer={
+            <>
+              <DialogActionButton
+                text="关闭"
+                disabled={Boolean(app.cloudSyncing)}
+                onClick={() => setCloudOpen(false)}
+              />
+              <DialogActionButton
+                text={app.cloudSyncing ? '同步中…' : '从云端恢复'}
+                disabled={Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
+                onClick={() => {
+                  app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
+                  void app.pullCloudBackup?.(cloudTokenInput)
+                }}
+              />
+              <DialogActionButton
+                text={app.cloudSyncing ? '同步中…' : '立即云备份'}
+                variant="primary"
+                disabled={Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
+                onClick={() => {
+                  app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
+                  void app.pushCloudBackup?.({ token: cloudTokenInput, includeApiKey: cloudKeyInput })
+                }}
+              />
+            </>
+          }
+        >
+          <p className="st-dialog__body">
+            照片按文件名去重增量存入你自己的 Cloudflare R2，结构化数据自动保留最近 10 份历史快照，换设备或清缓存后可随时一键恢复。
+          </p>
+          <label className="st-field" style={{ marginTop: 10 }}>
+            <span className="st-field__label">同步口令（SYNC_TOKEN）</span>
+            <input
+              className="st-input"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={cloudTokenInput}
+              disabled={Boolean(app.cloudSyncing)}
+              placeholder="输入服务端配置的私有口令"
+              onChange={(event) => {
+                setCloudTokenInput(event.target.value)
+                setCloudInfo(null)
+              }}
+            />
+          </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+            <button
+              type="button"
+              className="st-text-button"
+              disabled={cloudTesting || Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
+              onClick={() => {
+                app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
+                setCloudTesting(true)
+                setCloudInfo(null)
+                void app.testCloudSync?.(cloudTokenInput).then((st) => {
+                  setCloudTesting(false)
+                  if (st) {
+                    setCloudInfo(
+                      st.hasSnapshot
+                        ? `连接正常：云端已有 ${st.totalRecords} 条记录、${st.imageCount} 张照片（${st.historyCount} 份历史快照）`
+                        : `连接正常：云端尚未备份（已有 ${st.imageCount} 张照片）`,
+                    )
+                  }
+                })
+              }}
+            >
+              {cloudTesting ? '正在检查云端…' : '测试连接并查看云端状态'}
+            </button>
+          </div>
+          <label className="st-checkbox-row" style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={cloudAutoInput}
+              disabled={Boolean(app.cloudSyncing)}
+              onChange={(event) => {
+                const next = event.target.checked
+                setCloudAutoInput(next)
+                app.saveCloudSyncSettings?.(cloudTokenInput, next, cloudKeyInput)
+              }}
+            />
+            <span>切到后台时自动静默云备份（最少间隔 5 分钟）</span>
+          </label>
+          <label className="st-checkbox-row">
+            <input
+              type="checkbox"
+              checked={cloudKeyInput}
+              disabled={Boolean(app.cloudSyncing)}
+              onChange={(event) => {
+                const next = event.target.checked
+                setCloudKeyInput(next)
+                app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, next)
+              }}
+            />
+            <span>同步时包含 AI Key 与服务商配置</span>
+          </label>
+          {app.cloudSyncing && (
+            <p className="st-field__hint" role="status" style={{ marginTop: 8 }}>
+              {app.cloudSyncProgress || '正在同步…'}
+            </p>
+          )}
+          {cloudInfo && (
+            <p className="st-field__hint" role="status" style={{ marginTop: 8, color: 'var(--brand)' }}>
+              {cloudInfo}
+            </p>
+          )}
+          {app.cloudSyncError && !app.cloudSyncing && (
+            <p className="st-field__error" role="alert" style={{ marginTop: 8 }}>
+              {app.cloudSyncError}
+            </p>
+          )}
         </SettingsDialog>
       )}
 

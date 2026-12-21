@@ -129,6 +129,13 @@ export class AppModel {
   showProfileIntro = false
   memoryTidySummary = ''
   lastBackupAt = 0
+  cloudSyncToken = ''
+  cloudSyncAuto = false
+  cloudSyncIncludeKey = true
+  cloudLastSyncAt = 0
+  cloudSyncing = false
+  cloudSyncProgress = ''
+  cloudSyncError: string | null = null
 
   history: HistoryEntity[] = []
   historyForDisplay: HistoryEntity[] = []
@@ -493,6 +500,10 @@ export class AppModel {
     this.memoryConsentAsked = this.safeSetting(() => this.settings.memoryConsentAsked(), false)
     this.memoryTidySummary = this.safeSetting(() => this.settings.memoryTidySummary(), '')
     this.lastBackupAt = this.safeSetting(() => this.settings.lastBackupAt(), 0)
+    this.cloudSyncToken = this.safeSetting(() => this.settings.cloudSyncToken(), '')
+    this.cloudSyncAuto = this.safeSetting(() => this.settings.cloudSyncAuto(), false)
+    this.cloudSyncIncludeKey = this.safeSetting(() => this.settings.cloudSyncIncludeKey(), true)
+    this.cloudLastSyncAt = this.safeSetting(() => this.settings.cloudLastSyncAt(), 0)
     this.dietSchoolSample = { ...this.dietSchoolSample, schoolId: this.dietSchoolId }
   }
 

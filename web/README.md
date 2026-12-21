@@ -12,10 +12,11 @@ pnpm test           # Vitest（node 环境）
 pnpm dev            # http://localhost:5173，同时监听局域网地址
 pnpm build          # 产出 dist/（含 manifest 与 Service Worker）
 pnpm preview        # 预览构建产物
-pnpm smoke          # 另开终端运行：390×844 移动视口逐页冒烟（需本机 Chrome 与已启动的 preview）
+pnpm serve:https    # 自用本地 HTTPS + 证书下载页（先 pnpm build；默认 4443 / 4080）
+pnpm smoke          # 另开终端运行：390×844 移动视口逐页冒烟（需本机 Chrome 与已启动的站点）
 ```
 
-浏览器冒烟脚本默认访问 `http://127.0.0.1:4180/`，可先用 `pnpm build && pnpm preview --port 4180` 启动；用环境变量 `NL_BASE_URL`、`NL_CHROME`、`NL_CDP_PORT` 覆盖默认值。
+浏览器冒烟脚本默认访问 `http://127.0.0.1:4180/`，可先用 `pnpm build && pnpm preview --port 4180` 启动；用环境变量 `NL_BASE_URL`、`NL_CHROME`、`NL_CDP_PORT`、`NL_CHROME_FLAGS` 覆盖默认值。
 
 ## 目录
 
@@ -31,9 +32,11 @@ pnpm smoke          # 另开终端运行：390×844 移动视口逐页冒烟（�
 
 ## 手机使用
 
-- 同一 Wi-Fi 下用局域网地址打开（`pnpm dev` 会打印）。浏览器直接使用不需要 HTTPS。
-- 安装到主屏幕（PWA）与离线缓存需要 HTTPS。把 `web/dist` 部署到任意静态托管即可。
-- 数据只在当前浏览器/设备的 IndexedDB 与 localStorage 中；清除站点数据会丢失，请用应用内「我的 → 备份与恢复」导出 zip 备份。
+- 同一 Wi-Fi 下用局域网地址打开即可浏览（`pnpm dev` 或 `pnpm preview` 会打印地址）；仅浏览不需要 HTTPS。
+- 安装到主屏幕（PWA）与离线缓存需要 HTTPS，两种方式任选：
+  - **本机自用（无需账号）**：在 Mac 上执行 `cd web && pnpm build && pnpm serve:https`，终端会打印 HTTPS 地址与安装说明页（默认 `http://<局域网IP>:4080/`）。iPhone 用 Safari 打开说明页 → 下载本地根证书 → 设置里安装描述文件 → 设置 → 通用 → 关于本机 → 证书信任设置 → 对「NutriLens Local CA」开启完全信任 → 打开 `https://<局域网IP>:4443/` → 分享 → 添加到主屏幕。证书在 `web/.certs/`，已 gitignore，**`ca.key` 只留本机不要外传**；不用时在 iPhone 上删除该描述文件。Mac 需保持服务运行；IP 变化会自动重签服务器证书，不用重新信任根证书。
+  - **公网静态托管**：把 `web/dist` 部署到任意 HTTPS 静态托管（如 Cloudflare Pages / GitHub Pages），无需服务端。
+- 数据只在当前浏览器/设备的 IndexedDB 与 localStorage 中；清除站点数据会丢失，请用应用内「我的 → 备份与恢复」导出 zip 备份。换 HTTPS 域名/端口后数据不互通：先在旧地址导出备份 zip，在新地址导入。
 
 ## 状态
 
@@ -48,19 +51,10 @@ pnpm smoke          # 另开终端运行：390×844 移动视口逐页冒烟（�
   - AI 解读页：写入临时占位 AI 配置后，从配料记录进入「生成 AI 解读」，CDP 拦截 `api.deepseek.com` 请求，验证页面标题与失败提示（不真实联网）。
   - 备份：「我的」页导出 zip 并用文件选择器选回导入，toast 报出导入条数与跳过去的重复项，设置按备份恢复。
   - Service Worker：接管后断网刷新仍能打开本地数据；manifest 为 `standalone`、192/512 图标齐全。
+- HTTPS 冒烟（2026-12-21）：`NL_BASE_URL=https://127.0.0.1:4443/ NL_CHROME_FLAGS=--ignore-certificate-errors NODE_EXTRA_CA_CERTS=$PWD/.certs/ca.pem pnpm smoke` 在本地自签 HTTPS 下同样 26 步全绿，Service Worker 注册与离线刷新为 true（Chrome 用 `--ignore-certificate-errors`；iPhone 上需信任根证书）。
 - 自动用例补充：`captureMeal` / `recognizeMealText`（拍照与文字识别入餐）用注入的 AI 依赖覆盖成功入确认页、仅纯水直接记水并回饮食页、未配置提示、解析失败与请求失败复位；图片会真实写入 fake-indexeddb 并断言清理。共新增 7 个用例，当前全量 971 项。
-- 尚待人工验收：真机主屏安装（需要 HTTPS）、相机与相册图片识别、真实 AI 联网（咨询、图片识别、点评生成）、跨设备/跨浏览器恢复备份。
+- 尚待人工验收：真机主屏安装（需按上面步骤信任本地根证书或使用公网 HTTPS）、相机与相册图片识别、真实 AI 联网（咨询、图片识别、点评生成）、跨设备/跨浏览器恢复备份。
 - 冒烟脚本会自动选空闲端口、用全新 profile、结束清理 Chrome；首次使用需本机具备 Chrome 与 Node 22+。
-
-## 已知限制
-
-- AI Key 只存当前浏览器 localStorage（无后端）；换设备或清理站点数据后需重新填写/恢复备份。
-- 备份为 Android 兼容 zip，经浏览器下载与文件选择导入；iOS 主屏 PWA 的存储可能被系统清理，重要数据请定期导出。
-- 相机入口使用系统文件选择器（`capture="environment"`），不调用原生相机取景；桌面体验与手机不同。
-在临时 profile 注入一条 `kind=product` 历史记录后，走通「记录一餐 → 从识别记录加入 → 确认页 → 保存这一餐 → 今日饮食页」，周报入口随记录出现；在「我的」页导出 zip 备份并用文件选择器选回导入，toast 报出导入条数与跳过的重复项，设置按备份恢复。
-- 自动用例补充：`captureMeal` / `recognizeMealText`（拍照与文字识别入餐）用注入的 AI 依赖覆盖成功入确认页、仅纯水直接记水并回饮食页、未配置提示、解析失败与请求失败复位；图片会真实写入 fake-indexeddb 并断言清理。
-- 文字记餐未配置提示（2026-12-21，同一脚本）：首页「记录一餐 → 文字记录」输入「一碗米饭」点「开始识别」，错误提示留在弹窗内且不进入确认页；该步骤验证了前端 `recognizeMealText` 已接入 AppModel。
-- 尚待人工验收：真机主屏安装（需要 HTTPS）、相机与相册图片识别、真实 AI 联网（咨询、图片识别、点评生成）、跨 profile 恢复备份。
 
 ## 已知限制
 

@@ -6,7 +6,7 @@
 // 本地浏览器冒烟：
 //   终端 A：cd web && pnpm build && pnpm preview --port 4180
 //   终端 B：cd web && pnpm smoke
-// 可用环境变量覆盖：NL_BASE_URL、NL_CHROME、NL_CDP_PORT。
+// 可用环境变量覆盖：NL_BASE_URL、NL_CHROME、NL_CDP_PORT、NL_CHROME_FLAGS（自签 HTTPS 下传 --ignore-certificate-errors）。
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const BASE_URL = process.env.NL_BASE_URL ?? 'http://127.0.0.1:4180/'
+const CHROME_FLAGS = (process.env.NL_CHROME_FLAGS ?? '').trim().split(/\s+/).filter(Boolean)
 const CHROME = process.env.NL_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 // 未指定端口时每次选一个空闲端口，避免连到上一轮未退出的 headless Chrome。
 const freePort = () =>
@@ -130,6 +131,7 @@ async function run() {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-extensions',
+      ...CHROME_FLAGS,
       `--user-data-dir=${profileDir}`,
       `--remote-debugging-port=${CDP_PORT}`,
       '--window-size=390,844',

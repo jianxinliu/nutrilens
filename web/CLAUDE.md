@@ -13,7 +13,7 @@ directory:
   src/features/: 按页面分组的界面模块
   src/styles/: 设计令牌与基础样式（暖色期刊风）
   src/: 应用入口与五 tab 外壳
-  scripts/: 本地浏览器冒烟脚本（L2：scripts/CLAUDE.md）
+  scripts/: 本地浏览器冒烟与自用 HTTPS 预览脚本（L2：scripts/CLAUDE.md）
 config:
   package.json: 依赖与 dev/build/test/typecheck 脚本
   vite.config.ts: Vite + PWA manifest 与 Service Worker 配置
@@ -25,4 +25,5 @@ build:
   test: cd web && pnpm test
   typecheck: cd web && pnpm typecheck
   build: cd web && pnpm build
+  serve_https: cd web && pnpm build && pnpm serve:https
 protocol: 变更时更新此头部，然后检查 ../CLAUDE.md

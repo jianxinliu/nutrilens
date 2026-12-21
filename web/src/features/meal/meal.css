@@ -20,11 +20,11 @@
 }
 
 .meal-page--day {
-  padding: var(--space-md) var(--screen-h) calc(var(--tabbar-height) + var(--safe-bottom) + 16px);
+  padding: calc(var(--safe-top) + var(--space-xs)) var(--screen-h) calc(var(--tabbar-height) + var(--safe-bottom) + var(--space-lg));
 }
 
 .meal-page--sub {
-  padding: 0 var(--screen-h) calc(var(--safe-bottom) + var(--space-xl));
+  padding: calc(var(--safe-top) + var(--space-xxs)) var(--screen-h) calc(var(--safe-bottom) + var(--space-2xl));
 }
 
 .meal-page button,

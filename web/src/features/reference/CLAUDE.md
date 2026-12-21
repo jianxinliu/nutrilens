@@ -55,7 +55,7 @@ protocol: 变更时更新此头部，然后检查 ../../../CLAUDE.md
 
 - 仅用 `AppTopBar`、`EditorialSearchBar`、`FilterChips`、`AppCard`、`EditorialNoteCard`、`StatusBadge`、`AppDivider`、`PrimaryButton`、`SecondaryButton`、`AppIcon` 等现有组件与 `theme.css` 变量；`reference.css` 内无硬编码颜色，暗色随变量自动适配。
 - 可点区域最小 44px；所有表单控件有可访问名称，错误与计数通过 `role="alert"` / `role="status"` 播报，展开按钮带 `aria-expanded` 与 `aria-controls`。
-- `.ref-page` 底部预留 `calc(88px + var(--safe-bottom))`，供外壳底部 tab 栏与安全区使用；长内容整页滚动，标准号与长文本通过 `overflow-wrap: anywhere` 防横向溢出。
+- `.ref-page` 自留安全区与留白：`padding: calc(var(--safe-top) + 4px) var(--screen-h) calc(var(--safe-bottom) + 24px)`；长内容整页滚动，标准号与长文本通过 `overflow-wrap: anywhere` 防横向溢出。
 
 ## 与 Android 的已知差异
 

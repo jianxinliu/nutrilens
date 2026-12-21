@@ -62,7 +62,7 @@ npx wrangler deploy   # 上传 dist，终端会给出 https://<name>.<subdomain>
 
 ## 状态
 
-- 移动端手感（2026-12-21）：五个 tab 各自记住滚动位置，点当前 tab 平滑回顶，切页带 160ms 淡入；去掉整页橡皮筋、点击高亮与控件长按选中；触屏输入控件统一 16px 防 iOS 聚焦放大；适配横向安全区，全局轻提示在 tab 页抬到底栏上方。`pnpm typecheck`、971 用例、构建与 26 步冒烟通过。
+- 移动端手感（2026-12-21）：五个 tab 各自记住滚动位置，点当前 tab 平滑回顶，切页带 160ms 淡入；去掉整页橡皮筋、点击高亮与控件长按选中；触屏输入控件统一 16px 防 iOS 聚焦放大；适配横向安全区，全局轻提示在 tab 页抬到底栏上方；页面左右留白统一 16px，顶部只叠加一层安全区，底部 tab 栏贴屏幕底边并延伸到安全区。`pnpm typecheck`、971 用例、构建与 26 步冒烟通过。
 - Android 1.3.42 的引擎、数据层、AI 协议与提示词、应用逻辑、AppModel 与全部页面已移植为 TypeScript + React；`AppModel` 由 `AppShell` 接入，24 个页面按 `ui.screen` 渲染。
 - 自动验证：`pnpm typecheck` 通过、`pnpm test` 971 个用例通过、`pnpm build` 生成含 Service Worker 的 `dist/`。
 - 浏览器冒烟（`pnpm smoke`，2026-12-21，headless Chrome 390×844 移动视口，每轮全新 profile，26 步、覆盖全部 24 个页面、控制台与页面异常 0 条）：

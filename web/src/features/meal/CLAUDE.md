@@ -28,6 +28,6 @@ protocol: 变更时更新此头部，然后检查 ../CLAUDE.md
 - 忌口/过敏命中：`allergyHitReason`（`core/logic/AllergyAdvisor`） + `app.avoidMemos` 匹配食物名和分类，命中显示标注。只做提醒，不阻止保存。
 - 餐后手账常数来自 `Navigation`（`MEAL_JOURNAL_CONTEXTS` / `SATIETY_OPTIONS` / `FEELING_OPTIONS`）；`journal` 是草稿的一部分，用 `app.setMealJournal*` / `toggleMealJournalFeeling` 更新。
 - 流派页：列表来自 `app.dietSchools`（稳定顺序），点选即 `app.setDietSchoolId(id)`（不设「保存」）；`app.dietSchoolFocusId` 变化时滚动到对应行；样例由 `app.generateDietSchoolSample()` 生成，`app.clearDietSchoolSample()` 清除。
-- 样式：页面根节点 `.meal-page` / `.meal-page--sub`，非根页不放 tab 栏 padding；根页底部 `--tabbar-height + --safe-bottom + 16px`（由 shell 的 `.app-main` 或页面 `.meal-page` 实现）。`.nl-button` 默认 `width: 100%`，在 flex 行里要单独覆盖宽度。
+- 样式：页面根节点 `.meal-page` / `.meal-page--sub`，各自处理安全区与留白（根页顶部 `--safe-top + 4px`、底部 `--tabbar-height + --safe-bottom + 16px`，子页底部 `--safe-bottom + 24px`），外壳 `.app-main` 不加 padding。`.nl-button` 默认 `width: 100%`，在 flex 行里要单独覆盖宽度。
 - 弹层用 `<dialog>` + `showModal()`，`cancel`/关闭时同步本地 state；删除全部走基于 `ConfirmDialog` 的本地确认框。
 - 测试：`mealModel.test.ts` 只用纯函数（node 环境，不引入 jsdom）；日期格式化与天数差用本地时区，避免 UTC 跨日。跑 `cd web && pnpm typecheck && pnpm test`。

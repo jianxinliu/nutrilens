@@ -13,6 +13,10 @@
   overflow-x: clip;
   background: var(--canvas);
   color: var(--text);
+  padding-bottom: calc(var(--safe-bottom) + var(--space-2xl));
+}
+
+.app-shell--tabs .st-screen {
   padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom) + var(--space-2xl));
 }
 

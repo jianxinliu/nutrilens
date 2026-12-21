@@ -23,7 +23,7 @@ Android `HomeScreen.kt`、`HistoryScreen.kt` 与 `MealRecordMenu` 的 React 移�
 ## 页面入口
 
 - `HomeScreenView()`、`HistoryScreenView()` 均为零参数组件，路由由外壳负责；记录页页眉返回调用 `app.back()`。
-- 底部留白按 `--tabbar-height + --safe-bottom + 40px` 预留，外壳 tab 栏不与内容重叠。
+- 页面根容器自留安全区与留白：顶部 `--safe-top + 4px`，左右 `--screen-h`（16px），底部 `--tabbar-height + --safe-bottom + 16px`；外壳 `.app-main` 不再叠加 padding，底栏贴屏幕底边。
 - 颜色、圆角、阴影与字号全部引用 `theme.css` 变量；暗色随变量自动切换。
 
 ## 首页行为

@@ -30,12 +30,9 @@ button {
   position: relative;
 }
 
+/* 每个页面根容器自己处理安全区与留白；外壳不再叠加一层 padding。 */
 .app-main {
-  padding:
-    calc(var(--safe-top) + 24px)
-    max(20px, var(--safe-right))
-    calc(var(--tabbar-height) + var(--safe-bottom) + 32px)
-    max(20px, var(--safe-left));
+  min-width: 0;
 }
 
 .app-header {
@@ -88,18 +85,22 @@ button {
 .tabbar {
   position: fixed;
   left: 50%;
-  bottom: calc(10px + var(--safe-bottom));
+  bottom: 0;
   transform: translateX(-50%);
-  width: min(536px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
-  height: var(--tabbar-height);
+  width: min(100vw, 560px);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
-  padding: 4px 8px;
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
-  border: 1px solid var(--border);
-  border-radius: 28px;
-  box-shadow: var(--shadow);
+  padding:
+    2px
+    max(4px, var(--safe-right))
+    calc(var(--safe-bottom) + 2px)
+    max(4px, var(--safe-left));
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--text) 7%, transparent);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   z-index: 20;

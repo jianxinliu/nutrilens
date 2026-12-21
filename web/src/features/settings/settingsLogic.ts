@@ -40,7 +40,7 @@ export const FONT_SIZES: readonly LabeledChoice[] = [
 ]
 
 export const VISUAL_STYLES: readonly LabeledChoice[] = [
-  { key: 'bento', label: '温润液态便当', subtitle: '柔和弥散光晕 · 有色环境投影 · 悬浮玻璃底栏' },
+  { key: 'bento', label: '温润液态便当', subtitle: '柔和弥散光晕 · 有色环境投影 · 贴底磨砂底栏' },
   { key: 'aurora', label: '深色极光玻璃', subtitle: '流动极光渐变 · 磨砂半透玻璃 · 渐变微光描边' },
   { key: 'neo', label: '手账新粗野', subtitle: '2dp 粗墨描边 · 4dp 硬偏移影 · 复古印刷网点' }
 ]

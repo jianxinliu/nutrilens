@@ -11,8 +11,7 @@
   min-width: 0;
   flex-direction: column;
   gap: var(--space-md);
-  /* 为外壳底部 tab 栏预留高度（tab 栏约 64px + 留白），并叠加安全区。 */
-  padding-bottom: calc(88px + var(--safe-bottom));
+  padding: calc(var(--safe-top) + var(--space-xs)) var(--screen-h) calc(var(--safe-bottom) + var(--space-2xl));
 }
 
 .ref-section {

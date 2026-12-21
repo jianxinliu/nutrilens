@@ -380,7 +380,7 @@ export function ProfileScreenView() {
           }
         >
           <p className="st-dialog__body">
-            照片按文件名去重增量存入你自己的 Cloudflare R2，结构化数据自动保留最近 10 份历史快照，换设备或清缓存后可随时一键恢复。
+            照片按文件名去重增量存入你自己的 Cloudflare R2，结构化数据仅保留最新快照及最近 5 份历史版本，已删除记录的旧照片会自动清理，换设备或清缓存后可随时一键恢复。
           </p>
           <label className="st-field" style={{ marginTop: 10 }}>
             <span className="st-field__label">同步口令（SYNC_TOKEN）</span>

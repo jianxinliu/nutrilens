@@ -50,7 +50,8 @@ export interface Env {
 const LATEST_SNAPSHOT_KEY = 'snapshots/latest.json'
 const HISTORY_PREFIX = 'snapshots/history/'
 const IMAGE_PREFIX = 'images/'
-const MAX_HISTORY_SNAPSHOTS = 10
+const MAX_HISTORY_SNAPSHOTS = 5
+const IMAGE_GC_GRACE_MS = 24 * 3_600_000
 const MAX_SNAPSHOT_BYTES = 20 * 1024 * 1024
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const SAFE_IMAGE_NAME = /^[0-9A-Za-z._-]{1,160}$/
@@ -116,23 +117,77 @@ function summarizeSnapshot(raw: string): { exportedAt: number; totalRecords: num
   }
 }
 
-async function listAllKeys(bucket: R2BucketLike, prefix: string): Promise<string[]> {
-  const keys: string[] = []
+async function listAllObjects(
+  bucket: R2BucketLike,
+  prefix: string,
+): Promise<Array<{ key: string; size: number; uploaded: Date }>> {
+  const out: Array<{ key: string; size: number; uploaded: Date }> = []
   let cursor: string | undefined
   for (;;) {
     const page = await bucket.list({ prefix, cursor, limit: 1000 })
-    for (const obj of page.objects) keys.push(obj.key)
+    for (const obj of page.objects) out.push(obj)
     if (!page.truncated || !page.cursor) break
     cursor = page.cursor
   }
-  return keys
+  return out
 }
 
-async function pruneOldHistory(bucket: R2BucketLike): Promise<void> {
+async function listAllKeys(bucket: R2BucketLike, prefix: string): Promise<string[]> {
+  return (await listAllObjects(bucket, prefix)).map((o) => o.key)
+}
+
+async function pruneOldHistory(bucket: R2BucketLike): Promise<number> {
   const keys = (await listAllKeys(bucket, HISTORY_PREFIX)).sort()
-  if (keys.length <= MAX_HISTORY_SNAPSHOTS) return
+  if (keys.length <= MAX_HISTORY_SNAPSHOTS) return 0
   const stale = keys.slice(0, keys.length - MAX_HISTORY_SNAPSHOTS)
   await bucket.delete(stale)
+  return stale.length
+}
+
+function extractReferencedImageNames(raw: string): Set<string> {
+  const out = new Set<string>()
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object') return out
+    const collect = (arr: unknown) => {
+      if (!Array.isArray(arr)) return
+      for (const item of arr) {
+        if (!item || typeof item !== 'object') continue
+        const rec = item as Record<string, unknown>
+        if (typeof rec.image === 'string' && rec.image.trim() !== '') out.add(rec.image.trim())
+        if (Array.isArray(rec.images)) {
+          for (const n of rec.images) {
+            if (typeof n === 'string' && n.trim() !== '') out.add(n.trim())
+          }
+        }
+      }
+    }
+    collect(parsed.history)
+    collect(parsed.meals)
+  } catch {
+    // ignore
+  }
+  return out
+}
+
+/** 清理已不在最新快照中引用、且上传超过宽限期的孤儿旧照片，避免云端存储无限增长。 */
+async function pruneOrphanImages(bucket: R2BucketLike, latestRaw: string, now: number): Promise<number> {
+  const active = extractReferencedImageNames(latestRaw)
+  const objects = await listAllObjects(bucket, IMAGE_PREFIX)
+  const stale: string[] = []
+  for (const obj of objects) {
+    const name = obj.key.slice(IMAGE_PREFIX.length)
+    if (active.has(name)) continue
+    const uploadedMs = obj.uploaded instanceof Date ? obj.uploaded.getTime() : 0
+    if (uploadedMs > 0 && now - uploadedMs < IMAGE_GC_GRACE_MS) continue
+    stale.push(obj.key)
+  }
+  if (stale.length === 0) return 0
+  // R2 delete 单次最多 1000 个键
+  for (let i = 0; i < stale.length; i += 1000) {
+    await bucket.delete(stale.slice(i, i + 1000))
+  }
+  return stale.length
 }
 
 function historyTimestamp(ms: number): string {
@@ -213,8 +268,15 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
       customMetadata: meta,
     })
-    await pruneOldHistory(bucket).catch(() => undefined)
-    return json({ ok: true, exportedAt: summary.exportedAt || now, totalRecords: summary.totalRecords })
+    const prunedSnapshots = await pruneOldHistory(bucket).catch(() => 0)
+    const prunedImages = await pruneOrphanImages(bucket, text, now).catch(() => 0)
+    return json({
+      ok: true,
+      exportedAt: summary.exportedAt || now,
+      totalRecords: summary.totalRecords,
+      prunedSnapshots,
+      prunedImages,
+    })
   }
 
   // 4. 批量检测云端缺失的图片名（增量上传关键）

@@ -34,6 +34,7 @@ const bodyTextOrEmpty = async () => (typeof bodyText === 'function' ? bodyText()
 const report = { steps: [], errors: [] }
 let chrome = null
 let profileDir = null
+let downloadDir = null
 let ws = null
 let describeEvents = () => ''
 
@@ -120,6 +121,7 @@ async function run() {
   if (!fs.existsSync(CHROME)) fail(`找不到 Chrome：${CHROME}（用 NL_CHROME 指定路径）`)
 
   profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nl-smoke-'))
+  downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nl-smoke-dl-'))
   chrome = spawn(
     CHROME,
     [
@@ -216,6 +218,20 @@ async function run() {
     await waitFor(async () => (await bodyText()).includes(expect), `tab ${tab} → ${expect}`)
     await sleep(400)
   }
+  const waitForZip = async (dir, tries = 40) => {
+    for (let i = 0; i < tries; i += 1) {
+      const names = fs.readdirSync(dir)
+      const zip = names.find((name) => name.endsWith('.zip'))
+      const partial = names.some((name) => name.endsWith('.crdownload'))
+      if (zip && !partial) {
+        const file = path.join(dir, zip)
+        const size = fs.statSync(file).size
+        if (size > 0) return { path: file, name: zip, size }
+      }
+      await sleep(500)
+    }
+    fail('等待备份 zip 下载超时')
+  }
   const openSubPage = async (label, expect, backExpect) => {
     await clickOrFail(label)
     await waitFor(async () => (await bodyText()).includes(expect), `${label} → ${expect}`)
@@ -228,9 +244,55 @@ async function run() {
     await sleep(300)
   }
 
+  const seedProductHistory = async () => {
+    const ok = await evaluate(`(async () => {
+      const open = () => new Promise((resolve, reject) => {
+        const req = indexedDB.open('nutrilens');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const db = await open();
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction('snapshots', 'readwrite');
+          const store = tx.objectStore('snapshots');
+          const get = store.get('main');
+          get.onerror = () => reject(get.error);
+          get.onsuccess = () => {
+            const snap = get.result;
+            if (!snap || !snap.tables || !Array.isArray(snap.tables.history)) { reject(new Error('快照缺失')); return; }
+            const rawText = JSON.stringify({
+              product: { name: '每日坚果混合装', manufacturer: '食鉴示例', standardCode: '', netContent: '25克', shelfLife: '', storage: '' },
+              nutritionText: ['营养成分表', '项目 每100g NRV%', '能量 2140kJ 26%', '蛋白质 18.0g 30%', '脂肪 42.0g 70%', '饱和脂肪 6.0g 30%', '碳水化合物 30.0g 10%', '钠 320mg 16%'].join(String.fromCharCode(10)),
+              ingredientsRaw: '核桃仁、扁桃仁、腰果、蔓越莓干',
+              review: ''
+            });
+            snap.tables.history.push({ id: snap.sequences.history, createdAt: Date.now() - 60000, title: '每日坚果混合装', rawText, verdictLevel: 'warn', verdictTitle: '适量就好', verdictSummary: '示例商品记录', energyKJ: 2140, sodiumMg: 320, sugarG: 0, imagePath: null, kind: 'product', subtitle: '', isSample: false, source: 'text' });
+            snap.sequences.history = snap.sequences.history + 1;
+            snap.savedAt = Date.now();
+            store.put(snap, 'main');
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || new Error('事务中止'));
+          };
+        });
+      } finally { db.close(); }
+    })()`)
+    if (ok !== true) fail('写入识别记录失败')
+  }
+
   try {
     await send('Page.enable')
     await send('Runtime.enable')
+    try {
+      await send('Browser.setDownloadBehavior', {
+        behavior: 'allow',
+        downloadPath: downloadDir,
+        eventsEnabled: true,
+      })
+    } catch {
+      await send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir })
+    }
     await send('Log.enable')
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
     await send('Emulation.setTouchEmulationEnabled', { enabled: true })
@@ -250,6 +312,10 @@ async function run() {
     await openSubPage('GB 标准', '食品标准百科', '今日膳食结构')
     await openSubPage('升糖 GI', '食物升糖指数', '今日膳食结构')
 
+    // 初次进入饮食页：还没有记录 → 空态引导
+    await clickTab('饮食', '记录第一餐')
+    await clickTab('首页', '今日膳食结构')
+
     // 记录 → 示例记录结果页 → 返回
     await clickTab('记录', '扫描档案')
     await clickOrFail('每日坚果混合装')
@@ -260,6 +326,33 @@ async function run() {
     await waitFor(async () => (await bodyText()).includes('扫描档案'), '结果页返回记录')
     await clickTab('首页', '今日膳食结构')
 
+    // 无 AI 记餐闭环：注入一条 product 识别记录（仅测试 profile）→ 从识别记录加入 → 确认页 → 保存 → 饮食日页
+    await seedProductHistory()
+    await send('Page.reload')
+    await waitFor(async () => {
+      const text = await bodyText()
+      return text.includes('今日膳食结构') && !text.includes('正在打开')
+    }, '写入识别记录后重新加载')
+    await sleep(500)
+    await clickOrFail('记录一餐')
+    await waitFor(async () => (await bodyText()).includes('从识别记录加入'), '记餐菜单')
+    await clickOrFail('从识别记录加入')
+    await waitFor(async () => (await bodyText()).includes('加入已识别的食品'), '已识别食品列表')
+    await sleep(300)
+    await clickOrFail('每日坚果混合装')
+    await waitFor(async () => (await bodyText()).includes('保存这一餐'), '餐食确认页', 80)
+    await sleep(500)
+    report.steps.push({ page: '餐食确认', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 160) })
+    await clickOrFail('保存这一餐')
+    await waitFor(async () => {
+      const text = await bodyText()
+      return text.includes('今日饮食手账') && !text.includes('保存这一餐')
+    }, '保存餐食后到饮食页', 80)
+    await sleep(600)
+    const savedMealText = (await bodyText()).replace(/\n+/g, ' / ')
+    if (!savedMealText.includes('每日坚果混合装')) fail('保存的餐食没有出现在今日时间线')
+    report.steps.push({ page: '保存餐食 → 今日饮食', ok: true, preview: savedMealText.slice(0, 160) })
+
     // 我的：设置与参考页
     await clickTab('我的', '数据与记忆')
     await openSubPage('我的记忆', '记忆功能', '数据与记忆')
@@ -269,13 +362,40 @@ async function run() {
     await openSubPage('关于食鉴', '食鉴 NutriLens', '数据与记忆')
     await openSubPage('AI 设置', '服务商、模型与回答方式', '数据与记忆')
 
-    // 饮食空态（新配置无餐食）+ 记一杯水后出现完整日页、周报与流派
-    await clickTab('饮食', '记录第一餐')
+    // 备份：导出 zip 到临时下载目录，再用隐藏 file input 选回导入
+    await clickOrFail('导出备份')
+    await waitFor(async () => (await bodyText()).includes('全量导出'), '备份导出弹层')
+    await sleep(300)
+    await clickOrFail('全量导出')
+    const exported = await waitForZip(downloadDir)
+    if (exported.size < 200) fail(`备份 zip 过小：${exported.size} 字节`)
+    await sleep(500)
+    const inputHandle = await send('Runtime.evaluate', {
+      expression: `document.querySelector('input[type="file"][accept*="zip"]')`,
+      returnByValue: false,
+    })
+    const inputObjectId = inputHandle.result?.objectId
+    if (!inputObjectId) fail('找不到备份导入的 file input')
+    await send('DOM.setFileInputFiles', { files: [exported.path], objectId: inputObjectId })
+    await waitFor(async () => {
+      const text = await bodyText()
+      return text.includes('已导入：') || text.includes('导入失败')
+    }, '备份导入结果', 80)
+    const backupText = await bodyText()
+    if (backupText.includes('导入失败')) fail(`备份导入失败：${backupText.replace(/\n+/g, ' / ').slice(0, 200)}`)
+    const importLine = backupText.split('\n').find((line) => line.includes('已导入：')) ?? '已导入'
+    report.backup = { fileName: exported.name, bytes: exported.size, imported: true }
+    report.steps.push({ page: '备份导出/导入', ok: true, preview: `zip ${exported.size} 字节 · ${importLine.slice(0, 90)}` })
+    await sleep(600)
+
+    // 从首页记一杯水后，日页、周报与流派出现
     await clickTab('首页', '今日膳食结构')
     await clickOrFail('喝一杯')
     await sleep(700)
     await clickTab('饮食', '今日饮食手账')
-    await openSubPage('打开周报', '近 7 天周报', '今日饮食手账')
+    // 无记录时入口叫「打开周报」，有记录后变成「查看近 7 天」
+    const weekEntry = (await click('打开周报')).ok ? '打开周报' : '查看近 7 天'
+    await openSubPage(weekEntry, '近 7 天周报', '今日饮食手账')
     await clickOrFail('饮食模式')
     await waitFor(async () => (await bodyText()).includes('选择模式'), '饮食模式页')
     await sleep(400)
@@ -391,7 +511,8 @@ async function run() {
       report.errors.length === 0 &&
       report.manifest?.display === 'standalone' &&
       report.serviceWorker > 0 &&
-      report.offlineReload === true
+      report.offlineReload === true &&
+      report.backup?.imported === true
   }
 }
 
@@ -401,6 +522,7 @@ function summarize() {
   lines.push(`  manifest: ${JSON.stringify(report.manifest)}`)
   lines.push(`  serviceWorker 注册数: ${report.serviceWorker}`)
   lines.push(`  离线刷新仍可用: ${report.offlineReload === true}`)
+  lines.push(`  备份导出/导入: ${report.backup ? `${report.backup.fileName}（${report.backup.bytes} 字节）` : '未完成'}`)
   if (report.errors.length > 0) {
     lines.push(`  捕获到 ${report.errors.length} 条错误：`)
     for (const error of report.errors) lines.push(`  ✗ ${error.type}: ${error.text}`)
@@ -419,6 +541,13 @@ try {
     // 忽略关闭错误。
   }
   await stopChrome()
+  if (downloadDir) {
+    try {
+      fs.rmSync(downloadDir, { recursive: true, force: true })
+    } catch {
+      // 临时目录留给系统清理。
+    }
+  }
   if (profileDir) {
     try {
       fs.rmSync(profileDir, { recursive: true, force: true })

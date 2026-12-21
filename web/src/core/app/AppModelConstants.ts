@@ -4,7 +4,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/core/app/CLAUDE.md
  */
 
-export const AI_REQUIRED_HINT = '识别需要 AI 看图，现在暂时不可用，请联系帮你安装的人。'
+export const AI_REQUIRED_HINT = '识别需要 AI 看图，请先到「我的 → AI 设置」配置支持看图的模型。'
 export const MEMORY_SAVE_FAILED = '这条记忆没存上，请稍后再说一次'
 export const MAX_ASK_NUDGES = 3
 export const MAX_IMPORTANT_NUDGES = 5

@@ -15,6 +15,8 @@ import {
 import type { AiSettingsFields, HistoryEntity, MealEntity } from '../data'
 import { aiCallRecord, aiMessage, converseResult } from '../ai/AiModels'
 import { AskQuestions } from '../ai/AskQuestion'
+import { AI_REQUIRED_HINT } from './AppModelConstants'
+import { TrustOrigin } from '../logic/TrustOrigin'
 import { AppModel } from './AppModel'
 import type { AiDeps, OpenAppModelOptions } from './AppModelTypes'
 import { AiTopic, ScanMode, Screen } from './Navigation'
@@ -778,6 +780,146 @@ describe('AI 会话流式、停止、重试与用量', () => {
     const { app, db } = await openApp()
     await app.dispose()
     expect(db.history.all().length).toBe(3)
+  })
+})
+
+describe('AppModel 餐食识别', () => {
+  const PNG_DATA_URL =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII='
+  const MEAL_JSON = JSON.stringify({
+    items: [
+      {
+        name: '米饭',
+        category: '主食',
+        confidence: 0.9,
+        evidence: '文字描述',
+        grams: 150,
+        cooking: 'steamed',
+        kcal: 174,
+        protein_g: 4,
+        fat_g: 0.4,
+        carb_g: 38,
+        fiber_g: 0.5,
+        sodium_mg: 2,
+      },
+    ],
+    review: '整体均衡',
+    notes: '',
+  })
+  const WATER_JSON = JSON.stringify({
+    items: [{ name: '温水', category: '饮品', volume_ml: 250 }],
+    review: '',
+    notes: '',
+  })
+
+  it('recognizeMealText 成功时进入确认页并填入草稿', async () => {
+    const { app } = await openApp({ aiDeps: { completeText: async () => MEAL_JSON } })
+    app.saveAiSettings(configuredFields())
+    await app.recognizeMealText('米饭一碗')
+    expect(app.ui.screen).toBe(Screen.MEAL_CONFIRM)
+    expect(app.mealDraft).not.toBeNull()
+    expect(app.mealDraft?.origin).toBe(TrustOrigin.AI_TEXT)
+    expect(app.mealDraft?.imagePath).toBeNull()
+    expect(app.mealDraft?.foods.some((f) => f.name === '米饭')).toBe(true)
+    expect(app.mealTextError).toBeNull()
+    expect(app.mealRecognizing).toBe(false)
+    expect(app.ui.processing).toBe(false)
+  })
+
+  it('recognizeMealText 未配置 AI 时把错误留给弹窗且不跳页', async () => {
+    const { app } = await openApp()
+    const from = app.ui.screen
+    await app.recognizeMealText('米饭一碗')
+    expect(app.ui.screen).toBe(from)
+    expect(app.mealTextError).toBe(AI_REQUIRED_HINT)
+    expect(app.mealDraft).toBeNull()
+    expect(app.mealRecognizing).toBe(false)
+  })
+
+  it('recognizeMealText 无法解析或请求失败时给出可读错误', async () => {
+    const first = await openApp({ aiDeps: { completeText: async () => 'not json' } })
+    first.app.saveAiSettings(configuredFields())
+    await first.app.recognizeMealText('一碗面')
+    expect(first.app.mealTextError).toBe('识别结果无法解析，请换种说法或手动记录')
+    expect(first.app.ui.screen).not.toBe(Screen.MEAL_CONFIRM)
+
+    const second = await openApp({ aiDeps: { completeText: async () => Promise.reject(new Error('网络不可用')) } })
+    second.app.saveAiSettings(configuredFields())
+    const from = second.app.ui.screen
+    await second.app.recognizeMealText('一碗面')
+    expect(second.app.mealTextError).toBe('餐食识别失败：网络不可用')
+    expect(second.app.ui.screen).toBe(from)
+    expect(second.app.mealRecognizing).toBe(false)
+  })
+
+  it('recognizeMealText 只识别到纯水时直接记水并回饮食页', async () => {
+    const { app } = await openApp({
+      aiDeps: { completeText: async () => WATER_JSON },
+    })
+    app.saveAiSettings(configuredFields())
+    await app.recognizeMealText('喝了一杯温水')
+    expect(app.ui.screen).toBe(Screen.MEAL)
+    expect(app.waterToday.map((w) => w.ml)).toEqual([250])
+    expect(app.mealDraft).toBeNull()
+    expect(app.appMessage?.text).toContain('已记录饮水 250 ml')
+    expect(app.mealTextError).toBeNull()
+    expect(app.mealRecognizing).toBe(false)
+  })
+
+  it('captureMeal 成功时保存图片并进入确认页', async () => {
+    const { app, db } = await openApp({ aiDeps: { recognize: async () => MEAL_JSON } })
+    app.saveAiSettings(configuredFields())
+    await app.captureMeal([PNG_DATA_URL], '一小碗')
+    expect(app.ui.screen).toBe(Screen.MEAL_CONFIRM)
+    expect(app.mealDraft?.origin).toBe(TrustOrigin.AI_VISION)
+    expect(app.mealDraft?.imagePath).toBeTruthy()
+    expect(app.mealDraft?.foods.some((f) => f.name === '米饭')).toBe(true)
+    expect(await db.images.exists(app.mealDraft!.imagePath!)).toBe(true)
+    expect(app.ui.processing).toBe(false)
+    expect(app.mealRecognizing).toBe(false)
+  })
+
+  it('captureMeal 只识别到纯水时记水、清掉图片并回饮食页', async () => {
+    const { app, db } = await openApp({
+      aiDeps: {
+        recognize: async () => WATER_JSON,
+        completeText: async () => '今天水分不错',
+      },
+    })
+    app.saveAiSettings(configuredFields())
+    await app.captureMeal([PNG_DATA_URL], '一杯温水')
+    expect(app.ui.screen).toBe(Screen.MEAL)
+    expect(app.waterToday.map((w) => w.ml)).toEqual([250])
+    expect(app.mealDraft).toBeNull()
+    expect(app.appMessage?.text).toContain('已记录饮水 250 ml')
+    expect(await db.images.listMealImages()).toEqual([])
+    expect(app.ui.processing).toBe(false)
+    expect(app.mealRecognizing).toBe(false)
+  })
+
+  it('captureMeal 识别失败时提示并复位，未配置时不请求', async () => {
+    let calls = 0
+    const { app } = await openApp({
+      aiDeps: {
+        recognize: async () => {
+          calls += 1
+          return Promise.reject(new Error('网络不可用'))
+        },
+      },
+    })
+    app.saveAiSettings(configuredFields())
+    const from = app.ui.screen
+    await app.captureMeal([PNG_DATA_URL])
+    expect(calls).toBe(1)
+    expect(app.ui.screen).toBe(from)
+    expect(app.appMessage?.text).toBe('餐食识别失败：网络不可用')
+    expect(app.ui.processing).toBe(false)
+    expect(app.mealRecognizing).toBe(false)
+
+    const idle = await openApp()
+    await idle.app.captureMeal([PNG_DATA_URL])
+    expect(idle.app.appMessage?.text).toBe(AI_REQUIRED_HINT)
+    expect(idle.app.mealRecognizing).toBe(false)
   })
 })
 

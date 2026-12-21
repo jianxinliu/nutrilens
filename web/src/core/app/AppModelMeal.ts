@@ -1,16 +1,19 @@
-/* [INPUT]: 依赖 ./AppModel 的 AppModel 与 errorMessage、./Navigation 的 MealDraft/MealFoodEntry 工厂、../data/ImagePaths、../data/Entities、../engine/MealNutritionEstimator/MealCompanion/MealLog、../logic/MealItemsCodec/MealHydration/WaterIntake/TrustOrigin、../ai/MealVision 的分类与标签
- * [OUTPUT]: 导出 mealActions 原型对象与 MealActions 接口（草稿编辑/餐后体感/保存/删除/常吃组合/包装直通入餐）
+/* [INPUT]: 依赖 ./AppModel 的 AppModel/errorMessage/isCancel、./AppModelConstants 的 AI_REQUIRED_HINT、./AppModelScanning 的 dataUrlToAiInput、./Navigation 的 MealDraft/mealDraft/MealFoodEntry 工厂、../data/ImagePaths 与 dataUrlToBlob、../data/Entities、../engine/MealNutritionEstimator/MealCompanion/MealLog、../logic/MealItemsCodec/MealHydration/WaterIntake/TrustOrigin、../ai/AiModels 的 AiPurpose、../ai/MealVision 的 MealVision/MealCategories
+ * [OUTPUT]: 导出 mealActions 原型对象与 MealActions 接口（识别入餐/草稿编辑/餐后体感/保存/删除/常吃组合/包装直通入餐）
  * [POS]: src/core/app 的餐食记录动作，混入 AppModel.prototype；对应 Android MainViewModel 草稿与保存相关方法
  * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/core/app/CLAUDE.md
  */
 import type { AppModel } from './AppModel'
-import { errorMessage } from './AppModel'
-import { Screen, mealJournalMeta } from './Navigation'
+import { errorMessage, isCancel } from './AppModel'
+import { AI_REQUIRED_HINT } from './AppModelConstants'
+import { Screen, mealDraft, mealJournalMeta } from './Navigation'
 import type { MealDraft, MealFoodEntry, MealJournalMeta } from './Navigation'
-import { aiMessage } from '../ai/AiModels'
-import { MealCategories } from '../ai/MealVision'
+import { dataUrlToAiInput } from './AppModelScanning'
+import { AiPurpose, aiMessage } from '../ai/AiModels'
+import { MealCategories, MealVision } from '../ai/MealVision'
 import type { HistoryEntity, MealEntity, WaterEntity } from '../data/Entities'
 import { ImagePaths } from '../data/ImagePaths'
+import { dataUrlToBlob } from '../data/ScanImageStore'
 import { Analyzer } from '../engine/Analyzer'
 import { FoodNutrition } from '../engine/MealLog'
 import { MealCompanion } from '../engine/MealCompanion'
@@ -45,6 +48,65 @@ export interface MealActions {
   applyMealCombo(combo: { mealType: string; foods: Array<{ name: string; category: string; tags?: readonly string[] }> }): void
   editMeal(meal: MealEntity): void
   discardUnsavedMealDraft(): void
+  captureMeal(dataUrls: string[], extraText?: string): Promise<void>
+  recognizeMealText(text: string): Promise<void>
+}
+
+/** 识别结果里的饮水即时入账与提示文案；纯水立刻写库，蜂蜜水等留在确认页。 */
+function recordImmediateWater(app: AppModel, immediate: number[], usedCupFallback: boolean, now: number): string | null {
+  if (immediate.length === 0) return null
+  for (const ml of immediate) app.database.water.insert({ at: now, ml })
+  app.refreshDerived()
+  app.emit()
+  void app.refreshDayReview()
+  const total = immediate.reduce((sum, ml) => sum + ml, 0)
+  return `已记录饮水 ${total} ml${usedCupFallback ? `（按水杯约 ${app.waterCupMl} ml 估算）` : ''}`
+}
+
+async function recognizeMealRequest(app: AppModel, images: string[], extraText: string) {
+  const supplement = extraText.trim()
+  const userText =
+    supplement === ''
+      ? MealVision.USER_TEXT
+      : `识别图片中可见的餐食。用户补充说明：\n${supplement}\n\n请结合图片与补充说明，按约定 JSON 输出。`
+  const inputs = []
+  for (const url of images) inputs.push(await dataUrlToAiInput(url))
+  const cfg = app.readAiSettings()
+  try {
+    return await app.aiDeps.recognize(
+      cfg,
+      inputs,
+      MealVision.SYSTEM_PROMPT,
+      userText,
+      25_000,
+      AiPurpose.RECOGNIZE_MEAL,
+      cfg.isDeepSeek ? 'low' : 'off',
+    )
+  } catch (err) {
+    if (isCancel(err)) throw err
+    throw new Error(`餐食识别失败：${errorMessage(err)}`)
+  }
+}
+
+async function recognizeMealTextRequest(app: AppModel, description: string) {
+  const userText =
+    `用户用文字描述了这一餐：\n${description}\n\n` +
+    '请据此按约定 JSON 输出食物名称、分类、估算克数与烹饪方式、该份宏量营养参考以及整餐评价。'
+  const cfg = app.readAiSettings()
+  try {
+    return await app.aiDeps.completeText(
+      { ...cfg, temperature: 0 },
+      MealVision.TEXT_SYSTEM_PROMPT,
+      userText,
+      1500,
+      25_000,
+      AiPurpose.RECOGNIZE_MEAL,
+      cfg.isDeepSeek ? 'low' : 'off',
+    )
+  } catch (err) {
+    if (isCancel(err)) throw err
+    throw new Error(`餐食识别失败：${errorMessage(err)}`)
+  }
 }
 
 const MEAL_TYPES = ['早餐', '午餐', '晚餐', '加餐'] as const
@@ -531,6 +593,116 @@ export const mealActions: MealActions = {
       void this.database.images.delete(draft.imagePath).catch(() => undefined)
     }
     this.mealDraft = null
+  },
+
+  async captureMeal(this: AppModel, dataUrls, extraText = '') {
+    if (dataUrls.length === 0 || this.mealRecognizing) return
+    this.mealRecognizing = true
+    this.ui = { ...this.ui, processing: true, statusText: '正在识别餐食…', error: null }
+    this.emit()
+    let savedImage: string | null = null
+    try {
+      const cfg = this.readAiSettings()
+      if (!cfg.canRecognize) throw new Error(AI_REQUIRED_HINT)
+      const blobs = dataUrls.map(dataUrlToBlob).filter((blob): blob is Blob => blob !== null)
+      if (blobs.length === 0) throw new Error('图片读取失败，请重新拍摄')
+      const result = await recognizeMealRequest(this, dataUrls, extraText)
+      const parsed = MealVision.parse(result)
+      if (parsed === null) throw new Error('识别结果无法解析，请重拍或手动记录')
+      if (parsed.items.length === 0) {
+        throw new Error(parsed.notes.trim() !== '' ? parsed.notes : '没有识别到食物或饮水，请重拍或手动记录')
+      }
+      savedImage = ImagePaths.join(await this.database.images.saveAllForMeal(blobs))
+      const now = this.now()
+      // 纯水立刻写 water_log；蜂蜜水等非纯水留到确认保存后再记，避免放弃仍入账
+      const split = MealHydration.splitRecognition(parsed.items, this.waterCupMl)
+      const notice = recordImmediateWater(this, split.immediateWaterMl, split.usedCupFallback, now)
+      if (split.foodEntries.length === 0) {
+        await this.database.images.delete(savedImage).catch(() => undefined)
+        this.showMessage(notice ?? '没有识别到可记录的食物或饮水，请重拍', notice !== null ? 'SUCCESS' : 'WARNING', 4000)
+        this.mealDraft = null
+        this.goTo(Screen.MEAL, false, { processing: false, error: null })
+        return
+      }
+      this.mealDraft = mealDraft({
+        imagePath: savedImage,
+        foods: split.foodEntries,
+        mealType: mealTypeForHour(new Date(now).getHours()),
+        review: parsed.review,
+        mealTime: now,
+        origin: TrustOrigin.AI_VISION,
+      })
+      if (notice !== null) this.showMessage(notice, 'SUCCESS', 4000)
+      this.goTo(Screen.MEAL_CONFIRM, false, { processing: false, error: null })
+    } catch (err) {
+      if (isCancel(err)) {
+        this.ui = { ...this.ui, processing: false }
+        this.emit()
+        throw err
+      }
+      // 照片还在拍摄页的缩略图里。删掉这次没能用上的副本，留在原地让用户重试。
+      if (savedImage !== null) await this.database.images.delete(savedImage).catch(() => undefined)
+      this.showMessage(err instanceof Error && err.message.trim() !== '' ? err.message : '餐食识别失败，请重试', 'ERROR', 6000)
+      this.ui = { ...this.ui, processing: false }
+      this.emit()
+    } finally {
+      this.mealRecognizing = false
+      this.emit()
+    }
+  },
+
+  async recognizeMealText(this: AppModel, text) {
+    const description = text.trim()
+    if (description === '' || this.mealRecognizing) return
+    this.mealRecognizing = true
+    this.mealTextError = null
+    // 纯文字记录不弹全屏等待层：进度由输入弹窗内的按钮状态提示，避免长时间遮住页面。
+    this.ui = { ...this.ui, error: null }
+    this.emit()
+    try {
+      const cfg = this.readAiSettings()
+      if (!cfg.canRecognize) throw new Error(AI_REQUIRED_HINT)
+      const result = await recognizeMealTextRequest(this, description)
+      const parsed = MealVision.parse(result)
+      if (parsed === null) throw new Error('识别结果无法解析，请换种说法或手动记录')
+      if (parsed.items.length === 0) {
+        throw new Error(parsed.notes.trim() !== '' ? parsed.notes.trim() : '没有识别到食物，请补充食物名称或手动记录')
+      }
+      const now = this.now()
+      // 纯水立刻写 water_log；蜂蜜水等非纯水留到确认保存后再记，避免放弃仍入账
+      const split = MealHydration.splitRecognition(parsed.items, this.waterCupMl)
+      const notice = recordImmediateWater(this, split.immediateWaterMl, split.usedCupFallback, now)
+      if (split.foodEntries.length === 0) {
+        this.showMessage(notice ?? '没有识别到可记录的食物或饮水，请补充食物名称', notice !== null ? 'SUCCESS' : 'WARNING', 4000)
+        this.mealDraft = null
+        this.mealTextError = null
+        this.goTo(Screen.MEAL, false, { processing: false, error: null })
+        return
+      }
+      this.mealDraft = mealDraft({
+        imagePath: null,
+        foods: split.foodEntries,
+        mealType: mealTypeForHour(new Date(now).getHours()),
+        review: parsed.review,
+        mealTime: now,
+        origin: TrustOrigin.AI_TEXT,
+      })
+      if (notice !== null) this.showMessage(notice, 'SUCCESS', 4000)
+      this.mealTextError = null
+      this.goTo(Screen.MEAL_CONFIRM, false, { processing: false, error: null })
+    } catch (err) {
+      if (isCancel(err)) {
+        this.emit()
+        throw err
+      }
+      // 不跳页。文字草稿留在弹窗里，原因也交给弹窗显示。
+      this.mealTextError = err instanceof Error && err.message.trim() !== '' ? err.message : '餐食识别失败，请重试'
+      this.ui = { ...this.ui, processing: false }
+      this.emit()
+    } finally {
+      this.mealRecognizing = false
+      this.emit()
+    }
   },
 }
 

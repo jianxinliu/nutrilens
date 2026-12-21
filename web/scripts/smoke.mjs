@@ -218,6 +218,21 @@ async function run() {
     await waitFor(async () => (await bodyText()).includes(expect), `tab ${tab} → ${expect}`)
     await sleep(400)
   }
+  const fillTextarea = async (placeholderPart, text) => {
+    const ok = await evaluate(`(() => {
+      const ta = [...document.querySelectorAll('textarea, input[type="text"]')].find((e) => {
+        const r = e.getClientRects().length > 0 && (e.getAttribute('placeholder') || '').includes(${JSON.stringify(placeholderPart)});
+        return r;
+      });
+      if (!ta) return false;
+      const proto = ta.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(ta, ${JSON.stringify(text)});
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`)
+    if (!ok) fail(`找不到输入框「${placeholderPart}」`)
+  }
   const waitForZip = async (dir, tries = 40) => {
     for (let i = 0; i < tries; i += 1) {
       const names = fs.readdirSync(dir)
@@ -403,10 +418,23 @@ async function run() {
     await clickOrFail('返回')
     await waitFor(async () => (await bodyText()).includes('今日饮食手账'), '饮食模式返回日页')
 
-    // 首页记餐菜单
+    // 首页记餐菜单：文字记餐在未配置 AI 时把错误留在弹窗内、不跳页
     await clickTab('首页', '今日膳食结构')
     await clickOrFail('记录一餐')
     await waitFor(async () => (await bodyText()).includes('从识别记录加入'), '记餐菜单')
+    await clickOrFail('文字记录')
+    await waitFor(async () => (await bodyText()).includes('文字记录这一餐'), '文字记餐弹窗')
+    await fillTextarea('描述食物与大致份量', '一碗米饭')
+    await sleep(200)
+    await clickOrFail('开始识别')
+    await waitFor(async () => (await bodyText()).includes('识别需要 AI 看图'), '文字记餐未配置提示')
+    await sleep(300)
+    const textMealBody = await bodyText()
+    if (!textMealBody.includes('文字记录这一餐')) fail('未配置 AI 时文字记餐弹窗不应关闭')
+    if (textMealBody.includes('核对这一餐')) fail('未配置 AI 时不应进入确认页')
+    report.steps.push({ page: '文字记餐未配置提示', ok: true, preview: textMealBody.includes('请先到') ? '弹窗内提示去 AI 设置' : textMealBody.slice(0, 100) })
+    await clickOrFail('取消')
+    await waitFor(async () => !(await bodyText()).includes('文字记录这一餐'), '文字记餐弹窗关闭')
     await pressEscape()
     await waitFor(async () => !(await bodyText()).includes('从识别记录加入'), '记餐菜单关闭')
 

@@ -19,7 +19,7 @@ pnpm mock:ai        # 可选：本地 OpenAI 兼容模拟服务（127.0.0.1:4599
 
 浏览器冒烟脚本默认访问 `http://127.0.0.1:4180/`，可先用 `pnpm build && pnpm preview --port 4180` 启动；用环境变量 `NL_BASE_URL`、`NL_CHROME`、`NL_CDP_PORT`、`NL_CHROME_FLAGS` 覆盖默认值。
 
-设置 `NL_MOCK_AI_URL=http://127.0.0.1:4599/v1` 再运行 `pnpm smoke` 时，会追加第 27 步「本地模拟 AI 流式咨询」：写入本机占位 AI 配置，从咨询页发送问题，经真实 `fetch` + SSE 收到模拟回答与追问卡片（只访问本机回环模拟服务，不联网，也不需要真实 Key）。
+设置 `NL_MOCK_AI_URL=http://127.0.0.1:4599/v1` 再运行 `pnpm smoke` 时，会追加第 29 步「本地模拟 AI 流式咨询」：写入本机占位 AI 配置，从咨询页发送问题，经真实 `fetch` + SSE 收到模拟回答与追问卡片（只访问本机回环模拟服务，不联网，也不需要真实 Key）。
 
 ## 目录
 
@@ -72,12 +72,13 @@ npx wrangler deploy   # 上传 dist，终端会给出 https://<name>.<subdomain>
   - 饮食：注入商品记录后走通「记录一餐 → 从识别记录加入 → 确认页 → 保存 → 今日饮食页」；近 7 天周报、饮食模式。
   - 咨询：空态 → 去配置 AI → 返回；未配置时文字记餐的错误留在弹窗内且不跳页。
   - AI 解读页：写入临时占位 AI 配置后，从配料记录进入「生成 AI 解读」，CDP 拦截 `api.deepseek.com` 请求，验证页面标题与失败提示（不真实联网）。
+  - 拍餐选图：拍餐页真实 `input[type=file]` 选一张示例图（`DOM.setFileInputFiles`），断言出现缩略图且「完成识别（1 张）」按钮可用，覆盖 `FileList` 清空后读不到文件的回归。
   - 备份：「我的」页导出 zip 并用文件选择器选回导入，toast 报出导入条数与跳过去的重复项，设置按备份恢复。
   - Service Worker：接管后断网刷新仍能打开本地数据；manifest 为 `standalone`、192/512 图标齐全。
-- HTTPS 冒烟（2026-12-21）：`NL_BASE_URL=https://127.0.0.1:4443/ NL_CHROME_FLAGS=--ignore-certificate-errors NODE_EXTRA_CA_CERTS=$PWD/.certs/ca.pem pnpm smoke` 在本地自签 HTTPS 下同样 26 步全绿，Service Worker 注册与离线刷新为 true（Chrome 用 `--ignore-certificate-errors`；iPhone 上需信任根证书）。
-同一命令再加 `NL_MOCK_AI_URL=http://127.0.0.1:4599/v1` 时 27 步全绿，HTTPS 页面下真实 `fetch` + SSE 流式咨询同样通过。
+- HTTPS 冒烟（2026-12-21）：`NL_BASE_URL=https://127.0.0.1:4443/ NL_CHROME_FLAGS=--ignore-certificate-errors NODE_EXTRA_CA_CERTS=$PWD/.certs/ca.pem pnpm smoke` 在本地自签 HTTPS 下同样 28 步全绿（含拍餐页真实 file input 选图），Service Worker 注册与离线刷新为 true（Chrome 用 `--ignore-certificate-errors`；iPhone 上需信任根证书）。
+同一命令再加 `NL_MOCK_AI_URL=http://127.0.0.1:4599/v1` 时 29 步全绿，HTTPS 页面下真实 `fetch` + SSE 流式咨询同样通过。
 - 自动用例补充：`captureMeal` / `recognizeMealText`（拍照与文字识别入餐）用注入的 AI 依赖覆盖成功入确认页、仅纯水直接记水并回饮食页、未配置提示、解析失败与请求失败复位；图片会真实写入 fake-indexeddb 并断言清理。共新增 7 个用例，当前全量 971 项。
-- 模拟 AI 流式冒烟（2026-12-21）：先 `pnpm mock:ai`，再 `NL_MOCK_AI_URL=http://127.0.0.1:4599/v1 pnpm smoke` → 27 步全绿、控制台与页面异常 0 条；验证浏览器端真实 `fetch` + SSE 流式回答（`LOCAL_MOCK_REPLY_OK`）与追问卡片渲染，`AiClient` 的流式解析与咨询页更新链路被浏览器端覆盖。
+- 模拟 AI 流式冒烟（2026-12-21）：先 `pnpm mock:ai`，再 `NL_MOCK_AI_URL=http://127.0.0.1:4599/v1 pnpm smoke` → 29 步全绿、控制台与页面异常 0 条；验证浏览器端真实 `fetch` + SSE 流式回答（`LOCAL_MOCK_REPLY_OK`）与追问卡片渲染，`AiClient` 的流式解析与咨询页更新链路被浏览器端覆盖。
 - 尚待人工验收：真机主屏安装（需按上面步骤信任本地根证书或使用公网 HTTPS）、相机与相册图片识别、真实 AI 联网（咨询、图片识别、点评生成）、跨设备/跨浏览器恢复备份。
 - 冒烟脚本会自动选空闲端口、用全新 profile、结束清理 Chrome；首次使用需本机具备 Chrome 与 Node 22+。
 

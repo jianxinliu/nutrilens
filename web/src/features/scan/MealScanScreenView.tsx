@@ -19,7 +19,7 @@ import { AppMessageTone } from '../../core/logic/AppMessage'
 import type { MealScanApp } from './types'
 import { ImageDraftGrid, ImageLightbox, ModalDialog } from './ScanComponents'
 import { useImageDraft } from './useImageDraft'
-import { MAX_MEAL_IMAGES } from './imageUtils'
+import { MAX_MEAL_IMAGES, takeSelectedFiles } from './imageUtils'
 import './scan.css'
 
 /** 文字记餐的示例描述，点一下填入输入框；与 Android 输入框占位示例一致。 */
@@ -51,9 +51,8 @@ export function MealScanScreenView() {
   const textError = app.mealTextError?.trim() ?? ''
 
   const onFilesChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files
-    event.target.value = ''
-    if (files != null && files.length > 0) void draft.addFiles(files)
+    const files = takeSelectedFiles(event.target)
+    if (files.length > 0) void draft.addFiles(files)
   }
 
   const openPicker = (ref: typeof cameraRef) => {

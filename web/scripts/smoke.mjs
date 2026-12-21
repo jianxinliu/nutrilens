@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const BASE_URL = process.env.NL_BASE_URL ?? 'http://127.0.0.1:4180/'
 const CHROME_FLAGS = (process.env.NL_CHROME_FLAGS ?? '').trim().split(/\s+/).filter(Boolean)
@@ -588,6 +589,26 @@ async function run() {
     await waitFor(async () => (await bodyText()).includes('拍下这一餐'), '拍餐页')
     await sleep(400)
     report.steps.push({ page: '拍餐页', ok: true, preview: (await bodyText()).replace(/\n+/g, ' / ').slice(0, 140) })
+    // 相册选图：真实 file input 走一遍，验证缩略图出现且「完成识别」可用
+    const pickHandle = await send('Runtime.evaluate', {
+      expression: `document.querySelector('input[type="file"][aria-label="从相册选择这一餐"]')`,
+      returnByValue: false,
+    })
+    const pickObjectId = pickHandle.result?.objectId
+    if (!pickObjectId) fail('拍餐页找不到相册 file input')
+    await send('DOM.setFileInputFiles', {
+      files: [fileURLToPath(new URL('../public/samples/label_milk.jpg', import.meta.url))],
+      objectId: pickObjectId,
+    })
+    await waitFor(async () => (await evaluate(`document.querySelectorAll('.nl-draft__item').length`)) > 0, '拍餐页选图预览')
+    const pickState = await evaluate(`JSON.stringify((() => {
+      const items = document.querySelectorAll('.nl-draft__item').length
+      const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('完成识别'))
+      return { items, enabled: btn ? !btn.disabled : false, label: btn ? btn.textContent.trim() : '' }
+    })())`)
+    const picked = JSON.parse(pickState)
+    if (picked.items < 1 || !picked.enabled) fail(`拍餐页选图后状态异常：${pickState}`)
+    report.steps.push({ page: '拍餐相册选图', ok: true, preview: `${picked.label} · 缩略图 ${picked.items}` })
     await clickOrFail('返回')
     await waitFor(homeReady, '拍餐页返回首页', 96)
 

@@ -21,7 +21,7 @@ import type { LabelSample } from '../../core/logic/LabelSamples'
 import type { ScanApp } from './types'
 import { ImageDraftGrid, ImageLightbox } from './ScanComponents'
 import { useImageDraft } from './useImageDraft'
-import { MAX_LABEL_IMAGES, sampleAssetUrl } from './imageUtils'
+import { MAX_LABEL_IMAGES, sampleAssetUrl, takeSelectedFiles } from './imageUtils'
 import './scan.css'
 
 export function ScanScreenView() {
@@ -43,9 +43,8 @@ export function ScanScreenView() {
   const canSubmit = draft.images.length > 0 && !busy && !needsSetup
 
   const onFilesChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files
-    event.target.value = ''
-    if (files != null && files.length > 0) void draft.addFiles(files)
+    const files = takeSelectedFiles(event.target)
+    if (files.length > 0) void draft.addFiles(files)
   }
 
   const openPicker = (ref: typeof cameraRef) => {

@@ -1,5 +1,5 @@
 /* [INPUT]: 无外部依赖；浏览器 FileReader / fetch 仅在选取文件时使用 */
-/* [OUTPUT]: 导出 MAX_LABEL_IMAGES、MAX_MEAL_IMAGES、selectImages、formatSelectionNotice、readBlobAsDataUrl、readUrlAsDataUrl、sampleAssetUrl */
+/* [OUTPUT]: 导出 MAX_LABEL_IMAGES、MAX_MEAL_IMAGES、selectImages、formatSelectionNotice、takeSelectedFiles、readBlobAsDataUrl、readUrlAsDataUrl、sampleAssetUrl */
 /* [POS]: features/scan 的图片输入工具，对应 Android 相机/相册取图后的数量上限与 data URL 归一化 */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 ../../CLAUDE.md */
 
@@ -59,6 +59,16 @@ export function formatSelectionNotice(
     return `已跳过 ${selection.ignoredType} 个非图片文件`
   }
   return null
+}
+
+/**
+ * 取出选中的文件后再清空 input：FileList 是实时集合，直接清空 value 会把已选文件一起丢光；
+ * 先拷贝成 File[] 才能保留选图，并让同一张图片可以再次被选中。
+ */
+export function takeSelectedFiles(input: Pick<HTMLInputElement, 'files' | 'value'>): File[] {
+  const picked = input.files == null ? [] : Array.from(input.files)
+  input.value = ''
+  return picked
 }
 
 /** 文件转 data URL，供 AppModel 以统一格式接收图片。 */

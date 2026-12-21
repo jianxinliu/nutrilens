@@ -351,12 +351,11 @@ export function ProfileScreenView() {
       {cloudOpen && (
         <SettingsDialog
           title="私有云同步（R2）"
-          onDismiss={app.cloudSyncing ? undefined : () => setCloudOpen(false)}
+          onDismiss={() => setCloudOpen(false)}
           footer={
             <>
               <DialogActionButton
-                text="关闭"
-                disabled={Boolean(app.cloudSyncing)}
+                text={app.cloudSyncing ? '后台运行' : '关闭'}
                 onClick={() => setCloudOpen(false)}
               />
               <DialogActionButton
@@ -450,7 +449,7 @@ export function ProfileScreenView() {
           </label>
           {app.cloudSyncing && (
             <p className="st-field__hint" role="status" style={{ marginTop: 8 }}>
-              {app.cloudSyncProgress || '正在同步…'}
+              {app.cloudSyncProgress || '正在同步…'}（可关闭窗口，同步将在后台继续并在完成后提示）
             </p>
           )}
           {cloudInfo && (

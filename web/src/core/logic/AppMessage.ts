@@ -21,6 +21,7 @@ export interface AppMessage {
   id: number
   text: string
   tone: AppMessageTone
+  /** 自动消失毫秒数；<= 0 表示保持显示直到用户关闭、点操作或被下一条消息替换。 */
   durationMs: number
   actionLabel: string | null
   onAction: (() => void) | null

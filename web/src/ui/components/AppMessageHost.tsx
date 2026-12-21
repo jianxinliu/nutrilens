@@ -1,5 +1,5 @@
 /* [INPUT]: 依赖 React 的 useEffect/useRef、core 的 AppMessage 模型、./BrandIcons 的 AppIcon 与 ./components.css */
-/* [OUTPUT]: 导出 AppMessageHost；渲染全局轻提示，按 durationMs 自动消失，支持单个操作按钮 */
+/* [OUTPUT]: 导出 AppMessageHost；渲染全局轻提示，durationMs > 0 时自动消失、<= 0 时保持到手动关闭，支持单个操作按钮 */
 /* [POS]: ui/components 的全局提示宿主，对应 Android ui/components/AppMessageHost.kt；AppModel 写入消息，此层独立显示 */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 ../../../CLAUDE.md */
 
@@ -22,7 +22,8 @@ export interface AppMessageHostProps {
 
 /**
  * 全局轻提示：独立于页面布局的底部浮层，不推动内容。
- * 每条消息按 id 重启自动消失定时器；点操作时先关闭再调用操作回调。
+ * 每条消息按 id 重启自动消失定时器，durationMs <= 0 表示不自动消失；
+ * 点操作时先关闭再调用操作回调。
  */
 export function AppMessageHost({ message, onDismiss }: AppMessageHostProps) {
   const dismissRef = useRef(onDismiss)
@@ -32,8 +33,9 @@ export function AppMessageHost({ message, onDismiss }: AppMessageHostProps) {
 
   useEffect(() => {
     if (messageId === undefined || durationMs === undefined) return
-    const wait = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 0
-    const timer = window.setTimeout(() => dismissRef.current(), wait)
+    // 0 或非有限时长表示常驻，等待用户操作或下次消息替换。
+    if (!Number.isFinite(durationMs) || durationMs <= 0) return
+    const timer = window.setTimeout(() => dismissRef.current(), durationMs)
     return () => window.clearTimeout(timer)
   }, [messageId, durationMs])
 

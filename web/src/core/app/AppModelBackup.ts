@@ -18,11 +18,14 @@ import type { BackupStats, PurgeResult } from '../data/Backup'
 export interface BackupFile {
   fileName: string
   blob: Blob
+  exportedAt?: number
+  summaryText?: string
 }
 
 export interface BackupActions {
-  exportBackupDefault(includeApiKey?: boolean, incremental?: boolean): Promise<BackupFile | null>
-  exportBackup(includeApiKey?: boolean, incremental?: boolean): Promise<BackupFile | null>
+  exportBackupDefault(includeApiKey?: boolean, incremental?: boolean, deferTimestamp?: boolean): Promise<BackupFile | null>
+  exportBackup(includeApiKey?: boolean, incremental?: boolean, deferTimestamp?: boolean): Promise<BackupFile | null>
+  markBackupDelivered(at: number, summaryText?: string): void
   importBackup(file: Blob | ArrayBuffer | Uint8Array): Promise<void>
   prepareExport(incremental: boolean, onProceed: () => void): void
   maybePromptBackup(): void
@@ -92,10 +95,15 @@ export const backupActions: BackupActions = {
       const since = this.settings.lastBackupAt()
       hasNew =
         this.database.history.all().some((it) => it.createdAt > since) ||
-        this.database.meal.all().some((it) => it.createdAt > since) ||
+        this.database.meal.all().some((it) => Math.max(it.createdAt, it.updatedAt) > since) ||
         this.database.consultSession.all().some((it) => it.updatedAt > since) ||
         this.database.water.all().some((it) => it.at > since) ||
-        this.database.memory.allActive().some((it) => Math.max(it.firstSeenAt, it.lastSeenAt) > since)
+        this.database.memory.allActive().some((it) => Math.max(it.firstSeenAt, it.lastSeenAt) > since) ||
+        this.database.bodyMetric.all().some((it) => it.at > since) ||
+        this.database.customGlycemic.all().some((it) => it.createdAt > since) ||
+        this.database.customStandard.all().some((it) => it.createdAt > since) ||
+        this.database.aiUsage.observeAll().some((it) => it.createdAt > since) ||
+        Object.values(this.database.reviewStore.allDays()).some((r) => r.createdAt > since)
     } catch {
       // 判断有无新增失败时宁可让用户继续导出。
       hasNew = true
@@ -107,11 +115,19 @@ export const backupActions: BackupActions = {
     }
   },
 
-  exportBackupDefault(this: AppModel, includeApiKey = true, incremental = false) {
-    return this.exportBackup(includeApiKey, incremental)
+  exportBackupDefault(this: AppModel, includeApiKey = true, incremental = false, deferTimestamp = false) {
+    return this.exportBackup(includeApiKey, incremental, deferTimestamp)
   },
 
-  async exportBackup(this: AppModel, includeApiKey = true, incremental = false): Promise<BackupFile | null> {
+  markBackupDelivered(this: AppModel, at: number, summaryText?: string) {
+    if (at <= 0) return
+    this.settings.setLastBackupAt(at)
+    this.lastBackupAt = at
+    if (summaryText) this.showMessage(summaryText, 'SUCCESS', 4000)
+    else this.emit()
+  },
+
+  async exportBackup(this: AppModel, includeApiKey = true, incremental = false, deferTimestamp = false): Promise<BackupFile | null> {
     const now = this.now()
     try {
       const since = incremental ? this.settings.lastBackupAt() : 0
@@ -120,13 +136,15 @@ export const backupActions: BackupActions = {
         this.showMessage(NO_NEW_BACKUP_TEXT, 'SUCCESS', 4000)
         return null
       }
-      this.settings.setLastBackupAt(now)
-      this.lastBackupAt = now
       const text = incremental
         ? `已导出增量备份（${exportCountsTotal(res.counts)} 条新增）`
         : '已导出完整备份'
-      this.showMessage(text, 'SUCCESS', 4000)
-      return { fileName: res.filename, blob: res.blob }
+      if (!deferTimestamp) {
+        this.settings.setLastBackupAt(now)
+        this.lastBackupAt = now
+        this.showMessage(text, 'SUCCESS', 4000)
+      }
+      return { fileName: res.filename, blob: res.blob, exportedAt: now, summaryText: text }
     } catch (err) {
       this.showMessage(`导出失败：${errorMessage(err)}`, 'ERROR', 4000)
       return null
@@ -138,6 +156,7 @@ export const backupActions: BackupActions = {
       const input = file instanceof ArrayBuffer ? new Uint8Array(file) : file
       const stats = await importBackupArchive(this.database, this.settings, input, this.now())
       const purged = await purgeInternal(this)
+      await this.database.flush()
       this.settings.setBackupDedupeVersion(CURRENT_BACKUP_DEDUPE_VERSION)
       this.applySettingsFromStore()
       this.restoreCustomExtras()

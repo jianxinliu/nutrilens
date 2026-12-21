@@ -117,7 +117,11 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
       })
       let out: ConverseResult
       if (replayOverride !== undefined) {
-        out = await this.aiDeps.converse(requestCfg, replayOverride, purposeOf(t), this.agentTools, onProgress, {
+        const replayPayload =
+          costNote !== null && costNote !== ''
+            ? [...replayOverride, aiMessage({ role: 'system', content: costNote })]
+            : replayOverride
+        out = await this.aiDeps.converse(requestCfg, replayPayload, purposeOf(t), this.agentTools, onProgress, {
           signal: ctrl.signal,
           resolveImage: resolver,
         })
@@ -132,6 +136,7 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
         })
       }
       if (this.disposedFlag || generation !== this.aiGenerations[t]) return
+      this.pendingReplays.delete(t)
       this.sessionStatus.get(t)?.ingest(out.messages)
       if (out.costYuan !== null) this.sessionCost.get(t)?.addCost(out.costYuan)
       const current = this.chatOf(t)
@@ -151,11 +156,19 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
       }
     } catch (err) {
       if (isCancel(err) || this.disposedFlag || generation !== this.aiGenerations[t]) return
+      if (replayOverride !== undefined) {
+        this.pendingReplays.set(t, replayOverride)
+      }
       const current = this.chatOf(t)
+      // 移动端切后台或网络中断时，若已经收到部分正文，保留在 streaming 中供用户查看，
+      // 不混入正式 messages 历史，避免点「重试」把半截助手回答发给模型或落盘。
+      const partialAnswers = current.streaming
+        .filter((m) => m.role === 'assistant' && m.content.trim() !== '')
+        .map((m) => ({ ...m, content: `${m.content.trimEnd()}\n\n（连接中断，回答未完成）` }))
       this.setChatState(t, {
         ...current,
         loading: false,
-        streaming: [],
+        streaming: partialAnswers,
         error: errText(err, 'AI 请求失败，请检查网络与 AI 设置'),
       })
       this.emit()

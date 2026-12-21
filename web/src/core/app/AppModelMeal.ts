@@ -11,6 +11,7 @@ import type { MealDraft, MealFoodEntry, MealJournalMeta } from './Navigation'
 import { dataUrlToAiInput } from './AppModelScanning'
 import { AiPurpose, aiMessage } from '../ai/AiModels'
 import { MealCategories, MealVision } from '../ai/MealVision'
+import { aiSettingsFields, makeAiSettings } from '../data/AiSettings'
 import type { HistoryEntity, MealEntity, WaterEntity } from '../data/Entities'
 import { ImagePaths } from '../data/ImagePaths'
 import { dataUrlToBlob } from '../data/ScanImageStore'
@@ -95,7 +96,7 @@ async function recognizeMealTextRequest(app: AppModel, description: string) {
   const cfg = app.readAiSettings()
   try {
     return await app.aiDeps.completeText(
-      { ...cfg, temperature: 0 },
+      makeAiSettings({ ...aiSettingsFields(cfg), temperature: 0 }),
       MealVision.TEXT_SYSTEM_PROMPT,
       userText,
       1500,
@@ -661,7 +662,7 @@ export const mealActions: MealActions = {
     this.emit()
     try {
       const cfg = this.readAiSettings()
-      if (!cfg.canRecognize) throw new Error(AI_REQUIRED_HINT)
+      if (!cfg.isConfigured) throw new Error(AI_REQUIRED_HINT)
       const result = await recognizeMealTextRequest(this, description)
       const parsed = MealVision.parse(result)
       if (parsed === null) throw new Error('识别结果无法解析，请换种说法或手动记录')

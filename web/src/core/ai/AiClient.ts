@@ -664,9 +664,29 @@ async function streamChat(
         if (processLine(line)) break
       }
     } else {
+      const MAX_STREAM_CHARS = 16 * 1024 * 1024
+      const MAX_STREAM_LINE_CHARS = 256 * 1024
       const decoder = new TextDecoder()
       let buffer = ''
+      let totalChars = 0
       let stopped = false
+      const drainBuffer = (flushAll: boolean): void => {
+        let nl: number
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const rawLine = buffer.slice(0, nl)
+          buffer = buffer.slice(nl + 1)
+          const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+          if (processLine(line)) {
+            stopped = true
+            return
+          }
+        }
+        if (flushAll && !stopped && buffer.length > 0) {
+          const line = buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer
+          buffer = ''
+          processLine(line)
+        }
+      }
       try {
         while (!stopped) {
           let step: ReadableStreamReadResult<Uint8Array>
@@ -678,22 +698,23 @@ async function streamChat(
           }
           scope.touch()
           if (step.done) break
-          if (step.value) buffer += decoder.decode(step.value, { stream: true })
-          let nl: number
-          while ((nl = buffer.indexOf('\n')) >= 0) {
-            const rawLine = buffer.slice(0, nl)
-            buffer = buffer.slice(nl + 1)
-            const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
-            if (processLine(line)) {
-              stopped = true
-              break
+          if (step.value) {
+            const chunk = decoder.decode(step.value, { stream: true })
+            totalChars += chunk.length
+            if (totalChars > MAX_STREAM_CHARS) {
+              throw new Error('流式响应体超过安全上限')
             }
+            buffer += chunk
+          }
+          drainBuffer(false)
+          if (!stopped && buffer.length > MAX_STREAM_LINE_CHARS) {
+            throw new Error('流式单行数据超过安全上限')
           }
         }
-        if (!stopped && buffer.length > 0) {
-          buffer += decoder.decode()
-          const line = buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer
-          processLine(line)
+        if (!stopped) {
+          const tail = decoder.decode()
+          if (tail.length > 0) buffer += tail
+          drainBuffer(true)
         }
       } finally {
         try {

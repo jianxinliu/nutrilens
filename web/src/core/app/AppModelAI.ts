@@ -23,6 +23,7 @@ import { ConsultChatCodec } from '../ai/ConsultChatCodec'
 import { ConsultDigest } from '../ai/ConsultDigest'
 import { ConsultStarterAi } from '../ai/ConsultStarterAi'
 import { ConsultTitles } from '../ai/ConsultTitles'
+import { MealItemsCodec } from '../logic/MealItemsCodec'
 import { DietSchoolSample } from '../ai/DietSchoolSample'
 import { HealthAdvisorPrompt } from '../ai/HealthAdvisorPrompt'
 import { IngredientAdvisorPrompt } from '../ai/IngredientAdvisorPrompt'
@@ -130,6 +131,7 @@ export const aiActions: AiActions = {
   resetSessionAgentState(this: AppModel, topic) {
     this.sessionStatus.get(topic)?.clear()
     this.sessionCost.get(topic)?.clear()
+    this.pendingReplays.delete(topic)
   },
 
   async refreshConsultStarters(this: AppModel, force = false) {
@@ -226,7 +228,7 @@ export const aiActions: AiActions = {
       for (const meal of this.mealsLast14Days) {
         let foods: Array<{ name: string }> = []
         try {
-          foods = (await import('../logic/MealItemsCodec')).MealItemsCodec.decode(meal.itemsJson).foods
+          foods = MealItemsCodec.decode(meal.itemsJson).foods
         } catch {
           foods = []
         }
@@ -303,6 +305,7 @@ export const aiActions: AiActions = {
         hidden: true,
       })
     }
+    this.pendingReplays.delete(t)
     this.setChatState(t, AiChatState({ messages: [first], loading: true }))
     this.emit()
     await this.launchAi(t)
@@ -330,6 +333,7 @@ export const aiActions: AiActions = {
       this.setChatState(t, {
         ...chat,
         messages: [...chat.messages, toolMsg, userMsg],
+        streaming: [],
         pendingAsk: null,
         loading: true,
         error: null,
@@ -340,9 +344,11 @@ export const aiActions: AiActions = {
       return
     }
     const userMsg = aiMessage({ role: 'user', content: q, imagePath: this.consultImage })
+    this.pendingReplays.delete(t)
     this.setChatState(t, {
       ...chat,
       messages: [...chat.messages, userMsg],
+      streaming: [],
       loading: true,
       error: null,
     })
@@ -399,13 +405,14 @@ export const aiActions: AiActions = {
   async retryAi(this: AppModel) {
     const t = this.aiTopic
     const chat = this.chatOf(t)
-    if (chat.messages.length === 0) {
+    const replay = this.pendingReplays.get(t)
+    if (chat.messages.length === 0 && !replay) {
       await this.generateAiInterpretation()
       return
     }
     this.setChatState(t, { ...chat, loading: true, error: null, streaming: [] })
     this.emit()
-    await this.launchAi(t)
+    await this.launchAi(t, replay)
   },
 
   stopAi(this: AppModel) {
@@ -425,6 +432,7 @@ export const aiActions: AiActions = {
     this.aiJobs.delete(t)
     this.aiGenerations[t] = (this.aiGenerations[t] ?? 0) + 1
     this.setChatState(t, AiChatState())
+    this.pendingReplays.delete(t)
     this.resetSessionAgentState(t)
     if (t === AiTopic.GENERAL) this.consultEpoch += 1
     this.consultSessionId = null
@@ -439,6 +447,7 @@ export const aiActions: AiActions = {
     this.consultEpoch += 1
     this.aiTopic = AiTopic.GENERAL
     this.setChatState(AiTopic.GENERAL, AiChatState())
+    this.pendingReplays.delete(AiTopic.GENERAL)
     this.resetSessionAgentState(AiTopic.GENERAL)
     this.consultSessionId = null
     this.currentConsultId = null
@@ -455,6 +464,7 @@ export const aiActions: AiActions = {
     const s = this.database.consultSession.findById(id)
     if (s === null) return
     this.aiTopic = AiTopic.GENERAL
+    this.pendingReplays.delete(AiTopic.GENERAL)
     this.resetSessionAgentState(AiTopic.GENERAL)
     let messages: AiMessage[] = []
     try {
@@ -480,6 +490,7 @@ export const aiActions: AiActions = {
       this.consultSessionId = null
       this.currentConsultId = null
       this.setChatState(AiTopic.GENERAL, AiChatState())
+      this.pendingReplays.delete(AiTopic.GENERAL)
       this.resetSessionAgentState(AiTopic.GENERAL)
       this.emit()
     }
@@ -533,6 +544,7 @@ export const aiActions: AiActions = {
     this.setChatState(t, {
       ...chat,
       messages: [...chat.messages, toolMsg],
+      streaming: [],
       pendingAsk: null,
       loading: true,
       error: null,
@@ -612,6 +624,7 @@ export const aiActions: AiActions = {
   async startConsultWithQuestion(this: AppModel, question) {
     this.aiTopic = AiTopic.GENERAL
     this.setChatState(AiTopic.GENERAL, AiChatState())
+    this.pendingReplays.delete(AiTopic.GENERAL)
     this.resetSessionAgentState(AiTopic.GENERAL)
     this.aiJobs.get(AiTopic.GENERAL)?.abort()
     this.aiJobs.delete(AiTopic.GENERAL)

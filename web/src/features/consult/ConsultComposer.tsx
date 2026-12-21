@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
-import { encodeDataUrlForAi } from '../../core/app/AiImagePayload'
+import { encodeImageToDataUrlForAi } from '../../core/app/AiImagePayload'
 import { AppIcon } from '../../ui/components/BrandIcons'
 
 export interface ConsultComposerProps {
@@ -87,12 +87,11 @@ export function ConsultComposer({
     event.currentTarget.value = ''
     if (!file) return
     setReadError(null)
-    if (!file.type.startsWith('image/')) {
+    if (!file.type.startsWith('image/') && !(file.type === '' && /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i.test(file.name))) {
       setReadError('请选择图片文件')
       return
     }
-    readFileAsDataUrl(file)
-      .then((raw) => encodeDataUrlForAi(raw))
+    encodeImageToDataUrlForAi(file)
       .then((dataUrl) => {
         if (dataUrl === null) throw new Error('图片编码失败')
         onAttachImage(dataUrl)

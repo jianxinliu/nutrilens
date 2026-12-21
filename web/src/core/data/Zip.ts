@@ -127,13 +127,118 @@ export function writeZip(entries: readonly ZipInputEntry[], date: Date = new Dat
   return out
 }
 
-function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+/** 写一个 STORE 模式的 ZIP 并分片拼成 Blob，避免为大图备份分配整块连续内存。 */
+export function writeZipBlob(entries: readonly ZipInputEntry[], date: Date = new Date()): Blob {
+  if (entries.length > 0xffff) throw new Error('ZIP 条目过多（超过 65535），不支持')
+  const { time, day } = dosDateTime(date)
+  const prepared = entries.map((e) => {
+    if (e.name.length === 0) throw new Error('ZIP 条目名不能为空')
+    const name = encoder.encode(e.name)
+    if (name.length > 0xffff) throw new Error(`ZIP 条目名过长：${e.name}`)
+    if (e.data.length > 0xffffffff) throw new Error(`ZIP 条目过大：${e.name}`)
+    return { name, data: e.data, crc: crc32(e.data) }
+  })
+
+  const parts: BlobPart[] = []
+  const offsets: number[] = []
+  let off = 0
+  let centralSize = 0
+
+  for (const p of prepared) {
+    offsets.push(off)
+    const header = new Uint8Array(30 + p.name.length)
+    const view = new DataView(header.buffer)
+    view.setUint32(0, LOCAL_SIG, true)
+    view.setUint16(4, 20, true)
+    view.setUint16(6, UTF8_FLAG, true)
+    view.setUint16(8, 0, true)
+    view.setUint16(10, time, true)
+    view.setUint16(12, day, true)
+    view.setUint32(14, p.crc, true)
+    view.setUint32(18, p.data.length, true)
+    view.setUint32(22, p.data.length, true)
+    view.setUint16(26, p.name.length, true)
+    view.setUint16(28, 0, true)
+    header.set(p.name, 30)
+    parts.push(header as BlobPart, p.data as BlobPart)
+    off += header.length + p.data.length
+    if (off > 0xffffffff) throw new Error('ZIP 总大小超过 4 GB，不支持')
+    centralSize += 46 + p.name.length
+  }
+
+  const centralStart = off
+  const tail = new Uint8Array(centralSize + 22)
+  const tailView = new DataView(tail.buffer)
+  let tailOff = 0
+  for (let i = 0; i < prepared.length; i++) {
+    const p = prepared[i]
+    tailView.setUint32(tailOff, CENTRAL_SIG, true)
+    tailView.setUint16(tailOff + 4, 20, true)
+    tailView.setUint16(tailOff + 6, 20, true)
+    tailView.setUint16(tailOff + 8, UTF8_FLAG, true)
+    tailView.setUint16(tailOff + 10, 0, true)
+    tailView.setUint16(tailOff + 12, time, true)
+    tailView.setUint16(tailOff + 14, day, true)
+    tailView.setUint32(tailOff + 16, p.crc, true)
+    tailView.setUint32(tailOff + 20, p.data.length, true)
+    tailView.setUint32(tailOff + 24, p.data.length, true)
+    tailView.setUint16(tailOff + 28, p.name.length, true)
+    tailView.setUint32(tailOff + 42, offsets[i], true)
+    tail.set(p.name, tailOff + 46)
+    tailOff += 46 + p.name.length
+  }
+  tailView.setUint32(tailOff, EOCD_SIG, true)
+  tailView.setUint16(tailOff + 4, 0, true)
+  tailView.setUint16(tailOff + 6, 0, true)
+  tailView.setUint16(tailOff + 8, prepared.length, true)
+  tailView.setUint16(tailOff + 10, prepared.length, true)
+  tailView.setUint32(tailOff + 12, centralSize, true)
+  tailView.setUint32(tailOff + 16, centralStart, true)
+  tailView.setUint16(tailOff + 20, 0, true)
+  parts.push(tail as BlobPart)
+  return new Blob(parts, { type: 'application/zip' })
+}
+
+export interface ZipReadLimits {
+  maxEntries?: number
+  maxEntryBytes?: (name: string) => number
+  maxExpandedBytes?: number
+}
+
+async function inflateRaw(data: Uint8Array, maxBytes?: number): Promise<Uint8Array> {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('当前浏览器版本不支持解压该压缩格式（需 Safari 16.4+ 或现代浏览器）')
+  }
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw') as never)
-  return new Response(stream).arrayBuffer().then((buf) => new Uint8Array(buf))
+  const reader = (stream as ReadableStream<Uint8Array>).getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (maxBytes !== undefined && total > maxBytes) {
+        await reader.cancel().catch(() => undefined)
+        throw new Error('备份解压后超过安全限制')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const c of chunks) {
+    out.set(c, offset)
+    offset += c.byteLength
+  }
+  return out
 }
 
 /** 解出 ZIP 的全部文件条目（不含目录）。目录条目以 `/` 结尾，直接跳过。 */
-export async function readZip(bytes: Uint8Array): Promise<ZipEntry[]> {
+export async function readZip(bytes: Uint8Array, limits?: ZipReadLimits): Promise<ZipEntry[]> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   // 从尾部向前找 EOCD（最多 22 + 65535 注释字节）。
   const minStart = Math.max(0, bytes.length - 22 - 0xffff)
@@ -152,9 +257,13 @@ export async function readZip(bytes: Uint8Array): Promise<ZipEntry[]> {
   if (count === 0xffff || cdOffset === 0xffffffff || cdSize === 0xffffffff) {
     throw new Error('不支持 ZIP64 格式的压缩包')
   }
+  if (limits?.maxEntries !== undefined && count > limits.maxEntries) {
+    throw new Error(`备份文件条目过多（最多 ${limits.maxEntries} 个）`)
+  }
   if (cdOffset + cdSize > bytes.length) throw new Error('ZIP 中央目录越界，文件可能已损坏')
 
   const entries: ZipEntry[] = []
+  let expandedTotal = 0
   let off = cdOffset
   for (let i = 0; i < count; i++) {
     if (off + 46 > bytes.length) throw new Error('ZIP 中央目录损坏（条目头越界）')
@@ -182,13 +291,27 @@ export async function readZip(bytes: Uint8Array): Promise<ZipEntry[]> {
 
     if (name.endsWith('/')) continue
 
+    const entryLimit = limits?.maxEntryBytes?.(name)
+    if (entryLimit !== undefined && uncompressedSize > entryLimit) {
+      throw new Error(`备份内容超过 ${Math.round(entryLimit / (1024 * 1024))} MB 限制`)
+    }
+    if (limits?.maxExpandedBytes !== undefined && expandedTotal + uncompressedSize > limits.maxExpandedBytes) {
+      throw new Error('备份解压后超过限制')
+    }
+
     const raw = bytes.subarray(dataStart, dataStart + compressedSize)
     let data: Uint8Array
     if (method === 0) {
-      data = raw.slice()
+      data = raw
     } else if (method === 8) {
+      const remaining =
+        limits?.maxExpandedBytes !== undefined ? limits.maxExpandedBytes - expandedTotal : undefined
+      const maxAllowed =
+        entryLimit !== undefined && remaining !== undefined
+          ? Math.min(entryLimit, remaining)
+          : entryLimit ?? remaining
       try {
-        data = await inflateRaw(raw)
+        data = await inflateRaw(raw, maxAllowed)
       } catch (err) {
         throw new Error(`ZIP 条目解压失败：${name}（${err instanceof Error ? err.message : String(err)}）`)
       }
@@ -199,6 +322,7 @@ export async function readZip(bytes: Uint8Array): Promise<ZipEntry[]> {
       throw new Error(`ZIP 条目大小不符：${name}（期望 ${uncompressedSize}，实际 ${data.length}）`)
     }
     if (crc32(data) !== crc) throw new Error(`ZIP 条目 CRC 校验失败：${name}`)
+    expandedTotal += data.length
     entries.push({ name, data })
   }
   return entries

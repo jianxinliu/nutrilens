@@ -33,7 +33,14 @@ export const UrlPolicy = {
     const h = host.trim().replace(/^\[/, '').replace(/\]$/, '').toLowerCase()
     // 只有含冒号才按 IPv6 判断：否则 fda.gov、fcc.gov 这类域名会被前缀误伤
     if (h.includes(':')) {
-      return h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')
+      return (
+        h === '::' ||
+        h === '::1' ||
+        h.startsWith('::ffff:') ||
+        h.startsWith('fe80:') ||
+        h.startsWith('fc') ||
+        h.startsWith('fd')
+      )
     }
     const parts = h.split('.')
     if (parts.length !== 4) return false

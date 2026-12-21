@@ -124,6 +124,9 @@ export const healthActions: HealthActions = {
     const q = query.trim()
     if (q.length < 2) return
     if (this.standardLookupLoading && this.lastStandardLookupQuery === q) return
+    this.standardLookupJob?.abort()
+    const ctrl = new AbortController()
+    this.standardLookupJob = ctrl
     this.lastStandardLookupQuery = q
     this.standardLookupLoading = true
     this.standardLookupHint = `正在联网查「${q}」…`
@@ -144,8 +147,9 @@ export const healthActions: HealthActions = {
         AiPurpose.LOOKUP_STANDARD,
         null,
         () => undefined,
-        { signal: this.standardLookupJob?.signal },
+        { signal: ctrl.signal },
       )
+      if (this.disposedFlag || this.standardLookupJob !== ctrl) return
       const text = lastAnswerText(out.messages)
       const found = StandardLookup.parse(text)
       if (found.length === 0) {
@@ -175,11 +179,14 @@ export const healthActions: HealthActions = {
       this.restoreCustomExtras()
       this.showMessage(`已写入标准库：${first.code} ${first.title}`, 'SUCCESS')
     } catch (err) {
-      if (isCancel(err)) return
+      if (isCancel(err) || this.disposedFlag || this.standardLookupJob !== ctrl) return
       this.standardLookupHint = `查证失败：${errorMessage(err) === '未知错误' ? '网络错误' : errorMessage(err)}`
     } finally {
-      this.standardLookupLoading = false
-      this.emit()
+      if (this.standardLookupJob === ctrl) {
+        this.standardLookupJob = null
+        this.standardLookupLoading = false
+        this.emit()
+      }
     }
   },
 
@@ -193,6 +200,9 @@ export const healthActions: HealthActions = {
       return
     }
     if (this.glycemicLookupLoading && this.lastGlycemicLookupQuery === q) return
+    this.glycemicLookupJob?.abort()
+    const ctrl = new AbortController()
+    this.glycemicLookupJob = ctrl
     this.lastGlycemicLookupQuery = q
     this.glycemicLookupLoading = true
     this.glycemicLookupHint = `正在联网查「${q}」…`
@@ -213,8 +223,9 @@ export const healthActions: HealthActions = {
         AiPurpose.LOOKUP_GI,
         null,
         () => undefined,
-        { signal: this.glycemicLookupJob?.signal },
+        { signal: ctrl.signal },
       )
+      if (this.disposedFlag || this.glycemicLookupJob !== ctrl) return
       const text = lastAnswerText(out.messages)
       const found = GlycemicLookup.parse(text)
       if (found === null) {
@@ -234,11 +245,14 @@ export const healthActions: HealthActions = {
       this.restoreCustomExtras()
       this.showMessage(`已写入本地 GI 表：${found.name}`, 'SUCCESS')
     } catch (err) {
-      if (isCancel(err)) return
+      if (isCancel(err) || this.disposedFlag || this.glycemicLookupJob !== ctrl) return
       this.glycemicLookupHint = `查证失败：${errorMessage(err) === '未知错误' ? '网络错误' : errorMessage(err)}`
     } finally {
-      this.glycemicLookupLoading = false
-      this.emit()
+      if (this.glycemicLookupJob === ctrl) {
+        this.glycemicLookupJob = null
+        this.glycemicLookupLoading = false
+        this.emit()
+      }
     }
   },
 

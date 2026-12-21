@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Screen } from '../../core/app/Navigation'
 import { isAiConfigured } from '../../core/data/AiSettings'
 import { useApp, useAppState } from '../../ui/app/AppContext'
@@ -41,6 +41,32 @@ export function ProfileScreenView() {
   const [includeApiKey, setIncludeApiKey] = useState(true)
   const [memoryConsentOpen, setMemoryConsentOpen] = useState(false)
   const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null)
+  const [storageInfo, setStorageInfo] = useState<{
+    usageMb: string | null
+    ratio: number | null
+    persisted: boolean | null
+  }>({ usageMb: null, ratio: null, persisted: null })
+
+  useEffect(() => {
+    let active = true
+    const storage = typeof navigator !== 'undefined' ? navigator.storage : undefined
+    if (!storage) return
+    const pPersisted =
+      typeof storage.persisted === 'function' ? storage.persisted().catch(() => null) : Promise.resolve(null)
+    const pEstimate =
+      typeof storage.estimate === 'function' ? storage.estimate().catch(() => null) : Promise.resolve(null)
+    void Promise.all([pPersisted, pEstimate]).then(([persisted, est]) => {
+      if (!active) return
+      const usage = typeof est?.usage === 'number' ? est.usage : null
+      const quota = typeof est?.quota === 'number' && est.quota > 0 ? est.quota : null
+      const usageMb = usage !== null ? `${(usage / (1024 * 1024)).toFixed(1)} MB` : null
+      const ratio = usage !== null && quota !== null ? usage / quota : null
+      setStorageInfo({ usageMb, ratio, persisted })
+    })
+    return () => {
+      active = false
+    }
+  }, [])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const exportingRef = useRef(false)
 
@@ -61,9 +87,10 @@ export function ProfileScreenView() {
     if (exportingRef.current) return
     exportingRef.current = true
     try {
-      const file = await app.exportBackupDefault(includeApiKey, incremental)
+      const shareMode = prefersShare(backupDeliveryEnvironment().platform)
+      const file = await app.exportBackupDefault(includeApiKey, incremental, shareMode)
       if (!file) return
-      if (prefersShare(backupDeliveryEnvironment().platform)) {
+      if (shareMode) {
         // 导出耗时可能超过用户手势有效期，先收下文件，让用户点按后再唤起分享面板
         setPendingBackup(file)
         return
@@ -77,13 +104,18 @@ export function ProfileScreenView() {
   async function sharePendingBackup() {
     if (!pendingBackup) return
     const file = pendingBackup
-    setPendingBackup(null)
-    await deliverBackupFile(file, backupDeliveryEnvironment())
+    const outcome = await deliverBackupFile(file, backupDeliveryEnvironment())
+    if (outcome === 'shared' || outcome === 'downloaded') {
+      if (file.exportedAt) app.markBackupDelivered?.(file.exportedAt, file.summaryText)
+      setPendingBackup(null)
+    }
   }
 
   function downloadPendingBackup() {
     if (!pendingBackup) return
-    downloadBackupFile(pendingBackup)
+    const file = pendingBackup
+    downloadBackupFile(file)
+    if (file.exportedAt) app.markBackupDelivered?.(file.exportedAt, file.summaryText)
     setPendingBackup(null)
   }
 
@@ -216,7 +248,12 @@ export function ProfileScreenView() {
           />
           <EditorialNoteCard containerColor="var(--accent-soft)">
             <p className="st-backup-note__title">卸载或换机前请先导出备份</p>
-            <p className="st-backup-note__body">卸载或清理浏览器站点数据会清空记录与照片。</p>
+            <p className="st-backup-note__body">
+              卸载或清理浏览器站点数据会清空记录与照片。
+              {storageInfo.usageMb ? ` 当前本地已占用约 ${storageInfo.usageMb}` : ''}
+              {storageInfo.ratio !== null && storageInfo.ratio >= 0.8 ? '（空间接近上限，建议尽快导出备份）' : ''}
+              {storageInfo.persisted === false ? '；浏览器尚未授予持久化存储，长期不访问可能被系统清理，建议添加到主屏幕并定期备份。' : ''}
+            </p>
           </EditorialNoteCard>
         </section>
 

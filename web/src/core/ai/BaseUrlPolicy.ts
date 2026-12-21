@@ -30,7 +30,16 @@ export const BaseUrlPolicy = {
     const host = parsed.hostname.toLowerCase()
     if (host === '') return 'Base URL 缺少主机名'
     if (scheme === 'https') return null
-    if (host === 'localhost' || host.endsWith('.localhost') || UrlPolicy.isPrivateHost(host)) return null
+    const isLoopback =
+      host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]' || host === '::1'
+    if (isLoopback) return null
+    if (UrlPolicy.isPrivateHost(host)) {
+      const pageProtocol = (globalThis as { location?: { protocol?: string } }).location?.protocol
+      if (pageProtocol === 'https:') {
+        return '当前为 HTTPS 页面，浏览器会拦截局域网 http 地址（混合内容）；请启用 https 或使用本机 localhost。'
+      }
+      return null
+    }
     return 'http 只允许本机或局域网地址；公网地址请改用 https。'
   }
 }

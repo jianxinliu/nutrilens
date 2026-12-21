@@ -169,7 +169,7 @@ async function lookup(barcode: string, timeoutMs = 12_000): Promise<OpenFoodFact
   try {
     const res = await fetch(url, {
       method: 'GET',
-      headers: { Accept: 'application/json', 'User-Agent': 'NutriLens/1.3 (Android; barcode lookup; local-only)' },
+      headers: { Accept: 'application/json' },
       signal: controller.signal
     })
     const http = res.status

@@ -65,9 +65,9 @@ export const ConsultChatCodec = {
         for (const s of rawSources) {
           if (!isRecord(s)) continue
           const url = s['url']
-          if (typeof url !== 'string') continue
+          if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) continue
           const title = s['title']
-          sources.push(aiSource({ title: typeof title === 'string' ? title : url, url }))
+          sources.push(aiSource({ title: typeof title === 'string' ? title : url, url: url.trim() }))
         }
       }
       const rawCards = raw['cards']

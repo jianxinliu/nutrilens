@@ -79,8 +79,11 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+const MAX_DISPLAY_URLS = 80
+
 export class ScanImageStore {
   private readonly displayUrls = new Map<string, string>()
+  private readonly pendingDisplayUrls = new Map<string, Promise<string | null>>()
   private readonly now: () => number
   private lastIssuedAt = 0
 
@@ -94,12 +97,12 @@ export class ScanImageStore {
 
   /** 保存一张历史扫描原图；失败（如配额不足）返回 null，与 Android 一致。 */
   async saveForHistory(bitmap: ImageInput): Promise<string | null> {
-    return this.writeAt(imagePathFor('scans', this.now()), bitmap)
+    return this.writeAt(await this.uniquePath('scans'), bitmap)
   }
 
   /** 保存一张餐食原图；与扫描历史分开目录，避免共享文件。 */
   async saveForMeal(bitmap: ImageInput): Promise<string | null> {
-    return this.writeAt(imagePathFor('meals', this.now()), bitmap)
+    return this.writeAt(await this.uniquePath('meals'), bitmap)
   }
 
   /**
@@ -113,7 +116,7 @@ export class ScanImageStore {
   }
 
   private async saveForHistoryLikeCache(bitmap: ImageInput): Promise<string | null> {
-    const path = imagePathFor('cache', this.now())
+    const path = await this.uniquePath('cache')
     return this.writeAt(path, bitmap)
   }
 
@@ -215,22 +218,46 @@ export class ScanImageStore {
   }
 
   /**
-   * 返回可直接用于 `<img src>` 的显示 URL，按路径缓存 object URL。
+   * 返回可直接用于 `<img src>` 的显示 URL，按路径缓存 object URL（带并发去重与 LRU 上限）。
    * 没有 URL.createObjectURL 的非浏览器环境退化为 data URL。
    */
   async getDisplayUrl(path: string): Promise<string | null> {
     const cached = this.displayUrls.get(path)
-    if (cached) return cached
-    const blob = await this.getBlob(path)
-    if (!blob) return null
-    let url: string | null = null
-    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-      url = URL.createObjectURL(blob)
-    } else {
-      url = await this.getDataUrl(path)
+    if (cached) {
+      // 刷新 LRU 顺序
+      this.displayUrls.delete(path)
+      this.displayUrls.set(path, cached)
+      return cached
     }
-    if (url) this.displayUrls.set(path, url)
-    return url
+    const inflight = this.pendingDisplayUrls.get(path)
+    if (inflight) return inflight
+    const task = (async (): Promise<string | null> => {
+      const blob = await this.getBlob(path)
+      if (!blob) return null
+      let url: string | null = null
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        url = URL.createObjectURL(blob)
+      } else {
+        url = await this.getDataUrl(path)
+      }
+      if (url) {
+        this.displayUrls.set(path, url)
+        this.evictOldDisplayUrls()
+      }
+      return url
+    })().finally(() => {
+      this.pendingDisplayUrls.delete(path)
+    })
+    this.pendingDisplayUrls.set(path, task)
+    return task
+  }
+
+  private evictOldDisplayUrls(): void {
+    while (this.displayUrls.size > MAX_DISPLAY_URLS) {
+      const oldestKey = this.displayUrls.keys().next().value
+      if (oldestKey === undefined) break
+      this.revokeDisplayUrl(oldestKey)
+    }
   }
 
   revokeDisplayUrl(path: string): void {
@@ -315,12 +342,16 @@ export class ScanImageStore {
   }
 
   private async uniqueMealPath(): Promise<string> {
-    // Date.now 只有毫秒；同一毫秒内复制多张时逐步推进，保证每张一份文件。
+    return this.uniquePath('meals')
+  }
+
+  private async uniquePath(dir: 'scans' | 'meals' | 'cache'): Promise<string> {
+    // Date.now 只有毫秒；同一毫秒内保存/复制多张时逐步推进，保证每张一份文件。
     let at = Math.max(this.now(), this.lastIssuedAt + 1)
-    let path = imagePathFor('meals', at)
+    let path = imagePathFor(dir, at)
     while (await this.exists(path)) {
       at += 1
-      path = imagePathFor('meals', at)
+      path = imagePathFor(dir, at)
     }
     this.lastIssuedAt = at
     return path

@@ -207,7 +207,9 @@ describe('Backup 完整导出与导入', () => {
       memories: 1,
       usage: 1,
       customGi: 1,
-      bodyMetrics: 1
+      bodyMetrics: 1,
+      customStandards: 1,
+      reviews: 1
     })
   })
 

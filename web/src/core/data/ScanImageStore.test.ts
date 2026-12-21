@@ -102,19 +102,20 @@ describe('ImagePaths / ScanImageStore 基础', () => {
     expect(await db.images.getDisplayUrl(path as string)).toBeNull()
   })
 
-  it('同一毫秒写入覆盖同名文件；时间推进后新文件；支持 data URL/Uint8Array', async () => {
+  it('同一毫秒写入自动递增时间戳不覆盖前图；支持 data URL/Uint8Array', async () => {
     const { db, advance } = await openWithClock(1000)
     const p1 = await db.images.saveForHistory('data:image/png;base64,aGVsbG8=')
     expect(p1).toBe('scans/scan_1000.jpg')
-    const p1Again = await db.images.saveForHistory(new Uint8Array([9]))
-    expect(p1Again).toBe(p1)
-    expect((await db.images.getBlob(p1 as string))?.size).toBe(1)
-    advance(1)
-    const p2 = await db.images.saveForHistory(new ArrayBuffer(2))
+    const p2 = await db.images.saveForHistory(new Uint8Array([9]))
     expect(p2).toBe('scans/scan_1001.jpg')
+    expect((await db.images.getBlob(p1 as string))?.size).toBe(5)
+    expect((await db.images.getBlob(p2 as string))?.size).toBe(1)
+    advance(5)
+    const p3 = await db.images.saveForHistory(new ArrayBuffer(2))
+    expect(p3).toBe('scans/scan_1005.jpg')
     expect(await db.images.saveForHistory('bad-data')).toBeNull()
-    expect(await db.images.exists('scans/scan_1001.jpg')).toBe(true)
-    expect(await db.images.getDataUrl('scans/scan_1001.jpg')).toBe('data:image/jpeg;base64,AAA=')
+    expect(await db.images.exists('scans/scan_1005.jpg')).toBe(true)
+    expect(await db.images.getDataUrl('scans/scan_1005.jpg')).toBe('data:image/jpeg;base64,AAA=')
   })
 
   it('listAllPaths 排序并按目录分类；clearHistoryImages 只删除扫描历史', async () => {

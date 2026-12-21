@@ -4,7 +4,7 @@
  * [POS]: web/src/features/consult/ConsultMessageViews.tsx — 对齐 Android AiAdvisorScreen 的消息区组件。
  * [PROTOCOL]: 只通过回调触发 AppModel 动作；图片路径统一走 app.imageUrl(path)。
  */
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import type { AiMessage, AiSource } from '../../core/ai/AiModels'
 import type { PendingMemory } from '../../core/app/Navigation'
 import { MemoryCategory } from '../../core/engine/Memory'
@@ -50,7 +50,7 @@ function UserImage({ app, path }: { app: ConsultApp; path: string }) {
 
 /* ---------- 用户气泡 ---------- */
 
-export function ConsultUserBubble({
+export const ConsultUserBubble = memo(function ConsultUserBubble({
   text,
   imagePath,
   app,
@@ -67,7 +67,7 @@ export function ConsultUserBubble({
       </div>
     </div>
   )
-}
+})
 
 /* ---------- 思考块 ---------- */
 
@@ -175,12 +175,14 @@ export function ConsultSourcesList({ sources }: { sources: AiSource[] }) {
       {open && (
         <ul className="consult-sources__list">
           {sorted.map((s, i) => {
+            const safeUrl = /^https?:\/\//i.test(s.url.trim()) ? s.url.trim() : null
+            if (!safeUrl) return null
             const site = sourceHost(s)
             const title = plainSourceText(s.title)
             const meta = [s.date.trim(), s.authority >= 3 ? '权威来源' : ''].filter((v) => v !== '').join(' · ')
             return (
-              <li key={`${s.url}-${i}`}>
-                <a href={s.url} target="_blank" rel="noopener noreferrer">
+              <li key={`${safeUrl}-${i}`}>
+                <a href={safeUrl} target="_blank" rel="noopener noreferrer">
                   <span className="consult-sources__site">{site}</span>
                   {title !== '' && title.toLowerCase() !== site.toLowerCase() && (
                     <span className="consult-sources__title">{title}</span>
@@ -198,7 +200,7 @@ export function ConsultSourcesList({ sources }: { sources: AiSource[] }) {
 
 /* ---------- 助手答案卡 ---------- */
 
-export function ConsultAnswerCard({
+export const ConsultAnswerCard = memo(function ConsultAnswerCard({
   item,
   showThinking,
 }: {
@@ -241,7 +243,7 @@ export function ConsultAnswerCard({
       {item.sources.length > 0 && !item.live && <ConsultSourcesList sources={item.sources} />}
     </article>
   )
-}
+})
 
 export function ConsultChatItemView({
   item,

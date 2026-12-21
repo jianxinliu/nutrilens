@@ -25,6 +25,8 @@ export interface ModelListState {
 export interface BackupFile {
   fileName: string
   blob: Blob
+  exportedAt?: number
+  summaryText?: string
 }
 
 export interface SettingsApp extends AppStore {
@@ -56,7 +58,8 @@ export interface SettingsApp extends AppStore {
   tidyMemoriesNow: () => void
 
   prepareExport: (incremental: boolean, onProceed: () => void) => void
-  exportBackupDefault: (includeApiKey?: boolean, incremental?: boolean) => Promise<BackupFile | null>
+  exportBackupDefault: (includeApiKey?: boolean, incremental?: boolean, deferTimestamp?: boolean) => Promise<BackupFile | null>
+  markBackupDelivered?: (at: number, summaryText?: string) => void
   importBackup: (file: Blob) => Promise<void>
 
   setThemeMode: (mode: string) => void

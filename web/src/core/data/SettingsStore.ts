@@ -70,8 +70,16 @@ export class MemorySettingsStorage implements SettingsStorage {
 }
 
 function defaultStorage(): SettingsStorage {
-  const ls = (globalThis as { localStorage?: SettingsStorage }).localStorage
-  return ls ?? new MemorySettingsStorage()
+  try {
+    const ls = (globalThis as { localStorage?: SettingsStorage }).localStorage
+    if (!ls) return new MemorySettingsStorage()
+    const probeKey = '__nl_storage_probe__'
+    ls.setItem(probeKey, '1')
+    ls.removeItem(probeKey)
+    return ls
+  } catch {
+    return new MemorySettingsStorage()
+  }
 }
 
 /**

@@ -708,13 +708,19 @@ export interface AppDatabaseOptions {
  */
 export class AppDatabase {
   private readonly db: IDBPDatabase<NutriLensDB>
+  private readonly databaseName: string
+  private readonly instanceId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   private readonly now: () => number
   private snapshot: DataSnapshot
   private scheduled = false
   private dirty = false
+  private writing = false
   private persistChain: Promise<void> = Promise.resolve()
   private lastError: unknown = null
   private closed = false
+  private closing: Promise<void> | null = null
+  private channel: BroadcastChannel | null = null
+  private externalSyncListener: (() => void) | null = null
 
   readonly history: HistoryDao
   readonly meal: MealDao
@@ -729,8 +735,15 @@ export class AppDatabase {
   readonly reviewStore: MealReviewStore
   readonly images: ScanImageStore
 
-  private constructor(db: IDBPDatabase<NutriLensDB>, snapshot: DataSnapshot, now: () => number, imageOptions?: ScanImageStoreOptions) {
+  private constructor(
+    db: IDBPDatabase<NutriLensDB>,
+    databaseName: string,
+    snapshot: DataSnapshot,
+    now: () => number,
+    imageOptions?: ScanImageStoreOptions
+  ) {
     this.db = db
+    this.databaseName = databaseName
     this.snapshot = snapshot
     this.now = now
     // snapshot 对象本身被原地修改（push/splice/字段赋值），引用在实例生命周期内保持不变。
@@ -754,6 +767,48 @@ export class AppDatabase {
       this.snapshot.reviews = this.reviewStore.toRecord()
       this.schedulePersist()
     })
+    this.setupCrossTabChannel()
+  }
+
+  private setupCrossTabChannel(): void {
+    if (typeof BroadcastChannel === 'undefined') return
+    try {
+      const ch = new BroadcastChannel(`nutrilens-db:${this.databaseName}`)
+      ch.onmessage = (event: MessageEvent<{ type?: string; sender?: string; savedAt?: number }>) => {
+        if (this.closed) return
+        const msg = event.data
+        if (!msg || msg.type !== 'snapshot-updated' || msg.sender === this.instanceId) return
+        if (this.dirty || this.scheduled || this.writing) return
+        void this.reloadFromDisk()
+      }
+      this.channel = ch
+    } catch {
+      this.channel = null
+    }
+  }
+
+  private async reloadFromDisk(): Promise<void> {
+    if (this.closed || this.dirty || this.scheduled || this.writing) return
+    try {
+      const raw = await this.db.get('snapshots', SNAPSHOT_KEY)
+      if (this.closed || this.dirty || this.scheduled || this.writing) return
+      const fresh = normalizeSnapshot(raw, this.now())
+      if (fresh.savedAt <= this.snapshot.savedAt) return
+      // 原地更新 snapshot 字段并同步 reviewStore，保持所有 DAO 持有的引用与点评缓存一致。
+      this.snapshot.sequences = fresh.sequences
+      this.snapshot.tables = fresh.tables
+      this.snapshot.reviews = fresh.reviews
+      this.snapshot.savedAt = fresh.savedAt
+      this.reviewStore.replaceAll(fresh.reviews)
+      this.externalSyncListener?.()
+    } catch {
+      // 跨页同步失败不影响当前页继续运行。
+    }
+  }
+
+  /** 注册其他标签页写入落盘后的同步刷新回调。 */
+  setExternalSyncListener(listener: (() => void) | null): void {
+    this.externalSyncListener = listener
   }
 
   /**
@@ -763,20 +818,35 @@ export class AppDatabase {
   static async open(options: AppDatabaseOptions & ScanImageStoreOptions = {}): Promise<AppDatabase> {
     const databaseName = options.databaseName ?? DATABASE_NAME
     const now = options.now ?? Date.now
+    let openedDb: IDBPDatabase<NutriLensDB> | null = null
     const db = await openDB<NutriLensDB>(databaseName, 1, {
       upgrade(database) {
         if (!database.objectStoreNames.contains('snapshots')) database.createObjectStore('snapshots')
         if (!database.objectStoreNames.contains('images')) database.createObjectStore('images')
+      },
+      blocking() {
+        openedDb?.close()
+      },
+      terminated() {
+        // 浏览器异常回收连接（常见于 iOS 后台），后续写入会经 persistErrorListener 告警。
       }
     })
+    openedDb = db
     const raw = await db.get('snapshots', SNAPSHOT_KEY)
     const snapshot = normalizeSnapshot(raw, now())
-    return new AppDatabase(db, snapshot, now, { now })
+    return new AppDatabase(db, databaseName, snapshot, now, { now })
   }
+
+  private persistErrorListener: ((error: unknown) => void) | null = null
 
   /** 最近一次落盘错误（由 `flush()` 抛出并清空）。 */
   get lastPersistError(): unknown {
     return this.lastError
+  }
+
+  /** 注册自动落盘失败时的告警回调，避免 IndexedDB 写盘失败静默吞掉。 */
+  setPersistErrorListener(listener: ((error: unknown) => void) | null): void {
+    this.persistErrorListener = listener
   }
 
   private schedulePersist(): void {
@@ -789,8 +859,9 @@ export class AppDatabase {
       this.persistChain = this.persistChain
         .then(() => this.writePending())
         .catch((error: unknown) => {
-          // 自动落盘失败时记录，等 `flush()` 抛给调用方；状态保持 dirty，下次写会重试整份快照。
+          // 自动落盘失败时记录，等 `flush()` 抛给调用方并即时通知监听者；状态保持 dirty，下次写会重试整份快照。
           this.lastError = error
+          this.persistErrorListener?.(error)
         })
     })
   }
@@ -798,14 +869,34 @@ export class AppDatabase {
   private async writePending(): Promise<void> {
     if (!this.dirty) return
     this.dirty = false
-    try {
+    this.writing = true
+    const doPut = async (): Promise<void> => {
       this.snapshot.reviews = this.reviewStore.toRecord()
       this.snapshot.savedAt = this.now()
       await this.db.put('snapshots', this.snapshot, SNAPSHOT_KEY)
       this.lastError = null
+      try {
+        this.channel?.postMessage({
+          type: 'snapshot-updated',
+          sender: this.instanceId,
+          savedAt: this.snapshot.savedAt
+        })
+      } catch {
+        // 频道已关闭时忽略
+      }
+    }
+    try {
+      const locks = (globalThis as { navigator?: { locks?: { request?: (name: string, fn: () => Promise<void>) => Promise<void> } } }).navigator?.locks
+      if (locks && typeof locks.request === 'function') {
+        await locks.request(`nutrilens-db:${this.databaseName}`, doPut)
+      } else {
+        await doPut()
+      }
     } catch (error) {
       this.dirty = true
       throw error
+    } finally {
+      this.writing = false
     }
   }
 
@@ -834,10 +925,19 @@ export class AppDatabase {
 
   async close(): Promise<void> {
     if (this.closed) return
-    await this.flush()
-    this.closed = true
-    this.images.revokeAllDisplayUrls()
-    this.db.close()
+    if (this.closing) return this.closing
+    this.closing = (async () => {
+      // 先关闭跨页频道阻断外部同步，再等待挂起写落盘，避免 flush 期间被外部快照冲掉。
+      this.channel?.close()
+      this.channel = null
+      this.externalSyncListener = null
+      await this.flush()
+      this.closed = true
+      this.persistErrorListener = null
+      this.images.revokeAllDisplayUrls()
+      this.db.close()
+    })()
+    return this.closing
   }
 
   /** 删除整个本地库（测试/清除全部数据用），不存在时忽略。 */

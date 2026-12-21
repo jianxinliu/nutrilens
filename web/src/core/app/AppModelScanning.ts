@@ -73,13 +73,17 @@ async function blobsToImageInputs(blobs: Blob[]): Promise<AiImageInput[]> {
 /** 精细模式：原图 + 每张长边按 FineRecognition 规划切两块重叠图（最多 6 张）；环境不支持时退回原图。 */
 async function fineInputs(blobs: Blob[]): Promise<Blob[]> {
   try {
-    const createBitmap = (globalThis as { createImageBitmap?: (b: Blob) => Promise<ImageBitmap> }).createImageBitmap
+    const createBitmap = (
+      globalThis as {
+        createImageBitmap?: (b: Blob, opts?: { imageOrientation?: 'from-image' | 'none' }) => Promise<ImageBitmap>
+      }
+    ).createImageBitmap
     const hasCanvas = typeof OffscreenCanvas !== 'undefined'
     if (typeof createBitmap !== 'function' || !hasCanvas) return blobs
     const out: Blob[] = [...blobs]
     for (const blob of blobs) {
       if (out.length >= 6) break
-      const bitmap = await createBitmap(blob)
+      const bitmap = await createBitmap(blob, { imageOrientation: 'from-image' })
       try {
         const crops = FineRecognition.plan(bitmap.width, bitmap.height)
         for (const c of crops) {

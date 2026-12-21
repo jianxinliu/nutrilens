@@ -84,7 +84,7 @@ export function errorMessage(err: unknown): string {
 }
 
 export function isCancel(err: unknown): boolean {
-  return err instanceof Error && err.name === 'AbortError'
+  return err instanceof Error && (err.name === 'AbortError' || err.name === 'AiAbortError')
 }
 
 /** 某次 AI 调用的用途对应的会话主题；非咨询用途返回 null。 */
@@ -205,6 +205,7 @@ export class AppModel {
   consultSessionId: number | null = null
   productReviewToken = 0
   skippedAsks = new Map<AiTopic, SkippedAsk[]>()
+  pendingReplays = new Map<AiTopic, import('../ai/AiModels').AiMessage[]>()
   sessionStatus = new Map<AiTopic, SessionStatus>()
   sessionCost = new Map<AiTopic, SessionCostGuard>()
   toolConfirmPending: { resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> | null } | null = null
@@ -298,6 +299,16 @@ export class AppModel {
     this.prevFailedSpendListener = AiClient.failedConverseSpendListener
     AiClient.usageListener = this.usageListener
     AiClient.failedConverseSpendListener = this.failedSpendListener
+    this.database.setPersistErrorListener(() => {
+      if (this.disposedFlag) return
+      this.showMessage('本地保存失败，请检查设备存储空间并及时导出备份', 'ERROR', 6000)
+    })
+    this.database.setExternalSyncListener(() => {
+      if (this.disposedFlag) return
+      this.restoreCustomExtras()
+      this.refreshDerived()
+      this.emit()
+    })
     this.applySettingsFromStore()
     this.restoreCustomExtras()
     if (this.seedExamples) await this.seedSampleRecordsIfNeeded()
@@ -349,6 +360,8 @@ export class AppModel {
       AiClient.failedConverseSpendListener = this.prevFailedSpendListener
     }
     this.listeners.clear()
+    this.database.setPersistErrorListener(null)
+    this.database.setExternalSyncListener(null)
     try {
       await this.database.close()
     } catch (err) {

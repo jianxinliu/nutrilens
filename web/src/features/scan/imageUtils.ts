@@ -19,6 +19,17 @@ export interface ImageSelection<T extends ImageCandidate> {
   overLimit: number
 }
 
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i
+
+function isImageCandidate(candidate: ImageCandidate): boolean {
+  if (candidate.type.startsWith('image/')) return true
+  // 部分移动端文件管理器 / 相机返回的 File.type 为空字符串，按扩展名兜底。
+  if (candidate.type === '' && typeof candidate.name === 'string') {
+    return IMAGE_EXT_RE.test(candidate.name.trim())
+  }
+  return false
+}
+
 /**
  * 在已有照片数量之上筛选新选的文件：只收图片，超出上限的忽略并计数。
  * 纯函数，便于测试；真正的 data URL 读取在 readBlobAsDataUrl 中。
@@ -33,7 +44,7 @@ export function selectImages<T extends ImageCandidate>(
   let ignoredType = 0
   let overLimit = 0
   for (const candidate of candidates) {
-    if (!candidate.type.startsWith('image/')) {
+    if (!isImageCandidate(candidate)) {
       ignoredType += 1
       continue
     }
@@ -71,8 +82,61 @@ export function takeSelectedFiles(input: Pick<HTMLInputElement, 'files' | 'value
   return picked
 }
 
-/** 文件转 data URL，供 AppModel 以统一格式接收图片。 */
-export function readBlobAsDataUrl(blob: Blob): Promise<string> {
+const DRAFT_MAX_EDGE = 1600
+const DRAFT_JPEG_QUALITY = 0.86
+
+async function compressImageBlob(blob: Blob): Promise<Blob> {
+  if (blob.size <= 0) return blob
+  const createBitmap = (
+    globalThis as {
+      createImageBitmap?: (b: Blob, opts?: { imageOrientation?: 'from-image' | 'none' }) => Promise<ImageBitmap>
+    }
+  ).createImageBitmap
+  if (typeof createBitmap !== 'function') return blob
+  let bitmap: ImageBitmap | null = null
+  try {
+    bitmap = await createBitmap(blob, { imageOrientation: 'from-image' })
+    const longEdge = Math.max(bitmap.width, bitmap.height)
+    if (longEdge <= 0) return blob
+    const scale = longEdge > DRAFT_MAX_EDGE ? DRAFT_MAX_EDGE / longEdge : 1
+    const w = Math.max(1, Math.round(bitmap.width * scale))
+    const h = Math.max(1, Math.round(bitmap.height * scale))
+    if (typeof OffscreenCanvas !== 'undefined') {
+      const canvas = new OffscreenCanvas(w, h)
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return blob
+      // JPEG 无 Alpha 通道，先铺白底避免透明 PNG 截图变纯黑。
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, w, h)
+      ctx.drawImage(bitmap, 0, 0, w, h)
+      const out = await canvas.convertToBlob({ type: 'image/jpeg', quality: DRAFT_JPEG_QUALITY })
+      return out.size > 0 && (out.size < blob.size || scale < 1) ? out : blob
+    }
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return blob
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, w, h)
+      ctx.drawImage(bitmap, 0, 0, w, h)
+      const out = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', DRAFT_JPEG_QUALITY),
+      )
+      return out && out.size > 0 && (out.size < blob.size || scale < 1) ? out : blob
+    }
+    return blob
+  } catch {
+    return blob
+  } finally {
+    if (bitmap && typeof bitmap.close === 'function') bitmap.close()
+  }
+}
+
+/** 文件先压缩归一化为 JPEG（修正 EXIF、限制长边）再转 data URL，降低移动端内存与存储占用。 */
+export async function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  const normalized = await compressImageBlob(blob)
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('无法读取该图片'))
@@ -83,7 +147,7 @@ export function readBlobAsDataUrl(blob: Blob): Promise<string> {
         reject(new Error('无法读取该图片'))
       }
     }
-    reader.readAsDataURL(blob)
+    reader.readAsDataURL(normalized)
   })
 }
 

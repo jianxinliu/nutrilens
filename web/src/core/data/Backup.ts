@@ -19,7 +19,7 @@ import { MealBackupCodec } from './MealBackupCodec'
 import { basenameOfPath } from './ScanImageStore'
 import { aiSettingsFields, type AiSettingsFields } from './AiSettings'
 import { SETTINGS_KEYS, SettingsStore } from './SettingsStore'
-import { readZip, writeZip, zipBlob, type ZipInputEntry } from './Zip'
+import { readZip, writeZip, writeZipBlob, type ZipInputEntry } from './Zip'
 import { BodyMetricKind } from '../engine/BodyMetrics'
 import type {
   AiUsageEntity,
@@ -49,10 +49,23 @@ export interface ExportCounts {
   usage: number
   customGi: number
   bodyMetrics: number
+  customStandards: number
+  reviews: number
 }
 
 export function exportCountsTotal(c: ExportCounts): number {
-  return c.history + c.meals + c.consults + c.water + c.memories + c.usage + c.customGi + c.bodyMetrics
+  return (
+    c.history +
+    c.meals +
+    c.consults +
+    c.water +
+    c.memories +
+    c.usage +
+    c.customGi +
+    c.bodyMetrics +
+    c.customStandards +
+    c.reviews
+  )
 }
 
 export interface ExportImage {
@@ -311,7 +324,8 @@ export async function collectBackup(
     title: c.title,
     messagesJson: c.messagesJson,
     createdAt: c.createdAt,
-    updatedAt: c.updatedAt
+    updatedAt: c.updatedAt,
+    pinned: c.pinned
   }))
 
   const waterArr: JsonObject[] = water.map((w) => ({ at: w.at, ml: w.ml }))
@@ -370,7 +384,8 @@ export async function collectBackup(
     } satisfies Record<string, unknown>
   )
 
-  const standardArr: JsonObject[] = db.customStandard.all().map((c) => ({
+  const standards = since > 0 ? db.customStandard.all().filter((c) => c.createdAt > since) : db.customStandard.all()
+  const standardArr: JsonObject[] = standards.map((c) => ({
     code: c.code,
     year: c.year,
     title: c.title,
@@ -445,7 +460,9 @@ export async function collectBackup(
       memories: memoryArr.length,
       usage: usageArr.length,
       customGi: giArr.length,
-      bodyMetrics: bodyArr.length
+      bodyMetrics: bodyArr.length,
+      customStandards: standardArr.length,
+      reviews: reviewArr.length
     }
   }
 }
@@ -468,10 +485,13 @@ export async function exportBackup(
   const since = options.since ?? 0
   const now = options.now ?? Date.now()
   const data = await collectBackup(db, settings, { ...options, since, now })
-  const bytes = packBackup(data, now)
+  const entries: ZipInputEntry[] = [{ name: 'backup.json', data: new TextEncoder().encode(data.rootJson) }]
+  for (const image of data.images) {
+    entries.push({ name: `images/${image.name}`, data: image.file })
+  }
   return {
     filename: backupFileName(now, since),
-    blob: zipBlob(bytes),
+    blob: writeZipBlob(entries, new Date(now)),
     counts: data.counts
   }
 }
@@ -486,7 +506,12 @@ export async function exportBackup(
  */
 export async function readArchive(input: Uint8Array | Blob): Promise<ParsedArchive> {
   const bytes = input instanceof Blob ? new Uint8Array(await input.arrayBuffer()) : input
-  const entries = await readZip(bytes)
+  const entries = await readZip(bytes, {
+    maxEntries: MAX_ENTRIES,
+    maxExpandedBytes: MAX_EXPANDED_BYTES,
+    maxEntryBytes: (name) =>
+      name.startsWith('images/') && name.slice('images/'.length).trim().length > 0 ? MAX_IMAGE_BYTES : MAX_ENTRY_BYTES
+  })
   if (entries.length > MAX_ENTRIES) throw new Error(`备份文件条目过多（最多 ${MAX_ENTRIES} 个）`)
 
   let rootJson: string | null = null
@@ -562,7 +587,15 @@ export async function importArchive(
     if (cached) return cached
     const source = archive.images.get(name)
     if (!source) return null
-    const path = await db.images.saveRestoredImage(name, subdirectory, new Blob([source as BlobPart]))
+    const lower = name.toLowerCase()
+    const mime = lower.endsWith('.png')
+      ? 'image/png'
+      : lower.endsWith('.webp')
+        ? 'image/webp'
+        : lower.endsWith('.gif')
+          ? 'image/gif'
+          : 'image/jpeg'
+    const path = await db.images.saveRestoredImage(name, subdirectory, new Blob([source as BlobPart], { type: mime }))
     restoredImages.set(cacheKey, path)
     return path
   }
@@ -687,7 +720,7 @@ export async function importArchive(
         messagesJson: json,
         createdAt,
         updatedAt: optNumber(o, 'updatedAt', now),
-        pinned: false
+        pinned: Boolean(o.pinned)
       })
       stats.consults++
     } catch {
@@ -926,6 +959,11 @@ export async function importArchive(
   }
 
   // ---- bodyMetrics ----
+  const bodyMetricKey = (kind: string, value: number, second: number | null, at: number, note: string): string =>
+    `${kind}|${value}|${second ?? ''}|${at}|${note.trim()}`
+  const existingBodyKeys = new Set(
+    db.bodyMetric.all().map((b) => bodyMetricKey(b.kind, b.value, b.second, b.at, b.note))
+  )
   if (Array.isArray(obj.bodyMetrics)) {
     for (const item of obj.bodyMetrics) {
       const o = asObject(item)
@@ -940,12 +978,18 @@ export async function importArchive(
         if (Number.isFinite(n) && n > 0) second = n
       }
       if (kind === BodyMetricKind.BLOOD_PRESSURE && second === null) continue
+      const kindKey = BodyMetricKind.key(kind)
+      const at = optNumber(o, 'at', now)
+      const note = optString(o, 'note')
+      const key = bodyMetricKey(kindKey, value, second, at, note)
+      if (existingBodyKeys.has(key)) continue
+      existingBodyKeys.add(key)
       db.bodyMetric.insert({
-        kind: BodyMetricKind.key(kind),
+        kind: kindKey,
         value,
         second,
-        at: optNumber(o, 'at', now),
-        note: optString(o, 'note')
+        at,
+        note
       })
       stats.bodyMetrics++
     }

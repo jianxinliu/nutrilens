@@ -3,7 +3,7 @@ level: L2
 parent: ../CLAUDE.md
 members:
   HomeScreenView.tsx: 首页容器与弹层状态机（记录一餐菜单、文字记餐、饮水杯量、从识别记录加入、速查、空态引导），零参数导出 HomeScreenView
-  HistoryScreenView.tsx: 记录页容器（搜索、结论筛选、按天折叠、左滑操作、长按/更多菜单、删除与清空确认），零参数导出 HistoryScreenView
+  HistoryScreenView.tsx: 记录页容器（搜索、结论筛选、按天折叠、左滑「记一餐 / 删除」、长按/更多菜单、删除与清空确认），零参数导出 HistoryScreenView
   HomeCards.tsx: 首页展示卡片（问候页眉、未配置 AI 提示、Bento 主行动区、今日膳食结构、百科速查三卡、营养顾问、最近记录左滑）
   HomeSheets.tsx: 局部弹层基础件（Modal、ConfirmDialog、SheetRow、QuickSearchSheet、WaterCupDialog）
   MealRecordMenu.tsx: 记录一餐菜单、文字记餐弹窗、从识别记录选择器、饮水杯量弹窗
@@ -38,21 +38,22 @@ Android `HomeScreen.kt`、`HistoryScreen.kt` 与 `MealRecordMenu` 的 React 移�
 
 ## 记录页行为
 
-- 搜索按展示名（空标题显示「配料表」）匹配；结论筛选分「全部 / 较均衡 / 需留意」（后两者统计 `verdictLevel` 的 good 与其他）。
+- 搜索按展示名（空标题显示「配料表」）匹配；结论筛选分「全部 / 较均衡 / 需留意」（较均衡统计 `verdictLevel` 为 good，需留意统计 warn / bad，示例标签不计入需留意）。
 - 首次加载记录时默认收起第 3 天及更早的日期，之后保留用户手动展开/收起；搜索或非「全部」筛选时强制展开并锁定折叠切换。
 - 记录卡展示缩略图、名称、时间、结论徽标、摘要与示例标记；点击调用 `app.openHistory(item)`。
-- 长按 520ms、右键、更多按钮打开操作菜单：查看详情、问 AI 顾问（`app.askAboutSession([item])`）、删除记录。左滑露出「记一餐」「删除」。长按后自动解除点击抑制，避免吞掉后续正常点击。
+- 长按 520ms、右键、更多按钮打开操作菜单：查看详情、问 AI 顾问（`app.askAboutSession([item])`）、删除记录。长按后自动解除点击抑制；触摸长按抬手产生的合成 click 不关闭菜单。
+- 左滑（横向指针拖动超过 6px 后识别，纵向仍滚动页面）露出「记一餐」（`app.logHistoryAsMeal(item)`）与「删除」（弹单条删除确认）；滑开状态下点击行只收回操作区，不打开详情；键盘空格/Enter 同点击逻辑。行上必须用 `.history-row[role='button']` 覆盖 base.css 的 `touch-action: manipulation` 为 `pan-y`，否则触摸拖动会被浏览器滚动取消。
 - 删除单条、清空全部都需要 `ConfirmDialog` 二次确认，分别调用 `app.deleteHistory(item)` / `app.clearHistory()`。
 
 ## 弹层与局部基础件
 
-- `HomeSheets.tsx` 中的 `Modal` 是局部临时实现（遮罩 + 对话框/底部面板 + Esc 关闭 + 打开时锁定页面滚动 + 卸载恢复），因为共享组件层尚无对应弹层。
+- `HomeSheets.tsx` 中的 `Modal` 是局部临时实现（遮罩 + 对话框/底部面板 + Esc 关闭 + 打开时锁定页面滚动 + 卸载恢复），因为共享组件层尚无对应弹层。遮罩 click 只在按下发生在遮罩上（1.2 秒内）或 `event.detail === 0`（键盘/辅助技术）时关闭，避免长按打开菜单后抬手生成在遮罩上的 click 立即把菜单关掉。
 - 全部弹层与操作项使用共享 `PrimaryButton` / `SecondaryButton` / `EditorialSearchBar` / `AppIcon`；不引入图标库。「更多」的三点为局部 CSS 形状。
 - 图片缩略图通过 `app.imageUrl(path)` 与 `useImageUrl` 解析；未就绪或失败时显示 `AppIcon` 占位，不直接读图片存储。
 
 ## 与 Android 的已知差异
 
-- Android 记录页使用左滑删除；Web 同时提供左滑「记一餐 / 删除」和长按/更多菜单，操作更易触达且支持键盘（空格打开菜单、Esc 关闭）。
+- Android 记录页左滑只露出删除；Web 左滑露出「记一餐 / 删除」，同时提供长按/更多菜单与键盘（空格打开菜单、Esc 关闭）。
 - Android 的饮水撤销、文字记餐 busy 状态由 ViewModel + 全局 Snackbar 承担；Web 同样消费 AppModel 的 `mealRecognizing` / `mealTextError` / 全局消息，页面不自行启动识别。
 - Android 使用 Material 图标与 Compose 组件；Web 复用现有共享组件与 `AppIcon`，缺失的角标、弹层用局部实现补齐。
 - 未实现摇一摇、返回键拦截等平台特性；Esc/遮罩点击关闭弹层由页面内处理。

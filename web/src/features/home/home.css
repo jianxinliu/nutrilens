@@ -726,7 +726,7 @@
   position: relative;
   overflow: hidden;
   border-radius: var(--card-radius-sm, 14px);
-  background: var(--danger);
+  background: transparent;
 }
 
 .home-recent-swipe__actions {
@@ -736,6 +736,13 @@
   bottom: 0;
   display: flex;
   align-items: stretch;
+  padding-left: 16px;
+  background: var(--info);
+}
+
+.home-recent-swipe__actions[aria-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .home-recent-action {
@@ -779,7 +786,11 @@
   box-shadow: var(--shadow-soft);
   touch-action: pan-y;
   cursor: pointer;
-  will-change: transform;
+}
+
+/* base.css 给 [role='button'] 设了 touch-action: manipulation；行内左滑需要更高优先级保留纵向滚动。 */
+.home-recent-row[role='button'] {
+  touch-action: pan-y;
 }
 
 .home-recent-thumb {
@@ -1065,7 +1076,57 @@
   list-style: none;
 }
 
+.history-swipe {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--card-radius-sm);
+  background: transparent;
+}
+
+.history-swipe__actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  /* 左侧多垫 16px 同色背景藏在卡片圆角后方，彻底消除左滑时卡片圆角与蓝色按钮之间的缝隙 */
+  padding-left: 16px;
+  background: var(--info);
+}
+
+.history-swipe__actions[aria-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.history-swipe__action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 64px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.history-swipe__action--meal {
+  background: var(--info);
+}
+
+.history-swipe__action--delete {
+  background: var(--danger);
+}
+
 .history-row {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1079,9 +1140,15 @@
   box-shadow: var(--shadow-soft);
   cursor: pointer;
   touch-action: pan-y;
+  transition: transform 180ms ease;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* base.css 给 [role='button'] 设了 touch-action: manipulation；行内左滑需要更高优先级保留纵向滚动。 */
+.history-row[role='button'] {
+  touch-action: pan-y;
 }
 
 .history-row__thumb {

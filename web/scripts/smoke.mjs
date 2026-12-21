@@ -178,7 +178,15 @@ async function run() {
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = (seq += 1)
-      pending.set(id, { resolve, reject })
+      const timer = setTimeout(() => {
+        if (!pending.has(id)) return
+        pending.delete(id)
+        reject(new Error(`CDP ${method} 超时（45 秒）`))
+      }, 45000)
+      pending.set(id, {
+        resolve: (value) => { clearTimeout(timer); resolve(value) },
+        reject: (error) => { clearTimeout(timer); reject(error) },
+      })
       ws.send(JSON.stringify({ id, method, params }))
     })
   const evaluate = async (expression) => {
@@ -193,8 +201,18 @@ async function run() {
     evaluate(`(() => {
       const norm = (e) => ((e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '')).replace(/\\s+/g, ' ').trim();
       const els = [...document.querySelectorAll('button, a, [role="button"], [role="tab"], [role="radio"]')]
-        .filter((e) => e.getClientRects().length > 0 && !e.disabled);
-      const el = els.find((e) => ${exact ? `norm(e) === ${JSON.stringify(text)}` : `norm(e).includes(${JSON.stringify(text)})`});
+        .filter((e) => e.getClientRects().length > 0 && !e.disabled && !e.closest('[aria-hidden="true"]'));
+      const matches = els.filter((e) => ${exact ? `norm(e) === ${JSON.stringify(text)}` : `norm(e).includes(${JSON.stringify(text)})`});
+      // 取命中项中位于最上层、该点实际可点的那个：弹层打开时，底下的同名记录行仍然可见，不应被点到。
+      const onTop = (e) => {
+        const r = e.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+        const hit = document.elementFromPoint(x, y);
+        return !!hit && (hit === e || e.contains(hit));
+      };
+      const el = matches.find(onTop) ?? matches[0];
       if (!el) return { ok: false, candidates: els.map(norm).slice(0, 30) };
       el.scrollIntoView({ block: 'center' });
       el.click();
@@ -215,11 +233,48 @@ async function run() {
         nativeVirtualKeyCode: 27,
       })
     }
+    // 该版本 Chrome 无头模式把 CDP 的 Escape 同时当成浏览器帮助快捷键，额外打开 chrome://settings/help 并抢走前台；
+    // 前台页被切到后台后后续触摸/按键都不再派发，这里关掉帮助页并把应用页拉回前台。
+    try {
+      const pages = await (await fetch(`${CDP}/json/list`)).json()
+      for (const page of pages) {
+        if (page.type === 'page' && page.url.startsWith('chrome://settings')) {
+          await fetch(`${CDP}/json/close/${page.id}`)
+        }
+      }
+    } catch {
+      // 关不掉时由后续断言或超时暴露。
+    }
+    await send('Page.bringToFront')
+    await sleep(150)
   }
   const clickTab = async (tab, expect) => {
     await clickOrFail(tab, true)
     await waitFor(async () => (await bodyText()).includes(expect), `tab ${tab} → ${expect}`)
     await sleep(400)
+  }
+  const touchTap = async (x, y) => {
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await sleep(45)
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const swipeHistoryRow = async () => {
+    const point = await evaluate(`(() => {
+      const row = document.querySelector('.history-row')
+      if (!row) return null
+      row.scrollIntoView({ block: 'center' })
+      const r = row.getBoundingClientRect()
+      return { x: r.left + r.width * 0.7, y: r.top + r.height / 2 }
+    })()`)
+    if (!point) fail('记录页缺少可操作的记录行')
+    await sleep(80)
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: point.x, y: point.y }] })
+    for (let i = 1; i <= 6; i += 1) {
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: point.x - i * 22, y: point.y }] })
+      await sleep(20)
+    }
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await sleep(300)
   }
   const fillTextarea = async (placeholderPart, text) => {
     const ok = await evaluate(`(() => {
@@ -337,6 +392,26 @@ async function run() {
 
     // 记录 → 示例记录结果页 → 返回
     await clickTab('记录', '扫描档案')
+    // 记录页触摸手势：左滑露出「记一餐 / 删除」并走确认；长按菜单抬手后不误关
+    await swipeHistoryRow()
+    const swipeState = await evaluate("(() => { const row = document.querySelector('.history-row'); const meal = document.querySelector('.history-swipe__action--meal'); return { open: !!document.querySelector('.history-swipe--open'), transform: row ? getComputedStyle(row).transform : '', mealVisible: !!meal && meal.getClientRects().length > 0 } })()")
+    if (!swipeState.open || !swipeState.transform.includes('-128') || !swipeState.mealVisible) fail(`记录页左滑未露出操作：${JSON.stringify(swipeState)}`)
+    const deletePos = await evaluate("(() => { const b = document.querySelector('.history-swipe__action--delete').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } })()")
+    await touchTap(deletePos.x, deletePos.y)
+    await waitFor(async () => (await bodyText()).includes('删除这条记录？'), '左滑删除确认')
+    await clickOrFail('取消')
+    await waitFor(async () => !(await bodyText()).includes('删除这条记录？'), '删除确认取消')
+    await sleep(150)
+    const longPressPoint = await evaluate("(() => { const row = document.querySelector('.history-row'); const r = row.getBoundingClientRect(); return { x: r.left + r.width * 0.45, y: r.top + r.height / 2 } })()")
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: longPressPoint.x, y: longPressPoint.y }] })
+    await sleep(700)
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await sleep(300)
+    if (!(await evaluate("!!document.querySelector('.history-actions')"))) fail('记录页长按菜单在抬手后被关闭')
+    await touchTap(12, 120)
+    await waitFor(async () => !(await evaluate("!!document.querySelector('.history-actions')")), '记录页长按菜单关闭')
+    // 长按触发后会话会吞掉下一次点击 600ms，等过窗口再点行（真实用户不会连点）。
+    await sleep(650)
     await clickOrFail('每日坚果混合装')
     await waitFor(async () => (await bodyText()).includes('重点关注'), '营养成分结果页')
     await sleep(450)

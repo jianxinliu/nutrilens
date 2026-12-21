@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 AppContext、ScanSessions、Components、HomeSheets、Photos 与 homeModel
  * [OUTPUT]: 导出零参数页面组件 HistoryScreenView
- * [POS]: 记录页：按名称搜索、结论筛选、按天折叠、AI 点评、长按/更多菜单、删除与清空确认
+ * [POS]: 记录页：按名称搜索、结论筛选、按天折叠、AI 点评、左滑记一餐/删除、长按/更多菜单与清空确认
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
@@ -58,6 +58,7 @@ export function HistoryScreenView() {
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set())
   const [selected, setSelected] = useState<HistoryEntity | null>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState>(null)
+  const [openSwipeId, setOpenSwipeId] = useState<number | null>(null)
 
   const counts = useMemo(() => historyCounts(history), [history])
   const filtered = useMemo(() => filterHistory(history, query, filter), [history, query, filter])
@@ -209,8 +210,26 @@ export function HistoryScreenView() {
                             key={item.id}
                             item={item}
                             now={now}
-                            onOpen={() => app.openHistory(item)}
-                            onMore={() => setSelected(item)}
+                            swipeOpen={openSwipeId === item.id}
+                            onSwipeOpenChange={(isOpen) =>
+                              setOpenSwipeId((current) => (isOpen ? item.id : current === item.id ? null : current))
+                            }
+                            onOpen={() => {
+                              setOpenSwipeId(null)
+                              app.openHistory(item)
+                            }}
+                            onMore={() => {
+                              setOpenSwipeId(null)
+                              setSelected(item)
+                            }}
+                            onLogMeal={() => {
+                              setOpenSwipeId(null)
+                              app.logHistoryAsMeal(item)
+                            }}
+                            onDelete={() => {
+                              setOpenSwipeId(null)
+                              setConfirmState({ kind: 'delete', item })
+                            }}
                           />
                         ))}
                       </ul>
@@ -274,21 +293,83 @@ function dayListIsOpen(collapsed: ReadonlySet<number>, key: number): boolean {
 }
 
 const LONG_PRESS_MS = 520
+const HISTORY_SWIPE_REVEAL = 128
+const HISTORY_SWIPE_OPEN_THRESHOLD = 40
+const HISTORY_SWIPE_CLOSE_THRESHOLD = 30
+
+function clampHistoryOffset(value: number): number {
+  return Math.max(-HISTORY_SWIPE_REVEAL, Math.min(0, value))
+}
+
+interface HistorySwipeDrag {
+  pointerId: number
+  startX: number
+  startY: number
+  startOffset: number
+  horizontal: boolean | null
+}
 
 interface HistoryRowProps {
   item: HistoryEntity
   now: number
+  swipeOpen: boolean
+  onSwipeOpenChange: (open: boolean) => void
   onOpen: () => void
   onMore: () => void
+  onLogMeal: () => void
+  onDelete: () => void
 }
 
-function HistoryRow({ item, now, onOpen, onMore }: HistoryRowProps) {
+function HistoryRow({
+  item,
+  now,
+  swipeOpen,
+  onSwipeOpenChange,
+  onOpen,
+  onMore,
+  onLogMeal,
+  onDelete,
+}: HistoryRowProps) {
   const timerRef = useRef<number | null>(null)
   const suppressTimerRef = useRef<number | null>(null)
   const suppressClickRef = useRef(false)
+  const dragRef = useRef<HistorySwipeDrag | null>(null)
+  const offsetRef = useRef(0)
+  const [offset, setOffset] = useState(0)
+  const [dragging, setDragging] = useState(false)
   const name = ScanSessions.displayName(item)
   const summary = ScanSessions.cardSummary(item)
   const verdict = ScanSessions.displayVerdictTitle(item.verdictTitle)
+  const open = offset < 0
+
+  const setSwipeOffset = (value: number) => {
+    offsetRef.current = value
+    setOffset(value)
+  }
+
+  // 当父级切走当前展开行时，自动收起本行（多行互斥）。
+  useEffect(() => {
+    if (!swipeOpen && !dragging && offsetRef.current !== 0) {
+      setSwipeOffset(0)
+    }
+  }, [swipeOpen, dragging])
+
+  const clearSuppressClick = () => {
+    suppressClickRef.current = false
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current)
+      suppressTimerRef.current = null
+    }
+  }
+
+  const suppressNextClick = (ms: number) => {
+    suppressClickRef.current = true
+    if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current)
+    suppressTimerRef.current = window.setTimeout(() => {
+      suppressTimerRef.current = null
+      suppressClickRef.current = false
+    }, ms)
+  }
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -307,94 +388,204 @@ function HistoryRow({ item, now, onOpen, onMore }: HistoryRowProps) {
   const startPress = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     clearTimer()
+    // 新一次按下开始时立刻清掉上次拖动留下的 click 抑制，避免滑开后马上点行收起被误吞。
+    clearSuppressClick()
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startOffset: offsetRef.current,
+      horizontal: null,
+    }
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
-      suppressClickRef.current = true
+      suppressNextClick(600)
       // 长按抬手后浏览器不一定派发 click；稍后自动解除抑制，避免吞掉下一次正常点击。
-      suppressTimerRef.current = window.setTimeout(() => {
-        suppressTimerRef.current = null
-        suppressClickRef.current = false
-      }, 600)
       onMore()
     }, LONG_PRESS_MS)
   }
 
+  const movePress = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const dx = event.clientX - drag.startX
+    const dy = event.clientY - drag.startY
+    if (drag.horizontal === null) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+      clearTimer()
+      drag.horizontal = Math.abs(dx) > Math.abs(dy)
+      if (drag.horizontal) {
+        setDragging(true)
+        onSwipeOpenChange(true)
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId)
+        } catch {
+          // 某些浏览器在合成事件里不提供活动指针，拖动仍由后续 move 事件继续。
+        }
+      }
+    }
+    if (!drag.horizontal) return
+    setSwipeOffset(clampHistoryOffset(drag.startOffset + dx))
+  }
+
+  const endPress = (event: PointerEvent<HTMLDivElement>) => {
+    clearTimer()
+    const drag = dragRef.current
+    dragRef.current = null
+    if (!drag || drag.pointerId !== event.pointerId || !drag.horizontal) return
+    const dx = event.clientX - drag.startX
+    setDragging(false)
+    if (Math.abs(dx) > 6) suppressNextClick(350)
+    const finalOffset = clampHistoryOffset(drag.startOffset + dx)
+    // 按拖动方向决定吸附：左滑超 40px 展开，已展开时右滑超 30px 即收起。
+    let shouldOpen: boolean
+    if (dx < 0) {
+      shouldOpen = Math.abs(finalOffset) >= HISTORY_SWIPE_OPEN_THRESHOLD
+    } else if (dx > 0) {
+      shouldOpen = drag.startOffset < 0 && dx < HISTORY_SWIPE_CLOSE_THRESHOLD
+    } else {
+      shouldOpen = finalOffset < -HISTORY_SWIPE_REVEAL / 2
+    }
+    setSwipeOffset(shouldOpen ? -HISTORY_SWIPE_REVEAL : 0)
+    onSwipeOpenChange(shouldOpen)
+  }
+
+  const cancelPress = (event: PointerEvent<HTMLDivElement>) => {
+    clearTimer()
+    const drag = dragRef.current
+    dragRef.current = null
+    if (!drag || drag.pointerId !== event.pointerId || !drag.horizontal) return
+    setDragging(false)
+    const shouldOpen = Math.abs(offsetRef.current) >= HISTORY_SWIPE_REVEAL / 2
+    setSwipeOffset(shouldOpen ? -HISTORY_SWIPE_REVEAL : 0)
+    onSwipeOpenChange(shouldOpen)
+  }
+
   const handleClick = () => {
     if (suppressClickRef.current) {
-      suppressClickRef.current = false
-      if (suppressTimerRef.current !== null) {
-        window.clearTimeout(suppressTimerRef.current)
-        suppressTimerRef.current = null
-      }
+      clearSuppressClick()
+      return
+    }
+    if (offsetRef.current < 0) {
+      setSwipeOffset(0)
+      onSwipeOpenChange(false)
       return
     }
     onOpen()
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
+      if (offsetRef.current < 0) {
+        setSwipeOffset(0)
+        onSwipeOpenChange(false)
+        return
+      }
       onOpen()
-    } else if (event.key === ' ' || event.key === 'ContextMenu') {
+    } else if (event.key === 'ContextMenu') {
       event.preventDefault()
+      clearTimer()
+      setSwipeOffset(0)
+      onSwipeOpenChange(false)
       onMore()
     }
   }
 
   return (
     <li className="history-item">
-      <div
-        className="history-row"
-        role="button"
-        tabIndex={0}
-        aria-label={`${name}${verdict ? `，${verdict}` : ''}`}
-        aria-haspopup="dialog"
-        onClick={handleClick}
-        onKeyDown={handleKeyDown}
-        onPointerDown={startPress}
-        onPointerUp={clearTimer}
-        onPointerCancel={clearTimer}
-        onPointerLeave={clearTimer}
-        onContextMenu={(event) => {
-          event.preventDefault()
-          clearTimer()
-          onMore()
-        }}
-      >
-        <PhotoThumb path={item.imagePath} className="history-row__thumb" />
-        <div className="history-row__body">
-          <div className="history-row__title-line">
-            <span className="history-row__name">{name}</span>
-            <span className="history-row__time">{formatHistoryTime(item.createdAt, now)}</span>
-          </div>
-          {verdict.trim() !== '' && (
-            <div className="history-row__verdict">
-              <StatusBadge text={verdict} tone={severityTone(item.verdictLevel)} />
-              {item.isSample && <span className="history-row__sample">示例</span>}
-            </div>
-          )}
-          {summary.trim() !== '' && <p className="history-row__summary">{summary}</p>}
+      <div className={`history-swipe${open ? ' history-swipe--open' : ''}`}>
+        <div className="history-swipe__actions" aria-hidden={!open}>
+          <button
+            type="button"
+            className="history-swipe__action history-swipe__action--meal"
+            tabIndex={open ? 0 : -1}
+            aria-label={`记一餐：${name}`}
+            onClick={() => {
+              setSwipeOffset(0)
+              onLogMeal()
+            }}
+          >
+            <AppIcon name="utensils" size={18} />
+            <span>记一餐</span>
+          </button>
+          <button
+            type="button"
+            className="history-swipe__action history-swipe__action--delete"
+            tabIndex={open ? 0 : -1}
+            aria-label={`删除：${name}`}
+            onClick={() => {
+              setSwipeOffset(0)
+              onDelete()
+            }}
+          >
+            <AppIcon name="trash" size={18} />
+            <span>删除</span>
+          </button>
         </div>
-        <button
-          type="button"
-          className="history-row__more nl-pressable"
-          aria-label={`更多操作：${name}`}
-          onClick={(event) => {
-            event.stopPropagation()
+        <div
+          className="history-row"
+          role="button"
+          tabIndex={0}
+          aria-label={`${name}${verdict ? `，${verdict}` : ''}`}
+          aria-haspopup="dialog"
+          style={{
+            transform: `translateX(${offset}px)`,
+            transition: dragging ? 'none' : undefined,
+            willChange: dragging ? 'transform' : undefined,
+          }}
+          onClick={handleClick}
+          onKeyDown={handleKeyDown}
+          onPointerDown={startPress}
+          onPointerMove={movePress}
+          onPointerUp={endPress}
+          onPointerCancel={cancelPress}
+          onPointerLeave={() => {
+            if (!dragRef.current?.horizontal) clearTimer()
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault()
             clearTimer()
+            setSwipeOffset(0)
             onMore()
           }}
-          onPointerDown={(event) => {
-            event.stopPropagation()
-            clearTimer()
-          }}
         >
-          <span className="history-more-dots" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-        </button>
+          <PhotoThumb path={item.imagePath} className="history-row__thumb" />
+          <div className="history-row__body">
+            <div className="history-row__title-line">
+              <span className="history-row__name">{name}</span>
+              <span className="history-row__time">{formatHistoryTime(item.createdAt, now)}</span>
+            </div>
+            {verdict.trim() !== '' && (
+              <div className="history-row__verdict">
+                <StatusBadge text={verdict} tone={severityTone(item.verdictLevel)} />
+                {item.isSample && <span className="history-row__sample">示例</span>}
+              </div>
+            )}
+            {summary.trim() !== '' && <p className="history-row__summary">{summary}</p>}
+          </div>
+          <button
+            type="button"
+            className="history-row__more nl-pressable"
+            aria-label={`更多操作：${name}`}
+            onClick={(event) => {
+              event.stopPropagation()
+              clearTimer()
+              setSwipeOffset(0)
+              onMore()
+            }}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              clearTimer()
+            }}
+          >
+            <span className="history-more-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          </button>
+        </div>
       </div>
     </li>
   )

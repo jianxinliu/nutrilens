@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 依赖 React hook、通用按钮/搜索/图标组件、quickSearch 与 HomeApp 局部契约
  * [OUTPUT]: 导出 Modal、ConfirmDialog、SheetRow、QuickSearchSheet、WaterCupDialog
- * [POS]: 首页与记录页的弹层基础件和全局速查面板；不直接读写数据层
+ * [POS]: 首页与记录页的弹层基础件和全局速查面板；Modal 遮罩只在按下发生在遮罩上时触发关闭，不直接读写数据层
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { acquireScrollLock } from '../../ui/app/scrollLock'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { EditorialSearchBar, IconTile, PrimaryButton, SecondaryButton } from '../../ui/components/Components'
 import { quickSearch } from './homeModel'
@@ -27,8 +28,11 @@ export function Modal({ title, onClose, variant = 'dialog', dismissible = true, 
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   const dismissRef = useRef(dismissible)
+  const scrimPressedRef = useRef(false)
   closeRef.current = onClose
   dismissRef.current = dismissible
+
+  useLayoutEffect(() => acquireScrollLock(), [])
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -37,10 +41,7 @@ export function Modal({ title, onClose, variant = 'dialog', dismissible = true, 
       'input:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
     )
     ;(focusable ?? panel)?.focus({ preventScroll: true })
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     return () => {
-      document.body.style.overflow = overflow
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
   }, [])
@@ -85,8 +86,18 @@ export function Modal({ title, onClose, variant = 'dialog', dismissible = true, 
       <div
         className="home-modal-scrim"
         aria-hidden="true"
-        onClick={() => {
-          if (dismissRef.current) closeRef.current()
+        onPointerDown={() => {
+          scrimPressedRef.current = true
+        }}
+        onPointerCancel={() => {
+          scrimPressedRef.current = false
+        }}
+        onClick={(event) => {
+          // 长按记录打开菜单后抬手，浏览器会把合成 click 派发到新出现的遮罩上；
+          // 只有按下确实发生在遮罩上（或键盘/辅助技术触发的 detail=0 click）才关闭。
+          const pressedOnScrim = scrimPressedRef.current
+          scrimPressedRef.current = false
+          if (dismissRef.current && (pressedOnScrim || event.detail === 0)) closeRef.current()
         }}
       />
       <div

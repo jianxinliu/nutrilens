@@ -4,7 +4,7 @@
  * [POS]: features/reference 的食品标准百科页，对应 Android FoodStandardScreen.kt
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import {
   AppCard,
@@ -63,12 +63,14 @@ export function FoodStandardScreenView() {
   }, [app.standardCode, extrasVersion])
 
   const searching = isStandardSearching(query, app.standardLookupLoading)
-  const sections = searching
-    ? query.trim() === ''
-      ? []
-      : [{ category: '搜索结果', items: searchStandards(query, category) }]
-    : browseStandardSections(category)
-  const results = sections.flatMap((section) => section.items)
+  const sections = useMemo(() => {
+    void extrasVersion
+    if (searching) {
+      return query.trim() === '' ? [] : [{ category: '搜索结果', items: searchStandards(query, category) }]
+    }
+    return browseStandardSections(category)
+  }, [searching, query, category, extrasVersion])
+  const results = useMemo(() => sections.flatMap((section) => section.items), [sections])
   const lookupPendingEmpty = app.standardLookupLoading && results.length === 0
   const note = standardNote(app.standardCode)
 

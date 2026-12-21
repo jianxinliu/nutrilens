@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Screen } from '../../core/app/Navigation'
+import { acquireScrollLock } from '../../ui/app/scrollLock'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { AppTopBar } from '../../ui/components/Components'
 import type { SettingsApp } from './app-types'
@@ -89,12 +90,12 @@ export function SettingsDialog({
   const dismissRef = useRef(onDismiss)
   dismissRef.current = onDismiss
 
+  useLayoutEffect(() => acquireScrollLock(), [])
+
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     // 编辑弹窗的 textarea 在提交阶段已用 autoFocus 聚焦，这里不抢走焦点。
     if (!dialog.contains(document.activeElement)) dialog.focus()
 
@@ -128,7 +129,6 @@ export function SettingsDialog({
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [])

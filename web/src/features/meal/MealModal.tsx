@@ -4,7 +4,8 @@
  * [POS]: 饮食模块本地弹层基础件：焦点圈定、Escape/遮罩关闭、背景滚动锁定
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { acquireScrollLock } from '../../ui/app/scrollLock'
 import { AppIcon } from '../../ui/components/BrandIcons'
 
 export type MealModalVariant = 'dialog' | 'sheet'
@@ -34,6 +35,8 @@ export function MealModal({
   closeRef.current = onClose
   dismissRef.current = dismissible
 
+  useLayoutEffect(() => acquireScrollLock(), [])
+
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const panel = panelRef.current
@@ -41,10 +44,7 @@ export function MealModal({
       'input:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
     )
     ;(focusable ?? panel)?.focus({ preventScroll: true })
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     return () => {
-      document.body.style.overflow = overflow
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
   }, [])

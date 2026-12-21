@@ -4,7 +4,7 @@
  * [POS]: 页面与 AppModel 之间的唯一连接点；页面用 useApp 读取状态并调用动作，useAppState 订阅整体状态版本触发重渲染
  * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/ui/CLAUDE.md
  */
-import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore, type ReactNode } from 'react'
 
 /** AppModel 必须实现的最小存储契约：订阅变更并暴露一个会变化的版本快照。 */
 export interface AppStore {
@@ -34,4 +34,13 @@ export function useAppState(app: AppStore): void {
   const subscribe = useCallback((onChange: () => void) => app.subscribe(onChange), [app])
   const getSnapshot = useCallback(() => app.getStateVersion(), [app])
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+/** 细粒度订阅：仅当 selector 返回值发生变化（Object.is）时重渲染，避免流式输出等高频更新牵连外壳。 */
+export function useAppSelector<T extends AppStore, S>(app: T, selector: (store: T) => S): S {
+  const selectorRef = useRef(selector)
+  selectorRef.current = selector
+  const subscribe = useCallback((onChange: () => void) => app.subscribe(onChange), [app])
+  const getSnapshot = useCallback(() => selectorRef.current(app), [app])
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }

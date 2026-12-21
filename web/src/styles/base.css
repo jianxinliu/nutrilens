@@ -179,12 +179,12 @@ textarea {
   user-select: text;
 }
 
-/* iOS 在输入框字号小于 16px 时聚焦会放大整页；触屏设备统一 16px。 */
+/* iOS 在输入框字号小于 16px 时聚焦会放大整页；触屏设备保证至少 16px 并跟随大字号缩放。 */
 @media (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
   textarea,
   select {
-    font-size: 16px;
+    font-size: max(16px, var(--fs-body-lg, 16px));
   }
 }
 
@@ -249,6 +249,8 @@ html.nl-keyboard-open .nl-dialog-layer,
 html.nl-keyboard-open .st-overlay,
 html.nl-keyboard-open .meal-modal-root,
 html.nl-keyboard-open .home-modal-root,
+html.nl-keyboard-open .consult-dialog-layer,
+html.nl-keyboard-open .consult-sheet-layer,
 html.nl-keyboard-open dialog.nl-lightbox {
   top: var(--nl-vv-top, 0px);
   bottom: auto;

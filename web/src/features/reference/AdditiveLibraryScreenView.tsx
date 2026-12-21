@@ -4,7 +4,7 @@
  * [POS]: features/reference 的添加剂百科页，对应 Android AdditiveLibraryScreen.kt；路由与外壳由 App 负责
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { AppCard, AppDivider, AppTopBar, EditorialNoteCard, EditorialSearchBar, StatusBadge } from '../../ui/components/Components'
 import type { AdditiveRisk } from '../../core/engine/Additives'
@@ -36,7 +36,7 @@ export function AdditiveLibraryScreenView() {
   const [riskFilter, setRiskFilter] = useState<AdditiveRisk | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(() => initialAdditiveId(app.additiveQuery))
 
-  const results = filterAdditives(query, riskFilter)
+  const results = useMemo(() => filterAdditives(query, riskFilter), [query, riskFilter])
 
   function selectRisk(key: string): void {
     if (key === ALL_RISK) {

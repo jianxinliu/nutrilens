@@ -7,7 +7,6 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/*.png'],
       manifest: {
         id: '/',
         name: '食鉴 · NutriLens',
@@ -27,9 +26,19 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
-        // iOS 启动图按设备挑选，不进入离线预缓存，避免安装体积无谓膨胀。
-        globIgnores: ['splash/**'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // iOS 启动图与示例图不进入离线预缓存，避免安装体积无谓膨胀；示例图走运行时 CacheFirst。
+        globIgnores: ['splash/**', 'samples/**'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/samples\/.+\.(?:jpg|jpeg|png|webp)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'nutrilens-samples',
+              expiration: { maxEntries: 16, maxAgeSeconds: 30 * 24 * 3600 }
+            }
+          }
+        ],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024
       }
     })

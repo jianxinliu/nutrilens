@@ -1,9 +1,18 @@
 # Cloudflare Workers 静态资源（不会进入打包产物引用；部署时由 Workers Assets 读取）
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), microphone=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
 /
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
 /sw.js
+  Cache-Control: no-cache
+/registerSW.js
   Cache-Control: no-cache
 /manifest.webmanifest
   Cache-Control: no-cache
@@ -11,3 +20,7 @@
   Cache-Control: public, max-age=31536000, immutable
 /icons/*
   Cache-Control: public, max-age=604800
+/samples/*
+  Cache-Control: public, max-age=2592000
+/splash/*
+  Cache-Control: public, max-age=2592000

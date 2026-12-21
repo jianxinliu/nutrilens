@@ -9,8 +9,6 @@ import { AppShell } from './ui/app/AppShell'
 import { readLastTab } from './ui/app/lastTab'
 import { BrandLeafLensIcon } from './ui/components/BrandIcons'
 import './ui/app/AppShell.css'
-import './styles/theme.css'
-import './styles/base.css'
 
 /**
  * 申请持久化存储，降低空间紧张时 IndexedDB 被清理导致记录丢失的概率。
@@ -66,6 +64,22 @@ export default function App() {
       cancelled = true
     }
   }, [attempt])
+
+  useEffect(() => {
+    if (!model) return
+    const flushPending = () => {
+      void model.database.flush().catch(() => undefined)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushPending()
+    }
+    window.addEventListener('pagehide', flushPending)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', flushPending)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [model])
 
   if (error) {
     return (

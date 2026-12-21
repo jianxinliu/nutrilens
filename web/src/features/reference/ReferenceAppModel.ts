@@ -17,6 +17,7 @@ export interface ReferenceApp extends AppStore {
   standardExtrasVersion: number
   glycemicLookupLoading: boolean
   glycemicLookupHint: string | null
+  glycemicExtrasVersion: number
   bodyMetrics: BodyMetricEntity[]
   ui: {
     scanMode: ScanMode

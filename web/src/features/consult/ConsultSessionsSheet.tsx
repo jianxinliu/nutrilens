@@ -4,8 +4,9 @@
  * [POS]: web/src/features/consult/ConsultSessionsSheet.tsx — 对齐 Android ConsultHistorySheet。
  * [PROTOCOL]: 分组逻辑在 consultLogic.groupConsultSessions；动作全部由页面转交 AppModel。
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import type { ConsultSessionEntity } from '../../core/data/Entities'
+import { acquireScrollLock } from '../../ui/app/scrollLock'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { consultSessionTitle, groupConsultSessions } from './consultLogic'
 
@@ -61,14 +62,10 @@ export function ConsultSessionsSheet({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, renameTarget, deleteTarget, onClose])
 
-  // 抽屉打开期间锁住底层页面滚动
-  useEffect(() => {
+  // 抽屉打开期间锁住底层页面滚动（useLayoutEffect 确保跳页卸载时先解锁再置顶）
+  useLayoutEffect(() => {
     if (!open) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prev
-    }
+    return acquireScrollLock()
   }, [open])
 
   if (!open) return null

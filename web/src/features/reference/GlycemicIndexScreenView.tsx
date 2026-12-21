@@ -4,7 +4,7 @@
  * [POS]: features/reference 的食物升糖指数页，对应 Android GlycemicIndexScreen.kt
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import {
   AppCard,
@@ -63,11 +63,18 @@ export function GlycemicIndexScreenView() {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [knowledgeOpen, setKnowledgeOpen] = useState(false)
 
-  const results = filterGlycemic(query, grade)
+  const extrasVersion = app.glycemicExtrasVersion
+  const results = useMemo(() => {
+    void extrasVersion
+    return filterGlycemic(query, grade)
+  }, [query, grade, extrasVersion])
   const grouped = isGlycemicGrouped(query, grade)
-  const sections = grouped ? browseGlycemicSections() : []
+  const sections = useMemo(() => {
+    void extrasVersion
+    return grouped ? browseGlycemicSections() : []
+  }, [grouped, extrasVersion])
   const lookupPendingEmpty = app.glycemicLookupLoading && results.length === 0
-  const entries = knowledgeEntries()
+  const entries = useMemo(() => knowledgeEntries(), [])
 
   function selectGrade(key: string): void {
     if (key === ALL_GRADE) {

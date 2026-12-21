@@ -2,38 +2,41 @@
 /* [OUTPUT]: 导出 AppShell：按 app.ui.screen 渲染页面，提供五 tab 底栏、主题同步、浏览器返回、上次 tab 记录、键盘可视视口变量、SW 新版本刷新提示、轻提示、错误/调试/工具确认/处理中浮层与前台恢复 */
 /* [POS]: 浏览器端根外壳，对齐 Android AppRoot；页面组件不自行持有导航与全局浮层；App.tsx 提供 AppProvider */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Screen, TAB_ROOTS, type UiState } from '../../core/app/Navigation'
 import type { AppMessage } from '../../core/logic/AppMessage'
-import { useApp, useAppState, type AppStore } from './AppContext'
+import { useApp, useAppSelector, type AppStore } from './AppContext'
 import { resolveKeyboardViewport } from './keyboardViewport'
 import { writeLastTab } from './lastTab'
+import { isScrollLocked } from './scrollLock'
 import { subscribeServiceWorkerUpdate } from './swUpdate'
 import { AppIcon, BrandLeafLensIcon, type IconName } from '../components/BrandIcons'
 import { AppMessageHost } from '../components/AppMessageHost'
 import { HomeScreenView } from '../../features/home/HomeScreenView'
-import { HistoryScreenView } from '../../features/home/HistoryScreenView'
-import { ResultScreenView } from '../../features/results/ResultScreenView'
-import { IngredientResultScreenView } from '../../features/results/IngredientResultScreenView'
-import { ProductResultScreenView } from '../../features/results/ProductResultScreenView'
-import { MealDayScreenView } from '../../features/meal/MealDayScreenView'
-import { MealConfirmScreenView } from '../../features/meal/MealConfirmScreenView'
-import { MealWeekScreenView } from '../../features/meal/MealWeekScreenView'
-import { DietSchoolScreenView } from '../../features/meal/DietSchoolScreenView'
-import { MealScanScreenView } from '../../features/scan/MealScanScreenView'
-import { ScanScreenView } from '../../features/scan/ScanScreenView'
-import { AiAdvisorScreenView } from '../../features/consult/AiAdvisorScreenView'
-import { ProfileScreenView } from '../../features/settings/ProfileScreenView'
-import { AppearanceScreenView } from '../../features/settings/AppearanceScreenView'
-import { AiSettingsScreenView } from '../../features/settings/AiSettingsScreenView'
-import { MemoryScreenView } from '../../features/settings/MemoryScreenView'
-import { AboutScreenView } from '../../features/settings/AboutScreenView'
-import { UsageScreenView } from '../../features/settings/UsageScreenView'
-import { AdditiveLibraryScreenView } from '../../features/reference/AdditiveLibraryScreenView'
-import { BodyMetricScreenView } from '../../features/reference/BodyMetricScreenView'
-import { FoodStandardScreenView } from '../../features/reference/FoodStandardScreenView'
-import { GlycemicIndexScreenView } from '../../features/reference/GlycemicIndexScreenView'
-import { ManualEntryScreenView } from '../../features/reference/ManualEntryScreenView'
+
+// 非首屏页面按需懒加载，显著降低首屏 JS 体积与解析开销。
+const HistoryScreenView = lazy(() => import('../../features/home/HistoryScreenView').then((m) => ({ default: m.HistoryScreenView })))
+const ResultScreenView = lazy(() => import('../../features/results/ResultScreenView').then((m) => ({ default: m.ResultScreenView })))
+const IngredientResultScreenView = lazy(() => import('../../features/results/IngredientResultScreenView').then((m) => ({ default: m.IngredientResultScreenView })))
+const ProductResultScreenView = lazy(() => import('../../features/results/ProductResultScreenView').then((m) => ({ default: m.ProductResultScreenView })))
+const MealDayScreenView = lazy(() => import('../../features/meal/MealDayScreenView').then((m) => ({ default: m.MealDayScreenView })))
+const MealConfirmScreenView = lazy(() => import('../../features/meal/MealConfirmScreenView').then((m) => ({ default: m.MealConfirmScreenView })))
+const MealWeekScreenView = lazy(() => import('../../features/meal/MealWeekScreenView').then((m) => ({ default: m.MealWeekScreenView })))
+const DietSchoolScreenView = lazy(() => import('../../features/meal/DietSchoolScreenView').then((m) => ({ default: m.DietSchoolScreenView })))
+const MealScanScreenView = lazy(() => import('../../features/scan/MealScanScreenView').then((m) => ({ default: m.MealScanScreenView })))
+const ScanScreenView = lazy(() => import('../../features/scan/ScanScreenView').then((m) => ({ default: m.ScanScreenView })))
+const AiAdvisorScreenView = lazy(() => import('../../features/consult/AiAdvisorScreenView').then((m) => ({ default: m.AiAdvisorScreenView })))
+const ProfileScreenView = lazy(() => import('../../features/settings/ProfileScreenView').then((m) => ({ default: m.ProfileScreenView })))
+const AppearanceScreenView = lazy(() => import('../../features/settings/AppearanceScreenView').then((m) => ({ default: m.AppearanceScreenView })))
+const AiSettingsScreenView = lazy(() => import('../../features/settings/AiSettingsScreenView').then((m) => ({ default: m.AiSettingsScreenView })))
+const MemoryScreenView = lazy(() => import('../../features/settings/MemoryScreenView').then((m) => ({ default: m.MemoryScreenView })))
+const AboutScreenView = lazy(() => import('../../features/settings/AboutScreenView').then((m) => ({ default: m.AboutScreenView })))
+const UsageScreenView = lazy(() => import('../../features/settings/UsageScreenView').then((m) => ({ default: m.UsageScreenView })))
+const AdditiveLibraryScreenView = lazy(() => import('../../features/reference/AdditiveLibraryScreenView').then((m) => ({ default: m.AdditiveLibraryScreenView })))
+const BodyMetricScreenView = lazy(() => import('../../features/reference/BodyMetricScreenView').then((m) => ({ default: m.BodyMetricScreenView })))
+const FoodStandardScreenView = lazy(() => import('../../features/reference/FoodStandardScreenView').then((m) => ({ default: m.FoodStandardScreenView })))
+const GlycemicIndexScreenView = lazy(() => import('../../features/reference/GlycemicIndexScreenView').then((m) => ({ default: m.GlycemicIndexScreenView })))
+const ManualEntryScreenView = lazy(() => import('../../features/reference/ManualEntryScreenView').then((m) => ({ default: m.ManualEntryScreenView })))
 
 interface ToolConfirmLike {
   id: number
@@ -72,6 +75,39 @@ const TABS: ReadonlyArray<Readonly<{ screen: Screen; label: string; icon: IconNa
 ]
 
 const FONT_SCALES: Record<string, number> = { small: 0.9, default: 1, large: 1.12, xlarge: 1.24 }
+
+class ChunkErrorBoundary extends Component<
+  { resetKey: Screen; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  componentDidUpdate(prevProps: { resetKey: Screen }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false })
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="nl-boot">
+          <BrandLeafLensIcon size={40} selected={false} tint="var(--brand)" />
+          <h1 className="nl-boot-title">页面加载失败</h1>
+          <p className="nl-boot-text">可能网络暂时中断或应用刚刚更新了版本，刷新一下即可恢复。</p>
+          <button type="button" className="nl-modal-primary" onClick={() => window.location.reload()}>
+            刷新页面
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 function ScreenBody({ screen }: { screen: Screen }): ReactNode {
   switch (screen) {
@@ -129,7 +165,22 @@ function ScreenBody({ screen }: { screen: Screen }): ReactNode {
 
 export function AppShell() {
   const app = useApp<ShellApp>()
-  useAppState(app)
+  // 外壳仅订阅导航/外观/全局浮层变化，避免 AI 流式输出等高频更新带动整棵外壳重渲染。
+  useAppSelector(app, (s) =>
+    [
+      s.ui.screen,
+      s.screenStack?.size ?? 0,
+      s.themeMode,
+      s.fontSize,
+      s.visualStyle,
+      s.appMessage?.id ?? '',
+      s.toolConfirm?.id ?? '',
+      s.ui.processing ? '1' : '0',
+      s.ui.statusText ?? '',
+      s.ui.error ?? '',
+      s.ui.debugText === null ? 'N' : `S:${s.ui.debugText}`,
+    ].join('\u0001'),
+  )
   const screen = app.ui.screen
   const showTabs = TAB_ROOTS.has(screen)
   const toast = app.appMessage
@@ -160,6 +211,7 @@ export function AppShell() {
   }, [screen])
   useEffect(() => {
     const onScroll = () => {
+      if (isScrollLocked()) return
       if (activeScreen.current === screen) scrollPositions.current.set(screen, window.scrollY)
     }
     onScroll()
@@ -234,7 +286,13 @@ export function AppShell() {
     const blockedTarget = (target: EventTarget | null): boolean => {
       if (!(target instanceof Element)) return false
       if (target.closest('input, textarea, select, [contenteditable="true"]')) return true
-      if (target.closest('dialog[open], .meal-modal-root, .nl-overlay')) return true
+      if (
+        target.closest(
+          'dialog[open], .meal-modal-root, .nl-overlay, .home-modal-root, .st-overlay, .consult-sheet-layer, .consult-dialog-layer',
+        )
+      ) {
+        return true
+      }
       for (let node: Element | null = target; node; node = node.parentElement) {
         const style = getComputedStyle(node)
         if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && node.scrollWidth > node.clientWidth + 8) {
@@ -279,43 +337,100 @@ export function AppShell() {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
       const resolved = app.themeMode === 'dark' || (app.themeMode !== 'light' && media.matches) ? 'dark' : 'light'
+      const style = app.visualStyle || 'bento'
       root.dataset.theme = resolved
-      root.dataset.style = app.visualStyle || 'bento'
+      root.dataset.style = style
       root.style.setProperty('--font-scale', String(FONT_SCALES[app.fontSize] ?? 1))
       const meta = document.querySelector('meta[name="theme-color"]')
-      if (meta) meta.setAttribute('content', resolved === 'dark' ? '#141210' : '#FAF7F2')
+      if (meta) {
+        const themeColor =
+          resolved === 'dark'
+            ? style === 'aurora'
+              ? '#11100F'
+              : style === 'neo'
+                ? '#171512'
+                : '#141210'
+            : style === 'aurora'
+              ? '#F2F7F5'
+              : style === 'neo'
+                ? '#F8F3E6'
+                : '#FBF9F6'
+        meta.setAttribute('content', themeColor)
+      }
     }
     apply()
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
   }, [app, app.themeMode, app.fontSize, app.visualStyle])
 
-  // 浏览器返回键：交给 AppModel.back 决定回到上一页还是无动作。
+  // 浏览器历史与 Hash 同步：Tab 切换用 replaceState；入栈用 pushState，应用内出栈用 replaceState 不反向膨胀；首页不死锁返回键。
   const pendingPop = useRef(false)
-  const lastPushed = useRef<Screen | null>(null)
+  const lastScreenRef = useRef<Screen | null>(null)
+  const lastStackDepthRef = useRef(depth)
+  const historyDepthRef = useRef(0)
   useEffect(() => {
-    const onPop = () => {
+    const hashOf = (s: Screen) => `#/${s.toLowerCase()}`
+    const onPop = (event: PopStateEvent) => {
+      const state = event.state as { screen?: Screen; depth?: number } | null
+      const targetDepth = typeof state?.depth === 'number' ? state.depth : 0
+      // 浏览器「前进」：仅允许跳到合法 Tab 根页，其余情况将地址栏拉回当前真实页面，避免 URL 与画面分裂。
+      if (targetDepth > historyDepthRef.current) {
+        if (state?.screen && TAB_ROOTS.has(state.screen)) {
+          historyDepthRef.current = 0
+          pendingPop.current = true
+          app.navigate(state.screen)
+        } else {
+          window.history.replaceState(
+            { screen: app.ui.screen, depth: historyDepthRef.current },
+            '',
+            hashOf(app.ui.screen),
+          )
+        }
+        return
+      }
+      historyDepthRef.current = targetDepth
       pendingPop.current = true
       if (!app.back()) {
+        // 已在首页根页：不再强行 pushState 死锁浏览器返回键。
         pendingPop.current = false
-        window.history.pushState({ screen: app.ui.screen }, '')
-        lastPushed.current = app.ui.screen
+        lastScreenRef.current = app.ui.screen
       }
     }
     window.addEventListener('popstate', onPop)
+    if (lastScreenRef.current === null) {
+      lastScreenRef.current = app.ui.screen
+      lastStackDepthRef.current = app.screenStack?.size ?? 0
+      historyDepthRef.current = TAB_ROOTS.has(app.ui.screen) ? 0 : 1
+      window.history.replaceState(
+        { screen: app.ui.screen, depth: historyDepthRef.current },
+        '',
+        hashOf(app.ui.screen),
+      )
+    }
     return () => window.removeEventListener('popstate', onPop)
   }, [app])
   useEffect(() => {
+    const hashOf = (s: Screen) => `#/${s.toLowerCase()}`
+    const prevDepth = lastStackDepthRef.current
+    lastStackDepthRef.current = depth
     if (pendingPop.current) {
       pendingPop.current = false
-      lastPushed.current = screen
+      lastScreenRef.current = screen
       return
     }
-    if (lastPushed.current !== screen) {
-      lastPushed.current = screen
-      window.history.pushState({ screen }, '')
+    if (lastScreenRef.current === screen) return
+    lastScreenRef.current = screen
+    if (TAB_ROOTS.has(screen)) {
+      historyDepthRef.current = 0
+      window.history.replaceState({ screen, depth: 0 }, '', hashOf(screen))
+    } else if (depth < prevDepth) {
+      // 应用内点击返回键回到上一层子页：对齐当前 URL 而不反向 pushState。
+      window.history.replaceState({ screen, depth: historyDepthRef.current }, '', hashOf(screen))
+    } else {
+      historyDepthRef.current += 1
+      window.history.pushState({ screen, depth: historyDepthRef.current }, '', hashOf(screen))
     }
-  }, [screen])
+  }, [screen, depth])
 
   // 回到前台时执行幂等检查（整理记忆、备份提醒、周报标记、当日点评刷新）。
   useEffect(() => {
@@ -339,7 +454,11 @@ export function AppShell() {
     <div className={showTabs ? 'app-shell app-shell--tabs' : 'app-shell'}>
       <main className="app-main">
         <div className={enterClass} key={screen === Screen.AI ? Screen.CONSULT : screen}>
-          <ScreenBody screen={screen} />
+          <ChunkErrorBoundary resetKey={screen}>
+            <Suspense fallback={null}>
+              <ScreenBody screen={screen} />
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
       </main>
 

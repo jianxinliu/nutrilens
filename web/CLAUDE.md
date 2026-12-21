@@ -21,6 +21,7 @@ config:
   tsconfig.json: TypeScript 严格模式配置
   PORTING.md: Kotlin → TypeScript 移植约定
   wrangler.jsonc: Cloudflare Workers 纯静态资源部署配置（dist、单页回退）；public/_headers 提供缓存头
+  index.html: 入口 HTML：PWA 元信息、首帧主题内联脚本与启动画面（由 App 挂载替换）
 build:
   install: cd web && pnpm install
   test: cd web && pnpm test

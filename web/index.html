@@ -15,9 +15,135 @@
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>食鉴 · NutriLens</title>
+    <script>
+      // 在首帧前应用用户保存的主题，避免深色模式启动时先闪一屏浅色。
+      ;(function () {
+        try {
+          var theme = localStorage.getItem('theme_mode') || 'system'
+          var dark =
+            theme === 'dark' ||
+            (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+          var style = localStorage.getItem('visual_style')
+          if (style) document.documentElement.dataset.style = style
+        } catch (error) {
+          // 隐私模式下 localStorage 可能不可用，按系统主题直接启动。
+        }
+      })()
+    </script>
+    <style>
+      /* 启动画面先于应用样式表绘制，颜色与 AppShell.css 的 .nl-boot 保持一致。 */
+      :root {
+        --nl-splash-canvas: #fbf9f6;
+        --nl-splash-text: #1a1613;
+        --nl-splash-muted: #5e554c;
+        --nl-splash-brand: #3a8a64;
+      }
+      :root[data-style='aurora'] {
+        --nl-splash-canvas: #f2f7f5;
+        --nl-splash-brand: #2f7d5a;
+      }
+      :root[data-style='neo'] {
+        --nl-splash-canvas: #f8f3e6;
+        --nl-splash-brand: #2b8a5b;
+      }
+      :root[data-theme='dark'] {
+        --nl-splash-canvas: #141210;
+        --nl-splash-text: #f3ede5;
+        --nl-splash-muted: #aba196;
+        --nl-splash-brand: #79b896;
+      }
+      :root[data-theme='dark'][data-style='aurora'] {
+        --nl-splash-canvas: #11100f;
+        --nl-splash-brand: #56c28e;
+      }
+      :root[data-theme='dark'][data-style='neo'] {
+        --nl-splash-canvas: #171512;
+        --nl-splash-brand: #f3ede5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          --nl-splash-canvas: #141210;
+          --nl-splash-text: #f3ede5;
+          --nl-splash-muted: #aba196;
+          --nl-splash-brand: #79b896;
+        }
+        :root:not([data-theme='light'])[data-style='aurora'] {
+          --nl-splash-canvas: #11100f;
+          --nl-splash-brand: #56c28e;
+        }
+        :root:not([data-theme='light'])[data-style='neo'] {
+          --nl-splash-canvas: #171512;
+          --nl-splash-brand: #f3ede5;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--nl-splash-canvas);
+      }
+      .nl-splash {
+        box-sizing: border-box;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 32px 28px calc(32px + env(safe-area-inset-bottom, 0px));
+        background: var(--nl-splash-canvas);
+        color: var(--nl-splash-text);
+        text-align: center;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+          'Hiragino Sans GB', sans-serif;
+      }
+      .nl-splash__mark {
+        width: 44px;
+        height: 44px;
+        color: var(--nl-splash-brand);
+      }
+      .nl-splash__title {
+        margin: 6px 0 0;
+        font-family: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', Georgia, serif;
+        font-size: 26px;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+      .nl-splash__text {
+        margin: 0;
+        max-width: 32ch;
+        color: var(--nl-splash-muted);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="nl-splash" role="status" aria-live="polite">
+        <svg
+          class="nl-splash__mark"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M5.2 18.8C3.6 13 6.2 6.2 13.2 4.4c2.4-.6 4.8-.5 6.4 0 .5 1.6.6 4 0 6.4-1.8 7-8.6 9.6-14.4 8Z"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path d="M4 20 7.2 16.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          <circle cx="12.6" cy="11.6" r="3.4" stroke="currentColor" stroke-width="1.55" />
+          <circle cx="16.2" cy="8" r="1.15" fill="currentColor" />
+        </svg>
+        <p class="nl-splash__title">食鉴</p>
+        <p class="nl-splash__text">正在打开你的饮食手账…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

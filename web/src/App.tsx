@@ -43,7 +43,7 @@ export default function App() {
   if (error) {
     return (
       <div className="nl-boot">
-        <BrandLeafLensIcon size={44} selected={false} />
+        <BrandLeafLensIcon size={44} selected={false} tint="var(--brand)" />
         <h1 className="nl-boot-title">食鉴打不开本地数据</h1>
         <p className="nl-boot-text">{error}</p>
         <p className="nl-boot-hint">如果浏览器禁用了本地存储或处于无痕模式，数据无法保存。换普通窗口后重试。</p>
@@ -57,7 +57,7 @@ export default function App() {
   if (!model) {
     return (
       <div className="nl-boot" role="status" aria-live="polite">
-        <BrandLeafLensIcon size={44} selected={false} />
+        <BrandLeafLensIcon size={44} selected={false} tint="var(--brand)" />
         <h1 className="nl-boot-title">食鉴</h1>
         <p className="nl-boot-text">正在打开你的饮食手账…</p>
       </div>

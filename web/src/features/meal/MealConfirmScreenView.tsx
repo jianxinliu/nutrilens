@@ -43,7 +43,7 @@ import {
   clampGrams,
   daysAgoFromDateInput,
   formatClock,
-  formatMonthDay,
+  formatDateTitle,
   localDaysAgo,
   parseGramsInput,
   toDateInputValue,
@@ -651,53 +651,57 @@ function MealTimeRow({
 
   return (
     <div className="meal-datetime">
-      <div className="meal-datetime__row">
-        <div className="meal-chips" role="group" aria-label="用餐日期">
-          {dayChips.map((chip) => {
-            const active = daysAgo === chip.days
-            return (
-              <button
-                key={chip.label}
-                type="button"
-                className={`meal-chip meal-tap${active ? ' is-selected' : ''}`}
-                aria-pressed={active}
-                disabled={disabled}
-                onClick={() => app.setMealDateDaysAgo(chip.days)}
-              >
-                {chip.label}
-              </button>
-            )
-          })}
-        </div>
+      <div className="meal-daychips" role="group" aria-label="快捷日期">
+        {dayChips.map((chip) => {
+          const active = daysAgo === chip.days
+          return (
+            <button
+              key={chip.label}
+              type="button"
+              className={`meal-daychip meal-tap${active ? ' is-selected' : ''}`}
+              aria-pressed={active}
+              disabled={disabled}
+              onClick={() => app.setMealDateDaysAgo(chip.days)}
+            >
+              {chip.label}
+            </button>
+          )
+        })}
       </div>
       <div className="meal-datetime__pickers">
-        <label className="meal-field meal-field--inline" htmlFor={dateId}>
-          <span className="meal-field__label">
-            {daysAgo >= 3 ? `${formatMonthDay(draft.mealTime)} 的日期` : '日期'}
-          </span>
+        <label className={`meal-picker${disabled ? ' is-disabled' : ''}`} htmlFor={dateId}>
+          <span className="meal-picker__label">日期</span>
+          <span className="meal-picker__value">{formatDateTitle(draft.mealTime, now)}</span>
+          <svg className="meal-picker__chevron" viewBox="0 0 12 8" aria-hidden="true">
+            <path d="M1.5 1.75 6 6.25l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
           <input
             id={dateId}
-            className="meal-input meal-input--date"
+            className="meal-picker__native"
             type="date"
             value={dateValue}
             max={toDateInputValue(now)}
             disabled={disabled}
+            aria-label="用餐日期"
             onChange={(event) => {
               const picked = daysAgoFromDateInput(event.target.value, now)
               if (picked !== null && picked >= 0) app.setMealDateDaysAgo(picked)
             }}
           />
         </label>
-        <label className="meal-field meal-field--inline" htmlFor={timeId}>
-          <span className="meal-field__label">
-            时间 {formatClock(draft.mealTime)}
-          </span>
+        <label className={`meal-picker${disabled ? ' is-disabled' : ''}`} htmlFor={timeId}>
+          <span className="meal-picker__label">时间</span>
+          <span className="meal-picker__value">{formatClock(draft.mealTime)}</span>
+          <svg className="meal-picker__chevron" viewBox="0 0 12 8" aria-hidden="true">
+            <path d="M1.5 1.75 6 6.25l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
           <input
             id={timeId}
-            className="meal-input meal-input--time"
+            className="meal-picker__native"
             type="time"
             value={timeValue}
             disabled={disabled}
+            aria-label="用餐时间"
             onChange={(event) => {
               const next = applyTimeInput(draft.mealTime, event.target.value)
               if (next !== null) app.setMealTimeMillis(next)

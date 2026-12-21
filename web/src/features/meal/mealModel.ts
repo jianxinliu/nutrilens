@@ -51,6 +51,13 @@ export function formatMonthDay(ts: number): string {
   return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`
 }
 
+/** 日期选择行的展示文案：当年「12月21日」，跨年带年份。 */
+export function formatDateTitle(ts: number, now: number = Date.now()): string {
+  const d = new Date(ts)
+  const monthDay = `${d.getMonth() + 1}月${d.getDate()}日`
+  return d.getFullYear() === new Date(now).getFullYear() ? monthDay : `${d.getFullYear()}年${monthDay}`
+}
+
 /** 日期 input 的 value（YYYY-MM-DD，本地时区）。 */
 export function toDateInputValue(ts: number): string {
   const d = new Date(ts)

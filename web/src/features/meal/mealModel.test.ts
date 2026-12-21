@@ -17,6 +17,7 @@ import {
   dietStatusLabel,
   dimensionShortLabel,
   distinctFoodNames,
+  formatDateTitle,
   foodNamesLine,
   hasWeekContent,
   localDaysAgo,
@@ -69,6 +70,12 @@ function makeMeal(
 }
 
 describe('本地日期与时间', () => {
+  it('日期选择行当年显示月日、跨年显示年份', () => {
+    const now = new Date(2026, 11, 21, 15, 0).getTime()
+    expect(formatDateTitle(new Date(2026, 11, 21).getTime(), now)).toBe('12月21日')
+    expect(formatDateTitle(new Date(2025, 11, 31).getTime(), now)).toBe('2025年12月31日')
+  })
+
   const now = new Date(2026, 11, 20, 12, 30).getTime()
 
   it('日期/时间 input 与时间戳按本地时区往返', () => {

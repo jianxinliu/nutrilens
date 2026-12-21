@@ -4,6 +4,7 @@ parent: ../CLAUDE.md
 stack: TypeScript 7 + React 19 + Vite 8 + vite-plugin-pwa + Vitest 5 + idb
 directory:
   public/icons/: PWA 图标（192/512，由 Android 启动图标生成）
+  public/splash/: iOS 主屏启动图（12 种 iPhone 尺寸 × 浅/深，由 scripts/gen-splash.mjs 生成）
   src/core/engine/: Android engine 模块的 TypeScript 对照移植，纯函数（L2：src/core/engine/CLAUDE.md）
   src/core/ai/: AI 协议、模型与提示词的 TypeScript 对照移植（L2：src/core/ai/CLAUDE.md）
   src/core/data/: 设置、实体、存储与备份的 TypeScript 移植（L2：src/core/data/CLAUDE.md）
@@ -21,7 +22,7 @@ config:
   tsconfig.json: TypeScript 严格模式配置
   PORTING.md: Kotlin → TypeScript 移植约定
   wrangler.jsonc: Cloudflare Workers 纯静态资源部署配置（dist、单页回退）；public/_headers 提供缓存头
-  index.html: 入口 HTML：PWA 元信息、首帧主题内联脚本与启动画面（由 App 挂载替换）
+  index.html: 入口 HTML：PWA 元信息、iOS 主屏启动图链接（标记区间由 gen-splash 维护）、首帧主题内联脚本与启动画面（由 App 挂载替换）
 build:
   install: cd web && pnpm install
   test: cd web && pnpm test

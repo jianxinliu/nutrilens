@@ -1,5 +1,5 @@
-/* [INPUT]: 依赖 React 的 useEffect/useState、AppModel.open、AppProvider/AppShell、基础样式与 ui/app/lastTab 的上次 tab 读取 */
-/* [OUTPUT]: 导出默认 App 组件：打开本地数据库与 AppModel 并恢复上次 tab，渲染启动态/错误态/应用外壳 */
+/* [INPUT]: 依赖 React 的 useEffect/useState、AppModel.open、AppProvider/AppShell、基础样式与 ui/app/lastTab 的上次 tab 读取；navigator.storage.persist 申请持久化存储 */
+/* [OUTPUT]: 导出默认 App 组件：申请持久化存储、打开本地数据库与 AppModel 并恢复上次 tab，渲染启动态/错误态/应用外壳 */
 /* [POS]: 浏览器入口组件；main.tsx 渲染它；负责异步启动资源与 AppProvider 注入，不承担页面与导航逻辑 */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
 import { useEffect, useState } from 'react'
@@ -12,10 +12,29 @@ import './ui/app/AppShell.css'
 import './styles/theme.css'
 import './styles/base.css'
 
+/**
+ * 申请持久化存储，降低空间紧张时 IndexedDB 被清理导致记录丢失的概率。
+ * 浏览器不支持、已授予或拒绝时都静默继续，不影响启动。
+ */
+function requestPersistentStorage(): void {
+  try {
+    const storage = typeof navigator !== 'undefined' ? navigator.storage : undefined
+    if (storage === undefined || typeof storage.persist !== 'function') return
+    const persisted =
+      typeof storage.persisted === 'function'
+        ? storage.persisted().catch(() => false)
+        : Promise.resolve(false)
+    void persisted.then((already) => (already ? false : storage.persist())).catch(() => false)
+  } catch {
+    // 无痕模式等环境可能禁用 storage 访问。
+  }
+}
+
 /** 同一页面里 StrictMode 会重复执行副作用；复用一个打开结果，避免重复初始化 IndexedDB。 */
 let opening: Promise<AppModel> | null = null
 function openModel(): Promise<AppModel> {
   if (!opening) {
+    requestPersistentStorage()
     opening = AppModel.open().then((model) => {
       // 刷新或 PWA 被系统回收后重载：首帧前回到上次停留的 tab，页面挂载后自行刷新数据。
       const last = readLastTab()

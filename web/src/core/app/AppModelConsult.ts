@@ -1,4 +1,4 @@
-/* [INPUT]: 依赖 ./AppModel 的 AppModel/localDayKey/isCancel、./AppModelTypes 的 SkippedAsk、../ai 的 AiModels/ChatContext/ConsultChatCodec/ConsultDigest/ConsultTitles/AdvisorCapabilities/AgentPrompt/HealthAdvisorPrompt/IngredientAdvisorPrompt、../data 的 AiSettings、../engine 的 AdvisorKnowledgeLibrary/DietSchoolFit/MealClock、../logic 的 MealDigest/DietSchoolNote、../AppModelMemory 的 flushBacklog
+/* [INPUT]: 依赖 ./AppModel 的 AppModel/localDayKey/isCancel、./AppModelTypes 的 SkippedAsk、./AiImagePayload 的 encodeImageToDataUrlForAi（会话历史图片发送前缩放）、../ai 的 AiModels/ChatContext/ConsultChatCodec/ConsultDigest/ConsultTitles/AdvisorCapabilities/AgentPrompt/HealthAdvisorPrompt/IngredientAdvisorPrompt、../data 的 AiSettings、../engine 的 AdvisorKnowledgeLibrary/DietSchoolFit/MealClock、../logic 的 MealDigest/DietSchoolNote、../AppModelMemory 的 flushBacklog
  * [OUTPUT]: 导出 consultRuntimeActions（launchAi/buildConsultPayload/persistConsult/autoTitleConsult/rememberSkipped/skippedNote）与 ConsultRuntimeActions 接口
  * [POS]: src/core/app 咨询流式执行与上下文注入，混入 AppModel.prototype；对应 Android MainViewModel 的 launchAi/persistConsult/autoTitleConsult/skippedNote/rememberSkipped
  * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/core/app/CLAUDE.md
@@ -8,6 +8,7 @@ import { isCancel, localDayKey, topicOfPurpose } from './AppModel'
 import { MAX_ASK_NUDGES, MAX_IMPORTANT_NUDGES } from './AppModelConstants'
 import { flushBacklog } from './AppModelMemory'
 import { AiTopic } from './Navigation'
+import { encodeImageToDataUrlForAi } from './AiImagePayload'
 import type { AiChatState as AiChatStateType } from '../ai/AiChatState'
 import { AiPurpose, aiMessage } from '../ai/AiModels'
 import type { AiMessage, ConverseResult } from '../ai/AiModels'
@@ -97,7 +98,10 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
     const history = [...chat.messages]
     const ctrl = new AbortController()
     this.aiJobs.set(t, ctrl)
-    const resolver = (path: string): Promise<string | null> => this.database.images.getDataUrl(path)
+    const resolver = async (path: string): Promise<string | null> => {
+      const blob = await this.database.images.getBlob(path)
+      return blob === null ? null : encodeImageToDataUrlForAi(blob)
+    }
     const onProgress = (partial: AiMessage[]): void => {
       if (this.disposedFlag || generation !== this.aiGenerations[t]) return
       const current = this.chatOf(t)

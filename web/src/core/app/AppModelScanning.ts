@@ -1,4 +1,4 @@
-/* [INPUT]: 依赖 ./AppModel 的 AppModel/localDayBounds/errorMessage、./AppModelConstants 的 AI_REQUIRED_HINT、./Navigation 的 RecognitionSource/Screen/TrustOrigin 等、../ai 的 LabelVision/ProductInfo/ProductRecord/ProductReview/OpenFoodFacts/AiPurpose、../engine 的 Analyzer/LabelParser/IngredientParser/Models、../data 的 dataUrlToBlob/ImagePaths/ScanImageStore 与实体、../logic 的 TrustOrigin/LabelSamples
+/* [INPUT]: 依赖 ./AppModel 的 AppModel/localDayBounds/errorMessage、./AppModelConstants 的 AI_REQUIRED_HINT、./AiImagePayload 的 encodeImageForAi（发送前缩放编码）、./Navigation 的 RecognitionSource/Screen/TrustOrigin 等、../ai 的 LabelVision/ProductInfo/ProductRecord/ProductReview/OpenFoodFacts/AiPurpose、../engine 的 Analyzer/LabelParser/IngredientParser/Models、../data 的 dataUrlToBlob/ImagePaths/ScanImageStore 与实体、../logic 的 TrustOrigin/LabelSamples
  * [OUTPUT]: 导出 scanningActions（标签/条码/单图识别、历史打开/删除/清空、产品解读、示例种入/旧示例标记）与 ScanningActions 接口、historyTitleOf 辅助
  * [POS]: src/core/app 的扫描识别与历史动作，混入 AppModel.prototype；对应 Android MainViewModel 的 process/lookupBarcode/reviewProduct/openHistory/persist
  * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/core/app/CLAUDE.md
@@ -6,6 +6,7 @@
 import type { AppModel } from './AppModel'
 import { errorMessage, isCancel } from './AppModel'
 import { AI_REQUIRED_HINT } from './AppModelConstants'
+import { encodeImageForAi } from './AiImagePayload'
 import { AiTopic, Screen } from './Navigation'
 import { AiChatState } from '../ai/AiChatState'
 import { AiPurpose } from '../ai/AiModels'
@@ -48,31 +49,22 @@ function labelErrorText(err: unknown): string {
   return err instanceof Error && err.message.trim() !== '' ? err.message.trim().slice(0, 80) : ''
 }
 
-async function blobToBase64(blob: Blob): Promise<string> {
-  const buf = new Uint8Array(await blob.arrayBuffer())
-  let binary = ''
-  const chunk = 0x8000
-  for (let i = 0; i < buf.length; i += chunk) {
-    binary += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + chunk)))
-  }
-  return btoa(binary)
-}
-
 export async function dataUrlToAiInput(dataUrl: string): Promise<AiImageInput> {
   const blob = dataUrlToBlob(dataUrl)
   if (blob === null) throw new Error('图片读取失败，请重新选择或拍摄')
-  const mimeType = blob.type || (/^data:([^;,]+)/i.exec(dataUrl)?.[1] ?? 'image/jpeg')
-  const base64 = await blobToBase64(blob)
-  if (base64 === '') throw new Error('图片为空，请重新选择或拍摄')
-  return { base64, mimeType }
+  const mimeType = blob.type.startsWith('image/') ? blob.type : (/^data:([^;,]+)/i.exec(dataUrl)?.[1] ?? 'image/jpeg')
+  const typed = blob.type === mimeType ? blob : new Blob([blob], { type: mimeType })
+  const input = await encodeImageForAi(typed)
+  if (input === null) throw new Error('图片为空，请重新选择或拍摄')
+  return input
 }
 
 async function blobsToImageInputs(blobs: Blob[]): Promise<AiImageInput[]> {
   const out: AiImageInput[] = []
   for (const blob of blobs) {
-    const base64 = await blobToBase64(blob)
-    if (base64 === '') continue
-    out.push({ base64, mimeType: blob.type || 'image/jpeg' })
+    const input = await encodeImageForAi(blob)
+    if (input === null) continue
+    out.push(input)
   }
   if (out.length === 0) throw new Error('图片为空，请重新选择或拍摄')
   return out

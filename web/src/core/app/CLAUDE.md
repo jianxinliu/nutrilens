@@ -15,6 +15,8 @@ members:
   AppModelReview.ts: 日点评（refreshDayReview/retryDayReview/dayReviewInput）与个性化画像提示、周报角标
   AppModelAI.ts: AI 咨询动作（题干、流式对话、停止/重试/清空、会话历史增删改置顶、结构化提问答案提交/跳过、工具确认流）
   AppModelConsult.ts: 咨询流式执行 launchAi、上下文注入 buildConsultPayload、会话持久化 persistConsult 与自动标题、跳过提问提醒
+  AiImagePayload.ts: AI 发送前图片编码（长边 1600、JPEG 0.88，对齐 Android encodeBitmap），decode 或画布不可用时回退原图字节，空图返回 null
+  AiImagePayload.test.ts: 尺寸拟合、无画布回退、空图与 data URL 编码 6 个用例
   AppModelMemory.ts: 记忆确认队列与倒计时写入、撤销、编辑/删除/清空、整理（maybeTidyMemories）、画像引导、记忆提醒（MemoryRules/DrugFoodRules）
   AppModelBackup.ts: 备份导出（完整/增量）、prepareExport、导入与去重清理、lastBackupAt、备份提醒、示例去重版本
   AppModelHealth.ts: 身体指标增删、食品标准与升糖指数 AI 补查（标准库/GI 本地补充）

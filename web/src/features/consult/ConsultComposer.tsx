@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 本地草稿、加载状态、已选图片（dataURL）与发送/停止/附件回调。
- * [OUTPUT]: 移动优先的输入栏：多行自适应、发送/停止、图片选择+预览+清除；桌面 Enter 发送、Shift+Enter 换行。
+ * [INPUT]: 本地草稿、加载状态、已选图片（dataURL）与发送/停止/附件回调；../../core/app/AiImagePayload 的 encodeDataUrlForAi（长边 1600 JPEG 88 重编码）。
+ * [OUTPUT]: 移动优先的输入栏：多行自适应、发送/停止、图片选择+缩放编码+预览+清除；桌面 Enter 发送、Shift+Enter 换行。
  * [POS]: web/src/features/consult/ConsultComposer.tsx — 对齐 Android AiAdvisorScreen 底部输入区。
- * [PROTOCOL]: 草稿只存在本组件外层的本地 state；发送成功后由页面清空。附件读完 dataURL 交给 app.attachConsultImage。
+ * [PROTOCOL]: 草稿只存在本组件外层的本地 state；发送成功后由页面清空。附件读完 dataURL、缩放编码后交给 app.attachConsultImage。
  */
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
+import { encodeDataUrlForAi } from '../../core/app/AiImagePayload'
 import { AppIcon } from '../../ui/components/BrandIcons'
 
 export interface ConsultComposerProps {
@@ -91,7 +92,9 @@ export function ConsultComposer({
       return
     }
     readFileAsDataUrl(file)
+      .then((raw) => encodeDataUrlForAi(raw))
       .then((dataUrl) => {
+        if (dataUrl === null) throw new Error('图片编码失败')
         onAttachImage(dataUrl)
       })
       .catch(() => {

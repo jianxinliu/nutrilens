@@ -43,6 +43,7 @@ interface ShellApp extends AppStore {
   ui: UiState
   appMessage: AppMessage | null
   toolConfirm: ToolConfirmLike | null
+  screenStack: { readonly size: number }
   themeMode: string
   fontSize: string
   visualStyle: string
@@ -128,6 +129,18 @@ export function AppShell() {
   const screen = app.ui.screen
   const showTabs = TAB_ROOTS.has(screen)
   const toast = app.appMessage
+  const depth = app.screenStack?.size ?? 0
+
+  // 切页方向：子页进栈从右推入，返回出栈从左进入，tab 切换保持淡入。
+  const previousNav = useRef({ screen, depth })
+  let enterClass = 'screen-enter'
+  if (previousNav.current.screen !== screen) {
+    if (depth < previousNav.current.depth) enterClass = 'screen-enter screen-enter--pop'
+    else if (depth > previousNav.current.depth) enterClass = 'screen-enter screen-enter--push'
+  }
+  useLayoutEffect(() => {
+    previousNav.current = { screen, depth }
+  }, [screen, depth])
 
   // 原生式滚动：五个 tab 各自记住滚动位置，进入子页从顶部开始；点当前 tab 回到顶部。
   const scrollPositions = useRef(new Map<Screen, number>())
@@ -149,6 +162,59 @@ export function AppShell() {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [screen])
+
+  // iOS 主屏 Web App 没有 Safari 的边缘返回手势：左侧 16px 起手右滑返回上一页。
+  const subpageRef = useRef(!showTabs)
+  subpageRef.current = !showTabs
+  useEffect(() => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true
+    if (!standalone) return
+    let tracking = false
+    let startX = 0
+    let startY = 0
+    const blockedTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) return false
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) return true
+      if (target.closest('dialog[open], .meal-modal-root, .nl-overlay')) return true
+      for (let node: Element | null = target; node; node = node.parentElement) {
+        const style = getComputedStyle(node)
+        if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && node.scrollWidth > node.clientWidth + 8) {
+          return true
+        }
+      }
+      return false
+    }
+    const onStart = (event: TouchEvent) => {
+      tracking = false
+      if (!subpageRef.current || event.touches.length !== 1 || blockedTarget(event.target)) return
+      const touch = event.touches[0]
+      tracking = touch.clientX <= 16 && touch.clientY > 50
+      startX = touch.clientX
+      startY = touch.clientY
+    }
+    const onEnd = (event: TouchEvent) => {
+      if (!tracking) return
+      tracking = false
+      const touch = event.changedTouches[0]
+      if (!touch) return
+      const dx = touch.clientX - startX
+      const dy = Math.abs(touch.clientY - startY)
+      if (dx >= 72 && dy <= 48 && dx > dy * 1.5) window.history.back()
+    }
+    const onCancel = () => {
+      tracking = false
+    }
+    window.addEventListener('touchstart', onStart, { passive: true })
+    window.addEventListener('touchend', onEnd, { passive: true })
+    window.addEventListener('touchcancel', onCancel, { passive: true })
+    return () => {
+      window.removeEventListener('touchstart', onStart)
+      window.removeEventListener('touchend', onEnd)
+      window.removeEventListener('touchcancel', onCancel)
+    }
+  }, [])
 
   // 外观：把设置写入根元素，页面 CSS 通过变量跟随。
   useEffect(() => {
@@ -215,7 +281,7 @@ export function AppShell() {
   return (
     <div className={showTabs ? 'app-shell app-shell--tabs' : 'app-shell'}>
       <main className="app-main">
-        <div className="screen-enter" key={screen === Screen.AI ? Screen.CONSULT : screen}>
+        <div className={enterClass} key={screen === Screen.AI ? Screen.CONSULT : screen}>
           <ScreenBody screen={screen} />
         </div>
       </main>

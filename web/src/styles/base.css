@@ -197,8 +197,38 @@ textarea {
   }
 }
 
+@keyframes app-screen-push {
+  from {
+    opacity: 0.6;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes app-screen-pop {
+  from {
+    opacity: 0.7;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .screen-enter {
-  animation: app-screen-in 160ms ease-out;
+  animation: app-screen-in 180ms ease-out;
+}
+
+.screen-enter--push {
+  animation-name: app-screen-push;
+}
+
+.screen-enter--pop {
+  animation-name: app-screen-pop;
 }
 
 @media (prefers-reduced-motion: reduce) {

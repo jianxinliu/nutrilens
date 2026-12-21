@@ -43,9 +43,9 @@ pnpm mock:ai        # 可选：本地 OpenAI 兼容模拟服务（127.0.0.1:4599
 
 ## 部署到 Cloudflare Workers
 
-当前线上地址：<https://nutrilens.jianxin-liu2017.workers.dev>（2026-12-21 首次部署）。
+当前线上地址：<https://meal.sdx88.com>（自定义域名，2026-12-21 部署）；备用地址 <https://nutrilens.jianxin-liu2017.workers.dev>。
 
-纯静态资源，不需要 Worker 代码或后端，`wrangler.jsonc` 已配置好 `dist` 目录与单页回退：
+纯静态资源，不需要 Worker 代码或后端，`wrangler.jsonc` 已配置好 `dist` 目录、单页回退、`meal.sdx88.com` 自定义域路由与 `workers_dev`：
 
 ```bash
 cd web
@@ -55,7 +55,7 @@ npx wrangler login    # 首次，浏览器里登录 Cloudflare
 npx wrangler deploy   # 上传 dist，终端会给出 https://<name>.<subdomain>.workers.dev
 ```
 
-- 首次部署后在 Cloudflare 控制台 Workers & Pages → `nutrilens` → Settings 可绑定自定义域名；也可把仓库接入 Workers Builds（构建命令 `cd web && pnpm install && pnpm build`，输出目录 `web/dist`）。
+- 自定义域由 `wrangler.jsonc` 的 `routes`（`custom_domain: true`）声明，部署时 Cloudflare 自动创建 DNS 记录与证书；`sdx88.com` 的 DNS 托管在 Cloudflare。也可把仓库接入 Workers Builds（构建命令 `cd web && pnpm install && pnpm build`，输出目录 `web/dist`）。
 - `public/_headers` 会被 Vite 原样复制到 `dist/`，Workers Assets 部署时自动生效：`index.html`、`sw.js`、`manifest.webmanifest` 每次重新校验，`/assets/*` 长缓存。若改用 Pages，可在同文件里使用相同规则。
 - 换到新地址后浏览器存储按 origin 隔离：先在旧地址「我的 → 备份与恢复」导出 zip，在新地址导入，再重新填写 AI Key（Key 默认包含在备份里，可在导出对话框取消）。
 - 部署后先确认 HTTPS 证书正常、主屏安装可用；Service Worker 首次加载后才会接管离线访问。

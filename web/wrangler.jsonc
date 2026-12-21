@@ -1,8 +1,12 @@
 {
   "name": "nutrilens",
+  "workers_dev": true,
   "compatibility_date": "2026-01-01",
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "routes": [
+    { "pattern": "meal.sdx88.com", "custom_domain": true }
+  ]
 }

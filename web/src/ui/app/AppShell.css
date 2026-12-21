@@ -144,3 +144,12 @@
   background: transparent;
   color: var(--text-muted);
 }
+
+/* 有底栏时轻提示抬到底栏上方，底栏已占安全区，不再重复加底部安全区留白。 */
+.app-shell--tabs {
+  --nl-message-offset: calc(var(--tabbar-height) + var(--safe-bottom) + 10px);
+}
+
+.app-shell--tabs .nl-message-layer {
+  padding-bottom: var(--space-sm);
+}

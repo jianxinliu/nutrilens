@@ -1514,7 +1514,7 @@
   position: fixed;
   z-index: 80;
   right: 0;
-  bottom: 0;
+  bottom: var(--nl-message-offset, 0px);
   left: 0;
   display: flex;
   justify-content: center;

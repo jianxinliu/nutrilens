@@ -31,7 +31,11 @@ button {
 }
 
 .app-main {
-  padding: calc(var(--safe-top) + 24px) 20px calc(var(--tabbar-height) + var(--safe-bottom) + 32px);
+  padding:
+    calc(var(--safe-top) + 24px)
+    max(20px, var(--safe-right))
+    calc(var(--tabbar-height) + var(--safe-bottom) + 32px)
+    max(20px, var(--safe-left));
 }
 
 .app-header {
@@ -86,7 +90,7 @@ button {
   left: 50%;
   bottom: calc(10px + var(--safe-bottom));
   transform: translateX(-50%);
-  width: min(536px, calc(100vw - 24px));
+  width: min(536px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
   height: var(--tabbar-height);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -113,6 +117,14 @@ button {
   font-size: 11px;
   color: var(--text-muted);
   cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.tab:active {
+  transform: scale(0.94);
 }
 
 .tab-icon {
@@ -192,5 +204,9 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .screen-enter {
     animation: none;
+  }
+
+  .tab {
+    transition: none;
   }
 }

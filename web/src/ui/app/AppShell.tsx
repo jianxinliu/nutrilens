@@ -213,7 +213,7 @@ export function AppShell() {
   const confirm = app.toolConfirm
 
   return (
-    <div className="app-shell">
+    <div className={showTabs ? 'app-shell app-shell--tabs' : 'app-shell'}>
       <main className="app-main">
         <div className="screen-enter" key={screen === Screen.AI ? Screen.CONSULT : screen}>
           <ScreenBody screen={screen} />

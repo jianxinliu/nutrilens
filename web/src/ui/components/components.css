@@ -2430,3 +2430,40 @@
     transition: none !important;
   }
 }
+
+/* ── 骨架屏呼吸光条 ───────────────────────────────────────────── */
+.nl-skeleton-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.nl-skeleton-line {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-high) 0%,
+    var(--border) 50%,
+    var(--surface-high) 100%
+  );
+  background-size: 200% 100%;
+  animation: nl-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes nl-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-skeleton-line {
+    animation: none;
+  }
+}

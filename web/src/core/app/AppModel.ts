@@ -14,13 +14,14 @@ import type { AiSettings } from '../data/AiSettings'
 import type { AiUsageEntity, BodyMetricEntity, ConsultSessionEntity, HistoryEntity, MealEntity, MemoryEntity, WaterEntity } from '../data/Entities'
 import { ImagePaths } from '../data/ImagePaths'
 import { MemoryRepository } from '../data/MemoryRepository'
-import { SettingsStore } from '../data/SettingsStore'
+import { SettingsStore, type HistoryTag } from '../data/SettingsStore'
 import type { AnalysisResult } from '../engine/Models'
 import type { AdvisorKnowledgeEntry } from '../engine/AdvisorKnowledge'
 import { DietGroupRules } from '../engine/DietQuality'
 import type { SpecialGroup } from '../engine/DietQuality'
 import { DietSchoolFit } from '../engine/DietSchoolFit'
 import type { DietSchoolDayReport } from '../engine/DietSchoolFit'
+import { EatingMethod, type EatingMethodId } from '../engine/EatingMethod'
 import type { DietWeekReport } from '../engine/DietWeek'
 import type { IngredientAnalysis } from '../engine/IngredientParser'
 import type { DailyNutritionTarget } from '../engine/MealLog'
@@ -150,6 +151,10 @@ export class AppModel {
   dietGroups: ReadonlySet<SpecialGroup> = new Set<SpecialGroup>()
   avoidMemos: string[] = []
   dailyNutritionTarget: DailyNutritionTarget | null = null
+  eatingMethodId: EatingMethodId = 'none'
+  eatingWindowStartHour = 11
+  lastMealBeforeTodayAt: number | null = null
+  historyTags: Record<string, HistoryTag> = {}
   dietSchoolFit: DietSchoolDayReport
   dietSchoolFocusId: string | null = null
   dietSchoolSample: DietSchoolSampleState
@@ -478,6 +483,12 @@ export class AppModel {
     this.syncLauncherIcon = this.safeSetting(() => this.settings.syncLauncherIcon(), true)
     this.waterCupMl = this.safeSetting(() => this.settings.waterCupMl(), 250)
     this.dietSchoolId = DietSchoolFit.resolveId(this.safeSetting(() => this.settings.dietSchoolId(), 'mediterranean'))
+    this.eatingMethodId = EatingMethod.resolveId(this.safeSetting(() => this.settings.eatingMethodId(), 'none'))
+    this.eatingWindowStartHour = EatingMethod.clampStartHour(
+      this.safeSetting(() => this.settings.eatingWindowStartHour(), 11),
+      EatingMethod.spec(this.eatingMethodId).defaultStartHour,
+    )
+    this.historyTags = this.safeSetting(() => this.settings.historyTags(), {})
     this.memoryEnabled = this.safeSetting(() => this.settings.memoryEnabled(), false)
     this.memoryConsentAsked = this.safeSetting(() => this.settings.memoryConsentAsked(), false)
     this.memoryTidySummary = this.safeSetting(() => this.settings.memoryTidySummary(), '')
@@ -496,6 +507,8 @@ export class AppModel {
     this.waterToday = this.database.water.observeBetween(start, end)
     const allMeals = this.database.meal.all()
     this.mealsLast14Days = allMeals.filter((it) => it.eatenAt >= start - 13 * DAY_MS)
+    const beforeToday = allMeals.filter((it) => it.eatenAt < start).map((it) => it.eatenAt)
+    this.lastMealBeforeTodayAt = beforeToday.length > 0 ? Math.max(...beforeToday) : null
     this.waterLast14Days = this.database.water.all().filter((it) => it.at >= start - 13 * DAY_MS)
     this.memories = this.memoryRepository.memories()
     this.consultSessions = [...this.database.consultSession.all()].sort(

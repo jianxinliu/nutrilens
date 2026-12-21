@@ -6,6 +6,7 @@
  */
 import type { AppStore } from '../../ui/app/AppContext'
 import type { HistoryEntity, MealEntity, WaterEntity } from '../../core/data/Entities'
+import type { HistoryTag } from '../../core/data/SettingsStore'
 import type { SpecialGroup } from '../../core/engine/DietQuality'
 import type { Screen } from '../../core/app/Navigation'
 
@@ -39,6 +40,9 @@ export interface HomeApp extends AppStore {
   clearHistory(): void
   logHistoryAsMeal(item: HistoryEntity): void
   askAboutSession(items: HistoryEntity[]): void
+  getHistoryTag?(item: HistoryEntity): HistoryTag | null
+  setHistoryTag?(item: HistoryEntity, tag: HistoryTag | null): void
+  askAi?(question: string): void | Promise<void>
 }
 
 /** 记录页用到的成员是 HomeApp 的子集，别名保留给调用方与后续独立演进。 */
@@ -50,9 +54,13 @@ export type HistoryApp = Pick<
   | 'imageUrl'
   | 'back'
   | 'openScan'
+  | 'openConsult'
   | 'openHistory'
   | 'deleteHistory'
   | 'clearHistory'
   | 'logHistoryAsMeal'
   | 'askAboutSession'
+  | 'getHistoryTag'
+  | 'setHistoryTag'
+  | 'askAi'
 >

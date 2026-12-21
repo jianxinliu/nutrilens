@@ -4,7 +4,7 @@
  * [POS]: 首页各区块的展示组件；只接收已计算的 props 与回调，不直接访问 AppModel
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import {
   AppCard,
@@ -334,6 +334,7 @@ export interface RecentSectionProps {
 }
 
 export function RecentSection({ items, now, onOpenAll, onOpen, onLogMeal, onDelete }: RecentSectionProps) {
+  const [openSwipeId, setOpenSwipeId] = useState<number | null>(null)
   return (
     <section className="home-recent" aria-labelledby="home-recent-title">
       <div className="home-recent-head">
@@ -363,9 +364,22 @@ export function RecentSection({ items, now, onOpenAll, onOpen, onLogMeal, onDele
               key={item.id}
               item={item}
               now={now}
-              onOpen={onOpen}
-              onLogMeal={onLogMeal}
-              onDelete={onDelete}
+              swipeOpen={openSwipeId === item.id}
+              onSwipeOpenChange={(isOpen) =>
+                setOpenSwipeId((cur) => (isOpen ? item.id : cur === item.id ? null : cur))
+              }
+              onOpen={(it) => {
+                setOpenSwipeId(null)
+                onOpen(it)
+              }}
+              onLogMeal={(it) => {
+                setOpenSwipeId(null)
+                onLogMeal(it)
+              }}
+              onDelete={(it) => {
+                setOpenSwipeId(null)
+                onDelete(it)
+              }}
             />
           ))}
         </div>
@@ -377,38 +391,90 @@ export function RecentSection({ items, now, onOpenAll, onOpen, onLogMeal, onDele
 interface SwipeableRecentRowProps {
   item: HistoryEntity
   now: number
+  swipeOpen: boolean
+  onSwipeOpenChange: (open: boolean) => void
   onOpen: (item: HistoryEntity) => void
   onLogMeal: (item: HistoryEntity) => void
   onDelete: (item: HistoryEntity) => void
 }
 
-function SwipeableRecentRow({ item, now, onOpen, onLogMeal, onDelete }: SwipeableRecentRowProps) {
+function SwipeableRecentRow({
+  item,
+  now,
+  swipeOpen,
+  onSwipeOpenChange,
+  onOpen,
+  onLogMeal,
+  onDelete,
+}: SwipeableRecentRowProps) {
   const [offset, setOffset] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const offsetRef = useRef(0)
   const dragRef = useRef<SwipeDrag | null>(null)
   const suppressClickRef = useRef(false)
+  const suppressTimerRef = useRef<number | null>(null)
   const name = ScanSessions.displayName(item)
   const verdictTitle = ScanSessions.displayVerdictTitle(item.verdictTitle)
   const open = offset < 0
+
+  const setSwipeOffset = (value: number) => {
+    offsetRef.current = value
+    setOffset(value)
+  }
+
+  useEffect(() => {
+    if (!swipeOpen && !dragging && offsetRef.current !== 0) {
+      setSwipeOffset(0)
+    }
+  }, [swipeOpen, dragging])
+
+  useEffect(
+    () => () => {
+      if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current)
+    },
+    [],
+  )
+
+  const clearSuppressClick = () => {
+    suppressClickRef.current = false
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current)
+      suppressTimerRef.current = null
+    }
+  }
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
     dragRef.current = null
     if (!drag.horizontal) return
-    const finalOffset = clampOffset(drag.startOffset + (drag.lastX - drag.startX))
-    setOffset(finalOffset < -56 ? -RECENT_REVEAL : 0)
-    if (Math.abs(drag.lastX - drag.startX) > 6) {
+    setDragging(false)
+    const dx = event.clientX - drag.startX
+    const finalOffset = clampOffset(drag.startOffset + dx)
+    let shouldOpen: boolean
+    if (dx < 0) shouldOpen = Math.abs(finalOffset) >= 40
+    else if (dx > 0) shouldOpen = drag.startOffset < 0 && dx < 30
+    else shouldOpen = finalOffset < -RECENT_REVEAL / 2
+    setSwipeOffset(shouldOpen ? -RECENT_REVEAL : 0)
+    onSwipeOpenChange(shouldOpen)
+    if (Math.abs(dx) > 6) {
       suppressClickRef.current = true
-      window.setTimeout(() => {
+      if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current)
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressTimerRef.current = null
         suppressClickRef.current = false
-      }, 0)
+      }, 350)
     }
   }
 
   const handleOpen = () => {
-    if (suppressClickRef.current) return
-    if (open) {
-      setOffset(0)
+    if (suppressClickRef.current) {
+      clearSuppressClick()
+      return
+    }
+    if (offsetRef.current < 0) {
+      setSwipeOffset(0)
+      onSwipeOpenChange(false)
       return
     }
     onOpen(item)
@@ -456,14 +522,19 @@ function SwipeableRecentRow({ item, now, onOpen, onLogMeal, onDelete }: Swipeabl
         role="button"
         tabIndex={0}
         aria-label={`查看记录：${name}`}
-        style={{ transform: `translateX(${offset}px)` }}
+        style={{
+          transform: `translateX(${offset}px)`,
+          transition: dragging ? 'none' : 'transform 180ms ease',
+          willChange: dragging ? 'transform' : undefined,
+        }}
         onPointerDown={(event) => {
           if (event.pointerType === 'mouse' && event.button !== 0) return
+          clearSuppressClick()
           dragRef.current = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
-            startOffset: offset,
+            startOffset: offsetRef.current,
             lastX: event.clientX,
             horizontal: null,
           }
@@ -478,6 +549,8 @@ function SwipeableRecentRow({ item, now, onOpen, onLogMeal, onDelete }: Swipeabl
             if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
             drag.horizontal = Math.abs(dx) > Math.abs(dy)
             if (drag.horizontal) {
+              setDragging(true)
+              onSwipeOpenChange(true)
               try {
                 event.currentTarget.setPointerCapture(event.pointerId)
               } catch {
@@ -486,12 +559,15 @@ function SwipeableRecentRow({ item, now, onOpen, onLogMeal, onDelete }: Swipeabl
             }
           }
           if (!drag.horizontal) return
-          setOffset(clampOffset(drag.startOffset + dx))
+          setSwipeOffset(clampOffset(drag.startOffset + dx))
         }}
         onPointerUp={endDrag}
         onPointerCancel={(event) => {
           dragRef.current = null
-          setOffset(0)
+          setDragging(false)
+          const shouldOpen = Math.abs(offsetRef.current) >= RECENT_REVEAL / 2
+          setSwipeOffset(shouldOpen ? -RECENT_REVEAL : 0)
+          onSwipeOpenChange(shouldOpen)
           void event
         }}
         onClick={handleOpen}

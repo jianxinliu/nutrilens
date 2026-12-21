@@ -10,6 +10,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   SectionHeader,
+  SkeletonLines,
   StatusBadge,
   StatusTone,
   severityTone,
@@ -184,9 +185,12 @@ export function ProductResultScreenView() {
           )}
 
           {app.productReviewLoading ? (
-            <div className="nl-conclusion__loading" role="status">
-              <span className="nl-thinking-orb" aria-hidden="true" />
-              <span>{REVIEW_LOADING_TEXT}</span>
+            <div role="status">
+              <div className="nl-conclusion__loading">
+                <span className="nl-thinking-orb" aria-hidden="true" />
+                <span>{REVIEW_LOADING_TEXT}</span>
+              </div>
+              <SkeletonLines lines={2} />
             </div>
           ) : reviewText.length > 0 ? (
             <p className="nl-conclusion__review">{reviewText}</p>

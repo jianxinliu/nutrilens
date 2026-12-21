@@ -449,3 +449,19 @@ export function EditorialSearchBar({
     </div>
   )
 }
+
+/** 呼吸骨架屏光条：用于 AI 点评等异步生成态，减轻等待焦躁感。 */
+export function SkeletonLines({ lines = 3 }: { lines?: number }) {
+  const widths = ['92%', '100%', '68%', '84%']
+  return (
+    <div className="nl-skeleton-lines" aria-hidden="true">
+      {Array.from({ length: lines }, (_, i) => (
+        <span
+          key={i}
+          className="nl-skeleton-line"
+          style={{ width: widths[i % widths.length] }}
+        />
+      ))}
+    </div>
+  )
+}

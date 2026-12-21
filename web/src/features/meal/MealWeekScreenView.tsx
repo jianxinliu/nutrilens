@@ -11,6 +11,7 @@ import { AppCard, DestructiveConfirmDialog, EmptyState } from '../../ui/componen
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { AppTopBar } from '../../ui/components/Components'
 import { DietStatus, type DietDayReport } from '../../core/engine/DietQuality'
+import { EatingMethod } from '../../core/engine/EatingMethod'
 import { MealItemsCodec } from '../../core/logic/MealItemsCodec'
 import { MealWeekStats, type DayDetail, type DaySegmentRecorded } from '../../core/logic/MealWeekStats'
 import { ImagePaths } from '../../core/data/ImagePaths'
@@ -356,6 +357,25 @@ export function MealWeekScreenView() {
             </div>
           )}
         </AppCard>
+
+        {app.eatingMethodId && app.eatingMethodId !== 'none' && (() => {
+          const allWeekMeals = recorded.flatMap((d) => d.meals)
+          const ws = EatingMethod.weekSummary(allWeekMeals, app.eatingMethodId)
+          if (ws.trackedDays === 0) return null
+          return (
+            <AppCard className="meal-window-week">
+              <div className="meal-window-card__head">
+                <div className="meal-window-card__title-wrap">
+                  <AppIcon name="clock" size={16} />
+                  <span className="meal-window-card__title">{ws.method.title} · 近 7 天</span>
+                </div>
+                <span className="meal-window-week__stat">
+                  达标 {ws.metDays} / {ws.trackedDays} 天
+                </span>
+              </div>
+            </AppCard>
+          )
+        })()}
 
         {patterns.length > 0 && <PersonalPatternsCard patterns={patterns} />}
 

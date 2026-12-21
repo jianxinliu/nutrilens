@@ -15,7 +15,7 @@ import type { NextMealSuggestion, PersonalPattern } from '../../core/engine/Meal
 import type { MealDayStatsResult } from '../../core/logic/MealDayStats'
 import type { MealCombo } from '../../core/logic/MealCombos'
 import { useApp } from '../../ui/app/AppContext'
-import { AppCard, SecondaryButton } from '../../ui/components/Components'
+import { AppCard, SecondaryButton, SkeletonLines } from '../../ui/components/Components'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import {
   categoriesLine,
@@ -436,10 +436,13 @@ export function DayReviewCard({ review, loading, error, hasMeals, onAsk, onRetry
       </div>
 
       {loading && (
-        <p className="meal-review__loading" role="status">
-          <span className="meal-review__spinner" aria-hidden="true" />
-          正在结合今天的记录写点评…
-        </p>
+        <div role="status">
+          <p className="meal-review__loading">
+            <span className="meal-review__spinner" aria-hidden="true" />
+            正在结合今天的记录写点评…
+          </p>
+          <SkeletonLines lines={3} />
+        </div>
       )}
 
       {!loading && errorText !== '' && (

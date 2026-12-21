@@ -16,16 +16,17 @@ import {
 } from '../../ui/components/Components'
 import { ScanSessions } from '../../core/data/ScanSessions'
 import type { HistoryEntity } from '../../core/data/Entities'
+import type { HistoryTag } from '../../core/data/SettingsStore'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { PhotoThumb } from './Photos'
 import { ConfirmDialog, Modal } from './HomeSheets'
+import { ProductCompareSheet } from './ProductCompareSheet'
 import {
   HISTORY_FILTERS,
   filterHistory,
   formatHistoryTime,
   historyCounts,
   initialCollapsedDayKeys,
-  isSearching,
   type HistoryFilterKey,
 } from './homeModel'
 import type { HistoryApp } from './types'
@@ -54,17 +55,43 @@ export function HistoryScreenView() {
   const now = useNow()
   const history = app.historyForDisplay
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<HistoryFilterKey>('ALL')
+  const [filter, setFilter] = useState<HistoryFilterKey | 'FAV' | 'AVOID'>('ALL')
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set())
   const [selected, setSelected] = useState<HistoryEntity | null>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState>(null)
   const [openSwipeId, setOpenSwipeId] = useState<number | null>(null)
+  const [compareMode, setCompareMode] = useState(false)
+  const [compareIds, setCompareIds] = useState<number[]>([])
 
+  const tagOf = (item: HistoryEntity): HistoryTag | null => app.getHistoryTag?.(item) ?? null
+  const favCount = history.reduce((n, it) => n + (tagOf(it) === 'fav' ? 1 : 0), 0)
+  const avoidCount = history.reduce((n, it) => n + (tagOf(it) === 'avoid' ? 1 : 0), 0)
   const counts = useMemo(() => historyCounts(history), [history])
-  const filtered = useMemo(() => filterHistory(history, query, filter), [history, query, filter])
+  const filtered = useMemo(() => {
+    if (filter === 'FAV' || filter === 'AVOID') {
+      const target: HistoryTag = filter === 'FAV' ? 'fav' : 'avoid'
+      const byQuery = filterHistory(history, query, 'ALL')
+      return byQuery.filter((it) => (app.getHistoryTag?.(it) ?? null) === target)
+    }
+    return filterHistory(history, query, filter)
+  }, [history, query, filter, app, favCount, avoidCount])
   const days = useMemo(() => ScanSessions.groupByDay(filtered), [filtered])
-  const searching = isSearching(query, filter)
+  const searching = query.trim() !== '' || filter !== 'ALL'
   const collapsedInitialized = useRef(false)
+  const comparePair = useMemo(() => {
+    if (compareIds.length !== 2) return null
+    const a = history.find((it) => it.id === compareIds[0])
+    const b = history.find((it) => it.id === compareIds[1])
+    return a && b ? ([a, b] as const) : null
+  }, [compareIds, history])
+
+  const toggleComparePick = (item: HistoryEntity) => {
+    setCompareIds((prev) => {
+      if (prev.includes(item.id)) return prev.filter((id) => id !== item.id)
+      if (prev.length >= 2) return [prev[1]!, item.id]
+      return [...prev, item.id]
+    })
+  }
 
   useEffect(() => {
     // 首次拿到记录时默认收起较早的日期；之后搜索、筛选与新增记录都保留用户的展开选择。
@@ -155,7 +182,46 @@ export function HistoryScreenView() {
                   </button>
                 )
               })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'FAV'}
+                className={`history-filter nl-pressable${filter === 'FAV' ? ' history-filter--active' : ''}`}
+                onClick={() => setFilter('FAV')}
+              >
+                常购 {favCount}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'AVOID'}
+                className={`history-filter nl-pressable${filter === 'AVOID' ? ' history-filter--active' : ''}`}
+                onClick={() => setFilter('AVOID')}
+              >
+                避雷 {avoidCount}
+              </button>
+              {history.length >= 2 && (
+                <button
+                  type="button"
+                  className={`history-filter history-filter--pk nl-pressable${compareMode ? ' history-filter--active' : ''}`}
+                  aria-pressed={compareMode}
+                  onClick={() => {
+                    setCompareMode((v) => !v)
+                    setCompareIds([])
+                    setOpenSwipeId(null)
+                  }}
+                >
+                  {compareMode ? '取消对比' : 'PK 对比'}
+                </button>
+              )}
             </div>
+            {compareMode && (
+              <p className="history-compare-banner" role="status">
+                {compareIds.length === 0
+                  ? '点选任意 2 条记录进行同屏 PK 对比'
+                  : `已选 ${compareIds.length} / 2 条，再选 1 条即刻开始对比`}
+              </p>
+            )}
           </div>
 
           {filtered.length === 0 ? (
@@ -210,15 +276,26 @@ export function HistoryScreenView() {
                             key={item.id}
                             item={item}
                             now={now}
-                            swipeOpen={openSwipeId === item.id}
+                            tag={tagOf(item)}
+                            compareMode={compareMode}
+                            compareSelected={compareIds.includes(item.id)}
+                            swipeOpen={!compareMode && openSwipeId === item.id}
                             onSwipeOpenChange={(isOpen) =>
                               setOpenSwipeId((current) => (isOpen ? item.id : current === item.id ? null : current))
                             }
                             onOpen={() => {
+                              if (compareMode) {
+                                toggleComparePick(item)
+                                return
+                              }
                               setOpenSwipeId(null)
                               app.openHistory(item)
                             }}
                             onMore={() => {
+                              if (compareMode) {
+                                toggleComparePick(item)
+                                return
+                              }
                               setOpenSwipeId(null)
                               setSelected(item)
                             }}
@@ -245,6 +322,7 @@ export function HistoryScreenView() {
       {selected && (
         <HistoryActionSheet
           item={selected}
+          tag={tagOf(selected)}
           onClose={() => setSelected(null)}
           onOpen={() => {
             const target = selected
@@ -256,6 +334,15 @@ export function HistoryScreenView() {
             setSelected(null)
             app.logHistoryAsMeal(target)
           }}
+          onSetTag={
+            app.setHistoryTag
+              ? (nextTag) => {
+                  const target = selected
+                  setSelected(null)
+                  app.setHistoryTag?.(target, nextTag)
+                }
+              : undefined
+          }
           onAsk={app.askAboutSession
             ? () => {
                 const target = selected
@@ -270,6 +357,27 @@ export function HistoryScreenView() {
           }}
         />
       )}
+      {comparePair && (
+        <ProductCompareSheet
+          itemA={comparePair[0]}
+          itemB={comparePair[1]}
+          onAskAi={
+            app.askAi
+              ? (prompt) => {
+                  setCompareMode(false)
+                  setCompareIds([])
+                  app.openConsult()
+                  void app.askAi?.(prompt)
+                }
+              : undefined
+          }
+          onClose={() => {
+            setCompareIds([])
+            setCompareMode(false)
+          }}
+        />
+      )}
+
       {confirmState && (
         <ConfirmDialog
           title={confirmState.kind === 'clear' ? '清空记录' : '删除这条记录？'}
@@ -317,6 +425,9 @@ interface HistorySwipeDrag {
 interface HistoryRowProps {
   item: HistoryEntity
   now: number
+  tag: HistoryTag | null
+  compareMode: boolean
+  compareSelected: boolean
   swipeOpen: boolean
   onSwipeOpenChange: (open: boolean) => void
   onOpen: () => void
@@ -328,6 +439,9 @@ interface HistoryRowProps {
 function HistoryRow({
   item,
   now,
+  tag,
+  compareMode,
+  compareSelected,
   swipeOpen,
   onSwipeOpenChange,
   onOpen,
@@ -529,22 +643,22 @@ function HistoryRow({
           </button>
         </div>
         <div
-          className="history-row"
+          className={`history-row${compareSelected ? ' history-row--compare-picked' : ''}`}
           role="button"
           tabIndex={0}
           aria-label={`${name}${verdict ? `，${verdict}` : ''}`}
-          aria-haspopup="dialog"
+          aria-haspopup={compareMode ? undefined : 'dialog'}
           style={{
-            transform: `translateX(${offset}px)`,
+            transform: `translateX(${compareMode ? 0 : offset}px)`,
             transition: dragging ? 'none' : undefined,
             willChange: dragging ? 'transform' : undefined,
           }}
           onClick={handleClick}
           onKeyDown={handleKeyDown}
-          onPointerDown={startPress}
-          onPointerMove={movePress}
-          onPointerUp={endPress}
-          onPointerCancel={cancelPress}
+          onPointerDown={compareMode ? undefined : startPress}
+          onPointerMove={compareMode ? undefined : movePress}
+          onPointerUp={compareMode ? undefined : endPress}
+          onPointerCancel={compareMode ? undefined : cancelPress}
           onPointerLeave={() => {
             if (!dragRef.current?.horizontal) clearTimer()
           }}
@@ -564,6 +678,8 @@ function HistoryRow({
             {verdict.trim() !== '' && (
               <div className="history-row__verdict">
                 <StatusBadge text={verdict} tone={severityTone(item.verdictLevel)} />
+                {tag === 'fav' && <span className="history-row__tag history-row__tag--fav">常购</span>}
+                {tag === 'avoid' && <span className="history-row__tag history-row__tag--avoid">避雷</span>}
                 {item.isSample && <span className="history-row__sample">示例</span>}
               </div>
             )}
@@ -598,14 +714,16 @@ function HistoryRow({
 
 interface HistoryActionSheetProps {
   item: HistoryEntity
+  tag: HistoryTag | null
   onOpen: () => void
   onLogMeal: () => void
+  onSetTag?: (tag: HistoryTag | null) => void
   onAsk?: () => void
   onDelete: () => void
   onClose: () => void
 }
 
-function HistoryActionSheet({ item, onOpen, onLogMeal, onAsk, onDelete, onClose }: HistoryActionSheetProps) {
+function HistoryActionSheet({ item, tag, onOpen, onLogMeal, onSetTag, onAsk, onDelete, onClose }: HistoryActionSheetProps) {
   const name = ScanSessions.displayName(item)
   return (
     <Modal title={name} onClose={onClose} variant="sheet">
@@ -618,6 +736,26 @@ function HistoryActionSheet({ item, onOpen, onLogMeal, onAsk, onDelete, onClose 
           <AppIcon name="utensils" size={20} />
           <span>记一餐</span>
         </button>
+        {onSetTag && (
+          <>
+            <button
+              type="button"
+              className="history-action nl-pressable"
+              onClick={() => onSetTag(tag === 'fav' ? null : 'fav')}
+            >
+              <AppIcon name="heart" size={20} />
+              <span>{tag === 'fav' ? '取消常购红榜' : '加入常购红榜'}</span>
+            </button>
+            <button
+              type="button"
+              className="history-action nl-pressable"
+              onClick={() => onSetTag(tag === 'avoid' ? null : 'avoid')}
+            >
+              <AppIcon name="warning" size={20} />
+              <span>{tag === 'avoid' ? '取消避雷黑榜' : '加入避雷黑榜'}</span>
+            </button>
+          </>
+        )}
         {onAsk && (
           <button type="button" className="history-action nl-pressable" onClick={onAsk}>
           <AppIcon name="chat" size={20} />

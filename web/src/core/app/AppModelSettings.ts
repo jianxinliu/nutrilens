@@ -7,7 +7,11 @@ import type { AppModel } from './AppModel'
 import { AgentPrompt } from '../ai/AgentPrompt'
 import type { AiSettings, AiSettingsFields } from '../data/AiSettings'
 import { aiSettingsFields } from '../data/AiSettings'
+import { BackupDedupe } from '../data/BackupDedupe'
+import type { HistoryEntity } from '../data/Entities'
+import type { HistoryTag } from '../data/SettingsStore'
 import { DietSchoolFit } from '../engine/DietSchoolFit'
+import { EatingMethod, type EatingMethodId } from '../engine/EatingMethod'
 import { errorMessage } from './AppModel'
 
 export interface SettingsActions {
@@ -17,6 +21,9 @@ export interface SettingsActions {
   setSyncLauncherIcon(enabled: boolean): void
   setWaterCupMl(ml: number): void
   setDietSchoolId(id: string): void
+  setEatingMethod(id: EatingMethodId, startHour?: number): void
+  getHistoryTag(item: HistoryEntity): HistoryTag | null
+  setHistoryTag(item: HistoryEntity, tag: HistoryTag | null): void
   saveAiSettings(cfg: AiSettingsFields): void
   saveCustomPrompt(text: string): void
   testAiSettings(cfg: AiSettings): Promise<void>
@@ -91,6 +98,50 @@ export const settingsActions: SettingsActions = {
       this.showMessage(`已切换为「${DietSchoolFit.schoolOrDefault(resolved).title}」`, 'SUCCESS')
     } catch {
       this.showMessage('饮食模式没存上，请再试一次', 'ERROR')
+    }
+  },
+
+  setEatingMethod(this: AppModel, id, startHour) {
+    const resolved = EatingMethod.resolveId(id)
+    const spec = EatingMethod.spec(resolved)
+    const nextStart = EatingMethod.clampStartHour(
+      startHour !== undefined ? startHour : resolved !== this.eatingMethodId ? spec.defaultStartHour : this.eatingWindowStartHour,
+      spec.defaultStartHour,
+    )
+    try {
+      this.settings.setEatingMethodId(resolved)
+      this.settings.setEatingWindowStartHour(nextStart)
+      this.eatingMethodId = resolved
+      this.eatingWindowStartHour = nextStart
+      this.showMessage(
+        resolved === 'none' ? '已关闭进食节律限制' : `已启用「${spec.title}」`,
+        'SUCCESS',
+      )
+    } catch {
+      this.showMessage('进食方法没存上，请再试一次', 'ERROR')
+    }
+  },
+
+  getHistoryTag(this: AppModel, item) {
+    const key = BackupDedupe.historyKeyOf(item)
+    return this.historyTags[key] ?? null
+  },
+
+  setHistoryTag(this: AppModel, item, tag) {
+    const key = BackupDedupe.historyKeyOf(item)
+    const next = { ...this.historyTags }
+    if (tag === null) delete next[key]
+    else next[key] = tag
+    try {
+      this.settings.setHistoryTags(next)
+      this.historyTags = next
+      this.showMessage(
+        tag === 'fav' ? '已加入常购红榜' : tag === 'avoid' ? '已加入避雷黑榜' : '已取消红黑榜标记',
+        'SUCCESS',
+        2500,
+      )
+    } catch {
+      this.showMessage('标记没存上，请再试一次', 'ERROR')
     }
   },
 

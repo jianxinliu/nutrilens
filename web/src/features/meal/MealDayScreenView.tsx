@@ -12,7 +12,9 @@ import { AppIcon } from '../../ui/components/BrandIcons'
 import { Screen, type MealJournalMeta } from '../../core/app/Navigation'
 import type { MealEntity } from '../../core/data/Entities'
 import { MealCompanion } from '../../core/engine/MealCompanion'
+import { EatingMethod } from '../../core/engine/EatingMethod'
 import { MealDayStats } from '../../core/logic/MealDayStats'
+import { EatingMethodSheet, EatingWindowCard } from './EatingMethodCard'
 import { formatMonthDay } from './mealModel'
 import { buildTimeline } from './mealModel'
 import {
@@ -74,8 +76,18 @@ export function MealDayScreenView() {
   const [detailId, setDetailId] = useState<number | null>(null)
   const [textOpen, setTextOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [methodSheetOpen, setMethodSheetOpen] = useState(false)
   const detailMeal = detailId === null ? null : (meals.find((meal) => meal.id === detailId) ?? null)
   const waterCupMl = Math.round(app.waterCupMl ?? 250)
+  const eatingMethodId = app.eatingMethodId ?? 'none'
+  const eatingStartHour = app.eatingWindowStartHour ?? 11
+  const eatingEval = EatingMethod.evaluateDay(
+    meals,
+    app.lastMealBeforeTodayAt ?? null,
+    eatingMethodId,
+    eatingStartHour,
+    now,
+  )
 
   const hasAnyRecord = meals.length > 0 || waterTotal > 0
   const currentSchoolTitle =
@@ -175,6 +187,8 @@ export function MealDayScreenView() {
             )}
           </div>
 
+          <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
+
           {nextMeal !== null && (
             <NextMealCard suggestion={nextMeal} onPlanWithAi={() => app.askAboutDayDiet('plan')} />
           )}
@@ -196,7 +210,19 @@ export function MealDayScreenView() {
             onRetry={retryReview}
           />
 
+          <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
+          {eatingMethodId === 'none' && (
+            <AppCard className="meal-school-entry">
+              <SettingRow
+                title="进食方法（16+8 / 14+10 / 戒夜宵）"
+                subtitle="记录餐食后自动计算每日进食窗口与空腹时长"
+                icon={<AppIcon name="clock" size={18} />}
+                onClick={() => setMethodSheetOpen(true)}
+                showChevron
+              />
+            </AppCard>
+          )}
 
           <section className="meal-more-section">
             <button
@@ -216,10 +242,23 @@ export function MealDayScreenView() {
                 <FrequentCombosCard combos={app.mealCombos ?? []} onApply={(combo) => app.applyMealCombo(combo)} />
                 <AppCard className="meal-school-entry">
                   <SettingRow
-                    title="饮食模式"
+                    title="饮食流派（吃什么）"
                     subtitle={`当前：${currentSchoolTitle}`}
                     icon={<AppIcon name="leaf" size={18} />}
                     onClick={openSchool}
+                    showChevron
+                  />
+                </AppCard>
+                <AppCard className="meal-school-entry">
+                  <SettingRow
+                    title="进食方法（什么时候吃）"
+                    subtitle={
+                      eatingMethodId === 'none'
+                        ? '可选 16+8 / 14+10 / 戒夜宵 / 进餐顺序'
+                        : `当前：${eatingEval.method.title}${eatingEval.targetWindowText ? ` · ${eatingEval.targetWindowText}` : ''}`
+                    }
+                    icon={<AppIcon name="clock" size={18} />}
+                    onClick={() => setMethodSheetOpen(true)}
                     showChevron
                   />
                 </AppCard>
@@ -254,7 +293,19 @@ export function MealDayScreenView() {
               }
             />
           </AppCard>
+          <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
+          {eatingMethodId === 'none' && (
+            <AppCard className="meal-school-entry">
+              <SettingRow
+                title="进食方法（16+8 / 14+10 / 戒夜宵）"
+                subtitle="记录餐食后自动计算每日进食窗口与空腹时长"
+                icon={<AppIcon name="clock" size={18} />}
+                onClick={() => setMethodSheetOpen(true)}
+                showChevron
+              />
+            </AppCard>
+          )}
         </>
       )}
 
@@ -271,6 +322,16 @@ export function MealDayScreenView() {
       )}
 
       {textOpen && <MealTextDialog onClose={() => setTextOpen(false)} />}
+
+      {methodSheetOpen && (
+        <EatingMethodSheet
+          currentId={eatingMethodId}
+          currentStartHour={eatingStartHour}
+          hasRiskGroup={app.dietGroups.size > 0}
+          onSave={(id, startHour) => app.setEatingMethod?.(id, startHour)}
+          onClose={() => setMethodSheetOpen(false)}
+        />
+      )}
     </div>
   )
 }

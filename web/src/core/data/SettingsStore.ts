@@ -35,6 +35,9 @@ export const SETTINGS_KEYS = {
   SYNC_LAUNCHER_ICON: 'sync_launcher_icon',
   WATER_CUP_ML: 'water_cup_ml',
   DIET_SCHOOL_ID: 'diet_school_id',
+  EATING_METHOD_ID: 'eating_method_id',
+  EATING_WINDOW_START: 'eating_window_start',
+  HISTORY_TAGS: 'history_tags',
   BACKUP_DEDUPE_DONE: 'backup_dedupe_done',
   BACKUP_DEDUPE_VERSION: 'backup_dedupe_version',
   LAST_BACKUP_AT: 'last_backup_at',
@@ -44,6 +47,7 @@ export const SETTINGS_KEYS = {
 
 export const CURRENT_BACKUP_DEDUPE_VERSION = 3
 export const DEFAULT_DIET_SCHOOL_ID = 'mediterranean'
+export type HistoryTag = 'fav' | 'avoid'
 
 /** 只依赖这三个方法；window.localStorage 与测试用内存实现都满足。 */
 export interface SettingsStorage {
@@ -304,6 +308,50 @@ export class SettingsStore {
     this.storage.setItem(SETTINGS_KEYS.BACKUP_DEDUPE_VERSION, String(v))
     if (v > 0) this.storage.setItem(SETTINGS_KEYS.BACKUP_DEDUPE_DONE, 'true')
     else this.storage.removeItem(SETTINGS_KEYS.BACKUP_DEDUPE_DONE)
+  }
+
+  eatingMethodId(): string {
+    return this.str(SETTINGS_KEYS.EATING_METHOD_ID, 'none')
+  }
+
+  setEatingMethodId(id: string): void {
+    this.storage.setItem(SETTINGS_KEYS.EATING_METHOD_ID, id)
+  }
+
+  eatingWindowStartHour(): number {
+    const raw = this.storage.getItem(SETTINGS_KEYS.EATING_WINDOW_START)
+    const n = raw === null ? NaN : Number(raw)
+    return Number.isFinite(n) ? Math.max(5, Math.min(16, Math.round(n))) : 11
+  }
+
+  setEatingWindowStartHour(hour: number): void {
+    const clamped = Math.max(5, Math.min(16, Math.round(hour)))
+    this.storage.setItem(SETTINGS_KEYS.EATING_WINDOW_START, String(clamped))
+  }
+
+  historyTags(): Record<string, HistoryTag> {
+    const raw = this.storage.getItem(SETTINGS_KEYS.HISTORY_TAGS)
+    if (!raw) return {}
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+      const out: Record<string, HistoryTag> = {}
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (v === 'fav' || v === 'avoid') out[k] = v
+      }
+      return out
+    } catch {
+      return {}
+    }
+  }
+
+  setHistoryTags(tags: Record<string, HistoryTag>): void {
+    const entries = Object.entries(tags).filter(([, v]) => v === 'fav' || v === 'avoid')
+    if (entries.length === 0) {
+      this.storage.removeItem(SETTINGS_KEYS.HISTORY_TAGS)
+    } else {
+      this.storage.setItem(SETTINGS_KEYS.HISTORY_TAGS, JSON.stringify(Object.fromEntries(entries)))
+    }
   }
 
   // ---- 备份导出 ----

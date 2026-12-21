@@ -374,6 +374,9 @@ export async function collectBackup(
       memoryEnabled: settings.memoryEnabled(),
       waterCupMl: settings.waterCupMl(),
       dietSchoolId: settings.dietSchoolId(),
+      eatingMethodId: settings.eatingMethodId(),
+      eatingWindowStartHour: settings.eatingWindowStartHour(),
+      historyTags: settings.historyTags(),
       profileIntroDone: settings.profileIntroDone(),
       memoryConsentAsked: settings.memoryConsentAsked(),
       memoryTidyAt: settings.memoryLastTidyAt(),
@@ -871,6 +874,19 @@ export async function importArchive(
     }
     const dietSchoolId = optString(s, 'dietSchoolId')
     if (dietSchoolId.trim().length > 0) settings.setDietSchoolId(dietSchoolId)
+    const eatingMethodId = optString(s, 'eatingMethodId')
+    if (eatingMethodId.trim().length > 0) settings.setEatingMethodId(eatingMethodId)
+    if (has(s, 'eatingWindowStartHour')) {
+      const h = optNumber(s, 'eatingWindowStartHour', -1)
+      if (h >= 5 && h <= 16) settings.setEatingWindowStartHour(h)
+    }
+    if (s.historyTags && typeof s.historyTags === 'object' && !Array.isArray(s.historyTags)) {
+      const merged = { ...settings.historyTags() }
+      for (const [k, v] of Object.entries(s.historyTags as Record<string, unknown>)) {
+        if (v === 'fav' || v === 'avoid') merged[k] = v
+      }
+      settings.setHistoryTags(merged)
+    }
     if (has(s, 'profileIntroDone')) settings.setProfileIntroDone(optBool(s, 'profileIntroDone', false))
     if (has(s, 'memoryConsentAsked')) settings.setMemoryConsentAsked(optBool(s, 'memoryConsentAsked', false))
     if (has(s, 'memoryTidySummary') || has(s, 'memoryTidyAt')) {

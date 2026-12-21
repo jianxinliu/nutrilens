@@ -13,6 +13,7 @@ import type { MealEntity, WaterEntity } from '../../core/data/Entities'
 import type { StoredReview } from '../../core/data/MealReviewStore'
 import type { DietWeekReport } from '../../core/engine/DietWeek'
 import type { DietSchoolDayReport } from '../../core/engine/DietSchoolFit'
+import type { EatingMethodId } from '../../core/engine/EatingMethod'
 import type { AdvisorKnowledgeEntry } from '../../core/engine/AdvisorKnowledge'
 import type { DailyNutritionTarget } from '../../core/engine/MealLog'
 import type { PersonalPattern } from '../../core/engine/MealCompanion'
@@ -61,6 +62,9 @@ export interface MealApp extends AppStore {
   dietSchoolId: string
   dietSchoolFocusId: string | null
   dietSchoolSample: DietSchoolSampleState | null
+  eatingMethodId?: EatingMethodId
+  eatingWindowStartHour?: number
+  lastMealBeforeTodayAt?: number | null
   dailyNutritionTarget: DailyNutritionTarget | null
   dietGroups: ReadonlySet<SpecialGroup>
   avoidMemos: readonly string[]
@@ -74,6 +78,7 @@ export interface MealApp extends AppStore {
   openMealScan(): void
   openScan(): void
   addWaterCup?(): void
+  setEatingMethod?(id: EatingMethodId, startHour?: number): void
 
   // —— 餐食草稿动作 ——
   saveMeal(): void | Promise<void>

@@ -3178,3 +3178,199 @@
   flex-direction: column;
   gap: var(--space-md);
 }
+
+/* ── 今日进食窗口进度卡与方法选择面板 ─────────────────────────── */
+.meal-window-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-window-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.meal-window-card__title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  font-weight: 700;
+}
+
+.meal-window-card__headline {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-title-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-window-card__track {
+  position: relative;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-high);
+  overflow: hidden;
+}
+
+.meal-window-card__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.meal-window-card__fill--over_window {
+  background: var(--warning);
+}
+
+.meal-window-card__fill--fasting {
+  background: var(--info);
+}
+
+.meal-window-card__detail {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-window-week__stat {
+  color: var(--brand);
+  font-size: var(--fs-title-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-method-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.meal-method-sheet__intro {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: 1.5;
+}
+
+.meal-method-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-method-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.meal-method-option.is-selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.meal-method-option__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meal-method-option__title {
+  font-size: var(--fs-title-sm);
+  font-weight: 700;
+}
+
+.meal-method-option__tag {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-high);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.meal-method-option.is-selected .meal-method-option__tag {
+  background: var(--brand);
+  color: #ffffff;
+}
+
+.meal-method-option__sub {
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: 1.45;
+}
+
+.meal-method-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-method-hours__label {
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+}
+
+.meal-method-hours__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meal-method-chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.meal-method-chip.is-selected {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #ffffff;
+}
+
+.meal-method-caution {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--card-radius-sm);
+  background: var(--surface-high);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.meal-method-caution.is-strong {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.meal-method-sheet__footer {
+  padding-top: 4px;
+}

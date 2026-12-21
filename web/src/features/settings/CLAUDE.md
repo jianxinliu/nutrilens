@@ -7,7 +7,8 @@ members:
   AiSettingsScreenView.tsx: AI 设置页，编辑服务商、Base URL、API Key、模型列表与回答偏好并保存/测试连接
   MemoryScreenView.tsx: 我的记忆页，分类列表、编辑/删除/清空、版本冲突取舍、立即整理与记忆开关
   UsageScreenView.tsx: AI 费用与用量页，周期筛选、汇总、按用途/按天明细、近 14 天柱状图与清空确认
-  AboutScreenView.tsx: 关于食鉴页，版本、简介、隐私说明与免责声明
+  AboutScreenView.tsx: 关于食鉴页，版本、简介、主屏安装引导、隐私说明与免责声明
+  InstallGuideCard.tsx: 主屏安装引导卡片（iOS Safari 分享步骤 / 微信等第三方浏览器提示 / Android Chrome 安装弹窗按钮），依赖 core/logic/InstallGuidance
   SettingsSupport.tsx: 本分组共用的二级页骨架、返回、开关、焦点收口弹窗、记忆开启确认框与备份下载工具
   settingsLogic.ts: 备份/版本/外观/用量/AI 设置表单的纯函数与常量，对齐 Android 文案与计算口径
   settingsLogic.test.ts: 上述纯函数的 Vitest 用例（node 环境，不依赖 DOM）

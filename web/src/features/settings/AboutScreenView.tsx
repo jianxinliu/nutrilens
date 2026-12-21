@@ -3,6 +3,7 @@ import { AppCard, SectionHeader } from '../../ui/components/Components'
 import type { SettingsApp } from './app-types'
 import { APP_VERSION, PRIVACY_FOOTNOTE } from './settingsLogic'
 import { SettingsPage, goBack } from './SettingsSupport'
+import { InstallGuideCard } from './InstallGuideCard'
 
 export function AboutScreenView() {
   const app = useApp<SettingsApp>()
@@ -19,6 +20,8 @@ export function AboutScreenView() {
       <AppCard>
         <p className="st-about__text">拍包装看营养与配料，记日常餐食，做饮食参考。</p>
       </AppCard>
+
+      <InstallGuideCard />
 
       <section className="st-group">
         <SectionHeader title="隐私" />

@@ -39,4 +39,6 @@ members:
   MealCombos.test.ts: 常吃组合分组与上限 4 个用例
   DietSchoolNote.ts: 咨询里当天餐食对照饮食流派的一句话提醒（对应 Android vm/DietSchoolNote.kt）
   DietSchoolNote.test.ts: 流派缺口提醒文案 3 个用例
+  InstallGuidance.ts: 主屏安装平台判定与引导文案（iOS Safari/第三方浏览器/Android Chrome/桌面），不依赖 DOM
+  InstallGuidance.test.ts: 安装平台判定与文案 8 个用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

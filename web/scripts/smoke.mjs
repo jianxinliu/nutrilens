@@ -394,6 +394,15 @@ async function run() {
     await openSubPage('AI 费用与用量', '只统计本机发起的 AI 调用', '数据与记忆')
     await openSubPage('外观', '界面风格', '数据与记忆')
     await openSubPage('关于食鉴', '食鉴 NutriLens', '数据与记忆')
+    await clickOrFail('关于食鉴')
+    await waitFor(async () => (await bodyText()).includes('食鉴 NutriLens'), '关于食鉴 → 食鉴 NutriLens')
+    const installSteps = await evaluate("document.querySelectorAll('.st-install__steps li').length")
+    if (installSteps < 2) fail(`关于页缺少主屏安装引导步骤：${JSON.stringify(installSteps)}`)
+    report.steps.push({ page: '主屏安装引导', ok: true, preview: `安装步骤 ${installSteps} 条` })
+    const aboutBack = await click('返回')
+    if (!aboutBack.ok) fail('关于食鉴 页找不到返回按钮')
+    await waitFor(async () => (await bodyText()).includes('数据与记忆'), '关于食鉴 → 返回 数据与记忆')
+    await sleep(300)
     await openSubPage('AI 设置', '服务商、模型与回答方式', '数据与记忆')
 
     // 备份：导出 zip 到临时下载目录，再用隐藏 file input 选回导入

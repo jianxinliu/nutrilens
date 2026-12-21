@@ -45,6 +45,7 @@ export interface MealApp extends AppStore {
   mealDraft: MealDraft | null
   mealsToday: MealEntity[]
   waterToday: WaterEntity[]
+  waterCupMl?: number
   dayReview: StoredReview | null
   dayReviewLoading: boolean
   dayReviewError: string | null
@@ -72,6 +73,7 @@ export interface MealApp extends AppStore {
   back(): void
   openMealScan(): void
   openScan(): void
+  addWaterCup?(): void
 
   // —— 餐食草稿动作 ——
   saveMeal(): void | Promise<void>

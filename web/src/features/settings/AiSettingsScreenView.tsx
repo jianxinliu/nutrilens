@@ -53,6 +53,7 @@ export function AiSettingsScreenView() {
   const [form, setForm] = useState<AiFormState>(() => aiFormFromSettings(app.aiSettings))
   const [showKey, setShowKey] = useState(false)
   const [saved, setSaved] = useState(false)
+  const isCustomProvider = form.provider === AI_PROVIDERS.CUSTOM
 
   const draft = aiSettingsFromForm(app.aiSettings, form)
   const hasProvider = form.provider !== AI_PROVIDERS.OFF
@@ -113,16 +114,20 @@ export function AiSettingsScreenView() {
     setSaved(true)
   }
 
-  function handleTest() {
-    setSaved(false)
-    app.testAiSettings(draft)
+  function handleSaveAndTest() {
+    handleSave()
+    if (canTestAiForm(form)) app.testAiSettings(draft)
   }
 
   return (
     <SettingsPage
       title="AI 设置"
       subtitle="服务商、模型与回答方式"
-      onBack={() => goBack(app)}
+      onBack={() => {
+        // 用户填完 Key 若忘了点保存直接返回，顺手自动保存合法修改，避免白填一遍。
+        if (dirty && canSave && !aiTesting) handleSave()
+        goBack(app)
+      }}
     >
       <AppCard
         className="st-status-card"
@@ -152,21 +157,6 @@ export function AiSettingsScreenView() {
           </select>
         </label>
 
-        <label className="st-field">
-          <span className="st-field__label">Base URL</span>
-          <input
-            className="st-input"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            value={form.baseUrl}
-            disabled={!hasProvider}
-            placeholder={preset?.baseUrl || 'https://api.example.com/v1'}
-            onChange={(event) => patchForm({ baseUrl: event.target.value })}
-          />
-        </label>
-
         <div className="st-field">
           <label className="st-field__label" htmlFor="st-ai-key">
             API Key
@@ -194,53 +184,74 @@ export function AiSettingsScreenView() {
               {showKey ? '隐藏' : '显示'}
             </button>
           </div>
-          <span className="st-field__hint">只保存在当前浏览器。</span>
+          <span className="st-field__hint">
+            只保存在当前浏览器。{!isCustomProvider && hasProvider && form.model ? `当前默认模型：${form.model}` : ''}
+          </span>
         </div>
 
-        <div className="st-field">
-          <label className="st-field__label" htmlFor="st-ai-model">
-            模型
-          </label>
-          <input
-            id="st-ai-model"
-            className="st-input"
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            value={form.model}
-            disabled={!hasProvider}
-            placeholder={preset?.model || '如 deepseek-chat'}
-            onChange={(event) => patchForm({ model: event.target.value })}
-          />
-          {modelsLoading && <span className="st-field__hint">正在获取模型列表…</span>}
-          {modelsError && (
-            <span className="st-field__error" role="alert">
-              {modelsError}
-            </span>
-          )}
-          {models.length > 0 && (
-            <div className="st-model-chips" role="group" aria-label="可用模型">
-              {models.map((model) => (
-                <button
-                  key={model}
-                  type="button"
-                  className={`st-model-chip${model === form.model ? ' is-selected' : ''}`}
-                  aria-pressed={model === form.model}
-                  onClick={() => patchForm({ model })}
-                >
-                  {model}
-                </button>
-              ))}
+        {isCustomProvider && (
+          <>
+            <label className="st-field">
+              <span className="st-field__label">Base URL</span>
+              <input
+                className="st-input"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                value={form.baseUrl}
+                disabled={!hasProvider}
+                placeholder={preset?.baseUrl || 'https://api.example.com/v1'}
+                onChange={(event) => patchForm({ baseUrl: event.target.value })}
+              />
+            </label>
+
+            <div className="st-field">
+              <label className="st-field__label" htmlFor="st-ai-model">
+                模型
+              </label>
+              <input
+                id="st-ai-model"
+                className="st-input"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={form.model}
+                disabled={!hasProvider}
+                placeholder={preset?.model || '如 deepseek-chat'}
+                onChange={(event) => patchForm({ model: event.target.value })}
+              />
+              {modelsLoading && <span className="st-field__hint">正在获取模型列表…</span>}
+              {modelsError && (
+                <span className="st-field__error" role="alert">
+                  {modelsError}
+                </span>
+              )}
+              {models.length > 0 && (
+                <div className="st-model-chips" role="group" aria-label="可用模型">
+                  {models.map((model) => (
+                    <button
+                      key={model}
+                      type="button"
+                      className={`st-model-chip${model === form.model ? ' is-selected' : ''}`}
+                      aria-pressed={model === form.model}
+                      onClick={() => patchForm({ model })}
+                    >
+                      {model}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="st-button-row">
+                <SecondaryButton
+                  text={modelsLoading ? '正在刷新…' : '刷新模型列表'}
+                  enabled={hasProvider && !modelsLoading && form.baseUrl.trim() !== ''}
+                  onClick={() => app.loadModels(draft, true)}
+                />
+              </div>
             </div>
-          )}
-          <div className="st-button-row">
-            <SecondaryButton
-              text={modelsLoading ? '正在刷新…' : '刷新模型列表'}
-              enabled={hasProvider && !modelsLoading && form.baseUrl.trim() !== ''}
-              onClick={() => app.loadModels(draft, true)}
-            />
-          </div>
-        </div>
+          </>
+        )}
       </AppCard>
 
       <AppCard className="st-choice-card">
@@ -356,6 +367,68 @@ export function AiSettingsScreenView() {
             </span>
           </summary>
           <div className="st-advanced__body">
+            {!isCustomProvider && (
+              <>
+                <label className="st-field">
+                  <span className="st-field__label">Base URL</span>
+                  <input
+                    className="st-input"
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={form.baseUrl}
+                    disabled={!hasProvider}
+                    placeholder={preset?.baseUrl || 'https://api.example.com/v1'}
+                    onChange={(event) => patchForm({ baseUrl: event.target.value })}
+                  />
+                </label>
+                <div className="st-field">
+                  <label className="st-field__label" htmlFor="st-ai-model-adv">
+                    模型
+                  </label>
+                  <input
+                    id="st-ai-model-adv"
+                    className="st-input"
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={form.model}
+                    disabled={!hasProvider}
+                    placeholder={preset?.model || '如 deepseek-chat'}
+                    onChange={(event) => patchForm({ model: event.target.value })}
+                  />
+                  {modelsLoading && <span className="st-field__hint">正在获取模型列表…</span>}
+                  {modelsError && (
+                    <span className="st-field__error" role="alert">
+                      {modelsError}
+                    </span>
+                  )}
+                  {models.length > 0 && (
+                    <div className="st-model-chips" role="group" aria-label="可用模型">
+                      {models.map((model) => (
+                        <button
+                          key={model}
+                          type="button"
+                          className={`st-model-chip${model === form.model ? ' is-selected' : ''}`}
+                          aria-pressed={model === form.model}
+                          onClick={() => patchForm({ model })}
+                        >
+                          {model}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="st-button-row">
+                    <SecondaryButton
+                      text={modelsLoading ? '正在刷新…' : '刷新模型列表'}
+                      enabled={hasProvider && !modelsLoading && form.baseUrl.trim() !== ''}
+                      onClick={() => app.loadModels(draft, true)}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
             <label className="st-field">
               <span className="st-field__label">自定义指令</span>
               <textarea
@@ -421,15 +494,21 @@ export function AiSettingsScreenView() {
 
       <div className="st-bottom-actions">
         <div className="st-button-row">
-          <PrimaryButton text="保存" enabled={!aiTesting && canSave} onClick={handleSave} />
-          <SecondaryButton
-            text={aiTesting ? '正在测试…' : '测试连接'}
-            enabled={!aiTesting && canTestAiForm(form)}
-            onClick={handleTest}
+          <PrimaryButton
+            text={aiTesting ? '正在测试…' : canTestAiForm(form) ? '保存并测试' : '保存'}
+            enabled={!aiTesting && canSave}
+            onClick={canTestAiForm(form) ? handleSaveAndTest : handleSave}
           />
+          {canTestAiForm(form) && (
+            <SecondaryButton
+              text="仅保存"
+              enabled={!aiTesting && canSave}
+              onClick={handleSave}
+            />
+          )}
         </div>
         <p className="st-foot-hint">
-          {saved ? '已保存。' : dirty ? '有未保存的修改。' : ''}
+          {saved ? '已保存。' : dirty ? '有未保存的修改（返回时会自动保存）。' : ''}
         </p>
       </div>
     </SettingsPage>

@@ -73,7 +73,9 @@ export function MealDayScreenView() {
 
   const [detailId, setDetailId] = useState<number | null>(null)
   const [textOpen, setTextOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const detailMeal = detailId === null ? null : (meals.find((meal) => meal.id === detailId) ?? null)
+  const waterCupMl = Math.round(app.waterCupMl ?? 250)
 
   const hasAnyRecord = meals.length > 0 || waterTotal > 0
   const currentSchoolTitle =
@@ -156,6 +158,23 @@ export function MealDayScreenView() {
             />
           )}
 
+          <div className="meal-quick-bar" aria-label="快捷记录">
+            <button type="button" className="meal-quick-btn meal-quick-btn--primary nl-pressable" onClick={() => app.openMealScan()}>
+              <AppIcon name="camera" size={16} />
+              <span>拍一餐</span>
+            </button>
+            <button type="button" className="meal-quick-btn nl-pressable" onClick={() => setTextOpen(true)}>
+              <AppIcon name="edit" size={15} />
+              <span>文字记</span>
+            </button>
+            {app.addWaterCup && (
+              <button type="button" className="meal-quick-btn nl-pressable" onClick={() => app.addWaterCup?.()}>
+                <AppIcon name="water" size={15} />
+                <span>+{waterCupMl}ml</span>
+              </button>
+            )}
+          </div>
+
           {nextMeal !== null && (
             <NextMealCard suggestion={nextMeal} onPlanWithAi={() => app.askAboutDayDiet('plan')} />
           )}
@@ -179,19 +198,34 @@ export function MealDayScreenView() {
 
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
 
-          <PersonalPatternsCard patterns={app.personalPatterns ?? []} />
-
-          <FrequentCombosCard combos={app.mealCombos ?? []} onApply={(combo) => app.applyMealCombo(combo)} />
-
-          <AppCard className="meal-school-entry">
-            <SettingRow
-              title="饮食模式"
-              subtitle={`当前：${currentSchoolTitle}`}
-              icon={<AppIcon name="leaf" size={18} />}
-              onClick={openSchool}
-              showChevron
-            />
-          </AppCard>
+          <section className="meal-more-section">
+            <button
+              type="button"
+              className="meal-more-toggle nl-pressable"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              <span>更多洞察与偏好（规律 · 常吃 · {currentSchoolTitle}）</span>
+              <span style={{ display: 'inline-flex', transform: moreOpen ? 'rotate(180deg)' : undefined, transition: 'transform 160ms ease' }}>
+                <AppIcon name="chevron-down" size={16} />
+              </span>
+            </button>
+            {moreOpen && (
+              <div className="meal-more-body">
+                <PersonalPatternsCard patterns={app.personalPatterns ?? []} />
+                <FrequentCombosCard combos={app.mealCombos ?? []} onApply={(combo) => app.applyMealCombo(combo)} />
+                <AppCard className="meal-school-entry">
+                  <SettingRow
+                    title="饮食模式"
+                    subtitle={`当前：${currentSchoolTitle}`}
+                    icon={<AppIcon name="leaf" size={18} />}
+                    onClick={openSchool}
+                    showChevron
+                  />
+                </AppCard>
+              </div>
+            )}
+          </section>
         </>
       ) : (
         <>

@@ -109,7 +109,7 @@ async function fineInputs(blobs: Blob[]): Promise<Blob[]> {
   }
 }
 
-/** 让 AI 识别标签图片（文字/配料由模型转录）；失败返回 null 并记录 aiLastError，不抛给调用方。 */
+/** 让 AI 识别标签图片（文字/配料由模型转录）；失败返回 null 并记录 aiLastError，主动取消原样向上抛。 */
 async function aiRecognize(app: AppModel, images: Blob[], purpose: string, recheckIssues: string[] = []): Promise<VisionLabel | null> {
   const cfg = app.readAiSettings()
   if (!cfg.canRecognize) return null
@@ -130,12 +130,14 @@ async function aiRecognize(app: AppModel, images: Blob[], purpose: string, reche
       recheck ? LabelVision.RECHECK_TIMEOUT_MS : LabelVision.TIMEOUT_MS,
       purpose,
       recheck ? (cfg.isDeepSeek ? 'low' : 'off') : 'off',
+      { signal: app.processingJob?.signal },
     )
     app.aiLastMs = app.now() - t0
     const label = LabelVision.parse(res)
     if (label === null) app.aiLastError = '输出无法解析'
     return label
   } catch (err) {
+    if (isCancel(err)) throw err
     app.aiLastMs = app.now() - t0
     app.aiLastError = labelErrorText(err) || '输出无法解析'
     return null
@@ -343,6 +345,9 @@ export const scanningActions: ScanningActions = {
       this.emit()
       return
     }
+    this.processingJob?.abort()
+    const job = new AbortController()
+    this.processingJob = job
     try {
       const inputs = fine ? await fineInputs(blobs) : blobs
       let vision = await aiRecognize(this, inputs, AiPurpose.RECOGNIZE_PRODUCT)
@@ -408,11 +413,19 @@ export const scanningActions: ScanningActions = {
       this.refreshDerived()
       this.computeMemoryAlerts(nutrition, record.ingredientsRaw.trim() !== '' ? record.ingredientsRaw : null, record.product.name.trim() !== '' ? record.product.name : null)
       this.refreshDerived()
+      if (job.signal.aborted) return
       this.goTo(Screen.PRODUCT_RESULT, false, { processing: false, error: null, debugText: null })
       void reviewProductImpl(this)
     } catch (err) {
+      if (isCancel(err) || job.signal.aborted) {
+        this.ui = { ...this.ui, processing: false }
+        this.emit()
+        return
+      }
       this.ui = { ...this.ui, processing: false, error: messageOf(err, '识别失败，请重试') }
       this.emit()
+    } finally {
+      if (this.processingJob === job) this.processingJob = null
     }
   },
 

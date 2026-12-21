@@ -1072,3 +1072,22 @@ dialog.nl-sheet::backdrop {
     max-width: 640px;
   }
 }
+
+/* ── 商品结果页吸底快捷操作条 ─────────────────────────────────── */
+.nl-result__sticky-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+}
+
+.nl-result__sticky-bar > * {
+  flex: 1;
+}

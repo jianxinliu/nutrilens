@@ -32,6 +32,12 @@ import {
 import './consult.css'
 
 const STREAM_THROTTLE_CHARS = 80
+const FALLBACK_STARTERS = [
+  '帮我看看今天吃得怎么样，最该补什么？',
+  '减脂期晚餐怎么搭配更有饱腹感？',
+  '配料表里的代糖和植脂末怎么看？',
+  '控糖人群选主食和零食有哪些实用原则？',
+] as const
 
 function streamChars(streaming: readonly AiMessage[]): number {
   let n = 0
@@ -211,9 +217,9 @@ export function AiAdvisorScreenView() {
                 />
               </div>
             )}
-            {isConsult && app.consultStarters.length > 0 && (
+            {isConsult && (
               <div className="consult-starters" aria-label="开场问题">
-                {app.consultStarters.map((q, i) => (
+                {(app.consultStarters.length > 0 ? app.consultStarters : FALLBACK_STARTERS).map((q, i) => (
                   <button
                     key={`${i}-${q}`}
                     type="button"

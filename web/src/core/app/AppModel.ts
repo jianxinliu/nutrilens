@@ -204,6 +204,7 @@ export class AppModel {
   ingredientOrigin: import('../logic/TrustOrigin').TrustOrigin | null = null
   consultSessionId: number | null = null
   productReviewToken = 0
+  processingJob: AbortController | null = null
   skippedAsks = new Map<AiTopic, SkippedAsk[]>()
   pendingReplays = new Map<AiTopic, import('../ai/AiModels').AiMessage[]>()
   sessionStatus = new Map<AiTopic, SessionStatus>()
@@ -346,6 +347,8 @@ export class AppModel {
     this.standardLookupJob = null
     this.glycemicLookupJob?.abort()
     this.glycemicLookupJob = null
+    this.processingJob?.abort()
+    this.processingJob = null
     if (this.startersTimer !== null) clearTimeout(this.startersTimer)
     this.startersTimer = null
     for (const timer of this.memoryTimers.values()) clearInterval(timer)
@@ -378,6 +381,15 @@ export class AppModel {
 
   getStateVersion(): number {
     return this.version
+  }
+
+  /** 用户在全屏处理中遮罩点击「取消」：中止当前识别并立刻关闭遮罩。 */
+  cancelProcessing(): void {
+    this.processingJob?.abort()
+    this.processingJob = null
+    if (!this.ui.processing) return
+    this.ui = { ...this.ui, processing: false, statusText: '' }
+    this.emit()
   }
 
   /** 版本递增并同步通知监听者；各动作在一批写入完成后调用。 */

@@ -82,6 +82,7 @@ async function recognizeMealRequest(app: AppModel, images: string[], extraText: 
       25_000,
       AiPurpose.RECOGNIZE_MEAL,
       cfg.isDeepSeek ? 'low' : 'off',
+      { signal: app.processingJob?.signal },
     )
   } catch (err) {
     if (isCancel(err)) throw err
@@ -599,6 +600,9 @@ export const mealActions: MealActions = {
   async captureMeal(this: AppModel, dataUrls, extraText = '') {
     if (dataUrls.length === 0 || this.mealRecognizing) return
     this.mealRecognizing = true
+    this.processingJob?.abort()
+    const job = new AbortController()
+    this.processingJob = job
     this.ui = { ...this.ui, processing: true, statusText: '正在识别餐食…', error: null }
     this.emit()
     let savedImage: string | null = null
@@ -608,6 +612,7 @@ export const mealActions: MealActions = {
       const blobs = dataUrls.map(dataUrlToBlob).filter((blob): blob is Blob => blob !== null)
       if (blobs.length === 0) throw new Error('图片读取失败，请重新拍摄')
       const result = await recognizeMealRequest(this, dataUrls, extraText)
+      if (job.signal.aborted) return
       const parsed = MealVision.parse(result)
       if (parsed === null) throw new Error('识别结果无法解析，请重拍或手动记录')
       if (parsed.items.length === 0) {
@@ -636,10 +641,10 @@ export const mealActions: MealActions = {
       if (notice !== null) this.showMessage(notice, 'SUCCESS', 4000)
       this.goTo(Screen.MEAL_CONFIRM, false, { processing: false, error: null })
     } catch (err) {
-      if (isCancel(err)) {
+      if (isCancel(err) || job.signal.aborted) {
         this.ui = { ...this.ui, processing: false }
         this.emit()
-        throw err
+        return
       }
       // 照片还在拍摄页的缩略图里。删掉这次没能用上的副本，留在原地让用户重试。
       if (savedImage !== null) await this.database.images.delete(savedImage).catch(() => undefined)
@@ -647,6 +652,7 @@ export const mealActions: MealActions = {
       this.ui = { ...this.ui, processing: false }
       this.emit()
     } finally {
+      if (this.processingJob === job) this.processingJob = null
       this.mealRecognizing = false
       this.emit()
     }

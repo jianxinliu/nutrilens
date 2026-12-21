@@ -9,7 +9,6 @@ import { Screen } from '../../core/app/Navigation'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import {
   BentoActions,
-  ConsultTile,
   DietStructureCard,
   HomeHeader,
   NoAiNotice,
@@ -80,9 +79,6 @@ export function HomeScreenView() {
         onStandards={() => app.openFoodStandards()}
         onGlycemic={() => app.openGlycemicIndex()}
       />
-      <div className="home-section-gap home-section-gap--tight">
-        <ConsultTile onOpen={() => app.openConsult()} />
-      </div>
       <div className="home-section-gap home-section-gap--wide">
         <RecentSection
           items={recent}

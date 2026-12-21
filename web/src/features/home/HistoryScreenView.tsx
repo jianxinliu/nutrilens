@@ -251,6 +251,11 @@ export function HistoryScreenView() {
             setSelected(null)
             app.openHistory(target)
           }}
+          onLogMeal={() => {
+            const target = selected
+            setSelected(null)
+            app.logHistoryAsMeal(target)
+          }}
           onAsk={app.askAboutSession
             ? () => {
                 const target = selected
@@ -594,12 +599,13 @@ function HistoryRow({
 interface HistoryActionSheetProps {
   item: HistoryEntity
   onOpen: () => void
+  onLogMeal: () => void
   onAsk?: () => void
   onDelete: () => void
   onClose: () => void
 }
 
-function HistoryActionSheet({ item, onOpen, onAsk, onDelete, onClose }: HistoryActionSheetProps) {
+function HistoryActionSheet({ item, onOpen, onLogMeal, onAsk, onDelete, onClose }: HistoryActionSheetProps) {
   const name = ScanSessions.displayName(item)
   return (
     <Modal title={name} onClose={onClose} variant="sheet">
@@ -607,6 +613,10 @@ function HistoryActionSheet({ item, onOpen, onAsk, onDelete, onClose }: HistoryA
         <button type="button" className="history-action nl-pressable" onClick={onOpen}>
           <AppIcon name="book" size={20} />
           <span>查看详情</span>
+        </button>
+        <button type="button" className="history-action nl-pressable" onClick={onLogMeal}>
+          <AppIcon name="utensils" size={20} />
+          <span>记一餐</span>
         </button>
         {onAsk && (
           <button type="button" className="history-action nl-pressable" onClick={onAsk}>

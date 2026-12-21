@@ -191,17 +191,19 @@ export function MealScanScreenView() {
           </label>
 
           <div className="nl-scan__actions">
-            <PrimaryButton
-              text={captureLabel}
-              onClick={submitCapture}
-              enabled={canCapture}
-              icon={<AppIcon name="check" size={20} />}
-            />
+            {draft.images.length === 0 && (
+              <PrimaryButton
+                text={captureLabel}
+                onClick={submitCapture}
+                enabled={canCapture}
+                icon={<AppIcon name="check" size={20} />}
+              />
+            )}
             <SecondaryButton
               text="文字记餐"
               onClick={() => setTextOpen(true)}
               enabled={!recognizing}
-              icon={<AppIcon name="edit" size={20} />}
+              icon={<AppIcon name="edit" size={18} />}
             />
             {draft.images.length > 0 && (
               <button type="button" className="nl-scan__link" onClick={draft.clear} disabled={busy}>
@@ -294,6 +296,17 @@ export function MealScanScreenView() {
           </div>
         </div>
       </ModalDialog>
+
+      {draft.images.length > 0 && (
+        <div className="nl-scan__sticky-bar">
+          <PrimaryButton
+            text={captureLabel}
+            onClick={submitCapture}
+            enabled={canCapture}
+            icon={<AppIcon name="check" size={20} />}
+          />
+        </div>
+      )}
     </div>
   )
 }

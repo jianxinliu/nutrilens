@@ -2,7 +2,7 @@
 /* [OUTPUT]: 导出 AppShell：按 app.ui.screen 渲染页面，提供五 tab 底栏、主题同步、浏览器返回、上次 tab 记录、键盘可视视口变量、SW 新版本刷新提示、轻提示、错误/调试/工具确认/处理中浮层与前台恢复 */
 /* [POS]: 浏览器端根外壳，对齐 Android AppRoot；页面组件不自行持有导航与全局浮层；App.tsx 提供 AppProvider */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
-import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Screen, TAB_ROOTS, type UiState } from '../../core/app/Navigation'
 import type { AppMessage } from '../../core/logic/AppMessage'
 import { useApp, useAppSelector, type AppStore } from './AppContext'
@@ -59,6 +59,7 @@ interface ShellApp extends AppStore {
   showMessage(text: string, tone?: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR', durationMs?: number, actionLabel?: string | null, onAction?: (() => void) | null): void
   dismissError(): void
   dismissDebug(): void
+  cancelProcessing?(): void
   resolveToolConfirm(ok: boolean): void
   maybeTidyMemories?(): void
   maybePromptBackup?(): void
@@ -75,6 +76,36 @@ const TABS: ReadonlyArray<Readonly<{ screen: Screen; label: string; icon: IconNa
 ]
 
 const FONT_SCALES: Record<string, number> = { small: 0.9, default: 1, large: 1.12, xlarge: 1.24 }
+
+function DelayedFallback() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 150)
+    return () => window.clearTimeout(timer)
+  }, [])
+  if (!visible) return null
+  return (
+    <div className="nl-lazy-fallback" role="status" aria-live="polite">
+      <BrandLeafLensIcon size={28} selected={false} tint="var(--brand)" />
+      <span>正在打开…</span>
+    </div>
+  )
+}
+
+function useOnlineStatus(): boolean {
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false))
+  useEffect(() => {
+    const onOnline = () => setOnline(true)
+    const onOffline = () => setOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
+  return online
+}
 
 class ChunkErrorBoundary extends Component<
   { resetKey: Screen; children: ReactNode },
@@ -449,13 +480,19 @@ export function AppShell() {
   const error = app.ui.error
   const debug = app.ui.debugText
   const confirm = app.toolConfirm
+  const online = useOnlineStatus()
 
   return (
     <div className={showTabs ? 'app-shell app-shell--tabs' : 'app-shell'}>
+      {!online && (
+        <div className="nl-offline-bar" role="status" aria-live="polite">
+          当前离线：可查看历史、查百科与手动记录，AI 识别联网后可用
+        </div>
+      )}
       <main className="app-main">
         <div className={enterClass} key={screen === Screen.AI ? Screen.CONSULT : screen}>
           <ChunkErrorBoundary resetKey={screen}>
-            <Suspense fallback={null}>
+            <Suspense fallback={<DelayedFallback />}>
               <ScreenBody screen={screen} />
             </Suspense>
           </ChunkErrorBoundary>
@@ -495,6 +532,15 @@ export function AppShell() {
           <div className="nl-processing">
             <BrandLeafLensIcon size={38} selected={false} />
             <p>{app.ui.statusText || '处理中…'}</p>
+            {app.cancelProcessing && (
+              <button
+                type="button"
+                className="nl-processing__cancel"
+                onClick={() => app.cancelProcessing?.()}
+              >
+                取消
+              </button>
+            )}
           </div>
         </div>
       )}

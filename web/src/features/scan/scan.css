@@ -700,3 +700,40 @@ dialog.nl-lightbox::backdrop {
     animation: none;
   }
 }
+
+/* ── 精细识别轻量开关与吸底提交栏 ─────────────────────────────── */
+.nl-scan__draft-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.nl-scan__fine-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  cursor: pointer;
+}
+
+.nl-scan__fine-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand);
+}
+
+.nl-scan__sticky-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 12;
+  margin-top: var(--space-md);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+}

@@ -36,6 +36,7 @@ export function ScanScreenView() {
   const galleryRef = useRef<HTMLInputElement>(null)
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
   const [sampleBusy, setSampleBusy] = useState<string | null>(null)
+  const [fineMode, setFineMode] = useState(false)
 
   const recognizing = Boolean(app.ui.processing)
   const busy = recognizing || draft.reading || sampleBusy != null
@@ -176,19 +177,16 @@ export function ScanScreenView() {
           />
 
           {draft.images.length > 0 && (
-            <div className="nl-scan__actions">
-              <PrimaryButton
-                text={submitLabel}
-                onClick={() => submit(false)}
-                enabled={canSubmit}
-                icon={<AppIcon name="scan" size={20} />}
-              />
-              <SecondaryButton
-                text="精细识别"
-                onClick={() => submit(true)}
-                enabled={canSubmit}
-                ariaLabel="精细识别（把图片分成重叠局部再读一遍）"
-              />
+            <div className="nl-scan__draft-bar">
+              <label className="nl-scan__fine-toggle">
+                <input
+                  type="checkbox"
+                  checked={fineMode}
+                  disabled={busy}
+                  onChange={(event) => setFineMode(event.target.checked)}
+                />
+                <span>精细识别（字很小或较糊时开启）</span>
+              </label>
               <button
                 type="button"
                 className="nl-scan__link"
@@ -258,6 +256,17 @@ export function ScanScreenView() {
           <AppIcon name="chevron-right" size={18} />
         </button>
       </main>
+
+      {draft.images.length > 0 && (
+        <div className="nl-scan__sticky-bar">
+          <PrimaryButton
+            text={submitLabel}
+            onClick={() => submit(fineMode)}
+            enabled={canSubmit}
+            icon={<AppIcon name="scan" size={20} />}
+          />
+        </div>
+      )}
 
       <ImageLightbox
         open={previewIndex != null}

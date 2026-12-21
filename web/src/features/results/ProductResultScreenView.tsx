@@ -14,6 +14,7 @@ import {
   StatusTone,
   severityTone,
 } from '../../ui/components/Components'
+import { AppIcon } from '../../ui/components/BrandIcons'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { BuyGuideLibrary } from '../../core/engine/BuyGuide'
 import { FoodStandardLibrary } from '../../core/engine/FoodStandards'
@@ -633,6 +634,21 @@ export function ProductResultScreenView() {
           </div>
         )}
       </ModalDialog>
+
+      <div className="nl-result__sticky-bar" aria-label="快捷操作">
+        {hasLog && (
+          <SecondaryButton
+            text="记一餐"
+            icon={<AppIcon name="utensils" size={16} />}
+            onClick={() => void app.logScannedProductAsMeal()}
+          />
+        )}
+        <PrimaryButton
+          text="问 AI 顾问"
+          icon={<AppIcon name="chat" size={16} />}
+          onClick={() => app.openProductConsult()}
+        />
+      </div>
     </div>
   )
 }

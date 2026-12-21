@@ -7,12 +7,19 @@ import type { AppModel } from './AppModel'
 import { AgentPrompt } from '../ai/AgentPrompt'
 import type { AiSettings, AiSettingsFields } from '../data/AiSettings'
 import { aiSettingsFields } from '../data/AiSettings'
-import { BackupDedupe } from '../data/BackupDedupe'
 import type { HistoryEntity } from '../data/Entities'
 import type { HistoryTag } from '../data/SettingsStore'
 import { DietSchoolFit } from '../engine/DietSchoolFit'
 import { EatingMethod, type EatingMethodId } from '../engine/EatingMethod'
 import { errorMessage } from './AppModel'
+
+/** 红黑榜稳定内容键：不拼入可变的 rawText（AI 解读会回写 review），换机恢复与示例记录都稳定。 */
+export function historyTagKey(item: Pick<HistoryEntity, 'createdAt' | 'kind' | 'title' | 'isSample'>): string {
+  const kind = item.kind.trim()
+  const title = item.title.trim()
+  if (item.isSample) return `sample|${kind}|${title}`
+  return `rec|${item.createdAt}|${kind}|${title}`
+}
 
 export interface SettingsActions {
   setThemeMode(mode: string): void
@@ -123,12 +130,12 @@ export const settingsActions: SettingsActions = {
   },
 
   getHistoryTag(this: AppModel, item) {
-    const key = BackupDedupe.historyKeyOf(item)
+    const key = historyTagKey(item)
     return this.historyTags[key] ?? null
   },
 
   setHistoryTag(this: AppModel, item, tag) {
-    const key = BackupDedupe.historyKeyOf(item)
+    const key = historyTagKey(item)
     const next = { ...this.historyTags }
     if (tag === null) delete next[key]
     else next[key] = tag

@@ -225,17 +225,10 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
       systemParts.push(
         `【饮食流派偏好】当前倾向「${school.title}」（id=${school.id}）。\n本土化：${DietSchoolFit.localizationNote(school.id)}\n相对该模式今日提醒：${gapLine}\n给食谱/搭配时优先用用户常吃与国内常见食材；橄榄油可用菜籽油/茶油等替代，不要硬推进口小众货。与问题无关时不必展开流派百科。`,
       )
-      const eatingEval = EatingMethod.evaluateDay(
-        this.mealsToday,
-        this.lastMealBeforeTodayAt,
-        this.eatingMethodId,
-        this.eatingWindowStartHour,
-        now,
-      )
-      const eatingNote = EatingMethod.digestNote(eatingEval)
-      if (eatingNote !== null) {
+      const staticEatingNote = EatingMethod.staticDigestNote(this.eatingMethodId, this.eatingWindowStartHour)
+      if (staticEatingNote !== null) {
         systemParts.push(
-          `【进食方法/节律】${eatingNote}\n（排餐或给饮食建议时顺带照顾用户的进食窗口与禁食时间，强调吃够蛋白与蔬菜，不要制造进食焦虑。）`,
+          `【进食方法/节律】${staticEatingNote}\n（排餐或给饮食建议时顺带照顾用户的进食窗口与禁食时间，强调吃够蛋白与蔬菜，不要制造进食焦虑。）`,
         )
       }
     } catch {
@@ -274,7 +267,16 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
     if (second !== '') payload.push(aiMessage({ role: 'system', content: second }))
     const compacted = ChatContext.compact(history)
     for (const m of compacted) payload.push(m)
-    const trailing: string[] = [nowNote(now), this.sessionStatus.get(t)?.note() ?? '', '']
+    const liveEatingNote = EatingMethod.liveDigestNote(
+      EatingMethod.evaluateDay(
+        this.mealsToday,
+        this.lastMealBeforeTodayAt,
+        this.eatingMethodId,
+        this.eatingWindowStartHour,
+        now,
+      ),
+    )
+    const trailing: string[] = [nowNote(now), liveEatingNote ?? '', this.sessionStatus.get(t)?.note() ?? '']
     const trailingText = trailing.filter((s) => s.trim() !== '').join('\n\n')
     if (trailingText !== '') payload.push(aiMessage({ role: 'system', content: trailingText }))
     return payload

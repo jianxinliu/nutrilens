@@ -206,6 +206,10 @@
   border-bottom: 1px solid var(--border);
 }
 
+.app-shell--offline .app-main {
+  --safe-top: 0px;
+}
+
 .nl-lazy-fallback {
   min-height: 45vh;
   display: flex;

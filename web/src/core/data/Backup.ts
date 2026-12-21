@@ -21,6 +21,7 @@ import { aiSettingsFields, type AiSettingsFields } from './AiSettings'
 import { SETTINGS_KEYS, SettingsStore } from './SettingsStore'
 import { readZip, writeZip, writeZipBlob, type ZipInputEntry } from './Zip'
 import { BodyMetricKind } from '../engine/BodyMetrics'
+import { EatingMethod } from '../engine/EatingMethod'
 import type {
   AiUsageEntity,
   ConsultSessionEntity,
@@ -875,7 +876,7 @@ export async function importArchive(
     const dietSchoolId = optString(s, 'dietSchoolId')
     if (dietSchoolId.trim().length > 0) settings.setDietSchoolId(dietSchoolId)
     const eatingMethodId = optString(s, 'eatingMethodId')
-    if (eatingMethodId.trim().length > 0) settings.setEatingMethodId(eatingMethodId)
+    if (eatingMethodId.trim().length > 0) settings.setEatingMethodId(EatingMethod.resolveId(eatingMethodId))
     if (has(s, 'eatingWindowStartHour')) {
       const h = optNumber(s, 'eatingWindowStartHour', -1)
       if (h >= 5 && h <= 16) settings.setEatingWindowStartHour(h)

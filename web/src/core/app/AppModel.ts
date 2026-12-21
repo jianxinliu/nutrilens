@@ -507,8 +507,13 @@ export class AppModel {
     this.waterToday = this.database.water.observeBetween(start, end)
     const allMeals = this.database.meal.all()
     this.mealsLast14Days = allMeals.filter((it) => it.eatenAt >= start - 13 * DAY_MS)
-    const beforeToday = allMeals.filter((it) => it.eatenAt < start).map((it) => it.eatenAt)
-    this.lastMealBeforeTodayAt = beforeToday.length > 0 ? Math.max(...beforeToday) : null
+    let latestBeforeToday: number | null = null
+    for (const it of allMeals) {
+      if (it.eatenAt < start && (latestBeforeToday === null || it.eatenAt > latestBeforeToday)) {
+        latestBeforeToday = it.eatenAt
+      }
+    }
+    this.lastMealBeforeTodayAt = latestBeforeToday
     this.waterLast14Days = this.database.water.all().filter((it) => it.at >= start - 13 * DAY_MS)
     this.memories = this.memoryRepository.memories()
     this.consultSessions = [...this.database.consultSession.all()].sort(

@@ -95,62 +95,64 @@ export function EatingMethodSheet({
   return (
     <MealModal title="进食方法与节律" variant="sheet" onClose={onClose}>
       <div className="meal-method-sheet">
-        <p className="meal-method-sheet__intro">
-          「饮食流派」决定吃什么，「进食方法」决定什么时候吃，两者可自由叠加。
-        </p>
-
-        <div className="meal-method-list" role="radiogroup" aria-label="选择进食方法">
-          {EATING_METHODS.map((item) => {
-            const active = item.id === selected
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={`meal-method-option${active ? ' is-selected' : ''}`}
-                onClick={() => selectMethod(item.id)}
-              >
-                <span className="meal-method-option__top">
-                  <span className="meal-method-option__title">{item.title}</span>
-                  <span className="meal-method-option__tag">{item.shortLabel}</span>
-                </span>
-                <span className="meal-method-option__sub">{item.subtitle}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        {hourChoices.length > 0 && spec.windowHours !== null && (
-          <div className="meal-method-hours">
-            <span className="meal-method-hours__label">习惯进食窗口</span>
-            <div className="meal-method-hours__chips">
-              {hourChoices.map((h) => {
-                const label = EatingMethod.windowText(spec, h) ?? `${h}:00`
-                const active = startHour === h
-                return (
-                  <button
-                    key={h}
-                    type="button"
-                    className={`meal-method-chip${active ? ' is-selected' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => setStartHour(h)}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {spec.caution && (
-          <p className={`meal-method-caution${hasRiskGroup && selected === 'tre_16_8' ? ' is-strong' : ''}`}>
-            {hasRiskGroup && selected === 'tre_16_8'
-              ? `根据你的健康记忆，建议谨慎尝试 16+8。${spec.caution}`
-              : spec.caution}
+        <div className="meal-method-sheet__scroll">
+          <p className="meal-method-sheet__intro">
+            「饮食流派」决定吃什么，「进食方法」决定什么时候吃，两者可自由叠加。
           </p>
-        )}
+
+          <div className="meal-method-list" role="radiogroup" aria-label="选择进食方法">
+            {EATING_METHODS.map((item) => {
+              const active = item.id === selected
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`meal-method-option${active ? ' is-selected' : ''}`}
+                  onClick={() => selectMethod(item.id)}
+                >
+                  <span className="meal-method-option__top">
+                    <span className="meal-method-option__title">{item.title}</span>
+                    <span className="meal-method-option__tag">{item.shortLabel}</span>
+                  </span>
+                  <span className="meal-method-option__sub">{item.subtitle}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          {hourChoices.length > 0 && spec.windowHours !== null && (
+            <div className="meal-method-hours">
+              <span className="meal-method-hours__label">习惯进食窗口</span>
+              <div className="meal-method-hours__chips">
+                {hourChoices.map((h) => {
+                  const label = EatingMethod.windowText(spec, h) ?? `${h}:00`
+                  const active = startHour === h
+                  return (
+                    <button
+                      key={h}
+                      type="button"
+                      className={`meal-method-chip${active ? ' is-selected' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => setStartHour(h)}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {spec.caution && (
+            <p className={`meal-method-caution${hasRiskGroup && selected === 'tre_16_8' ? ' is-strong' : ''}`}>
+              {hasRiskGroup && selected === 'tre_16_8'
+                ? `根据你的健康记忆，建议谨慎尝试 16+8。${spec.caution}`
+                : spec.caution}
+            </p>
+          )}
+        </div>
 
         <div className="meal-method-sheet__footer">
           <PrimaryButton

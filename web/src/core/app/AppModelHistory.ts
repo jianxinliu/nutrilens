@@ -6,6 +6,7 @@
 import type { AppModel } from './AppModel'
 import { analyzeLabelText, reviewProductImpl, safeTrustOrigin } from './AppModelScanning'
 import { AiTopic, Screen } from './Navigation'
+import { historyTagKey } from './AppModelSettings'
 import { AiChatState } from '../ai/AiChatState'
 import { decodeProductRecord, ProductRecord } from '../ai/ProductRecord'
 import type { HistoryEntity } from '../data/Entities'
@@ -120,6 +121,17 @@ export const historyActions: HistoryActions = {
   async deleteHistory(this: AppModel, item) {
     const deleted = await this.writeOrNotify('这条记录没删掉，请再试一次', () => {
       this.database.history.deleteById(item.id)
+      const tagKey = historyTagKey(item)
+      if (this.historyTags[tagKey] !== undefined) {
+        const nextTags = { ...this.historyTags }
+        delete nextTags[tagKey]
+        try {
+          this.settings.setHistoryTags(nextTags)
+          this.historyTags = nextTags
+        } catch {
+          // 清理标记失败不影响删记录
+        }
+      }
       this.refreshDerived()
       this.emit()
     })
@@ -135,6 +147,14 @@ export const historyActions: HistoryActions = {
   async clearHistory(this: AppModel) {
     const cleared = await this.writeOrNotify('记录没清空，请再试一次', () => {
       this.database.history.clearAll()
+      if (Object.keys(this.historyTags).length > 0) {
+        try {
+          this.settings.setHistoryTags({})
+          this.historyTags = {}
+        } catch {
+          // 同上
+        }
+      }
       this.refreshDerived()
       this.emit()
     })

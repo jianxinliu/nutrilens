@@ -439,10 +439,14 @@ export const scanningActions: ScanningActions = {
       this.emit()
       return
     }
+    this.processingJob?.abort()
+    const job = new AbortController()
+    this.processingJob = job
     try {
       const blob = dataUrlToBlob(dataUrl)
       if (blob === null) throw new Error('图片读取失败，请重新拍摄')
       let vision = await aiRecognize(this, [blob], AiPurpose.RECOGNIZE_NUTRITION)
+      if (job.signal.aborted) return
       let aiText = vision !== null && vision.hasNutrition ? visionLabelNutritionText(vision) : ''
       let aiAnalysis = aiText.trim() !== '' ? (() => {
         const a = analyzeLabelText(aiText)
@@ -480,7 +484,12 @@ export const scanningActions: ScanningActions = {
         origin: TrustOrigin.AI_VISION as TrustOrigin,
       }
       const productName = vision.productName.trim() !== '' ? vision.productName : null
+      if (job.signal.aborted) return
       const imagePath = await this.database.images.saveForHistory(blob)
+      if (job.signal.aborted) {
+        if (imagePath) await this.database.images.delete(imagePath).catch(() => undefined)
+        return
+      }
       this.result = analysis
       this.resultSource = source.note
       this.resultImage = imagePath
@@ -495,8 +504,15 @@ export const scanningActions: ScanningActions = {
       this.computeMemoryAlerts(analysis, null, null)
       this.goTo(Screen.RESULT, false, { processing: false, error: null, debugText: null })
     } catch (err) {
+      if (isCancel(err) || job.signal.aborted) {
+        this.ui = { ...this.ui, processing: false }
+        this.emit()
+        return
+      }
       this.ui = { ...this.ui, processing: false, error: messageOf(err, '识别失败，请重试') }
       this.emit()
+    } finally {
+      if (this.processingJob === job) this.processingJob = null
     }
     void cfg
   },
@@ -511,10 +527,14 @@ export const scanningActions: ScanningActions = {
       this.emit()
       return
     }
+    this.processingJob?.abort()
+    const job = new AbortController()
+    this.processingJob = job
     try {
       const blob = dataUrlToBlob(dataUrl)
       if (blob === null) throw new Error('图片读取失败，请重新拍摄')
       const vision = await aiRecognize(this, [blob], AiPurpose.RECOGNIZE_INGREDIENTS)
+      if (job.signal.aborted) return
       const aiText = vision !== null && vision.hasIngredients ? visionLabelIngredientText(vision) : ''
       const parsed = aiText.trim() !== '' ? IngredientParser.parse(aiText) : null
       const analysis = parsed !== null && parsed.ok ? parsed : null
@@ -538,10 +558,18 @@ export const scanningActions: ScanningActions = {
       persistIngredientsHistory(this, analysis, aiText, imagePath, productName, origin)
       this.refreshDerived()
       this.computeMemoryAlerts(null, aiText, null)
+      if (job.signal.aborted) return
       this.goTo(Screen.INGREDIENT_RESULT, false, { processing: false, error: null, debugText: null })
     } catch (err) {
+      if (isCancel(err) || job.signal.aborted) {
+        this.ui = { ...this.ui, processing: false }
+        this.emit()
+        return
+      }
       this.ui = { ...this.ui, processing: false, error: messageOf(err, '识别失败，请重试') }
       this.emit()
+    } finally {
+      if (this.processingJob === job) this.processingJob = null
     }
   },
 

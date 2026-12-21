@@ -523,34 +523,6 @@ export function ProductResultScreenView() {
           </>
         )}
 
-        <div className="nl-product-actions">
-          {aiConfigured ? (
-            hasLog ? (
-              <div className="nl-product-actions__row">
-                <SecondaryButton
-                  text="记入今日饮食"
-                  onClick={() => void app.logScannedProductAsMeal()}
-                />
-                <PrimaryButton
-                  text="继续问 AI"
-                  onClick={() => app.openProductConsult()}
-                />
-              </div>
-            ) : (
-              <PrimaryButton
-                text="继续问 AI"
-                onClick={() => app.openProductConsult()}
-              />
-            )
-          ) : (
-            hasLog && (
-              <SecondaryButton
-                text="吃了这个？一键记入今日饮食"
-                onClick={() => void app.logScannedProductAsMeal()}
-              />
-            )
-          )}
-        </div>
       </div>
 
       <ModalDialog
@@ -639,20 +611,24 @@ export function ProductResultScreenView() {
         )}
       </ModalDialog>
 
-      <div className="nl-result__sticky-bar" aria-label="快捷操作">
-        {hasLog && (
-          <SecondaryButton
-            text="记一餐"
-            icon={<AppIcon name="utensils" size={16} />}
-            onClick={() => void app.logScannedProductAsMeal()}
-          />
-        )}
-        <PrimaryButton
-          text="问 AI 顾问"
-          icon={<AppIcon name="chat" size={16} />}
-          onClick={() => app.openProductConsult()}
-        />
-      </div>
+      {(hasLog || aiConfigured) && (
+        <div className="nl-result__sticky-bar" aria-label="快捷操作">
+          {hasLog && (
+            <SecondaryButton
+              text="记一餐"
+              icon={<AppIcon name="utensils" size={16} />}
+              onClick={() => void app.logScannedProductAsMeal()}
+            />
+          )}
+          {aiConfigured && (
+            <PrimaryButton
+              text="问 AI 顾问"
+              icon={<AppIcon name="chat" size={16} />}
+              onClick={() => app.openProductConsult()}
+            />
+          )}
+        </div>
+      )}
     </div>
   )
 }

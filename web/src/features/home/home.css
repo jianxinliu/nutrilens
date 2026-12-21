@@ -1772,3 +1772,22 @@
 .compare-sheet__actions > * {
   flex: 1;
 }
+
+.history-row__check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: #ffffff;
+}
+
+.history-row__check.is-checked {
+  border-color: var(--brand);
+  background: var(--brand);
+}

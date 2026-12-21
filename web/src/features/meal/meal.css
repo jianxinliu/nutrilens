@@ -3125,6 +3125,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-sm);
+  margin-top: var(--space-md);
 }
 
 .meal-quick-btn {
@@ -3153,6 +3154,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
+  margin-top: var(--space-md);
 }
 
 .meal-more-toggle {
@@ -3179,11 +3181,20 @@
   gap: var(--space-md);
 }
 
+.meal-more-body > * {
+  margin-top: 0 !important;
+}
+
 /* ── 今日进食窗口进度卡与方法选择面板 ─────────────────────────── */
 .meal-window-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: var(--space-md);
+}
+
+.meal-window-week {
+  margin-top: var(--space-md);
 }
 
 .meal-window-card__head {
@@ -3251,8 +3262,21 @@
 
 .meal-method-sheet {
   display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.meal-method-sheet__scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-md);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 18px 18px;
 }
 
 .meal-method-sheet__intro {
@@ -3372,5 +3396,8 @@
 }
 
 .meal-method-sheet__footer {
-  padding-top: 4px;
+  flex: none;
+  padding: 12px 18px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--card-surface);
 }

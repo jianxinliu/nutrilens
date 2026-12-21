@@ -65,24 +65,25 @@ function nonNegOrNull(n: number | null | undefined): number | null {
 function extractMetrics(item: HistoryEntity): ExtractedMetrics {
   const name = ScanSessions.displayName(item)
   const verdictTitle = ScanSessions.displayVerdictTitle(item.verdictTitle) || '—'
-  let energyKJ = positiveOrNull(item.energyKJ)
-  let sugarG = positiveOrNull(item.sugarG)
-  let sodiumMg = positiveOrNull(item.sodiumMg)
+  let energyKJ: number | null = null
+  let sugarG: number | null = null
+  let sodiumMg: number | null = null
   let proteinG: number | null = null
   let fatG: number | null = null
   let additiveCount: number | null = null
 
+  // 优先解析 rawText 的 per100：rawText 里「未标注」是 undefined、「真为 0（如无糖）」是 0，无歧义。
   if (item.kind === 'product' && item.rawText.trim() !== '') {
     const rec = decodeProductRecord(item.rawText)
     if (rec !== null) {
       if (rec.nutritionText.trim() !== '') {
         const analysis = Analyzer.analyze(LabelParser.parse(rec.nutritionText))
         if (analysis.ok) {
-          energyKJ = energyKJ ?? positiveOrNull(analysis.per100['energy'])
+          energyKJ = nonNegOrNull(analysis.per100['energy'])
           proteinG = nonNegOrNull(analysis.per100['protein'])
           fatG = nonNegOrNull(analysis.per100['fat'])
-          sugarG = sugarG ?? nonNegOrNull(analysis.per100['sugar'])
-          sodiumMg = sodiumMg ?? nonNegOrNull(analysis.per100['sodium'])
+          sugarG = nonNegOrNull(analysis.per100['sugar'])
+          sodiumMg = nonNegOrNull(analysis.per100['sodium'])
         }
       }
       if (rec.ingredientsRaw.trim() !== '') {
@@ -93,16 +94,21 @@ function extractMetrics(item: HistoryEntity): ExtractedMetrics {
   } else if (item.kind === 'nutrition' && item.rawText.trim() !== '') {
     const analysis = Analyzer.analyze(LabelParser.parse(item.rawText))
     if (analysis.ok) {
-      energyKJ = energyKJ ?? positiveOrNull(analysis.per100['energy'])
+      energyKJ = nonNegOrNull(analysis.per100['energy'])
       proteinG = nonNegOrNull(analysis.per100['protein'])
       fatG = nonNegOrNull(analysis.per100['fat'])
-      sugarG = sugarG ?? nonNegOrNull(analysis.per100['sugar'])
-      sodiumMg = sodiumMg ?? nonNegOrNull(analysis.per100['sodium'])
+      sugarG = nonNegOrNull(analysis.per100['sugar'])
+      sodiumMg = nonNegOrNull(analysis.per100['sodium'])
     }
-  } else if (item.kind === 'ingredient' && item.rawText.trim() !== '') {
+  } else if ((item.kind === 'ingredients' || item.kind === 'ingredient') && item.rawText.trim() !== '') {
     const ing = IngredientParser.parse(item.rawText)
     if (ing.ok) additiveCount = ing.additives.length
   }
+
+  // rawText 缺失或未解析出营养项时，再回退顶层数值列。
+  if (energyKJ === null) energyKJ = positiveOrNull(item.energyKJ)
+  if (sugarG === null) sugarG = positiveOrNull(item.sugarG)
+  if (sodiumMg === null) sodiumMg = positiveOrNull(item.sodiumMg)
 
   return {
     name,

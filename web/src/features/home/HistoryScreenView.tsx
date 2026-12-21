@@ -63,18 +63,20 @@ export function HistoryScreenView() {
   const [compareMode, setCompareMode] = useState(false)
   const [compareIds, setCompareIds] = useState<number[]>([])
 
+  const historyTags = app.historyTags
   const tagOf = (item: HistoryEntity): HistoryTag | null => app.getHistoryTag?.(item) ?? null
   const favCount = history.reduce((n, it) => n + (tagOf(it) === 'fav' ? 1 : 0), 0)
   const avoidCount = history.reduce((n, it) => n + (tagOf(it) === 'avoid' ? 1 : 0), 0)
   const counts = useMemo(() => historyCounts(history), [history])
   const filtered = useMemo(() => {
+    void historyTags
     if (filter === 'FAV' || filter === 'AVOID') {
       const target: HistoryTag = filter === 'FAV' ? 'fav' : 'avoid'
       const byQuery = filterHistory(history, query, 'ALL')
       return byQuery.filter((it) => (app.getHistoryTag?.(it) ?? null) === target)
     }
     return filterHistory(history, query, filter)
-  }, [history, query, filter, app, favCount, avoidCount])
+  }, [history, query, filter, app, historyTags])
   const days = useMemo(() => ScanSessions.groupByDay(filtered), [filtered])
   const searching = query.trim() !== '' || filter !== 'ALL'
   const collapsedInitialized = useRef(false)
@@ -391,8 +393,15 @@ export function HistoryScreenView() {
           destructive
           onCancel={() => setConfirmState(null)}
           onConfirm={() => {
-            if (confirmState.kind === 'clear') app.clearHistory()
-            else app.deleteHistory(confirmState.item)
+            if (confirmState.kind === 'clear') {
+              setCompareIds([])
+              setCompareMode(false)
+              app.clearHistory()
+            } else {
+              const removedId = confirmState.item.id
+              setCompareIds((prev) => prev.filter((id) => id !== removedId))
+              app.deleteHistory(confirmState.item)
+            }
             setConfirmState(null)
           }}
         />
@@ -675,9 +684,9 @@ function HistoryRow({
               <span className="history-row__name">{name}</span>
               <span className="history-row__time">{formatHistoryTime(item.createdAt, now)}</span>
             </div>
-            {verdict.trim() !== '' && (
+            {(verdict.trim() !== '' || tag !== null || item.isSample) && (
               <div className="history-row__verdict">
-                <StatusBadge text={verdict} tone={severityTone(item.verdictLevel)} />
+                {verdict.trim() !== '' && <StatusBadge text={verdict} tone={severityTone(item.verdictLevel)} />}
                 {tag === 'fav' && <span className="history-row__tag history-row__tag--fav">常购</span>}
                 {tag === 'avoid' && <span className="history-row__tag history-row__tag--avoid">避雷</span>}
                 {item.isSample && <span className="history-row__sample">示例</span>}
@@ -685,27 +694,36 @@ function HistoryRow({
             )}
             {summary.trim() !== '' && <p className="history-row__summary">{summary}</p>}
           </div>
-          <button
-            type="button"
-            className="history-row__more nl-pressable"
-            aria-label={`更多操作：${name}`}
-            onClick={(event) => {
-              event.stopPropagation()
-              clearTimer()
-              setSwipeOffset(0)
-              onMore()
-            }}
-            onPointerDown={(event) => {
-              event.stopPropagation()
-              clearTimer()
-            }}
-          >
-            <span className="history-more-dots" aria-hidden="true">
-              <span />
-              <span />
-              <span />
+          {compareMode ? (
+            <span
+              className={`history-row__check${compareSelected ? ' is-checked' : ''}`}
+              aria-hidden="true"
+            >
+              {compareSelected && <AppIcon name="check" size={14} />}
             </span>
-          </button>
+          ) : (
+            <button
+              type="button"
+              className="history-row__more nl-pressable"
+              aria-label={`更多操作：${name}`}
+              onClick={(event) => {
+                event.stopPropagation()
+                clearTimer()
+                setSwipeOffset(0)
+                onMore()
+              }}
+              onPointerDown={(event) => {
+                event.stopPropagation()
+                clearTimer()
+              }}
+            >
+              <span className="history-more-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </li>

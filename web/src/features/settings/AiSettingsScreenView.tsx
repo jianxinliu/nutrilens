@@ -108,7 +108,9 @@ export function AiSettingsScreenView() {
       model: form.model.trim(),
       apiKey: form.apiKey.trim()
     })
-    app.saveCustomPrompt(built.customPrompt)
+    if (built.customPrompt !== app.aiSettings.customPrompt) {
+      app.saveCustomPrompt(built.customPrompt)
+    }
     app.saveAiSettings(built)
     setForm(aiFormFromSettings(built))
     setSaved(true)
@@ -119,13 +121,20 @@ export function AiSettingsScreenView() {
     if (canTestAiForm(form)) app.testAiSettings(draft)
   }
 
+  function canAutoSaveOnBack(): boolean {
+    if (!dirty || !canSave || aiTesting) return false
+    // 防止用户误清空已有 Key 或填了非法 URL 时点返回被静默覆写。
+    if (app.aiSettings.apiKey.trim() !== '' && form.apiKey.trim() === '' && hasProvider) return false
+    if (hasProvider && !/^https?:\/\//i.test(form.baseUrl.trim())) return false
+    return true
+  }
+
   return (
     <SettingsPage
       title="AI 设置"
       subtitle="服务商、模型与回答方式"
       onBack={() => {
-        // 用户填完 Key 若忘了点保存直接返回，顺手自动保存合法修改，避免白填一遍。
-        if (dirty && canSave && !aiTesting) handleSave()
+        if (canAutoSaveOnBack()) handleSave()
         goBack(app)
       }}
     >

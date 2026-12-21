@@ -12,6 +12,7 @@ import { AppIcon } from '../../ui/components/BrandIcons'
 import { Screen, type MealJournalMeta } from '../../core/app/Navigation'
 import type { MealEntity } from '../../core/data/Entities'
 import { MealCompanion } from '../../core/engine/MealCompanion'
+import { SpecialGroup } from '../../core/engine/DietQuality'
 import { EatingMethod } from '../../core/engine/EatingMethod'
 import { MealDayStats } from '../../core/logic/MealDayStats'
 import { EatingMethodSheet, EatingWindowCard } from './EatingMethodCard'
@@ -51,7 +52,19 @@ export function MealDayScreenView() {
     () => waters.reduce((sum, water) => sum + (Number.isFinite(water.ml) && water.ml > 0 ? water.ml : 0), 0),
     [waters],
   )
-  const now = Date.now()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const refresh = () => setNow(Date.now())
+    const timer = window.setInterval(refresh, 60_000)
+    const onVis = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [])
   const dateLabel = formatMonthDay(now)
   const summary = MealDayStats.compute(meals, waterTotal, app.dietGroups, now)
   const report = app.dietWeekReport ?? null
@@ -210,19 +223,7 @@ export function MealDayScreenView() {
             onRetry={retryReview}
           />
 
-          <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
-          {eatingMethodId === 'none' && (
-            <AppCard className="meal-school-entry">
-              <SettingRow
-                title="进食方法（16+8 / 14+10 / 戒夜宵）"
-                subtitle="记录餐食后自动计算每日进食窗口与空腹时长"
-                icon={<AppIcon name="clock" size={18} />}
-                onClick={() => setMethodSheetOpen(true)}
-                showChevron
-              />
-            </AppCard>
-          )}
 
           <section className="meal-more-section">
             <button
@@ -327,7 +328,13 @@ export function MealDayScreenView() {
         <EatingMethodSheet
           currentId={eatingMethodId}
           currentStartHour={eatingStartHour}
-          hasRiskGroup={app.dietGroups.size > 0}
+          hasRiskGroup={[
+            SpecialGroup.PREGNANCY,
+            SpecialGroup.LACTATION,
+            SpecialGroup.CHILD,
+            SpecialGroup.TEEN,
+            SpecialGroup.ELDERLY,
+          ].some((g) => app.dietGroups.has(g))}
           onSave={(id, startHour) => app.setEatingMethod?.(id, startHour)}
           onClose={() => setMethodSheetOpen(false)}
         />

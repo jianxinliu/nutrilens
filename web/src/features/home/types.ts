@@ -14,6 +14,7 @@ import type { Screen } from '../../core/app/Navigation'
 export interface HomeApp extends AppStore {
   history: HistoryEntity[]
   historyForDisplay: HistoryEntity[]
+  historyTags?: Record<string, HistoryTag>
   mealsToday: MealEntity[]
   waterToday: WaterEntity[]
   waterCupMl: number
@@ -51,6 +52,7 @@ export type HistoryApp = Pick<
   | 'subscribe'
   | 'getStateVersion'
   | 'historyForDisplay'
+  | 'historyTags'
   | 'imageUrl'
   | 'back'
   | 'openScan'

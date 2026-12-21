@@ -209,7 +209,14 @@ export const EatingMethod = {
 
     const firstMealAt = times.length > 0 ? times[0]! : null
     const lastMealAt = times.length > 0 ? times[times.length - 1]! : null
-    const latestAny = lastMealAt ?? lastMealBeforeTodayAt
+    // 超过 36 小时无记录视为断记，不再按旧记录算出荒谬的「已空腹几百小时」。
+    const validPrev =
+      lastMealBeforeTodayAt !== null &&
+      now >= lastMealBeforeTodayAt &&
+      now - lastMealBeforeTodayAt <= 36 * HOUR_MS
+        ? lastMealBeforeTodayAt
+        : null
+    const latestAny = lastMealAt ?? validPrev
     const fastingMinutes =
       latestAny !== null && now >= latestAny ? Math.round((now - latestAny) / MIN_MS) : null
 
@@ -333,7 +340,8 @@ export const EatingMethod = {
       }
       const lastDate = new Date(lastMealAt)
       const lastMinutesOfDay = lastDate.getHours() * 60 + lastDate.getMinutes()
-      const ok = lastMinutesOfDay <= cutoff * 60 + 15
+      // 凌晨 00:00–04:59 视为夜间夜宵，不判为达标。
+      const ok = lastMinutesOfDay >= 5 * 60 && lastMinutesOfDay <= cutoff * 60 + 15
       return {
         method,
         targetWindowText,
@@ -392,7 +400,8 @@ export const EatingMethod = {
         if ((last - first) / MIN_MS <= method.windowHours * 60) metDays += 1
       } else if (method.id === 'no_late_snack') {
         const d = new Date(last)
-        if (d.getHours() * 60 + d.getMinutes() <= (method.cutoffHour ?? 20) * 60 + 15) metDays += 1
+        const mins = d.getHours() * 60 + d.getMinutes()
+        if (mins >= 5 * 60 && mins <= (method.cutoffHour ?? 20) * 60 + 15) metDays += 1
       } else {
         metDays += 1
       }
@@ -400,7 +409,22 @@ export const EatingMethod = {
     return { method, trackedDays, metDays }
   },
 
-  /** 给 AI 顾问与每日点评使用的单行上下文摘要。 */
+  /** 静态进食方法偏好（放入稳定前缀，不破坏前缀缓存）。 */
+  staticDigestNote(methodId: string | null | undefined, startHourInput: number | null | undefined): string | null {
+    const method = EatingMethod.spec(methodId)
+    if (method.id === 'none') return null
+    const startHour = EatingMethod.clampStartHour(startHourInput, method.defaultStartHour)
+    const targetWindowText = EatingMethod.windowText(method, startHour)
+    return targetWindowText ? `进食方法：${method.title}（目标 ${targetWindowText}）` : `进食方法：${method.title}`
+  },
+
+  /** 动态实时窗口状态（必须放在 compact(history) 之后的尾注，避免分钟变化打坏前缀缓存）。 */
+  liveDigestNote(ev: EatingDayEvaluation): string | null {
+    if (ev.method.id === 'none') return null
+    return `今日进食窗口状态：${ev.headline}`
+  },
+
+  /** 给单次总结使用的完整单行摘要。 */
   digestNote(ev: EatingDayEvaluation): string | null {
     if (ev.method.id === 'none') return null
     const parts = [`进食方法：${ev.method.title}`]

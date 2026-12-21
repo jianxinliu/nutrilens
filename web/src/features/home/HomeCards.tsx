@@ -496,7 +496,8 @@ function SwipeableRecentRow({
           tabIndex={open ? 0 : -1}
           aria-label={`记一餐：${name}`}
           onClick={() => {
-            setOffset(0)
+            setSwipeOffset(0)
+            onSwipeOpenChange(false)
             onLogMeal(item)
           }}
         >
@@ -509,7 +510,8 @@ function SwipeableRecentRow({
           tabIndex={open ? 0 : -1}
           aria-label={`删除：${name}`}
           onClick={() => {
-            setOffset(0)
+            setSwipeOffset(0)
+            onSwipeOpenChange(false)
             onDelete(item)
           }}
         >

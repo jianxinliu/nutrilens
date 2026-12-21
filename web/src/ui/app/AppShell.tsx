@@ -483,7 +483,15 @@ export function AppShell() {
   const online = useOnlineStatus()
 
   return (
-    <div className={showTabs ? 'app-shell app-shell--tabs' : 'app-shell'}>
+    <div
+      className={[
+        'app-shell',
+        showTabs ? 'app-shell--tabs' : '',
+        !online ? 'app-shell--offline' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       {!online && (
         <div className="nl-offline-bar" role="status" aria-live="polite">
           当前离线：可查看历史、查百科与手动记录，AI 识别联网后可用

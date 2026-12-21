@@ -31,6 +31,7 @@ android/dev.properties
 # 子 agent 的临时 worktree（里面是一份完整检出，别被 git add -A 误收）
 .claude/worktrees/
 
-# Web 构建产物与本地 HTTPS 证书（含 CA 私钥，绝不入库）
+# Web 构建产物、本地 HTTPS 证书与 Wrangler 本地密钥（绝不入库）
 web/dist/
 web/.certs/
+web/.dev.vars

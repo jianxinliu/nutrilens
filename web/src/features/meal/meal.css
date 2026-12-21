@@ -3000,3 +3000,55 @@
   font-size: var(--fs-body-sm);
   line-height: 1.7;
 }
+
+/* ── 餐食弹层入场动效：sheet 上滑、dialog 缩放淡入、遮罩淡入 ─────────── */
+.meal-modal-scrim {
+  animation: meal-scrim-in 180ms ease-out;
+}
+
+.meal-modal-panel--sheet {
+  animation: meal-sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.meal-modal-panel--dialog {
+  animation: meal-dialog-in 180ms ease-out;
+}
+
+@keyframes meal-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes meal-sheet-in {
+  from {
+    opacity: 0.6;
+    transform: translate3d(0, 40px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes meal-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meal-modal-scrim,
+  .meal-modal-panel--sheet,
+  .meal-modal-panel--dialog {
+    animation: none;
+  }
+}

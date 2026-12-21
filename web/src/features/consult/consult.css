@@ -1330,3 +1330,30 @@
     transform: none;
   }
 }
+
+/* ── 咨询会话重命名/删除对话框入场动效 ─────────────────────────── */
+.consult-dialog__scrim {
+  animation: consult-fade-in 180ms ease-out;
+}
+
+.consult-dialog {
+  animation: consult-dialog-in 180ms ease-out;
+}
+
+@keyframes consult-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .consult-dialog,
+  .consult-dialog__scrim {
+    animation: none;
+  }
+}

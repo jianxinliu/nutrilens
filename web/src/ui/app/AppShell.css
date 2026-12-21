@@ -153,3 +153,41 @@
 .app-shell--tabs .nl-message-layer {
   padding-bottom: var(--space-sm);
 }
+
+/* ── 全局遮罩浮层入场：遮罩淡入、卡片轻抬 ─────────────────────── */
+.nl-overlay {
+  animation: nl-overlay-in 160ms ease-out;
+}
+
+.nl-overlay .nl-modal,
+.nl-overlay .nl-processing {
+  animation: nl-overlay-panel-in 180ms ease-out;
+}
+
+@keyframes nl-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nl-overlay-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-overlay,
+  .nl-overlay .nl-modal,
+  .nl-overlay .nl-processing {
+    animation: none;
+  }
+}

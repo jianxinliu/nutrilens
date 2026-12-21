@@ -38,8 +38,25 @@ pnpm mock:ai        # 可选：本地 OpenAI 兼容模拟服务（127.0.0.1:4599
 - 同一 Wi-Fi 下用局域网地址打开即可浏览（`pnpm dev` 或 `pnpm preview` 会打印地址）；仅浏览不需要 HTTPS。
 - 安装到主屏幕（PWA）与离线缓存需要 HTTPS，两种方式任选：
   - **本机自用（无需账号）**：在 Mac 上执行 `cd web && pnpm build && pnpm serve:https`，终端会打印 HTTPS 地址与安装说明页（默认 `http://<局域网IP>:4080/`）。iPhone 用 Safari 打开说明页 → 下载本地根证书 → 设置里安装描述文件 → 设置 → 通用 → 关于本机 → 证书信任设置 → 对「NutriLens Local CA」开启完全信任 → 打开 `https://<局域网IP>:4443/` → 分享 → 添加到主屏幕。证书在 `web/.certs/`，已 gitignore，**`ca.key` 只留本机不要外传**；不用时在 iPhone 上删除该描述文件。Mac 需保持服务运行；IP 变化会自动重签服务器证书，不用重新信任根证书。
-  - **公网静态托管**：把 `web/dist` 部署到任意 HTTPS 静态托管（如 Cloudflare Pages / GitHub Pages），无需服务端。
+  - **Cloudflare Workers（推荐公网使用）**：见下一节，配置已随仓库提供；也可把 `web/dist` 部署到任意 HTTPS 静态托管（GitHub Pages 等），无需服务端。
 - 数据只在当前浏览器/设备的 IndexedDB 与 localStorage 中；清除站点数据会丢失，请用应用内「我的 → 备份与恢复」导出 zip 备份。换 HTTPS 域名/端口后数据不互通：先在旧地址导出备份 zip，在新地址导入。
+
+## 部署到 Cloudflare Workers
+
+纯静态资源，不需要 Worker 代码或后端，`wrangler.jsonc` 已配置好 `dist` 目录与单页回退：
+
+```bash
+cd web
+pnpm install
+pnpm build
+npx wrangler login    # 首次，浏览器里登录 Cloudflare
+npx wrangler deploy   # 上传 dist，终端会给出 https://<name>.<subdomain>.workers.dev
+```
+
+- 首次部署后在 Cloudflare 控制台 Workers & Pages → `nutrilens` → Settings 可绑定自定义域名；也可把仓库接入 Workers Builds（构建命令 `cd web && pnpm install && pnpm build`，输出目录 `web/dist`）。
+- `public/_headers` 会被 Vite 原样复制到 `dist/`，Workers Assets 部署时自动生效：`index.html`、`sw.js`、`manifest.webmanifest` 每次重新校验，`/assets/*` 长缓存。若改用 Pages，可在同文件里使用相同规则。
+- 换到新地址后浏览器存储按 origin 隔离：先在旧地址「我的 → 备份与恢复」导出 zip，在新地址导入，再重新填写 AI Key（Key 默认包含在备份里，可在导出对话框取消）。
+- 部署后先确认 HTTPS 证书正常、主屏安装可用；Service Worker 首次加载后才会接管离线访问。
 
 ## 状态
 

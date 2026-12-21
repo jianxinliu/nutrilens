@@ -20,6 +20,7 @@ config:
   vitest.config.ts: Vitest 单测配置（node 环境）
   tsconfig.json: TypeScript 严格模式配置
   PORTING.md: Kotlin → TypeScript 移植约定
+  wrangler.jsonc: Cloudflare Workers 纯静态资源部署配置（dist、单页回退）；public/_headers 提供缓存头
 build:
   install: cd web && pnpm install
   test: cd web && pnpm test

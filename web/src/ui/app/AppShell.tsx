@@ -2,7 +2,7 @@
 /* [OUTPUT]: 导出 AppShell：按 app.ui.screen 渲染页面，提供五 tab 底栏、主题同步、浏览器返回、轻提示、错误/调试/工具确认/处理中浮层与前台恢复 */
 /* [POS]: 浏览器端根外壳，对齐 Android AppRoot；页面组件不自行持有导航与全局浮层；App.tsx 提供 AppProvider */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Screen, TAB_ROOTS, type UiState } from '../../core/app/Navigation'
 import type { AppMessage } from '../../core/logic/AppMessage'
 import { useApp, useAppState, type AppStore } from './AppContext'
@@ -129,6 +129,27 @@ export function AppShell() {
   const showTabs = TAB_ROOTS.has(screen)
   const toast = app.appMessage
 
+  // 原生式滚动：五个 tab 各自记住滚动位置，进入子页从顶部开始；点当前 tab 回到顶部。
+  const scrollPositions = useRef(new Map<Screen, number>())
+  const previousScreen = useRef<Screen>(screen)
+  const activeScreen = useRef<Screen>(screen)
+  useLayoutEffect(() => {
+    activeScreen.current = screen
+    const previous = previousScreen.current
+    if (previous === screen) return
+    previousScreen.current = screen
+    const saved = TAB_ROOTS.has(screen) ? scrollPositions.current.get(screen) : undefined
+    window.scrollTo(0, saved ?? 0)
+  }, [screen])
+  useEffect(() => {
+    const onScroll = () => {
+      if (activeScreen.current === screen) scrollPositions.current.set(screen, window.scrollY)
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [screen])
+
   // 外观：把设置写入根元素，页面 CSS 通过变量跟随。
   useEffect(() => {
     const root = document.documentElement
@@ -194,7 +215,9 @@ export function AppShell() {
   return (
     <div className="app-shell">
       <main className="app-main">
-        <ScreenBody screen={screen} />
+        <div className="screen-enter" key={screen === Screen.AI ? Screen.CONSULT : screen}>
+          <ScreenBody screen={screen} />
+        </div>
       </main>
 
       {showTabs && (
@@ -207,7 +230,13 @@ export function AppShell() {
                 type="button"
                 className={active ? 'tab tab-active' : 'tab'}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => app.navigate(tab.screen)}
+                onClick={() => {
+                  if (active) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                    return
+                  }
+                  app.navigate(tab.screen)
+                }}
               >
                 <AppIcon name={tab.icon} size={20} className="tab-icon" />
                 <span>{tab.label}</span>

@@ -240,7 +240,8 @@ async function run() {
     for (let i = 0; i < tries; i += 1) {
       const names = fs.readdirSync(dir)
       const zip = names.find((name) => name.endsWith('.zip'))
-      const partial = names.some((name) => name.endsWith('.crdownload'))
+      // 只等这个 zip 写完：Chrome 会把无关的组件下载也落进同一目录，不能见 .crdownload 就停。
+      const partial = zip !== undefined && names.includes(`${zip}.crdownload`)
       if (zip && !partial) {
         const file = path.join(dir, zip)
         const size = fs.statSync(file).size

@@ -589,12 +589,18 @@
   font-weight: 500;
 }
 
-/* ── 百科速查三卡 ─────────────────────────────────────────── */
+/* ── 百科速查四卡 ─────────────────────────────────────────── */
 .home-wiki-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm);
   margin-top: var(--card-gap);
+}
+
+@media (min-width: 560px) {
+  .home-wiki-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .home-wiki-tile {
@@ -612,17 +618,23 @@
 }
 
 .home-wiki-title {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--text);
   font-size: var(--fs-title-sm);
   line-height: var(--lh-title-sm);
   font-weight: 600;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .home-wiki-sub {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--text-muted);
   font-size: var(--fs-label-sm);
   line-height: var(--lh-label-sm);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

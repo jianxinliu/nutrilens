@@ -18,7 +18,8 @@ export interface NavActions {
   setScanMode(mode: ScanMode): void
   openAdditiveLibrary(name?: string | null): void
   openBodyMetrics(): void
-  openGlycemicIndex(): void
+  openGlycemicIndex(query?: string | null): void
+  openSeasonalVegetables(query?: string | null): void
   openFoodStandards(code?: string | null): void
   openManual(mode?: ScanMode): void
   openConsult(): void
@@ -46,6 +47,13 @@ export const navActions: NavActions = {
 
   applyScreen(this: AppModel, target) {
     if (this.ui.screen === Screen.MEAL_CONFIRM && target !== Screen.MEAL_CONFIRM) this.discardUnsavedMealDraft()
+    if (this.ui.screen === Screen.GLYCEMIC && target !== Screen.GLYCEMIC) {
+      this.glycemicQuery = null
+      this.glycemicLookupHint = null
+    }
+    if (this.ui.screen === Screen.SEASONAL_VEGETABLES && target !== Screen.SEASONAL_VEGETABLES) {
+      this.seasonalVegQuery = null
+    }
     this.ui = { ...this.ui, screen: target, error: null }
     if (target === Screen.MEAL) this.refreshDayReview()
     this.maybeRefreshWeekReportBadge()
@@ -56,6 +64,11 @@ export const navActions: NavActions = {
     if (screen === Screen.CONSULT) {
       this.aiTopic = AiTopic.GENERAL
       if (this.aiChats[AiTopic.GENERAL].messages.length === 0) this.refreshConsultStarters()
+    } else if (screen === Screen.GLYCEMIC) {
+      this.glycemicQuery = null
+      this.glycemicLookupHint = null
+    } else if (screen === Screen.SEASONAL_VEGETABLES) {
+      this.seasonalVegQuery = null
     }
     this.goTo(screen, false, { error: null })
     if (screen === Screen.MEAL) this.refreshDayReview()
@@ -138,8 +151,17 @@ export const navActions: NavActions = {
     this.goTo(Screen.BODY_METRIC, false, { error: null })
   },
 
-  openGlycemicIndex(this: AppModel) {
+  openGlycemicIndex(this: AppModel, query = null) {
+    const q = query?.trim() ?? ''
+    this.glycemicQuery = q === '' ? null : q
+    this.glycemicLookupHint = null
     this.goTo(Screen.GLYCEMIC, false, { error: null })
+  },
+
+  openSeasonalVegetables(this: AppModel, query = null) {
+    const q = query?.trim() ?? ''
+    this.seasonalVegQuery = q === '' ? null : q
+    this.goTo(Screen.SEASONAL_VEGETABLES, false, { error: null })
   },
 
   openFoodStandards(this: AppModel, code = null) {

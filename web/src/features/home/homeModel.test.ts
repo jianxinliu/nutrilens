@@ -233,11 +233,21 @@ describe('quickSearch', () => {
     const gi = quickSearch('大米饭').hits.find((hit) => hit.kind === 'gi')
     expect(gi?.title).toBe('升糖 · 大米饭（粳米，精米）')
     expect(gi?.subtitle).toContain('GI ')
+
+    // 12 月搜菠菜标「当季菜」，搜西红柿标「反季菜」且附 GI 值
+    const dec = new Date(2026, 11, 24, 12, 0).getTime()
+    const inSeasonVeg = quickSearch('菠菜', dec).hits.find((hit) => hit.kind === 'vegetable')
+    expect(inSeasonVeg?.title).toBe('当季菜 · 菠菜')
+    expect(inSeasonVeg?.subtitle).toContain('GI 15')
+
+    const offSeasonVeg = quickSearch('西红柿', dec).hits.find((hit) => hit.kind === 'vegetable')
+    expect(offSeasonVeg?.title).toBe('反季菜 · 西红柿')
+    expect(offSeasonVeg?.subtitle).toContain('12月反季')
   })
 
   it('每个库最多取 3 条，无命中时 empty 为 true', () => {
     const many = quickSearch('酸')
-    for (const kind of ['additive', 'standard', 'gi'] as const) {
+    for (const kind of ['additive', 'standard', 'vegetable', 'gi'] as const) {
       expect(many.hits.filter((hit) => hit.kind === kind).length).toBeLessThanOrEqual(3)
     }
     const none = quickSearch('zzzz-不存在的条目-zzzz')

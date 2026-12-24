@@ -12,6 +12,8 @@ import type { BodyMetricEntity } from '../../core/data/Entities'
 export interface ReferenceApp extends AppStore {
   additiveQuery: string | null
   standardCode: string | null
+  glycemicQuery?: string | null
+  seasonalVegQuery?: string | null
   standardLookupLoading: boolean
   standardLookupHint: string | null
   standardExtrasVersion: number
@@ -25,6 +27,8 @@ export interface ReferenceApp extends AppStore {
     error: string | null
   }
   back(): boolean
+  openGlycemicIndex?(query?: string | null): void
+  openSeasonalVegetables?(query?: string | null): void
   lookupMissingStandard(query: string): void
   lookupMissingGlycemic(query: string): void
   addBodyMetric(kind: string, value: number, second: number | null, at: number, note?: string): void

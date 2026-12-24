@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { Screen } from '../../core/app/Navigation'
 import { EatingMethod } from '../../core/engine/EatingMethod'
+import { SeasonalVegetables } from '../../core/engine/SeasonalVegetables'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import {
   BentoActions,
@@ -88,6 +89,9 @@ export function HomeScreenView() {
         onAdditives={() => app.openAdditiveLibrary()}
         onStandards={() => app.openFoodStandards()}
         onGlycemic={() => app.openGlycemicIndex()}
+        onSeasonalVeg={() => app.openSeasonalVegetables()}
+        seasonalMonth={SeasonalVegetables.currentMonth(now)}
+        seasonalCount={SeasonalVegetables.inSeasonForMonth(SeasonalVegetables.currentMonth(now)).length}
       />
       <div className="home-section-gap home-section-gap--wide">
         <RecentSection

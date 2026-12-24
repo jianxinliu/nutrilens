@@ -217,7 +217,7 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
       <EditorialSearchBar
         value={query}
         onValueChange={setQuery}
-        placeholder="搜添加剂、GB 标准号、食物 GI 值…"
+        placeholder="搜添加剂、GB 标准、当季蔬菜、食物 GI…"
         ariaLabel="全局速查"
       />
       {q === '' ? (
@@ -256,27 +256,44 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
                 key={hit.key}
                 icon={
                   <AppIcon
-                    name={hit.kind === 'additive' ? 'book' : hit.kind === 'standard' ? 'check-circle' : 'leaf'}
+                    name={
+                      hit.kind === 'additive'
+                        ? 'book'
+                        : hit.kind === 'standard'
+                          ? 'check-circle'
+                          : hit.kind === 'vegetable'
+                            ? 'sprout'
+                            : 'leaf'
+                    }
                     size={18}
                   />
                 }
                 title={hit.title}
                 subtitle={hit.subtitle}
                 tint={
-                  hit.kind === 'additive' ? 'var(--accent)' : hit.kind === 'standard' ? 'var(--info)' : 'var(--brand)'
+                  hit.kind === 'additive'
+                    ? 'var(--accent)'
+                    : hit.kind === 'standard'
+                      ? 'var(--info)'
+                      : hit.kind === 'vegetable'
+                        ? 'var(--success)'
+                        : 'var(--brand)'
                 }
                 container={
                   hit.kind === 'additive'
                     ? 'var(--accent-soft)'
                     : hit.kind === 'standard'
                       ? 'var(--info-soft)'
-                      : 'var(--brand-soft)'
+                      : hit.kind === 'vegetable'
+                        ? 'var(--success-soft)'
+                        : 'var(--brand-soft)'
                 }
                 onClick={() =>
                   runThenClose(() => {
                     if (hit.kind === 'additive') app.openAdditiveLibrary(hit.query)
                     else if (hit.kind === 'standard') app.openFoodStandards(hit.query)
-                    else app.openGlycemicIndex()
+                    else if (hit.kind === 'vegetable') app.openSeasonalVegetables(hit.query)
+                    else app.openGlycemicIndex(hit.query)
                   })
                 }
               />

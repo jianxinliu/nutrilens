@@ -79,6 +79,8 @@ export interface MealApp extends AppStore {
   back(): void
   openMealScan(): void
   openScan(): void
+  openSeasonalVegetables?(query?: string | null): void
+  openGlycemicIndex?(query?: string | null): void
   addWaterCup?(): void
   setEatingMethod?(
     id: EatingMethodId,

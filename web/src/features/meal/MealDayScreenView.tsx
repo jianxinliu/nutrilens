@@ -12,10 +12,12 @@ import { AppIcon } from '../../ui/components/BrandIcons'
 import { Screen, type MealJournalMeta } from '../../core/app/Navigation'
 import type { MealEntity } from '../../core/data/Entities'
 import { MealCompanion } from '../../core/engine/MealCompanion'
-import { SpecialGroup } from '../../core/engine/DietQuality'
+import { DietQuality, DietStatus, SpecialGroup } from '../../core/engine/DietQuality'
 import { EatingMethod } from '../../core/engine/EatingMethod'
 import { MealDayStats } from '../../core/logic/MealDayStats'
+import { MealItemsCodec } from '../../core/logic/MealItemsCodec'
 import { EatingMethodSheet, EatingWindowCard } from './EatingMethodCard'
+import { SeasonalVegCard } from './SeasonalVegCard'
 import { formatMonthDay } from './mealModel'
 import { buildTimeline } from './mealModel'
 import {
@@ -117,6 +119,26 @@ export function MealDayScreenView() {
   )
 
   const hasAnyRecord = meals.length > 0 || waterTotal > 0
+  const eatenFoods = useMemo(
+    () =>
+      meals.flatMap((m) =>
+        MealItemsCodec.decode(m.itemsJson).foods
+          .map((f) => ({ name: f.name.trim(), category: f.category }))
+          .filter((f) => f.name !== ''),
+      ),
+    [meals],
+  )
+  const vegDim = summary.report.dimensions.find((d) => d.id === DietQuality.ID_VEG_FRUIT)
+  const needDarkVeg = meals.length > 0 && vegDim !== undefined && vegDim.status !== DietStatus.GOOD
+  const isLowCarb = app.dietSchoolId === 'keto' || app.dietSchoolId === 'low_carb'
+  const openSeasonalVeg = (query?: string | null): void => {
+    if (app.openSeasonalVegetables) app.openSeasonalVegetables(query)
+    else app.navigate(Screen.SEASONAL_VEGETABLES)
+  }
+  const openGlycemic = (query: string): void => {
+    if (app.openGlycemicIndex) app.openGlycemicIndex(query)
+    else app.navigate(Screen.GLYCEMIC)
+  }
   const currentSchoolTitle =
     app.dietSchoolFit?.schoolTitle ??
     app.dietSchools?.find((school) => school.id === app.dietSchoolId)?.title ??
@@ -220,6 +242,15 @@ export function MealDayScreenView() {
             <NextMealCard suggestion={nextMeal} onPlanWithAi={() => app.askAboutDayDiet('plan')} />
           )}
 
+          <SeasonalVegCard
+            now={now}
+            eatenFoods={eatenFoods}
+            needDarkVeg={needDarkVeg}
+            isLowCarb={isLowCarb}
+            onOpenLibrary={openSeasonalVeg}
+            onOpenGlycemic={openGlycemic}
+          />
+
           <section className="meal-day__timeline" aria-label="今日时间线">
             <SectionHeader
               title="今日食光轴"
@@ -309,6 +340,14 @@ export function MealDayScreenView() {
             />
           </AppCard>
           <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
+          <SeasonalVegCard
+            now={now}
+            eatenFoods={eatenFoods}
+            needDarkVeg={false}
+            isLowCarb={isLowCarb}
+            onOpenLibrary={openSeasonalVeg}
+            onOpenGlycemic={openGlycemic}
+          />
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
           {eatingMethodId === 'none' && (
             <AppCard className="meal-school-entry">

@@ -9,7 +9,8 @@ members:
   reference.css: 本目录全部样式，只引用 theme/base/components 已有 CSS 变量与工具类，随页面导入
   AdditiveLibraryScreenView.tsx: 食品添加剂参考页（搜索、风险筛选、展开详解）
   FoodStandardScreenView.tsx: 食品标准百科页（搜索、品类筛选、标准号预填展开、AI 补查）
-  GlycemicIndexScreenView.tsx: 升糖指数参考页（搜索、分级筛选、品类分组、替换建议、常识卡、AI 补查）
+  GlycemicIndexScreenView.tsx: 升糖指数参考页（搜索/预填展开、分级筛选、品类分组、替换建议、常识卡、AI 补查）
+  SeasonalVegetableScreenView.tsx: 当季蔬菜百科页（当季/反季显式标注、季节与品类筛选、营养价值、挑选做法与关联升糖指数跳转）
   BodyMetricScreenView.tsx: 身体指标记录页（类型选择、数值/舒张压/备注录入、按类型历史、删除确认）
   ManualEntryScreenView.tsx: 手动输入页（按 scanMode 切换营养成分表/配料表文案与提交动作）
 protocol: 变更时更新此头部，然后检查 ../../../CLAUDE.md

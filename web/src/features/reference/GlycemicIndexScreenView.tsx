@@ -4,7 +4,7 @@
  * [POS]: features/reference 的食物升糖指数页，对应 Android GlycemicIndexScreen.kt
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import {
   AppCard,
@@ -51,6 +51,21 @@ function knowledgeEntries(): AdvisorKnowledgeEntry[] {
   })
 }
 
+function initialGlycemicId(raw: string): string | null {
+  const q = raw.trim()
+  if (q === '') return null
+  const lower = q.toLowerCase()
+  const matched = filterGlycemic(q, null)
+  if (matched.length === 0) return null
+  const exactName = matched.find((f) => f.name.trim().toLowerCase() === lower)
+  if (exactName) return exactName.id
+  const exactAlias = matched.find((f) => f.aliases.some((a) => a.trim().toLowerCase() === lower))
+  if (exactAlias) return exactAlias.id
+  // 若搜的是品类词（如「蔬菜」），不强行展开单条，方便总览整个品类。
+  if (GlycemicIndex.categories.some((c) => c === q)) return null
+  return matched[0]!.id
+}
+
 /**
  * 常见食物升糖指数（GI）查询：只做同类替换与搭配参考，不把 GI 当作个人血糖预测。
  */
@@ -58,10 +73,17 @@ export function GlycemicIndexScreenView() {
   const app = useApp<ReferenceApp>()
   useAppState(app)
 
-  const [query, setQuery] = useState('')
+  const incomingQuery = app.glycemicQuery?.trim() ?? ''
+  const [query, setQuery] = useState(incomingQuery)
   const [grade, setGrade] = useState<GlycemicGrade | null>(null)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(() => initialGlycemicId(incomingQuery))
   const [knowledgeOpen, setKnowledgeOpen] = useState(false)
+
+  useEffect(() => {
+    setQuery(incomingQuery)
+    setGrade(null)
+    setExpandedId(initialGlycemicId(incomingQuery))
+  }, [incomingQuery])
 
   const extrasVersion = app.glycemicExtrasVersion
   const results = useMemo(() => {

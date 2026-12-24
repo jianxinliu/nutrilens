@@ -35,7 +35,8 @@ export interface HomeApp extends AppStore {
   openMealScan(): void
   openAdditiveLibrary(name?: string): void
   openFoodStandards(code?: string): void
-  openGlycemicIndex(): void
+  openGlycemicIndex(query?: string): void
+  openSeasonalVegetables(query?: string): void
   openConsult(): void
   openHistory(item: HistoryEntity): void
   recognizeMealText(text: string): void

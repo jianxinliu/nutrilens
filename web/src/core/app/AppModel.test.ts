@@ -201,6 +201,30 @@ describe('AppModel 启动与导航', () => {
     expect(app.ui.screen).toBe(Screen.GLYCEMIC)
   })
 
+  it('openSeasonalVegetables 与 openGlycemicIndex 传参并在返回/无参重进时清理旧查询词', async () => {
+    const { app } = await openApp()
+    app.glycemicLookupHint = '上次查证提示'
+    app.openSeasonalVegetables(' 西红柿 ')
+    expect(app.ui.screen).toBe(Screen.SEASONAL_VEGETABLES)
+    expect(app.seasonalVegQuery).toBe('西红柿')
+
+    app.openGlycemicIndex(' 豌豆 ')
+    expect(app.ui.screen).toBe(Screen.GLYCEMIC)
+    expect(app.glycemicQuery).toBe('豌豆')
+    expect(app.glycemicLookupHint).toBeNull()
+
+    app.back()
+    expect(app.ui.screen).toBe(Screen.SEASONAL_VEGETABLES)
+    expect(app.glycemicQuery).toBeNull()
+
+    app.back()
+    expect(app.ui.screen).toBe(Screen.HOME)
+    expect(app.seasonalVegQuery).toBeNull()
+
+    app.navigate(Screen.SEASONAL_VEGETABLES)
+    expect(app.seasonalVegQuery).toBeNull()
+  })
+
   it('openDietSchool 为选值页不登记返回栈，back 回到饮食页', async () => {
     const { app } = await openApp()
     app.navigate(Screen.MEAL)

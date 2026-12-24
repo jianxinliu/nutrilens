@@ -237,9 +237,21 @@ export interface WikiTilesProps {
   onAdditives: () => void
   onStandards: () => void
   onGlycemic: () => void
+  onSeasonalVeg: () => void
+  seasonalMonth?: number
+  seasonalCount?: number
 }
 
-export function WikiTiles({ onAdditives, onStandards, onGlycemic }: WikiTilesProps) {
+export function WikiTiles({
+  onAdditives,
+  onStandards,
+  onGlycemic,
+  onSeasonalVeg,
+  seasonalMonth,
+  seasonalCount,
+}: WikiTilesProps) {
+  const month = seasonalMonth ?? new Date().getMonth() + 1
+  const vegSub = seasonalCount ? `${month}月 ${seasonalCount} 种应季` : `${month}月应季与反季`
   const tiles = [
     {
       key: 'additives',
@@ -262,11 +274,20 @@ export function WikiTiles({ onAdditives, onStandards, onGlycemic }: WikiTilesPro
     {
       key: 'glycemic',
       title: '升糖 GI',
-      subtitle: '76 种食物',
+      subtitle: '食物升糖参考',
       icon: <AppIcon name="leaf" size={18} />,
       tint: 'var(--brand)',
       container: 'var(--brand-soft)',
       action: onGlycemic,
+    },
+    {
+      key: 'seasonal',
+      title: '当季蔬菜',
+      subtitle: vegSub,
+      icon: <AppIcon name="sprout" size={18} />,
+      tint: 'var(--success)',
+      container: 'var(--success-soft)',
+      action: onSeasonalVeg,
     },
   ]
   return (

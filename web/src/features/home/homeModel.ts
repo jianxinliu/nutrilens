@@ -17,6 +17,7 @@ import { MealClock } from '../../core/engine/MealClock'
 import { AdditiveLibrary } from '../../core/engine/Additives'
 import { FoodStandardLibrary, fullCode } from '../../core/engine/FoodStandards'
 import { GlycemicIndex } from '../../core/engine/GlycemicIndex'
+import { SeasonalVegetables } from '../../core/engine/SeasonalVegetables'
 import type { HistoryEntity, MealEntity, WaterEntity } from '../../core/data/Entities'
 import { ScanSessions } from '../../core/data/ScanSessions'
 
@@ -246,14 +247,14 @@ export function waterFillFraction(ml: number): number {
   return Math.min(1, Math.max(0.18, ml / WATER_GOAL_ML))
 }
 
-export type QuickHitKind = 'additive' | 'standard' | 'gi'
+export type QuickHitKind = 'additive' | 'standard' | 'gi' | 'vegetable'
 
 export interface QuickHit {
   key: string
   kind: QuickHitKind
   title: string
   subtitle: string
-  /** 传给对应页面的查询词：添加剂名 / 标准号 / 食物名。 */
+  /** 传给对应页面的查询词：添加剂名 / 标准号 / 食物名 / 蔬菜名。 */
   query: string
 }
 
@@ -262,8 +263,8 @@ export interface QuickSearchResult {
   empty: boolean
 }
 
-/** 全局速查：空白查询没有命中；每个库最多取 3 条，保持添加剂→国标→升糖的顺序。 */
-export function quickSearch(raw: string): QuickSearchResult {
+/** 全局速查：空白查询没有命中；每个库最多取 3 条，保持添加剂→国标→当季蔬菜→升糖的顺序。 */
+export function quickSearch(raw: string, now: number = Date.now()): QuickSearchResult {
   const q = raw.trim()
   if (!q) return { hits: [], empty: false }
   const hits: QuickHit[] = []
@@ -283,6 +284,24 @@ export function quickSearch(raw: string): QuickSearchResult {
       title: `国标 · ${fullCode(standard)}`,
       subtitle: `${standard.title}（${standard.kind}）`,
       query: standard.code,
+    })
+  }
+  const month = SeasonalVegetables.currentMonth(now)
+  for (const veg of SeasonalVegetables.search(q, { season: 'all', now }).slice(0, 3)) {
+    const status = SeasonalVegetables.seasonStatus(veg, month)
+    const gi = SeasonalVegetables.resolveGlycemic(veg)
+    const seasonTag =
+      status === 'off_season'
+        ? `${month}月反季（应季 ${SeasonalVegetables.formatMonths(veg.months)}）`
+        : status === 'peak'
+          ? `${month}月正当时`
+          : `${month}月应季`
+    hits.push({
+      key: `vegetable:${veg.id}`,
+      kind: 'vegetable',
+      title: `${status === 'off_season' ? '反季菜' : '当季菜'} · ${veg.name}`,
+      subtitle: `${seasonTag} · GI ${GlycemicIndex.formatGi(gi.gi)}（${gi.grade.label}）`,
+      query: veg.name,
     })
   }
   for (const food of GlycemicIndex.search(q).slice(0, 3)) {

@@ -227,6 +227,8 @@ export class AppModel {
 
   additiveQuery: string | null = null
   standardCode: string | null = null
+  glycemicQuery: string | null = null
+  seasonalVegQuery: string | null = null
   standardLookupLoading = false
   standardLookupHint: string | null = null
   standardExtrasVersion = 0

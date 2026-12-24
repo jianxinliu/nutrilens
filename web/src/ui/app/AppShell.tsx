@@ -36,6 +36,7 @@ const AdditiveLibraryScreenView = lazy(() => import('../../features/reference/Ad
 const BodyMetricScreenView = lazy(() => import('../../features/reference/BodyMetricScreenView').then((m) => ({ default: m.BodyMetricScreenView })))
 const FoodStandardScreenView = lazy(() => import('../../features/reference/FoodStandardScreenView').then((m) => ({ default: m.FoodStandardScreenView })))
 const GlycemicIndexScreenView = lazy(() => import('../../features/reference/GlycemicIndexScreenView').then((m) => ({ default: m.GlycemicIndexScreenView })))
+const SeasonalVegetableScreenView = lazy(() => import('../../features/reference/SeasonalVegetableScreenView').then((m) => ({ default: m.SeasonalVegetableScreenView })))
 const ManualEntryScreenView = lazy(() => import('../../features/reference/ManualEntryScreenView').then((m) => ({ default: m.ManualEntryScreenView })))
 
 interface ToolConfirmLike {
@@ -183,6 +184,8 @@ function ScreenBody({ screen }: { screen: Screen }): ReactNode {
       return <FoodStandardScreenView />
     case Screen.GLYCEMIC:
       return <GlycemicIndexScreenView />
+    case Screen.SEASONAL_VEGETABLES:
+      return <SeasonalVegetableScreenView />
     case Screen.MEAL_WEEK:
       return <MealWeekScreenView />
     case Screen.DIET_SCHOOL:

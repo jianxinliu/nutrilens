@@ -75,6 +75,14 @@ const ICON_PATHS = {
       <path d="M5 20c2-5 5-8 10-11" />
     </>
   ),
+  sprout: (
+    <>
+      <path d="M12 20v-9" />
+      <path d="M12 11c0-4-3-7-7-7 0 4 3 7 7 7Z" />
+      <path d="M12 13c0-3.5 2.8-6 6.5-6 0 3.5-2.8 6-6.5 6Z" />
+      <path d="M7 20h10" />
+    </>
+  ),
   utensils: (
     <>
       <path d="M7 3v7M4 3v4a3 3 0 0 0 6 0V3M7 10v11" />

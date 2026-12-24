@@ -3489,3 +3489,274 @@
   border-top: 1px solid var(--border);
   background: var(--card-surface);
 }
+
+/* ── 饮食页当季蔬菜推荐卡 ───────────────────────────────────── */
+.meal-seasonal-card .nl-card__content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.meal-seasonal-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meal-seasonal-card__title-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.meal-seasonal-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.meal-seasonal-card__title {
+  color: var(--text);
+  font-size: var(--fs-title-sm);
+  line-height: var(--lh-title-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.meal-seasonal-card__more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  margin: -10px -4px -10px 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  line-height: var(--lh-label-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meal-seasonal-card__more:focus-visible,
+.meal-seasonal-preview__btn:focus-visible,
+.meal-seasonal-offseason__link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.meal-seasonal-card__sub {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: var(--lh-body-sm);
+}
+
+.meal-seasonal-offseason {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: var(--card-radius-sm);
+  background: var(--warning-soft);
+}
+
+.meal-seasonal-offseason__badge {
+  flex: none;
+  margin-top: 1px;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+  font-size: var(--fs-label-sm);
+  font-weight: 700;
+  line-height: var(--lh-label-sm);
+}
+
+.meal-seasonal-offseason__text {
+  color: var(--text);
+  font-size: var(--fs-label-md);
+  line-height: var(--lh-body-sm);
+  overflow-wrap: anywhere;
+}
+
+.meal-seasonal-offseason__link {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--warning);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.meal-seasonal-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.meal-seasonal-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.meal-seasonal-chip {
+  display: flex;
+  flex: none;
+  min-width: 112px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius-sm);
+  background: var(--surface-container);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.meal-seasonal-chip.is-selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.meal-seasonal-chip__top {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.meal-seasonal-chip__name {
+  color: var(--text);
+  font-size: var(--fs-body-sm);
+  line-height: var(--lh-body-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.meal-seasonal-chip__gi {
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: var(--fs-label-sm);
+  line-height: var(--lh-label-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.meal-seasonal-chip__gi--low {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.meal-seasonal-chip__gi--medium {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.meal-seasonal-chip__gi--high {
+  background: var(--danger-soft, var(--warning-soft));
+  color: var(--danger, var(--warning));
+}
+
+.meal-seasonal-chip__meta {
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  line-height: var(--lh-label-sm);
+  white-space: nowrap;
+}
+
+.meal-seasonal-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--border));
+  border-radius: var(--card-radius-sm);
+  background: var(--surface);
+}
+
+.meal-seasonal-preview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.meal-seasonal-preview__name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text);
+  font-size: var(--fs-title-sm);
+  line-height: var(--lh-title-sm);
+  font-weight: 700;
+}
+
+.meal-seasonal-preview__months {
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  line-height: var(--lh-label-sm);
+  font-weight: 500;
+}
+
+.meal-seasonal-preview__body {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-body-sm);
+  line-height: var(--lh-body-sm);
+}
+
+.meal-seasonal-preview__gi {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  line-height: var(--lh-body-sm);
+}
+
+.meal-seasonal-preview__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.meal-seasonal-preview__btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  line-height: var(--lh-label-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+

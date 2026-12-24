@@ -8,6 +8,7 @@ import { MealCategories } from '../ai/MealVision'
 import type { MealEntity } from '../data/Entities'
 import { DietQuality, DietStatus } from '../engine/DietQuality'
 import type { SpecialGroup } from '../engine/DietQuality'
+import { EatingMethod, type EatingScheduleInput } from '../engine/EatingMethod'
 import { MealClock } from '../engine/MealClock'
 import { MealItemsCodec } from './MealItemsCodec'
 import { MealDayStats, resolvedNutrition } from './MealDayStats'
@@ -30,14 +31,19 @@ export const MealDigest = {
     waterMl = 0,
     groups: ReadonlySet<SpecialGroup> = new Set<SpecialGroup>(),
     now: number | null = null,
+    eatingSchedule?: EatingScheduleInput | null,
   ): string {
     if (meals.length === 0 && waterMl <= 0) return ''
     let sb = ''
+    const plan = eatingSchedule ? EatingMethod.plan(eatingSchedule, meals, now) : null
     if (now !== null) {
       // 只写时段、不写分钟：这段会进入咨询的稳定前缀，分钟级变化会让每轮都命中不了前缀缓存。
-      const phase = MealClock.phaseOf(now)
+      const activePlan = plan && plan.active ? plan : null
+      const phase = MealClock.phaseOf(now, activePlan)
       sb += `现在是${phase.label}时段`
-      if (phase.upcomingMainMeals.length > 0) {
+      if (activePlan && activePlan.eatingClosedToday) {
+        sb += '，今日进食窗口已收口（今天不再安排后续餐次）'
+      } else if (phase.upcomingMainMeals.length > 0) {
         sb += '，今天还没过完（未到时间的餐次不算漏餐）'
       }
       sb += '。'
@@ -71,7 +77,7 @@ export const MealDigest = {
       )
       if (cats.length > 0) sb += `涉及分类：${cats.join('、')}。`
 
-      const stats = MealDayStats.compute(meals, waterMl, groups, now)
+      const stats = MealDayStats.compute(meals, waterMl, groups, now, eatingSchedule)
       const n = stats.nutrition
       if (n !== null && n.kcal > 0) {
         sb += `估算总计：约 ${roundInt(n.kcal)} kcal`

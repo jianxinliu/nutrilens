@@ -67,4 +67,7 @@ members:
   RealOcrFixtureTest.test.ts: 真实 OCR 配料夹具 8 个用例
   NutritionLabelFocus.test.ts: 糖与饱和脂肪分档 3 个用例
   DrugFoodRules.test.ts: 药物-食物提醒 5 个用例
+  EatingMethod.ts: 进食方法与自定义时间窗（16+8/14+10/12+12/睡前禁食/进餐顺序）、餐次节律计划 EatingMealPlan 与 AI 摘要
+  EatingMethod.test.ts: 进食方法窗口、自定义时间与摘要 6 个用例
+  EatingRhythmIntegration.test.ts: 进食方法 × 饮食流派 × 时钟/规律/下一餐/AI 提示词/首页联动 4 组用例
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

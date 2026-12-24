@@ -12,6 +12,7 @@ import {
   type DietMeal,
   type SpecialGroup,
 } from '../../core/engine/DietQuality'
+import { EatingMethod, type EatingMealPlan, type EatingScheduleInput } from '../../core/engine/EatingMethod'
 import { MealClock } from '../../core/engine/MealClock'
 import { AdditiveLibrary } from '../../core/engine/Additives'
 import { FoodStandardLibrary, fullCode } from '../../core/engine/FoodStandards'
@@ -36,10 +37,27 @@ export interface HomeGreeting {
   title: string
 }
 
-/** 按时段给问候，连续记录 ≥2 天时在 eyebrow 带上天数。 */
-export function greetingFor(now: number, streakDays = 0): HomeGreeting {
+/** 按时段与进食节律给问候，连续记录 ≥2 天时在 eyebrow 带上天数。 */
+export function greetingFor(
+  now: number,
+  streakDays = 0,
+  eatingPlan?: EatingMealPlan | null,
+): HomeGreeting {
   const phase = MealClock.phaseOf(now)
-  const title = GREETINGS[phase.key] ?? GREETINGS.late_night
+  let title = GREETINGS[phase.key] ?? GREETINGS.late_night
+  if (eatingPlan && eatingPlan.active) {
+    if (eatingPlan.fastingBeforeOpen) {
+      if (phase.key === 'breakfast') title = '早安，空腹期记得多喝水'
+      else if (phase.key === 'morning') title = '上午好，空腹期记得补水'
+      else title = '空腹期记得补水，开窗再好好吃'
+    } else if (eatingPlan.eatingClosedToday) {
+      if (phase.key === 'afternoon') title = '下午好，已关窗记得补水'
+      else if (phase.key === 'dinner') title = '傍晚好，空腹期记得多喝水'
+      else if (phase.key === 'evening') title = '晚上好，回看今天的饮食'
+    } else if (eatingPlan.skippedMainMeals.includes('晚餐') && phase.key === 'afternoon') {
+      title = '下午好，记得补水，留意关窗时间'
+    }
+  }
   const eyebrow = streakDays >= 2 ? `食鉴 · 饮食手账 · 连续 ${streakDays} 天` : '食鉴 · 饮食手账'
   return { eyebrow, title }
 }
@@ -111,6 +129,7 @@ export function buildHomeDaySummary(
   water: WaterEntity[],
   groups: ReadonlySet<SpecialGroup>,
   now: number,
+  eatingSchedule?: EatingScheduleInput | null,
 ): HomeDaySummary {
   const sorted = [...meals].sort((a, b) => a.eatenAt - b.eatenAt)
   const decoded = sorted.map((meal) => ({ meal, foods: decodeMealFoods(meal.itemsJson) }))
@@ -126,7 +145,8 @@ export function buildHomeDaySummary(
   }))
 
   const waterMl = water.reduce((sum, entry) => sum + (Number.isFinite(entry.ml) && entry.ml > 0 ? entry.ml : 0), 0)
-  const report = DietQuality.analyzeDay(dietMeals, waterMl, new Set(groups), now)
+  const report = DietQuality.analyzeDay(dietMeals, waterMl, new Set(groups), now, false, eatingSchedule)
+  const plan = eatingSchedule ? EatingMethod.plan(eatingSchedule, sorted, now) : null
 
   const foodNames: string[] = []
   const seen = new Set<string>()
@@ -163,14 +183,23 @@ export function buildHomeDaySummary(
     waterMl,
     totalKcal: kcalCount > 0 ? kcalSum : null,
     photoPaths,
-    hint: mealHint(report),
+    hint: mealHint(report, plan),
   }
 }
 
 /** 首页结构卡的一行补法：优先用引擎给的具体小贴士，否则按需注意维度归纳。 */
-export function mealHint(report: Pick<DietDayReport, 'tips' | 'dimensions'>): string {
+export function mealHint(
+  report: Pick<DietDayReport, 'tips' | 'dimensions'>,
+  eatingPlan?: EatingMealPlan | null,
+): string {
   const tip = report.tips.find((item) => item.trim().length > 0)
-  if (tip) return `下一餐小贴士：${tip.trim()}`
+  if (tip) {
+    const prefix =
+      eatingPlan && eatingPlan.active && eatingPlan.eatingClosedToday
+        ? `${eatingPlan.tomorrowFirstMealLabel}小贴士：`
+        : '下一餐小贴士：'
+    return `${prefix}${tip.trim()}`
+  }
   const warnTitles = report.dimensions
     .filter((dim) => dim.status === DietStatusWarn)
     .map((dim) => dim.title)

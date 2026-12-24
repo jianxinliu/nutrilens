@@ -19,6 +19,10 @@ export interface HomeApp extends AppStore {
   waterToday: WaterEntity[]
   waterCupMl: number
   dietGroups: ReadonlySet<SpecialGroup>
+  dietSchoolId?: string
+  eatingMethodId?: import('../../core/engine/EatingMethod').EatingMethodId
+  eatingWindowStartMinutes?: number
+  eatingCutoffMinutes?: number
   dailyNutritionTarget: { kcal: number } | null
   mealStreakDays?: number
   mealRecognizing: boolean

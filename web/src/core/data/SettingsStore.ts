@@ -37,6 +37,8 @@ export const SETTINGS_KEYS = {
   DIET_SCHOOL_ID: 'diet_school_id',
   EATING_METHOD_ID: 'eating_method_id',
   EATING_WINDOW_START: 'eating_window_start',
+  EATING_WINDOW_START_MIN: 'eating_window_start_min',
+  EATING_CUTOFF_MIN: 'eating_cutoff_min',
   HISTORY_TAGS: 'history_tags',
   CLOUD_SYNC_TOKEN: 'cloud_sync_token',
   CLOUD_SYNC_AUTO: 'cloud_sync_auto',
@@ -325,12 +327,39 @@ export class SettingsStore {
   eatingWindowStartHour(): number {
     const raw = this.storage.getItem(SETTINGS_KEYS.EATING_WINDOW_START)
     const n = raw === null ? NaN : Number(raw)
-    return Number.isFinite(n) ? Math.max(5, Math.min(16, Math.round(n))) : 11
+    return Number.isFinite(n) ? Math.max(0, Math.min(23, Math.round(n))) : 11
   }
 
   setEatingWindowStartHour(hour: number): void {
-    const clamped = Math.max(5, Math.min(16, Math.round(hour)))
+    const clamped = Math.max(0, Math.min(23, Math.round(hour)))
     this.storage.setItem(SETTINGS_KEYS.EATING_WINDOW_START, String(clamped))
+    this.storage.setItem(SETTINGS_KEYS.EATING_WINDOW_START_MIN, String(clamped * 60))
+  }
+
+  eatingWindowStartMinutes(): number {
+    const rawMin = this.storage.getItem(SETTINGS_KEYS.EATING_WINDOW_START_MIN)
+    if (rawMin !== null) {
+      const n = Number(rawMin)
+      if (Number.isFinite(n)) return Math.max(0, Math.min(24 * 60 - 1, Math.round(n)))
+    }
+    return this.eatingWindowStartHour() * 60
+  }
+
+  setEatingWindowStartMinutes(minutes: number): void {
+    const clamped = Math.max(0, Math.min(24 * 60 - 1, Math.round(minutes)))
+    this.storage.setItem(SETTINGS_KEYS.EATING_WINDOW_START_MIN, String(clamped))
+    this.storage.setItem(SETTINGS_KEYS.EATING_WINDOW_START, String(Math.floor(clamped / 60)))
+  }
+
+  eatingCutoffMinutes(): number {
+    const raw = this.storage.getItem(SETTINGS_KEYS.EATING_CUTOFF_MIN)
+    const n = raw === null ? NaN : Number(raw)
+    return Number.isFinite(n) ? Math.max(15 * 60, Math.min(23 * 60 + 30, Math.round(n))) : 20 * 60
+  }
+
+  setEatingCutoffMinutes(minutes: number): void {
+    const clamped = Math.max(15 * 60, Math.min(23 * 60 + 30, Math.round(minutes)))
+    this.storage.setItem(SETTINGS_KEYS.EATING_CUTOFF_MIN, String(clamped))
   }
 
   historyTags(): Record<string, HistoryTag> {
@@ -420,6 +449,8 @@ export class SettingsStore {
       dietSchoolId: this.dietSchoolId(),
       eatingMethodId: this.eatingMethodId(),
       eatingWindowStartHour: this.eatingWindowStartHour(),
+      eatingWindowStartMinutes: this.eatingWindowStartMinutes(),
+      eatingCutoffMinutes: this.eatingCutoffMinutes(),
       historyTags: this.historyTags(),
       profileIntroDone: this.profileIntroDone(),
       memoryConsentAsked: this.memoryConsentAsked(),

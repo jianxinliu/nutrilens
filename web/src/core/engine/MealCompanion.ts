@@ -1,4 +1,5 @@
 import { DietStatus, DietQuality, FoodTagger, FoodTag, type DietDayReport } from './DietQuality'
+import { EatingMethod, formatDuration, formatMinutes, type EatingMealPlan, type EatingScheduleInput, type MealTimeSample } from './EatingMethod'
 import { MealClock } from './MealClock'
 import { FoodNutrition, type DailyNutritionTarget } from './MealLog'
 import type { DietSchoolDayReport } from './DietSchoolFit'
@@ -145,7 +146,7 @@ export const MealCompanion = {
   },
 
   /**
-   * 根据今日已吃情况、目标余量与当前时刻，生成下一餐直接可用的建议。
+   * 根据今日已吃情况、目标余量、进食方法/时间窗、饮食流派与当前时刻，生成下一餐直接可用的建议。
    * 今日尚无记录时返回 null（先引导记录第一餐）。
    *
    * @param loggedMealTypes 今日已记录的餐次（如 setOf("早餐", "午餐", "晚餐")），用于避免刚吃完晚餐仍推荐晚餐。
@@ -157,13 +158,83 @@ export const MealCompanion = {
     nowMillis: number,
     schoolFit: DietSchoolDayReport | null = null,
     loggedMealTypes: Set<string> = new Set(),
+    eatingSchedule?: EatingScheduleInput | null,
+    mealsToday: readonly MealTimeSample[] = [],
   ): NextMealSuggestion | null {
     if (report.foodKinds <= 0) return null
-    const phase = MealClock.phaseOf(nowMillis)
+    const plan: EatingMealPlan | null = eatingSchedule
+      ? EatingMethod.plan(eatingSchedule, mealsToday, nowMillis)
+      : null
+    const activePlan = plan && plan.active ? plan : null
+    const phase = MealClock.phaseOf(nowMillis, activePlan)
     const hasDinner = loggedMealTypes.has(MealClock.DINNER)
     const hasLunch = loggedMealTypes.has(MealClock.LUNCH)
+    const tomorrowLabel = activePlan ? activePlan.tomorrowFirstMealLabel : '明日早餐'
+
+    const warnIds = new Set(
+      report.dimensions.filter((it) => it.status === DietStatus.WARN).map((it) => it.id),
+    )
+    const infoIds = new Set(
+      report.dimensions.filter((it) => it.status === DietStatus.INFO).map((it) => it.id),
+    )
+    const schoolId = schoolFit?.schoolId ?? eatingSchedule?.dietSchoolId ?? null
+    const isLowCarbOrKeto = schoolId === 'keto' || schoolId === 'low_carb'
+    const isVegetarian =
+      schoolId === 'vegetarian_flexitarian' ||
+      report.special.some((d) => d.id === 'g_vegetarian')
+
+    const needsVeg = warnIds.has(DietQuality.ID_VEG_FRUIT) || infoIds.has(DietQuality.ID_VEG_FRUIT)
+    const proteinShort =
+      target !== null && consumed !== null && consumed.protein < target.proteinGrams * 0.55
+    const needsProtein = warnIds.has(DietQuality.ID_PROTEIN) || proteinShort
+    const needsWholeGrain =
+      !isLowCarbOrKeto &&
+      (warnIds.has(DietQuality.ID_WHOLE_GRAIN) || infoIds.has(DietQuality.ID_WHOLE_GRAIN))
+    const needsDairyBean = warnIds.has(DietQuality.ID_DAIRY_SOY_NUTS)
+    const heavyOilSalt = warnIds.has(DietQuality.ID_OIL_SALT)
+    const hasNotableGap = needsVeg || needsProtein || needsWholeGrain || needsDairyBean
+
     let nextLabel: string
-    if (phase.key === 'breakfast' || phase.key === 'morning') {
+    let isPreCloseSnack = false
+    if (activePlan) {
+      if (activePlan.eatingClosedToday || activePlan.windowPhase === 'closing_soon') {
+        nextLabel = tomorrowLabel
+      } else if (activePlan.isTimeRestricted) {
+        const remainingExpected = activePlan.expectedMainMeals.filter((m) => !loggedMealTypes.has(m))
+        const upcomingUnlogged = phase.upcomingMainMeals.filter((m) => !loggedMealTypes.has(m))
+        if (upcomingUnlogged.length > 0) {
+          nextLabel = upcomingUnlogged[0]!
+        } else if (remainingExpected.length > 0 && activePlan.remainingWindowMinutes !== null && activePlan.remainingWindowMinutes >= 45) {
+          nextLabel = remainingExpected[remainingExpected.length - 1]!
+        } else if (hasNotableGap && activePlan.remainingWindowMinutes !== null && activePlan.remainingWindowMinutes >= 45) {
+          nextLabel = '关窗前轻量补餐'
+          isPreCloseSnack = true
+        } else {
+          nextLabel = tomorrowLabel
+        }
+      } else if (activePlan.method.id === 'no_late_snack') {
+        if (activePlan.skippedMainMeals.includes(MealClock.DINNER)) {
+          nextLabel = hasLunch ? tomorrowLabel : MealClock.LUNCH
+        } else if (phase.key === 'breakfast' || phase.key === 'morning') {
+          nextLabel = hasDinner ? tomorrowLabel : hasLunch ? MealClock.DINNER : MealClock.LUNCH
+        } else if (phase.key === 'lunch' || phase.key === 'afternoon' || phase.key === 'dinner') {
+          nextLabel = hasDinner ? tomorrowLabel : MealClock.DINNER
+        } else {
+          nextLabel = tomorrowLabel
+        }
+      } else {
+        // eat_order：按常规三餐节奏
+        if (phase.key === 'breakfast' || phase.key === 'morning') {
+          nextLabel = hasDinner ? tomorrowLabel : hasLunch ? MealClock.DINNER : MealClock.LUNCH
+        } else if (phase.key === 'lunch' || phase.key === 'afternoon') {
+          nextLabel = hasDinner ? tomorrowLabel : MealClock.DINNER
+        } else if (phase.key === 'dinner') {
+          nextLabel = !hasDinner && phase.upcomingMainMeals.includes(MealClock.DINNER) ? MealClock.DINNER : tomorrowLabel
+        } else {
+          nextLabel = tomorrowLabel
+        }
+      }
+    } else if (phase.key === 'breakfast' || phase.key === 'morning') {
       nextLabel = hasDinner ? '明日早餐' : hasLunch ? '晚餐' : '午餐'
     } else if (phase.key === 'lunch' || phase.key === 'afternoon') {
       nextLabel = hasDinner ? '明日早餐' : '晚餐'
@@ -174,39 +245,32 @@ export const MealCompanion = {
       nextLabel = '明日早餐'
     }
 
-    const warnIds = new Set(
-      report.dimensions.filter((it) => it.status === DietStatus.WARN).map((it) => it.id),
-    )
-    const infoIds = new Set(
-      report.dimensions.filter((it) => it.status === DietStatus.INFO).map((it) => it.id),
-    )
-    const needsVeg = warnIds.has(DietQuality.ID_VEG_FRUIT) || infoIds.has(DietQuality.ID_VEG_FRUIT)
-    const proteinShort =
-      target !== null && consumed !== null && consumed.protein < target.proteinGrams * 0.55
-    const needsProtein = warnIds.has(DietQuality.ID_PROTEIN) || proteinShort
-    const needsWholeGrain =
-      warnIds.has(DietQuality.ID_WHOLE_GRAIN) || infoIds.has(DietQuality.ID_WHOLE_GRAIN)
-    const needsDairyBean = warnIds.has(DietQuality.ID_DAIRY_SOY_NUTS)
-    const heavyOilSalt = warnIds.has(DietQuality.ID_OIL_SALT)
+    const isTomorrow = nextLabel.startsWith('明日') || nextLabel === '下次开窗首餐'
     const kcalRemaining =
       target !== null && consumed !== null && consumed.kcal > 0
         ? Math.round(target.kcal - consumed.kcal)
         : null
     const tightBudget =
-      kcalRemaining !== null && kcalRemaining < 450 && nextLabel !== '明日早餐'
+      kcalRemaining !== null && kcalRemaining < 450 && !isTomorrow
 
     const parts: string[] = []
     const reasons: string[] = []
     if (needsVeg) {
-      parts.push('1 份深色绿叶菜（西兰花/菠菜/油麦菜）')
+      parts.push(isPreCloseSnack ? '一小份圣女果/黄瓜或焯绿叶菜' : '1 份深色绿叶菜（西兰花/菠菜/油麦菜）')
       reasons.push('今日蔬果偏少')
     }
     if (needsProtein) {
-      parts.push(
-        heavyOilSalt || tightBudget
-          ? '清蒸鱼/水煮虾/鸡胸或嫩豆腐'
-          : '鱼虾/蛋/瘦肉或豆腐',
-      )
+      if (isVegetarian) {
+        parts.push(isPreCloseSnack ? '1 杯无糖豆浆/希腊酸奶或 1 个水煮蛋' : '豆腐/豆干/毛豆或鸡蛋、酸奶')
+      } else if (isPreCloseSnack) {
+        parts.push('1 个水煮蛋/一小盒无糖酸奶或几片酱牛肉')
+      } else {
+        parts.push(
+          heavyOilSalt || tightBudget
+            ? '清蒸鱼/水煮虾/鸡胸或嫩豆腐'
+            : '鱼虾/蛋/瘦肉或豆腐',
+        )
+      }
       if (proteinShort) {
         const gap = Math.max(10, Math.round(target!.proteinGrams - consumed!.protein))
         reasons.push(`蛋白还差约 ${gap}g`)
@@ -223,6 +287,33 @@ export const MealCompanion = {
       reasons.push('奶豆坚果暂缺')
     }
 
+    // 进食节律上下文附注
+    let rhythmNote = ''
+    if (activePlan) {
+      if (isTomorrow && activePlan.eatingClosedToday) {
+        rhythmNote =
+          activePlan.method.id === 'no_late_snack'
+            ? `已过 ${formatMinutes(activePlan.cutoffMinutes ?? 20 * 60)} 睡前禁食时间，今晚补水即可，缺口留到${nextLabel}`
+            : `今日${activePlan.method.shortLabel}窗口已收口，进入空腹期多喝温水或无糖茶，缺口留到${nextLabel}`
+      } else if (isTomorrow && activePlan.windowPhase === 'closing_soon') {
+        rhythmNote = `距今日关窗不足 30 分钟，不必硬加餐，留到${nextLabel}再补`
+      } else if (isPreCloseSnack && activePlan.windowEndMinutes !== null) {
+        const leftText = activePlan.remainingWindowMinutes !== null ? `（距关窗约 ${formatDuration(activePlan.remainingWindowMinutes)}）` : ''
+        rhythmNote = `请在 ${formatMinutes(activePlan.windowEndMinutes)} 关窗前轻量补充${leftText}`
+      } else if (!isTomorrow && activePlan.isTimeRestricted && activePlan.windowEndMinutes !== null) {
+        rhythmNote = `记得在 ${formatMinutes(activePlan.windowEndMinutes)} 前结束本餐`
+      } else if (!isTomorrow && activePlan.method.id === 'no_late_snack' && nextLabel === MealClock.DINNER) {
+        rhythmNote = `建议在 ${formatMinutes(activePlan.cutoffMinutes ?? 20 * 60)} 前吃完晚餐`
+      } else if (activePlan.method.id === 'eat_order') {
+        rhythmNote = '按「先菜 → 再蛋肉豆 → 最后主食」顺序吃更稳血糖'
+      }
+    }
+
+    const withRhythm = (base: string): string => {
+      if (rhythmNote === '') return base
+      return base === '' ? rhythmNote : `${rhythmNote}；${base}`
+    }
+
     // 若流派有明确缺口且常规维度基本齐了，优先采纳流派提示
     const schoolWarn = schoolFit?.gaps.find((it) => it.status === DietStatus.WARN)
     if (parts.length === 0 && schoolWarn !== undefined && schoolWarn !== null) {
@@ -230,7 +321,7 @@ export const MealCompanion = {
         nextLabel,
         `${nextLabel}贴合「${schoolFit!.schoolTitle}」补齐一项`,
         schoolWarn.advice,
-        schoolWarn.detail,
+        withRhythm(schoolWarn.detail),
       )
     }
 
@@ -238,18 +329,31 @@ export const MealCompanion = {
       let budgetNote: string
       if (tightBudget) {
         budgetNote = `今日热量余量约 ${kcalRemaining} kcal，${nextLabel}清淡七分饱即可。`
-      } else if (kcalRemaining !== null && nextLabel !== '明日早餐') {
+      } else if (kcalRemaining !== null && !isTomorrow) {
         budgetNote = `今日热量余量约 ${kcalRemaining} kcal，继续按「半盘菜 + 掌心蛋白 + 拳头主食」搭配。`
       } else {
         budgetNote = `今天结构已经很均衡，${nextLabel}保持清淡多样就好。`
       }
+      const balancedExample = isTomorrow
+        ? isLowCarbOrKeto
+          ? isVegetarian
+            ? '煎蛋/豆腐 + 焯绿叶菜 + 一杯无糖豆浆或坚果'
+            : '2 个鸡蛋 + 绿叶菜/牛油果 + 一杯无糖纯奶或豆浆'
+          : isVegetarian
+            ? '全麦面包/燕麦 + 1 个鸡蛋或豆腐 + 一杯无糖豆浆'
+            : '全麦面包/燕麦 + 1 个鸡蛋 + 一杯纯奶或无糖豆浆'
+        : isLowCarbOrKeto
+          ? isVegetarian
+            ? '清炒时蔬 + 豆腐/鸡蛋 + 一小把原味坚果'
+            : '清炒时蔬 + 掌心大小鱼/瘦肉 + 少许坚果或牛油果'
+          : isVegetarian
+            ? '清炒时蔬 + 豆腐/豆干或鸡蛋 + 半碗杂粮饭'
+            : '清炒时蔬 + 掌心大小鱼/瘦肉 + 半碗杂粮饭'
       return NextMealSuggestion(
         nextLabel,
         `${nextLabel}保持均衡节奏`,
-        nextLabel === '明日早餐'
-          ? '全麦面包/燕麦 + 1 个鸡蛋 + 一杯纯奶或无糖豆浆'
-          : '清炒时蔬 + 掌心大小鱼/瘦肉 + 半碗杂粮饭',
-        budgetNote,
+        balancedExample,
+        withRhythm(budgetNote),
       )
     }
 
@@ -262,7 +366,7 @@ export const MealCompanion = {
     else headline = `${nextLabel}补齐「${reasons[0]}」`
 
     let budgetSuffix = ''
-    if (kcalRemaining !== null && nextLabel !== '明日早餐') {
+    if (kcalRemaining !== null && !isTomorrow) {
       budgetSuffix =
         kcalRemaining > 0
           ? `；今日余量约 ${kcalRemaining} kcal`
@@ -273,7 +377,7 @@ export const MealCompanion = {
       nextLabel,
       headline,
       parts.join(' + '),
-      [...new Set(reasons)].join('、') + budgetSuffix,
+      withRhythm([...new Set(reasons)].join('、') + budgetSuffix),
     )
   },
 
@@ -288,6 +392,8 @@ export const MealCompanion = {
     target: DailyNutritionTarget | null = null,
     todayDateKey: string | null = null,
     nowMillis = 0,
+    eatingSchedule?: EatingScheduleInput | null,
+    todayMeals: readonly MealTimeSample[] = [],
   ): PersonalPattern[] {
     if (records.length < 2) return []
     const result: PersonalPattern[] = []
@@ -432,10 +538,14 @@ export const MealCompanion = {
     }
 
     // 6. 多日热量与蛋白质趋势（排除尚未过完的今天，至少 3 个完整日才触发）
+    const todayPlan =
+      eatingSchedule && nowMillis > 0
+        ? EatingMethod.plan(eatingSchedule, todayMeals, nowMillis)
+        : null
     const excludeToday =
       todayDateKey !== null &&
       nowMillis > 0 &&
-      MealClock.phaseOf(nowMillis).upcomingMainMeals.length > 0
+      MealClock.phaseOf(nowMillis, todayPlan && todayPlan.active ? todayPlan : null).upcomingMainMeals.length > 0
     const byDateMap = new Map<string, FoodNutrition>()
     const seenDates = new Set<string>()
     for (const r of records) {

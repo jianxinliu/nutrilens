@@ -377,6 +377,8 @@ export async function collectBackup(
       dietSchoolId: settings.dietSchoolId(),
       eatingMethodId: settings.eatingMethodId(),
       eatingWindowStartHour: settings.eatingWindowStartHour(),
+      eatingWindowStartMinutes: settings.eatingWindowStartMinutes(),
+      eatingCutoffMinutes: settings.eatingCutoffMinutes(),
       historyTags: settings.historyTags(),
       profileIntroDone: settings.profileIntroDone(),
       memoryConsentAsked: settings.memoryConsentAsked(),
@@ -877,9 +879,16 @@ export async function importArchive(
     if (dietSchoolId.trim().length > 0) settings.setDietSchoolId(dietSchoolId)
     const eatingMethodId = optString(s, 'eatingMethodId')
     if (eatingMethodId.trim().length > 0) settings.setEatingMethodId(EatingMethod.resolveId(eatingMethodId))
-    if (has(s, 'eatingWindowStartHour')) {
+    if (has(s, 'eatingWindowStartMinutes')) {
+      const m = optNumber(s, 'eatingWindowStartMinutes', -1)
+      if (m >= 0 && m < 24 * 60) settings.setEatingWindowStartMinutes(m)
+    } else if (has(s, 'eatingWindowStartHour')) {
       const h = optNumber(s, 'eatingWindowStartHour', -1)
-      if (h >= 5 && h <= 16) settings.setEatingWindowStartHour(h)
+      if (h >= 0 && h <= 23) settings.setEatingWindowStartHour(h)
+    }
+    if (has(s, 'eatingCutoffMinutes')) {
+      const c = optNumber(s, 'eatingCutoffMinutes', -1)
+      if (c >= 15 * 60 && c <= 23 * 60 + 30) settings.setEatingCutoffMinutes(c)
     }
     if (s.historyTags && typeof s.historyTags === 'object' && !Array.isArray(s.historyTags)) {
       const merged = { ...settings.historyTags() }

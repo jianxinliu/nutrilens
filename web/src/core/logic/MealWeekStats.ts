@@ -12,6 +12,7 @@ import type { SpecialGroup } from '../engine/DietQuality'
 import type { DietDayReport } from '../engine/DietQuality'
 import { DietWeek, DietWeekDay } from '../engine/DietWeek'
 import type { DietWeekReport } from '../engine/DietWeek'
+import { EatingMethod } from '../engine/EatingMethod'
 import { MealClock } from '../engine/MealClock'
 import { MealCompanion } from '../engine/MealCompanion'
 import type { PersonalPattern } from '../engine/MealCompanion'
@@ -142,6 +143,7 @@ export const MealWeekStats = {
     groups: ReadonlySet<SpecialGroup> = new Set<SpecialGroup>(),
     days = 7,
     waters: readonly WaterEntity[] = [],
+    eatingSchedule?: import('../engine/EatingMethod').EatingScheduleInput | null,
   ): DayDetail[] {
     const window = Math.min(14, Math.max(1, Math.trunc(days)))
     const grouped = new Map<string, MealEntity[]>()
@@ -177,6 +179,7 @@ export const MealWeekStats = {
         new Set<SpecialGroup>(groups),
         key === todayKey ? now : null,
         true,
+        eatingSchedule,
       )
       const mealNuts: FoodNutrition[] = []
       for (const m of list) {
@@ -184,7 +187,7 @@ export const MealWeekStats = {
         if (n !== null) mealNuts.push(n)
       }
       const nut = mealNuts.length > 0 ? mealNuts.reduce((a, b) => a.plus(b), FoodNutrition.ZERO) : null
-      const complete = MealWeekStats.isCompleteDay(report, key === todayKey, now)
+      const complete = MealWeekStats.isCompleteDay(report, key === todayKey, now, eatingSchedule, list)
       out.push(dayDetail(key, dayLabel(ts), list.length, foods, list, report, nut, complete))
       cal.setDate(cal.getDate() + 1)
     }
@@ -193,11 +196,19 @@ export const MealWeekStats = {
 
   /**
    * 这天的记录能否代表整天摄入：至少记了 DietQuality.COMPLETE_DAY_MAIN_MEALS 顿正餐；
-   * 今天还要等三餐的用餐时间都过了，否则午饭后的半天合计会把日均拉低。
+   * 今天还要等计划内餐次的用餐时间或进食窗口结束，否则半天合计会把日均拉低。
    */
-  isCompleteDay(report: DietDayReport, isToday: boolean, now: number): boolean {
+  isCompleteDay(
+    report: DietDayReport,
+    isToday: boolean,
+    now: number,
+    eatingSchedule?: import('../engine/EatingMethod').EatingScheduleInput | null,
+    todayMeals: readonly MealEntity[] = [],
+  ): boolean {
     if (report.mainMealCount < DietQuality.COMPLETE_DAY_MAIN_MEALS) return false
-    return !isToday || MealClock.phaseOf(now).upcomingMainMeals.length === 0
+    if (!isToday) return true
+    const plan = eatingSchedule ? EatingMethod.plan(eatingSchedule, todayMeals, now) : null
+    return MealClock.phaseOf(now, plan && plan.active ? plan : null).upcomingMainMeals.length === 0
   },
 
   /** 近 7 天一条营养估算都没有时返回 null（界面不显示日均区域）。 */
@@ -264,9 +275,19 @@ export const MealWeekStats = {
     target: DailyNutritionTarget | null = null,
     todayDateKey: string | null = null,
     nowMillis = 0,
+    eatingSchedule?: import('../engine/EatingMethod').EatingScheduleInput | null,
   ): PersonalPattern[] {
     const records = days.flatMap((day) => day.meals.map((it) => toCompanionRecord(it, day.dateKey)))
-    return MealCompanion.analyzePatterns(records, target, todayDateKey, nowMillis)
+    const todayMeals =
+      todayDateKey !== null ? (days.find((d) => d.dateKey === todayDateKey)?.meals ?? []) : []
+    return MealCompanion.analyzePatterns(
+      records,
+      target,
+      todayDateKey,
+      nowMillis,
+      eatingSchedule,
+      todayMeals,
+    )
   },
 
   /** 连续记录天数。传入的天数窗口决定上限，调用方可用 14 天而不是只看近 7 天。 */

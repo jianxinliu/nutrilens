@@ -33,6 +33,7 @@ import type { ConsultSessionEntity } from '../data/Entities'
 import { ImagePaths } from '../data/ImagePaths'
 import { AdvisorKnowledgeLibrary } from '../engine/AdvisorKnowledge'
 import { DietSchoolFit } from '../engine/DietSchoolFit'
+import { EatingMethod } from '../engine/EatingMethod'
 import { MealClock } from '../engine/MealClock'
 import { MealDigest } from '../logic/MealDigest'
 import { ConsultStarters } from '../logic/ConsultStarters'
@@ -152,9 +153,35 @@ export const aiActions: AiActions = {
         const recentTitle = this.consultSessions[0]?.title ?? null
         const now = this.now()
         const slot = ConsultStarters.slotOf(now)
-        const fingerprint = [scanTitles.join(','), mealCount, memoryTexts.join(','), recentTitle ?? '', slot].join('|')
+        const schedule = this.eatingSchedule()
+        const eatingPlan = EatingMethod.plan(schedule, this.mealsToday, now)
+        const eatingEval = EatingMethod.evaluateDay(
+          this.mealsToday,
+          this.lastMealBeforeTodayAt,
+          this.eatingMethodId,
+          schedule,
+          now,
+        )
+        const schoolTitle = DietSchoolFit.schoolOrDefault(this.dietSchoolId).title
+        const eatingNote = [
+          EatingMethod.staticDigestNote(schedule),
+          EatingMethod.liveDigestNote(eatingEval, eatingPlan),
+        ]
+          .filter((s): s is string => s !== null && s.trim() !== '')
+          .join('；')
+        const fingerprint = [
+          scanTitles.join(','),
+          mealCount,
+          memoryTexts.join(','),
+          recentTitle ?? '',
+          slot,
+          this.dietSchoolId,
+          eatingPlan.method.id,
+          eatingPlan.targetWindowText ?? '',
+          eatingPlan.windowPhase,
+        ].join('|')
         if (!force && fingerprint === this.startersFingerprint && this.consultStarters !== ConsultStarters.DEFAULT) return
-        const fallback = ConsultStarters.build(scanTitles, mealCount, memoryTexts, recentTitle, now)
+        const fallback = ConsultStarters.build(scanTitles, mealCount, memoryTexts, recentTitle, now, eatingPlan)
         const isDefault = this.consultStarters === ConsultStarters.DEFAULT || this.consultStarters.join('|') === ConsultStarters.DEFAULT.join('|')
         if (isDefault || force) {
           this.consultStarters = fallback
@@ -172,7 +199,7 @@ export const aiActions: AiActions = {
         const text = await this.aiDeps.completeText(
           makeAiSettings({ ...aiSettingsFields(cfg), temperature: 0.3 }),
           ConsultStarterAi.SYSTEM_PROMPT,
-          ConsultStarterAi.userText(scanTitles, mealCount, memoryTexts, recentTitle, slot),
+          ConsultStarterAi.userText(scanTitles, mealCount, memoryTexts, recentTitle, slot, eatingNote, schoolTitle),
           ConsultStarterAi.MAX_TOKENS,
           ConsultStarterAi.TIMEOUT_MS,
           AiPurpose.CONSULT_STARTERS,
@@ -242,7 +269,7 @@ export const aiActions: AiActions = {
       const text = await this.aiDeps.completeText(
         cfg,
         DietSchoolSample.systemPrompt(),
-        DietSchoolSample.userText(school, frequent, recent),
+        DietSchoolSample.userText(school, frequent, recent, this.eatingSchedule()),
         DietSchoolSample.MAX_TOKENS,
         DietSchoolSample.TIMEOUT_MS,
         AiPurpose.DIET_SCHOOL_SAMPLE,
@@ -376,9 +403,12 @@ export const aiActions: AiActions = {
       this.showMessage('先记录一餐，再来问更准')
       return
     }
+    const now = this.now()
+    const schedule = this.eatingSchedule()
+    const plan = EatingMethod.plan(schedule, meals, now)
     let digest = ''
     try {
-      digest = MealDigest.digest(meals, water, this.dietGroups, this.now())
+      digest = MealDigest.digest(meals, water, this.dietGroups, now, schedule)
     } catch {
       digest = ''
     }
@@ -390,13 +420,21 @@ export const aiActions: AiActions = {
     } else {
       weekText = MealWeekStats.insights(this.mealWeekDays).map((i) => i.text).join('；')
     }
+    const rhythmPrefix =
+      plan.active && plan.targetWindowText
+        ? `我当前采用「${plan.method.title}」（${plan.targetWindowText}，${plan.scheduleSummary}）。`
+        : ''
     let question: string
     if (kind === 'plan') {
-      question = `帮我按今天的膳食结构，配一餐能补上短板的搭配，说清楚吃什么、大概多少量。\n【今日饮食】${digest}`
+      if (plan.active && plan.eatingClosedToday) {
+        question = `${rhythmPrefix}今日进食窗口已收口，请按今天的膳食短板，帮我配一下${plan.tomorrowFirstMealLabel}，说清楚吃什么、大概多少量（今天不再安排进食）。\n【今日饮食】${digest}`
+      } else {
+        question = `${rhythmPrefix}帮我按今天的膳食结构，在我的进食节奏内配下一餐能补上短板的搭配，说清楚吃什么、大概多少量。\n【今日饮食】${digest}`
+      }
     } else if (kind === 'trend') {
-      question = `结合我最近几天的记录，说说我膳食结构上的趋势，以及最值得改的一点。\n【近 7 天周报】${weekText}\n【今日饮食】${digest}`
+      question = `${rhythmPrefix}结合我最近几天的记录，说说我膳食结构上的趋势，以及最值得改的一点。\n【近 7 天周报】${weekText}\n【今日饮食】${digest}`
     } else {
-      question = `看看我今天的膳食结构，最该补什么、具体怎么补？\n【今日饮食】${digest}`
+      question = `${rhythmPrefix}看看我今天的膳食结构，按我当前的进食节律最该补什么、什么时候怎么补？\n【今日饮食】${digest}`
     }
     await this.openConsult()
     await this.askAi(question)

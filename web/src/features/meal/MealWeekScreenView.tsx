@@ -360,7 +360,7 @@ export function MealWeekScreenView() {
 
         {app.eatingMethodId && app.eatingMethodId !== 'none' && (() => {
           const allWeekMeals = recorded.flatMap((d) => d.meals)
-          const ws = EatingMethod.weekSummary(allWeekMeals, app.eatingMethodId)
+          const ws = EatingMethod.weekSummary(allWeekMeals, app.eatingMethodId, app.eatingCutoffMinutes)
           if (ws.trackedDays === 0) return null
           return (
             <AppCard className="meal-window-week">

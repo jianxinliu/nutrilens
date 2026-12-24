@@ -14,6 +14,7 @@ import { MealCategories } from '../ai/MealVision'
 import { aiSettingsFields, makeAiSettings } from '../data/AiSettings'
 import type { MealEntity, MemoryEntity } from '../data/Entities'
 import { DietGroupRules } from '../engine/DietQuality'
+import { DietSchoolFit } from '../engine/DietSchoolFit'
 import { MealDayStats, resolvedNutrition, toDietMeal } from '../logic/MealDayStats'
 import { MealItemsCodec } from '../logic/MealItemsCodec'
 import { MealWeekStats } from '../logic/MealWeekStats'
@@ -62,7 +63,8 @@ export function personalProfileText(app: AppModel): string {
 
 function buildDayReviewInputImpl(app: AppModel, meals: MealEntity[], waterMl: number): DayReviewInput {
   const now = app.now()
-  const stats = MealDayStats.compute(meals, waterMl, app.dietGroups, now)
+  const schedule = app.eatingSchedule()
+  const stats = MealDayStats.compute(meals, waterMl, app.dietGroups, now, schedule)
   const target = app.dailyNutritionTarget
   let nutritionSummary = ''
   const nut = stats.nutrition
@@ -107,6 +109,7 @@ function buildDayReviewInputImpl(app: AppModel, meals: MealEntity[], waterMl: nu
   if (report.special.length > 0) {
     structureParts.push(`特定人群关注：${report.special.map((d) => d.title).join('、')}`)
   }
+  const schoolTitle = DietSchoolFit.schoolOrDefault(app.dietSchoolId).title
   return DayReviewInput({
     dateLabel: monthDayLabel(now),
     meals: mealInputs,
@@ -115,6 +118,8 @@ function buildDayReviewInputImpl(app: AppModel, meals: MealEntity[], waterMl: nu
     nutritionSummary,
     profile: personalProfileText(app),
     nowMillis: now,
+    eatingSchedule: schedule,
+    dietSchoolTitle: schoolTitle,
   })
 }
 

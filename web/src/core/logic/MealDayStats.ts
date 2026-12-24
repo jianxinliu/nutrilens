@@ -9,6 +9,7 @@ import type { MealEntity } from '../data/Entities'
 import { MealCategories } from '../ai/MealVision'
 import { DietFood, DietMeal, DietQuality, FoodTag, SpecialGroup } from '../engine/DietQuality'
 import type { DietDayReport } from '../engine/DietQuality'
+import type { EatingScheduleInput } from '../engine/EatingMethod'
 import { GlycemicRules } from '../engine/GlycemicRules'
 import type { MealBurden } from '../engine/GlycemicRules'
 import { FoodNutrition } from '../engine/MealLog'
@@ -124,6 +125,7 @@ export const MealDayStats = {
     waterMl = 0,
     groups: ReadonlySet<SpecialGroup> = new Set<SpecialGroup>(),
     now: number | null = null,
+    eatingSchedule?: EatingScheduleInput | null,
   ): MealDayStatsResult {
     const decoded = meals.map((meal) => ({
       meal,
@@ -165,7 +167,7 @@ export const MealDayStats = {
       mealCount: meals.length,
       foods: all,
       categories,
-      report: DietQuality.analyzeDay(dietMeals, waterMl, new Set(groups), now),
+      report: DietQuality.analyzeDay(dietMeals, waterMl, new Set(groups), now, false, eatingSchedule),
       nutrition: totalNut,
       kcalMin: mealRanges.length > 0 ? sumFirst : (totalNut !== null ? totalNut.kcal * 0.85 : null),
       kcalMax: mealRanges.length > 0 ? sumSecond : (totalNut !== null ? totalNut.kcal * 1.15 : null),

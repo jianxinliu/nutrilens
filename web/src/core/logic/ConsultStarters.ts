@@ -1,16 +1,24 @@
-/* [INPUT]: 无外部依赖（用 Date 本地时区取小时，对齐 Kotlin Calendar.getInstance） */
+/* [INPUT]: 可选依赖 ../engine/EatingMethod 的 EatingMealPlan（用于避开不吃的餐次与空腹期推餐） */
 /* [OUTPUT]: 导出 ConsultStarters（DEFAULT/build/isFoodTitle/slotOf） */
 /* [POS]: core/logic 的咨询空态开场问题生成，对应 Android app/vm/ConsultStarters.kt；失败或未配置 AI 时供 AppModel 回调使用 */
 /* [PROTOCOL]: 变更时更新此头部，然后检查 ../../../CLAUDE.md */
 
+import type { EatingMealPlan } from '../engine/EatingMethod'
+
 /**
  * 咨询页空态的三个开场问题。按用户最近扫过/吃过/记过的东西本地生成，不额外调模型。
- * 数据不足时按当前时段推测此刻最可能想问什么，再回落到通用问题，保证永远是 3 条。
+ * 数据不足时按当前时段与进食节律推测此刻最可能想问什么，再回落到通用问题，保证永远是 3 条。
  */
 
 const DEFAULT: readonly string[] = [
   '帮我看看最近扫的食品哪个更健康？',
   '减脂期晚餐怎么搭配比较好？',
+  '高血压要避开哪些食品？',
+]
+
+const DEFAULT_NO_DINNER: readonly string[] = [
+  '帮我看看最近扫的食品哪个更健康？',
+  '不吃晚餐怎么保证全天蛋白吃够？',
   '高血压要避开哪些食品？',
 ]
 
@@ -43,7 +51,52 @@ export function consultSlotOf(now: number): string {
   return '深夜'
 }
 
-function timeQuestions(slot: string): string[] {
+function timeQuestions(slot: string, plan?: EatingMealPlan | null): string[] {
+  if (plan && plan.active) {
+    const skipsDinner = plan.skippedMainMeals.includes('晚餐')
+    const skipsBreakfast = plan.skippedMainMeals.includes('早餐')
+    if (plan.eatingClosedToday) {
+      return [
+        '空腹期有点饿，喝什么不破窗？',
+        `${plan.tomorrowFirstMealLabel}怎么搭配更稳？`,
+        '如何保证窗口内吃够全天蛋白？',
+      ]
+    }
+    if (plan.fastingBeforeOpen) {
+      return [
+        '开窗前空腹能喝黑咖啡或茶吗？',
+        '今天开窗第一餐怎么吃不容易升糖？',
+        skipsBreakfast ? '不吃早餐，午晚两餐怎么配更均衡？' : '限时进食期间怎么避免掉肌肉？',
+      ]
+    }
+    if (skipsDinner && (slot === '午餐' || slot === '下午' || slot === '晚餐' || slot === '晚上')) {
+      return [
+        '不吃晚餐，白天怎么把蛋白和蔬菜吃够？',
+        '关窗前怎么安排才能晚上不饿？',
+        `${plan.tomorrowFirstMealLabel}怎么搭配更扛饿？`,
+      ]
+    }
+    if (skipsBreakfast && (slot === '早餐' || slot === '上午')) {
+      return [
+        '上午空腹能喝什么不破窗？',
+        '午晚两餐怎么安排才能吃够营养？',
+        '开窗第一餐吃什么更扛饿？',
+      ]
+    }
+    if (plan.method.id === 'no_late_snack' && (slot === '晚上' || slot === '深夜')) {
+      return [
+        '睡前禁食有点饿怎么缓解？',
+        '明天早餐怎么搭配更扛饿？',
+        '晚餐吃什么更容易顶饱到睡前？',
+      ]
+    }
+  } else if (plan && plan.isFastingSchool && (slot === '晚餐' || slot === '晚上' || slot === '深夜')) {
+    return [
+      '轻断食空腹期有点饿，喝什么不破窗？',
+      '轻断食每天两餐怎么配够蛋白和蔬菜？',
+      '明日开窗首餐怎么搭配更扛饿？',
+    ]
+  }
   switch (slot) {
     case '早餐':
       return ['早餐怎么搭配更扛饿？', '早上赶时间，路上能买点什么吃？', '空腹喝咖啡或牛奶要紧吗？']
@@ -62,12 +115,49 @@ function timeQuestions(slot: string): string[] {
   }
 }
 
+function mealQuestionFor(mealCount: number, slot: string, plan?: EatingMealPlan | null): string {
+  if (plan && plan.active) {
+    if (plan.eatingClosedToday) {
+      return `今天已记 ${mealCount} 餐，${plan.tomorrowFirstMealLabel}怎么配？`
+    }
+    if (plan.fastingBeforeOpen) {
+      return `今天开窗后第一餐怎么安排更合适？`
+    }
+    const skipsDinner = plan.skippedMainMeals.includes('晚餐')
+    if (skipsDinner) {
+      if (slot === '早餐' || slot === '上午') return `今天已记 ${mealCount} 餐，午餐怎么安排？`
+      return `今天已记 ${mealCount} 餐，关窗前还需要补什么？`
+    }
+    if (plan.isTimeRestricted) {
+      if (slot === '早餐' || slot === '上午') return `今天已记 ${mealCount} 餐，窗口内下一餐怎么配？`
+      if (slot === '午餐' || slot === '下午') return `今天已记 ${mealCount} 餐，关窗前这一餐怎么配？`
+      return `今天已记 ${mealCount} 餐，${plan.tomorrowFirstMealLabel}怎么配？`
+    }
+    if (plan.method.id === 'no_late_snack' && (slot === '晚上' || slot === '深夜')) {
+      return `今天已记 ${mealCount} 餐，明天早餐怎么补齐短板？`
+    }
+  } else if (plan && plan.isFastingSchool && (slot === '晚餐' || slot === '晚上' || slot === '深夜')) {
+    return `今天已记 ${mealCount} 餐，明日开窗首餐怎么配？`
+  }
+  if (slot === '早餐' || slot === '上午') {
+    return `今天已记 ${mealCount} 餐，午餐怎么安排？`
+  }
+  if (slot === '午餐' || slot === '下午') {
+    return `今天已记 ${mealCount} 餐，晚餐怎么安排？`
+  }
+  if (slot === '晚餐' || slot === '晚上') {
+    return `今天已记 ${mealCount} 餐，晚上饿了能吃什么？`
+  }
+  return `今天已记 ${mealCount} 餐，现在想吃点什么合适？`
+}
+
 function build(
   scanTitles: readonly string[],
   mealCount: number,
   memoryTexts: readonly string[],
   recentConsultTitle: string | null,
   now: number = Date.now(),
+  eatingPlan?: EatingMealPlan | null,
 ): string[] {
   const slot = consultSlotOf(now)
   const out = new Set<string>()
@@ -77,15 +167,7 @@ function build(
     out.add(`「${firstFood.slice(0, 14)}」适合经常吃吗？`)
   }
   if (mealCount > 0) {
-    if (slot === '早餐' || slot === '上午') {
-      out.add(`今天已记 ${mealCount} 餐，午餐怎么安排？`)
-    } else if (slot === '午餐' || slot === '下午') {
-      out.add(`今天已记 ${mealCount} 餐，晚餐怎么安排？`)
-    } else if (slot === '晚餐' || slot === '晚上') {
-      out.add(`今天已记 ${mealCount} 餐，晚上饿了能吃什么？`)
-    } else {
-      out.add(`今天已记 ${mealCount} 餐，现在想吃点什么合适？`)
-    }
+    out.add(mealQuestionFor(mealCount, slot, eatingPlan))
   }
   const goal = memoryTexts.find((text) => GOAL_WORDS.some((w) => text.includes(w)))
   if (goal !== undefined) {
@@ -99,7 +181,12 @@ function build(
     out.add(`继续聊「${recentConsultTitle.slice(0, 12)}」`)
   }
 
-  const merged = [...out, ...timeQuestions(slot), ...DEFAULT]
+  const defaults =
+    eatingPlan &&
+    ((eatingPlan.active && eatingPlan.skippedMainMeals.includes('晚餐')) || eatingPlan.isFastingSchool)
+      ? DEFAULT_NO_DINNER
+      : DEFAULT
+  const merged = [...out, ...timeQuestions(slot, eatingPlan), ...defaults]
   return [...new Set(merged)].slice(0, 3)
 }
 

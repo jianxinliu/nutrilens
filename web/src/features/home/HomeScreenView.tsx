@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react'
 import { Screen } from '../../core/app/Navigation'
+import { EatingMethod } from '../../core/engine/EatingMethod'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import {
   BentoActions,
@@ -44,12 +45,21 @@ export function HomeScreenView() {
   const now = useNow()
   const [sheet, setSheet] = useState<ActiveSheet>('none')
 
-  const greeting = greetingFor(now, app.mealStreakDays ?? 0)
+  const mealsToday = app.mealsToday ?? []
+  const eatingSchedule = {
+    methodId: app.eatingMethodId ?? 'none',
+    startMinutes: app.eatingWindowStartMinutes,
+    cutoffMinutes: app.eatingCutoffMinutes,
+    dietSchoolId: app.dietSchoolId,
+  }
+  const eatingPlan = EatingMethod.plan(eatingSchedule, mealsToday, now)
+  const greeting = greetingFor(now, app.mealStreakDays ?? 0, eatingPlan)
   const summary = buildHomeDaySummary(
-    app.mealsToday ?? [],
+    mealsToday,
     app.waterToday ?? [],
     app.dietGroups ?? new Set(),
     now,
+    eatingSchedule,
   )
   const recent = (app.historyForDisplay ?? []).slice(0, 3)
   const waterCupMl = Math.round(app.waterCupMl)

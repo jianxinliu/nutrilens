@@ -21,7 +21,7 @@ import { DietGroupRules } from '../engine/DietQuality'
 import type { SpecialGroup } from '../engine/DietQuality'
 import { DietSchoolFit } from '../engine/DietSchoolFit'
 import type { DietSchoolDayReport } from '../engine/DietSchoolFit'
-import { EatingMethod, type EatingMethodId } from '../engine/EatingMethod'
+import { EatingMethod, type EatingMethodId, type EatingScheduleInput } from '../engine/EatingMethod'
 import type { DietWeekReport } from '../engine/DietWeek'
 import type { IngredientAnalysis } from '../engine/IngredientParser'
 import type { DailyNutritionTarget } from '../engine/MealLog'
@@ -160,6 +160,8 @@ export class AppModel {
   dailyNutritionTarget: DailyNutritionTarget | null = null
   eatingMethodId: EatingMethodId = 'none'
   eatingWindowStartHour = 11
+  eatingWindowStartMinutes = 11 * 60
+  eatingCutoffMinutes = 20 * 60
   lastMealBeforeTodayAt: number | null = null
   historyTags: Record<string, HistoryTag> = {}
   dietSchoolFit: DietSchoolDayReport
@@ -286,6 +288,7 @@ export class AppModel {
       customStandardDao: this.database.customStandard,
       mealDao: this.database.meal,
       waterDao: this.database.water,
+      getEatingSchedule: () => this.eatingSchedule(),
       onConfirmWrite: (title, detail) => this.awaitToolConfirm(title, detail),
     })
     this.usageListener = (record) => this.onAiUsage(record)
@@ -491,9 +494,15 @@ export class AppModel {
     this.waterCupMl = this.safeSetting(() => this.settings.waterCupMl(), 250)
     this.dietSchoolId = DietSchoolFit.resolveId(this.safeSetting(() => this.settings.dietSchoolId(), 'mediterranean'))
     this.eatingMethodId = EatingMethod.resolveId(this.safeSetting(() => this.settings.eatingMethodId(), 'none'))
-    this.eatingWindowStartHour = EatingMethod.clampStartHour(
-      this.safeSetting(() => this.settings.eatingWindowStartHour(), 11),
-      EatingMethod.spec(this.eatingMethodId).defaultStartHour,
+    const spec = EatingMethod.spec(this.eatingMethodId)
+    this.eatingWindowStartMinutes = EatingMethod.clampStartMinutes(
+      this.safeSetting(() => this.settings.eatingWindowStartMinutes(), spec.defaultStartHour * 60),
+      spec.defaultStartHour * 60,
+    )
+    this.eatingWindowStartHour = Math.floor(this.eatingWindowStartMinutes / 60)
+    this.eatingCutoffMinutes = EatingMethod.clampCutoffMinutes(
+      this.safeSetting(() => this.settings.eatingCutoffMinutes(), (spec.cutoffHour ?? 20) * 60),
+      (spec.cutoffHour ?? 20) * 60,
     )
     this.historyTags = this.safeSetting(() => this.settings.historyTags(), {})
     this.memoryEnabled = this.safeSetting(() => this.settings.memoryEnabled(), false)
@@ -505,6 +514,16 @@ export class AppModel {
     this.cloudSyncIncludeKey = this.safeSetting(() => this.settings.cloudSyncIncludeKey(), true)
     this.cloudLastSyncAt = this.safeSetting(() => this.settings.cloudLastSyncAt(), 0)
     this.dietSchoolSample = { ...this.dietSchoolSample, schoolId: this.dietSchoolId }
+  }
+
+  /** 当前生效的进食节律配置（供引擎、工具、AI 提示词与页面统一读取）。 */
+  eatingSchedule(): EatingScheduleInput {
+    return {
+      methodId: this.eatingMethodId,
+      startMinutes: this.eatingWindowStartMinutes,
+      cutoffMinutes: this.eatingCutoffMinutes,
+      dietSchoolId: this.dietSchoolId,
+    }
   }
 
   /** 重新读库并刷新所有派生缓存（不通知，调用方决定何时 emit）。 */
@@ -546,11 +565,12 @@ export class AppModel {
         .map((m) => m.content)
         .join('；'),
     )
-    this.mealWeekDays = MealWeekStats.byDay(this.mealsLast14Days, now, this.dietGroups, 7, this.waterLast14Days)
-    this.mealCompanionDays = MealWeekStats.byDay(this.mealsLast14Days, now, this.dietGroups, 14, this.waterLast14Days)
+    const schedule = this.eatingSchedule()
+    this.mealWeekDays = MealWeekStats.byDay(this.mealsLast14Days, now, this.dietGroups, 7, this.waterLast14Days, schedule)
+    this.mealCompanionDays = MealWeekStats.byDay(this.mealsLast14Days, now, this.dietGroups, 14, this.waterLast14Days, schedule)
     this.dietWeekReport = MealWeekStats.weekReport(this.mealWeekDays)
     this.personalPatterns = MealWeekStats.personalPatterns(
-      this.mealCompanionDays, this.dailyNutritionTarget, localDayKey(now), now,
+      this.mealCompanionDays, this.dailyNutritionTarget, localDayKey(now), now, schedule,
     )
     this.mealStreakDays = MealWeekStats.streakDays(this.mealCompanionDays)
     this.mealCombos = MealCombos.find(allMeals)

@@ -35,6 +35,8 @@ export interface AgentToolsDeps {
   customStandardDao?: CustomStandardDao | null
   mealDao?: MealDao | null
   waterDao?: WaterDao | null
+  /** 读取当前进食节律配置（用于 get_day_diet 与当日规律评估保持口径一致）。 */
+  getEatingSchedule?: () => import('../engine/EatingMethod').EatingScheduleInput | null
   /** 写操作前请用户确认；未提供时一律按拒绝处理。 */
   onConfirmWrite?: (title: string, detail: string) => Promise<boolean>
 }
@@ -520,7 +522,7 @@ export class AgentTools implements AiLocalToolProvider {
     const meals = dao.observeBetween(w.startInclusive, w.endExclusive)
     const water = this.deps.waterDao?.observeBetween(w.startInclusive, w.endExclusive) ?? []
     const groups = this.dietGroupsFromMemory()
-    return MealDietQuery.formatDiet(w, meals, MealDietQuery.waterMlByDay(water), groups)
+    return MealDietQuery.formatDiet(w, meals, MealDietQuery.waterMlByDay(water), groups, Date.now(), this.deps.getEatingSchedule?.() ?? null)
   }
 }
 

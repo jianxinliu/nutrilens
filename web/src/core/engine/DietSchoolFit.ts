@@ -292,7 +292,7 @@ function intermittentFasting(meals: DietMeal[]): DietSchoolGap[] {
         '进食窗口',
         DietStatus.INFO,
         '记录餐次还少，暂时看不清进食时间跨度。',
-        '轻断食看的是进食窗口；把三餐时间记全更有用。',
+        '轻断食看的是进食窗口；把每餐进食时间记全更有用。',
       ),
     ]
   }

@@ -28,7 +28,11 @@ export interface SettingsActions {
   setSyncLauncherIcon(enabled: boolean): void
   setWaterCupMl(ml: number): void
   setDietSchoolId(id: string): void
-  setEatingMethod(id: EatingMethodId, startHour?: number): void
+  setEatingMethod(
+    id: EatingMethodId,
+    startOrOptions?: number | { startMinutes?: number; cutoffMinutes?: number },
+    cutoffMinutes?: number,
+  ): void
   getHistoryTag(item: HistoryEntity): HistoryTag | null
   setHistoryTag(item: HistoryEntity, tag: HistoryTag | null): void
   saveAiSettings(cfg: AiSettingsFields): void
@@ -102,28 +106,57 @@ export const settingsActions: SettingsActions = {
       this.dietSchoolId = resolved
       this.dietSchoolFit = this.computeDietSchoolFit(resolved)
       this.dietSchoolSample = { ...this.dietSchoolSample, schoolId: resolved }
+      this.refreshDerived()
       this.showMessage(`已切换为「${DietSchoolFit.schoolOrDefault(resolved).title}」`, 'SUCCESS')
+      this.refreshDayReviewIfVisible()
+      void this.refreshConsultStarters()
     } catch {
       this.showMessage('饮食模式没存上，请再试一次', 'ERROR')
     }
   },
 
-  setEatingMethod(this: AppModel, id, startHour) {
+  setEatingMethod(this: AppModel, id, startOrOptions, cutoffMinutes) {
     const resolved = EatingMethod.resolveId(id)
     const spec = EatingMethod.spec(resolved)
-    const nextStart = EatingMethod.clampStartHour(
-      startHour !== undefined ? startHour : resolved !== this.eatingMethodId ? spec.defaultStartHour : this.eatingWindowStartHour,
-      spec.defaultStartHour,
+    const defaultStartMin = spec.defaultStartHour * 60
+    const isObj = typeof startOrOptions === 'object' && startOrOptions !== null
+    let rawStart: number
+    if (isObj && startOrOptions.startMinutes !== undefined) {
+      rawStart = startOrOptions.startMinutes
+    } else if (typeof startOrOptions === 'number') {
+      rawStart =
+        startOrOptions >= 0 && startOrOptions <= 23
+          ? Math.round(startOrOptions) * 60
+          : startOrOptions
+    } else {
+      rawStart = resolved !== this.eatingMethodId ? defaultStartMin : this.eatingWindowStartMinutes
+    }
+    const rawCutoff =
+      isObj && startOrOptions.cutoffMinutes !== undefined
+        ? startOrOptions.cutoffMinutes
+        : cutoffMinutes !== undefined
+          ? cutoffMinutes
+          : this.eatingCutoffMinutes
+    const nextStartMin = EatingMethod.clampStartMinutes(rawStart, defaultStartMin)
+    const nextCutoffMin = EatingMethod.clampCutoffMinutes(
+      rawCutoff,
+      (spec.cutoffHour ?? 20) * 60,
     )
     try {
       this.settings.setEatingMethodId(resolved)
-      this.settings.setEatingWindowStartHour(nextStart)
+      this.settings.setEatingWindowStartMinutes(nextStartMin)
+      this.settings.setEatingCutoffMinutes(nextCutoffMin)
       this.eatingMethodId = resolved
-      this.eatingWindowStartHour = nextStart
+      this.eatingWindowStartMinutes = nextStartMin
+      this.eatingWindowStartHour = Math.floor(nextStartMin / 60)
+      this.eatingCutoffMinutes = nextCutoffMin
+      this.refreshDerived()
       this.showMessage(
         resolved === 'none' ? '已关闭进食节律限制' : `已启用「${spec.title}」`,
         'SUCCESS',
       )
+      this.refreshDayReviewIfVisible()
+      void this.refreshConsultStarters()
     } catch {
       this.showMessage('进食方法没存上，请再试一次', 'ERROR')
     }

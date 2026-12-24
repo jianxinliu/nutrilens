@@ -66,7 +66,21 @@ export function MealDayScreenView() {
     }
   }, [])
   const dateLabel = formatMonthDay(now)
-  const summary = MealDayStats.compute(meals, waterTotal, app.dietGroups, now)
+  const eatingMethodId = app.eatingMethodId ?? 'none'
+  const eatingStartMinutes =
+    app.eatingWindowStartMinutes ??
+    (app.eatingWindowStartHour !== undefined ? app.eatingWindowStartHour * 60 : 11 * 60)
+  const eatingCutoffMinutes = app.eatingCutoffMinutes ?? 20 * 60
+  const eatingSchedule = useMemo(
+    () => ({
+      methodId: eatingMethodId,
+      startMinutes: eatingStartMinutes,
+      cutoffMinutes: eatingCutoffMinutes,
+      dietSchoolId: app.dietSchoolId,
+    }),
+    [eatingMethodId, eatingStartMinutes, eatingCutoffMinutes, app.dietSchoolId],
+  )
+  const summary = MealDayStats.compute(meals, waterTotal, app.dietGroups, now, eatingSchedule)
   const report = app.dietWeekReport ?? null
   const fresh = app.weekReportIsFresh === true
   const streakDays = app.mealStreakDays ?? 0
@@ -81,6 +95,8 @@ export function MealDayScreenView() {
           now,
           app.dietSchoolFit ?? null,
           loggedMealTypes,
+          eatingSchedule,
+          meals,
         )
       : null
 
@@ -92,13 +108,11 @@ export function MealDayScreenView() {
   const [methodSheetOpen, setMethodSheetOpen] = useState(false)
   const detailMeal = detailId === null ? null : (meals.find((meal) => meal.id === detailId) ?? null)
   const waterCupMl = Math.round(app.waterCupMl ?? 250)
-  const eatingMethodId = app.eatingMethodId ?? 'none'
-  const eatingStartHour = app.eatingWindowStartHour ?? 11
   const eatingEval = EatingMethod.evaluateDay(
     meals,
     app.lastMealBeforeTodayAt ?? null,
     eatingMethodId,
-    eatingStartHour,
+    eatingSchedule,
     now,
   )
 
@@ -327,7 +341,8 @@ export function MealDayScreenView() {
       {methodSheetOpen && (
         <EatingMethodSheet
           currentId={eatingMethodId}
-          currentStartHour={eatingStartHour}
+          currentStartMinutes={eatingStartMinutes}
+          currentCutoffMinutes={eatingCutoffMinutes}
           hasRiskGroup={[
             SpecialGroup.PREGNANCY,
             SpecialGroup.LACTATION,
@@ -335,7 +350,9 @@ export function MealDayScreenView() {
             SpecialGroup.TEEN,
             SpecialGroup.ELDERLY,
           ].some((g) => app.dietGroups.has(g))}
-          onSave={(id, startHour) => app.setEatingMethod?.(id, startHour)}
+          onSave={(id, startMinutes, cutoffMinutes) =>
+            app.setEatingMethod?.(id, { startMinutes, cutoffMinutes })
+          }
           onClose={() => setMethodSheetOpen(false)}
         />
       )}

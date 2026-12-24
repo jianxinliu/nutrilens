@@ -547,4 +547,21 @@ describe('Backup 小工具', () => {
     expect(BackupDedupe.duplicateHistoryIds([sampleA, { ...sampleA, id: 2, createdAt: 99 }])).toEqual([2])
     expect(BackupDedupe.duplicateHistoryIds([{ ...sampleA, isSample: false }, { ...sampleA, id: 2, isSample: false }])).toEqual([2])
   })
+
+  it('备份与恢复保留分钟级进食窗口（含 00:15）与自定义戒夜宵时间', async () => {
+    const db1 = await openDb()
+    const s1 = newSettings()
+    s1.setEatingMethodId('tre_16_8')
+    s1.setEatingWindowStartMinutes(15) // 00:15，验证不会被误判成 15 点
+    s1.setEatingCutoffMinutes(19 * 60 + 30) // 19:30
+
+    const exported = await exportBackup(db1, s1, { includeApiKey: false })
+    const db2 = await openDb()
+    const s2 = newSettings()
+    await importBackup(db2, s2, exported.blob)
+
+    expect(s2.eatingMethodId()).toBe('tre_16_8')
+    expect(s2.eatingWindowStartMinutes()).toBe(15)
+    expect(s2.eatingCutoffMinutes()).toBe(19 * 60 + 30)
+  })
 })

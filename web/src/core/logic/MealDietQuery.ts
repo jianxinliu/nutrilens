@@ -302,6 +302,7 @@ export const MealDietQuery = {
     waterByDayMl: ReadonlyMap<string, number> = new Map<string, number>(),
     groups: ReadonlySet<SpecialGroup> = new Set<SpecialGroup>(),
     now: number = Date.now(),
+    eatingSchedule?: import('../engine/EatingMethod').EatingScheduleInput | null,
   ): string {
     const todayKey = dayKeyOf(now, defaultZone())
     if (window.isSingleDay) {
@@ -314,14 +315,14 @@ export const MealDietQuery = {
       // 今天可能还没过完：带上当前时刻，未到时间的餐次不算漏餐；历史日期按完整一天。
       const dayNow = key === todayKey ? now : null
       // 复用 digest，但把「今日」换成具体日期，避免模型误以为总是今天。
-      const body = MealDigest.digest(dayMeals, water, groups, dayNow)
+      const body = MealDigest.digest(dayMeals, water, groups, dayNow, eatingSchedule)
         .split('今日已记录')
         .join(`${key} 已记录`)
         .split('今日暂未记录餐食。')
         .join(`${key} 暂未记录餐食。`)
         .split('今日饮水')
         .join(`${key} 饮水`)
-      const stats = MealDayStats.compute(dayMeals, water, groups, dayNow)
+      const stats = MealDayStats.compute(dayMeals, water, groups, dayNow, eatingSchedule)
       const warnLines = stats.report.dimensions
         .filter((it) => it.status === DietStatus.WARN)
         .map((it) => `· ${it.title}：${it.detail}；建议：${it.advice}`)
@@ -345,7 +346,7 @@ export const MealDietQuery = {
       const list = (grouped.get(key) ?? []).slice().sort((a, b) => a.eatenAt - b.eatenAt)
       const foods = list.flatMap((it) => MealItemsCodec.decode(it.itemsJson).foods)
       const water = waterByDayMl.get(key) ?? 0
-      const report = MealDayStats.compute(list, water, groups, key === todayKey ? now : null).report
+      const report = MealDayStats.compute(list, water, groups, key === todayKey ? now : null, eatingSchedule).report
       return dayDetail(key, key.substring(5), list.length, foods, list, report)
     })
     const week = MealWeekStats.weekReport(days)

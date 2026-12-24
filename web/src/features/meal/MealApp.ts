@@ -64,6 +64,8 @@ export interface MealApp extends AppStore {
   dietSchoolSample: DietSchoolSampleState | null
   eatingMethodId?: EatingMethodId
   eatingWindowStartHour?: number
+  eatingWindowStartMinutes?: number
+  eatingCutoffMinutes?: number
   lastMealBeforeTodayAt?: number | null
   dailyNutritionTarget: DailyNutritionTarget | null
   dietGroups: ReadonlySet<SpecialGroup>
@@ -78,7 +80,11 @@ export interface MealApp extends AppStore {
   openMealScan(): void
   openScan(): void
   addWaterCup?(): void
-  setEatingMethod?(id: EatingMethodId, startHour?: number): void
+  setEatingMethod?(
+    id: EatingMethodId,
+    startOrOptions?: number | { startMinutes?: number; cutoffMinutes?: number },
+    cutoffMinutes?: number,
+  ): void
 
   // —— 餐食草稿动作 ——
   saveMeal(): void | Promise<void>

@@ -73,10 +73,17 @@ function nowText(now: number): string {
   return `${d.getMonth() + 1}月${d.getDate()}日`
 }
 
-function nowNote(now: number): string {
-  const phase = MealClock.phaseOf(now)
+function nowNote(now: number, plan: import('../engine/EatingMethod').EatingMealPlan | null): string {
+  const activePlan = plan && plan.active ? plan : null
+  const phase = MealClock.phaseOf(now, activePlan)
   const time = MealClock.timeLabel(now)
   const head = `现在是 ${time}（${phase.label}时段）。`
+  if (activePlan && activePlan.eatingClosedToday) {
+    return `${head}今日进食窗口已收口，不要再推荐今天吃晚餐或加餐；如需补齐营养，安排到${activePlan.tomorrowFirstMealLabel}。`
+  }
+  if (activePlan && activePlan.fastingBeforeOpen) {
+    return `${head}目前处于开窗前空腹期（目标 ${activePlan.targetWindowText}），不要催促现在进食，可围绕今日开窗后的餐次给建议。`
+  }
   if (phase.upcomingMainMeals.length === 0) return head
   return head + `${phase.upcomingMainMeals.join('、')}还没到时间，评价今天时不算漏餐，重点说接下来怎么补。`
 }
@@ -207,15 +214,16 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
     if (memoryDigest.trim() !== '') {
       systemParts.push(`【用户记忆】\n${memoryDigest}\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）`)
     }
+    const schedule = this.eatingSchedule()
     let mealDigest = ''
     try {
-      mealDigest = MealDigest.digest(todayMeals, todayWaterMl, this.dietGroups, now)
+      mealDigest = MealDigest.digest(todayMeals, todayWaterMl, this.dietGroups, now, schedule)
     } catch {
       mealDigest = ''
     }
     if (mealDigest.trim() !== '') {
       systemParts.push(
-        `【今日饮食】${mealDigest}\n（这是用户今天在 App 里记录的餐食与结构摘要，只含食物名与分类，不含热量估算。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。摘要若写明「今天还没过完」，评价今天时只算已经到时间的餐次，未到时间的餐次不算漏餐。）`,
+        `【今日饮食】${mealDigest}\n（这是用户今天在 App 里记录的餐食与结构摘要。回答与饮食相关的问题时据此给具体建议，不要逐项复述；与问题无关时不必提。摘要若写明「今天还没过完」，评价今天时只算已经到时间的餐次，未到时间的餐次不算漏餐；若写明「今日进食窗口已收口」，今天不要再推荐加餐或晚餐。）`,
       )
     }
     try {
@@ -225,10 +233,10 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
       systemParts.push(
         `【饮食流派偏好】当前倾向「${school.title}」（id=${school.id}）。\n本土化：${DietSchoolFit.localizationNote(school.id)}\n相对该模式今日提醒：${gapLine}\n给食谱/搭配时优先用用户常吃与国内常见食材；橄榄油可用菜籽油/茶油等替代，不要硬推进口小众货。与问题无关时不必展开流派百科。`,
       )
-      const staticEatingNote = EatingMethod.staticDigestNote(this.eatingMethodId, this.eatingWindowStartHour)
+      const staticEatingNote = EatingMethod.staticDigestNote(schedule)
       if (staticEatingNote !== null) {
         systemParts.push(
-          `【进食方法/节律】${staticEatingNote}\n（排餐或给饮食建议时顺带照顾用户的进食窗口与禁食时间，强调吃够蛋白与蔬菜，不要制造进食焦虑。）`,
+          `【进食方法/节律】${staticEatingNote}\n（饮食流派与进食方法同时生效：在用户的进食窗口内落实流派营养目标，不要把主动跳过的餐次当漏餐，也不要在窗口外推荐进食。）`,
         )
       }
     } catch {
@@ -267,16 +275,18 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
     if (second !== '') payload.push(aiMessage({ role: 'system', content: second }))
     const compacted = ChatContext.compact(history)
     for (const m of compacted) payload.push(m)
+    const eatingPlan = EatingMethod.plan(schedule, this.mealsToday, now)
     const liveEatingNote = EatingMethod.liveDigestNote(
       EatingMethod.evaluateDay(
         this.mealsToday,
         this.lastMealBeforeTodayAt,
         this.eatingMethodId,
-        this.eatingWindowStartHour,
+        schedule,
         now,
       ),
+      eatingPlan,
     )
-    const trailing: string[] = [nowNote(now), liveEatingNote ?? '', this.sessionStatus.get(t)?.note() ?? '']
+    const trailing: string[] = [nowNote(now, eatingPlan), liveEatingNote ?? '', this.sessionStatus.get(t)?.note() ?? '']
     const trailingText = trailing.filter((s) => s.trim() !== '').join('\n\n')
     if (trailingText !== '') payload.push(aiMessage({ role: 'system', content: trailingText }))
     return payload

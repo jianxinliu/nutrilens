@@ -1,9 +1,12 @@
+import type { EatingMealPlan } from './EatingMethod'
+
 /**
  * 以「现在几点」为输入的一天餐次时钟。
  *
  * 只回答两件事：现在处于一天里的哪个时段；哪些正餐已经过了惯常用餐时间。
- * 用于在「今天还没过完」时，避免把还没到时间的餐次当成漏餐，也避免在错误时段
- * 提醒与定时服用相关的饮食安排。不含任何营养、热量或份量含义。
+ * 当传入用户的进食节律计划（EatingMealPlan）时，会按窗口内实际包含的餐次与收口时间判断：
+ * 主动跳过的餐次（如早吃型 16+8 不吃晚餐、晚吃型 16+8 不吃早餐）不进入 due/upcoming，
+ * 关窗或过戒夜宵时间后也不再把任何餐次当成「接下来要吃」。
  */
 
 export const BREAKFAST = '早餐'
@@ -25,12 +28,35 @@ const BREAKFAST_DUE_HOUR = 10
 const LUNCH_DUE_HOUR = 14
 const DINNER_DUE_HOUR = 21
 
-function phaseOf(now: number): MealPhase {
-  const hour = new Date(now).getHours()
-  const due: string[] = []
-  if (hour >= BREAKFAST_DUE_HOUR) due.push(BREAKFAST)
-  if (hour >= LUNCH_DUE_HOUR) due.push(LUNCH)
-  if (hour >= DINNER_DUE_HOUR) due.push(DINNER)
+function effectiveDueMinutes(meal: string, plan: EatingMealPlan): number {
+  const defaultMin =
+    meal === BREAKFAST
+      ? BREAKFAST_DUE_HOUR * 60
+      : meal === LUNCH
+        ? LUNCH_DUE_HOUR * 60
+        : DINNER_DUE_HOUR * 60
+  const capMin =
+    plan.windowEndMinutes !== null
+      ? plan.windowEndMinutes
+      : plan.cutoffMinutes !== null
+        ? plan.cutoffMinutes
+        : defaultMin
+  let due = Math.min(defaultMin, capMin)
+  // 若用户窗口开始偏晚（例如 10:00 开窗），不要在 10:00 刚开窗就把早餐标为「已过点」。
+  if (plan.windowStartMinutes !== null) {
+    if (meal === BREAKFAST && plan.windowStartMinutes >= 9 * 60) {
+      due = Math.min(capMin, Math.max(due, plan.windowStartMinutes + 90))
+    } else if (meal === LUNCH && plan.windowStartMinutes >= 13 * 60) {
+      due = Math.min(capMin, Math.max(due, plan.windowStartMinutes + 120))
+    }
+  }
+  return due
+}
+
+function phaseOf(now: number, plan?: EatingMealPlan | null): MealPhase {
+  const date = new Date(now)
+  const hour = date.getHours()
+  const nowMinutes = hour * 60 + date.getMinutes()
   // 时段切换点与「这一餐到点」对齐（10/14/21 点），避免出现过点后缓存里仍写着「还没到时间」。
   let key: string
   let label: string
@@ -56,6 +82,30 @@ function phaseOf(now: number): MealPhase {
     key = 'late_night'
     label = '深夜'
   }
+
+  if (plan && plan.active) {
+    const expected = [...plan.expectedMainMeals]
+    if (plan.eatingClosedToday) {
+      return {
+        key,
+        label,
+        dueMainMeals: expected,
+        upcomingMainMeals: [],
+      }
+    }
+    const due: string[] = []
+    const upcoming: string[] = []
+    for (const meal of expected) {
+      if (nowMinutes >= effectiveDueMinutes(meal, plan)) due.push(meal)
+      else upcoming.push(meal)
+    }
+    return { key, label, dueMainMeals: due, upcomingMainMeals: upcoming }
+  }
+
+  const due: string[] = []
+  if (hour >= BREAKFAST_DUE_HOUR) due.push(BREAKFAST)
+  if (hour >= LUNCH_DUE_HOUR) due.push(LUNCH)
+  if (hour >= DINNER_DUE_HOUR) due.push(DINNER)
   return {
     key,
     label,

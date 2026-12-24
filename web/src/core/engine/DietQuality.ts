@@ -1,5 +1,6 @@
 import { MemoryCategory, type MemoryEntry } from './Memory'
 import { MealClock } from './MealClock'
+import { EatingMethod, type EatingMealPlan, type EatingScheduleInput } from './EatingMethod'
 import { CookingMethod } from './MealNutritionEstimator'
 import { GlycemicRules } from './GlycemicRules'
 
@@ -423,7 +424,11 @@ function withoutWarn(d: DietDimension): DietDimension {
 }
 
 /** 把需注意的维度翻译成「今天可以这样补」的短句，最多 3 条。 */
-function tipsFor(dims: DietDimension[]): string[] {
+function tipsFor(dims: DietDimension[], plan?: EatingMealPlan | null): string[] {
+  const regularityTip =
+    plan && (plan.isTimeRestricted || plan.isFastingSchool)
+      ? '在设定的进食窗口内规律吃够正餐，保证蛋白和蔬菜'
+      : '尽量按点吃三餐，别漏餐'
   const map: Record<string, string> = {
     [ID_DIVERSITY]: '再加 1–2 样不同食物（水果、坚果等），凑够 12 种',
     [ID_VEG_FRUIT]: '加一份深色蔬菜或一份水果',
@@ -433,7 +438,7 @@ function tipsFor(dims: DietDimension[]): string[] {
     [ID_OIL_SALT]: '下一餐清淡些，少油炸、少腌制',
     [ID_SUGAR]: '含糖饮料换成白水或无糖茶',
     [ID_GLYCEMIC]: '主食掺点糙米、燕麦或杂豆，先吃菜和蛋白',
-    [ID_REGULARITY]: '尽量按点吃三餐，别漏餐',
+    [ID_REGULARITY]: regularityTip,
     [ID_WATER]: '记得补水，一天 1500 ml 左右',
   }
   return dims
@@ -675,7 +680,7 @@ function sugar(hasSugar: boolean, day: string): DietDimension {
   return DietDimension(ID_SUGAR, '添加糖', status, detail, '添加糖每天 <25–50g，少含糖饮料和甜点')
 }
 
-function regularity(meals: DietMeal[], now: number | null): DietDimension {
+function regularity(meals: DietMeal[], now: number | null, plan: EatingMealPlan | null): DietDimension {
   const types = new Set(meals.map((it) => it.mealType.trim()))
   const mainCount = MAIN_MEALS.filter((it) => types.has(it)).length
   let spanHours = 0
@@ -683,7 +688,33 @@ function regularity(meals: DietMeal[], now: number | null): DietDimension {
     const times = meals.map((it) => it.eatenAt)
     spanHours = Math.trunc((Math.max(...times) - Math.min(...times)) / 3_600_000)
   }
-  if (now !== null) return partialDayRegularity(meals, types, now)
+  if (now !== null) return partialDayRegularity(meals, types, now, plan)
+
+  if (plan && (plan.isTimeRestricted || plan.isFastingSchool || plan.skippedMainMeals.length > 0)) {
+    const targetCount = Math.max(1, plan.expectedMainMealCount)
+    const expectedSet = plan.expectedMainMeals
+    const coveredCount =
+      expectedSet.length > 0
+        ? expectedSet.filter((m) => types.has(m)).length
+        : meals.length
+    const effectiveCovered = Math.max(coveredCount, plan.isFastingSchool ? mainCount : coveredCount)
+    const status =
+      effectiveCovered >= targetCount
+        ? DietStatus.GOOD
+        : effectiveCovered >= targetCount - 1 && effectiveCovered >= 1
+          ? DietStatus.INFO
+          : DietStatus.WARN
+    const methodDesc = plan.active
+      ? `（${plan.method.title}${plan.targetWindowText ? ` ${plan.targetWindowText}` : ''}）`
+      : '（间歇性禁食）'
+    const spanText = spanHours > 0 ? `，跨约 ${spanHours} 小时` : ''
+    const detail = `这天记录了 ${meals.length} 餐${methodDesc}${spanText}。`
+    const advice =
+      plan.active && plan.targetWindowText
+        ? `按「${plan.method.title}」（${plan.targetWindowText}）规律进餐，窗口内吃够蛋白和蔬菜`
+        : '按个人轻断食节奏规律进餐，窗口内吃够蛋白和蔬菜'
+    return DietDimension(ID_REGULARITY, '规律进餐', status, detail, advice)
+  }
 
   const status = mainCount >= 3 ? DietStatus.GOOD : mainCount === 2 ? DietStatus.INFO : DietStatus.WARN
   // 走到这里说明 now 为空，评估的是过去的日子。
@@ -694,22 +725,36 @@ function regularity(meals: DietMeal[], now: number | null): DietDimension {
 }
 
 /**
- * 今天还没过完时的规律判断：只拿「已经过了用餐时间」的正餐当分母，
- * 还没过用餐时间的餐次（例如中午看晚餐）不参与判断，也不会被说成没吃。
+ * 今天还没过完时的规律判断：只拿「已经过了用餐时间」且属于用户计划内的正餐当分母，
+ * 还没到时间或因进食窗口（如 16+8 不吃晚餐/不吃早餐）主动跳过的餐次不参与判断，也不会被说成漏餐。
  */
-function partialDayRegularity(meals: DietMeal[], types: Set<string>, now: number): DietDimension {
-  const phase = MealClock.phaseOf(now)
+function partialDayRegularity(
+  meals: DietMeal[],
+  types: Set<string>,
+  now: number,
+  plan: EatingMealPlan | null,
+): DietDimension {
+  const activePlan = plan && plan.active ? plan : null
+  const phase = MealClock.phaseOf(now, activePlan)
   const due = phase.dueMainMeals
   const coveredDue = due.filter((it) => types.has(it)).length
-  const status =
-    due.length === 0
-      ? DietStatus.INFO
-      : coveredDue >= due.length
-        ? DietStatus.GOOD
-        : coveredDue === due.length - 1
-          ? DietStatus.INFO
-          : DietStatus.WARN
   const recorded = MAIN_MEALS.filter((it) => types.has(it))
+
+  let status: DietStatus
+  if (activePlan && activePlan.isTimeRestricted && activePlan.expectedMainMealCount <= 2 && recorded.length >= 2) {
+    status = DietStatus.GOOD
+  } else if (plan && plan.isFastingSchool && recorded.length >= 2) {
+    status = DietStatus.GOOD
+  } else if (due.length === 0) {
+    status = recorded.length > 0 ? DietStatus.GOOD : DietStatus.INFO
+  } else if (coveredDue >= due.length) {
+    status = DietStatus.GOOD
+  } else if (coveredDue === due.length - 1) {
+    status = DietStatus.INFO
+  } else {
+    status = DietStatus.WARN
+  }
+
   const parts: string[] = []
   parts.push(`现在 ${MealClock.timeLabel(now)}（${phase.label}）`)
   parts.push(
@@ -718,16 +763,32 @@ function partialDayRegularity(meals: DietMeal[], types: Set<string>, now: number
       : `今天已记录${recorded.join('、')}`,
   )
   const missing = due.filter((it) => !types.has(it))
-  if (missing.length > 0) parts.push(`${missing.join('、')}已过用餐时间还没记录`)
-  // 提前吃了的餐次已经列在「已记录」里，不算进「还没到时候」。
-  const notYet = phase.upcomingMainMeals.filter((it) => !types.has(it))
-  if (notYet.length > 0) parts.push(`${notYet.join('、')}还没到时候，不算漏餐`)
+  // 16+8（如 10:00–18:00）里只要已覆盖目标正餐数（2 顿），不再把第 3 顿报成「没记录」。
+  const targetMet =
+    (activePlan !== null && activePlan.isTimeRestricted && recorded.length >= activePlan.expectedMainMealCount) ||
+    (plan !== null && plan.isFastingSchool && recorded.length >= 2)
+  if (missing.length > 0 && !targetMet) {
+    parts.push(`${missing.join('、')}已过用餐时间还没记录`)
+  }
+  if (activePlan && activePlan.eatingClosedToday) {
+    parts.push(`今日进食窗口已收口（${activePlan.method.shortLabel}）`)
+  } else {
+    // 提前吃了的餐次已经列在「已记录」里，不算进「还没到时候」。
+    const notYet = phase.upcomingMainMeals.filter((it) => !types.has(it))
+    if (notYet.length > 0) parts.push(`${notYet.join('、')}还没到时候，不算漏餐`)
+  }
+  const advice =
+    activePlan && activePlan.targetWindowText
+      ? `按「${activePlan.method.title}」（${activePlan.targetWindowText}）规律进餐`
+      : plan && plan.isFastingSchool
+        ? '按个人轻断食节奏规律进餐，窗口内吃够蛋白和蔬菜'
+        : '三餐规律，定时定量'
   return DietDimension(
     ID_REGULARITY,
     '规律进餐',
     status,
     parts.join('，') + '。',
-    '三餐规律，定时定量',
+    advice,
   )
 }
 
@@ -795,6 +856,7 @@ export const DietQuality = {
     groups: Set<SpecialGroup> = new Set(),
     now: number | null = null,
     flagIncompleteRecord = false,
+    eatingSchedule?: EatingScheduleInput | null,
   ): DietDayReport {
     const isToday = now !== null
     const day = isToday ? '今天' : '这天'
@@ -817,6 +879,7 @@ export const DietQuality = {
       )
     }
 
+    const plan = eatingSchedule ? EatingMethod.plan(eatingSchedule, meals, now) : null
     const foods = meals.flatMap((it) => it.foods)
     const kinds = new Set(
       foods.map((it) => it.name.trim()).filter((name) => name !== ''),
@@ -866,7 +929,7 @@ export const DietQuality = {
       ? glycemic.detail
       : glycemic.detail.replaceAll('今天', '这天')
     dims.push(DietDimension(ID_GLYCEMIC, '升糖倾向', glycemic.status, glycemicDetail, glycemic.advice))
-    dims.push(regularity(meals, now))
+    dims.push(regularity(meals, now, plan))
     dims.push(water(waterMl, isToday, flagIncompleteRecord && !isToday))
 
     const mainCount = mainMealCount(meals)
@@ -877,7 +940,7 @@ export const DietQuality = {
       FOOD_KIND_TARGET,
       incomplete ? dims.map(withoutWarn) : dims,
       incomplete ? special.map(withoutWarn) : special,
-      incomplete ? [] : tipsFor(dims),
+      incomplete ? [] : tipsFor(dims, plan),
       isToday,
       mainCount,
       incomplete,

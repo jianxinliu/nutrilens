@@ -11,6 +11,7 @@ import type { MealDraft, MealFoodEntry, MealJournalMeta } from './Navigation'
 import { dataUrlToAiInput } from './AppModelScanning'
 import { AiPurpose, aiMessage } from '../ai/AiModels'
 import { MealCategories, MealVision } from '../ai/MealVision'
+import { RecognizePolicy } from '../ai/RecognizePolicy'
 import { aiSettingsFields, makeAiSettings } from '../data/AiSettings'
 import type { HistoryEntity, MealEntity, WaterEntity } from '../data/Entities'
 import { ImagePaths } from '../data/ImagePaths'
@@ -70,19 +71,25 @@ async function recognizeMealRequest(app: AppModel, images: string[], extraText: 
     supplement === ''
       ? MealVision.USER_TEXT
       : `识别图片中可见的餐食。用户补充说明：\n${supplement}\n\n请结合图片与补充说明，按约定 JSON 输出。`
+  const enc = RecognizePolicy.imageEncodingForCount(images.length)
   const inputs = []
-  for (const url of images) inputs.push(await dataUrlToAiInput(url))
+  for (const url of images) inputs.push(await dataUrlToAiInput(url, enc.maxSide, enc.quality))
   const cfg = app.readAiSettings()
+  const setStatus = (statusText: string) => {
+    if (!app.ui.processing) return
+    app.ui = { ...app.ui, statusText }
+    app.emit()
+  }
   try {
     return await app.aiDeps.recognize(
       cfg,
       inputs,
       MealVision.SYSTEM_PROMPT,
       userText,
-      25_000,
+      35_000,
       AiPurpose.RECOGNIZE_MEAL,
       cfg.isDeepSeek ? 'low' : 'off',
-      { signal: app.processingJob?.signal },
+      { signal: app.processingJob?.signal, onStatus: setStatus },
     )
   } catch (err) {
     if (isCancel(err)) throw err
@@ -101,7 +108,7 @@ async function recognizeMealTextRequest(app: AppModel, description: string) {
       MealVision.TEXT_SYSTEM_PROMPT,
       userText,
       1500,
-      25_000,
+      40_000,
       AiPurpose.RECOGNIZE_MEAL,
       cfg.isDeepSeek ? 'low' : 'off',
     )

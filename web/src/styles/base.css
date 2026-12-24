@@ -244,6 +244,10 @@ textarea {
 }
 
 /* ── iOS 软键盘：把固定遮罩层钉到可视视口，避免被键盘盖住 ───────── */
+html.nl-keyboard-open .tabbar {
+  display: none;
+}
+
 html.nl-keyboard-open .nl-overlay,
 html.nl-keyboard-open .nl-dialog-layer,
 html.nl-keyboard-open .st-overlay,

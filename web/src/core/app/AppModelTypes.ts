@@ -4,7 +4,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 web/src/core/app/CLAUDE.md
  */
 import { AiClient } from '../ai/AiClient'
-import type { AiImageInput, AiLocalToolProvider } from '../ai/AiClient'
+import type { AiClientOptions, AiImageInput, AiLocalToolProvider } from '../ai/AiClient'
 import type { AiCallRecord, AiMessage, ConverseResult } from '../ai/AiModels'
 import type { AskRequest } from '../ai/AskQuestion'
 import { OpenFoodFacts } from '../ai/OpenFoodFacts'
@@ -73,7 +73,7 @@ export interface AiDeps {
     timeoutMs: number,
     purpose: string,
     thinking?: string,
-    options?: { signal?: AbortSignal; resolveImage?: (imagePath: string) => Promise<string | null> },
+    options?: AiClientOptions,
   ) => Promise<string>
   completeText: (
     settings: AiSettings,

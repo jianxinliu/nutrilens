@@ -16,6 +16,7 @@ import type { VisionLabel } from '../ai/LabelVision'
 import { ProductInfo as makeProductInfo } from '../ai/ProductInfo'
 import { decodeProductRecord, encodeProductRecord, ProductRecord } from '../ai/ProductRecord'
 import { ProductReview } from '../ai/ProductReview'
+import { RecognizePolicy } from '../ai/RecognizePolicy'
 import type { HistoryEntity } from '../data/Entities'
 import { dataUrlToBlob } from '../data/ScanImageStore'
 import { ImagePaths } from '../data/ImagePaths'
@@ -46,23 +47,28 @@ function messageOf(err: unknown, fallback: string): string {
 }
 
 function labelErrorText(err: unknown): string {
-  return err instanceof Error && err.message.trim() !== '' ? err.message.trim().slice(0, 80) : ''
+  return err instanceof Error && err.message.trim() !== '' ? err.message.trim().slice(0, 140) : ''
 }
 
-export async function dataUrlToAiInput(dataUrl: string): Promise<AiImageInput> {
+export async function dataUrlToAiInput(
+  dataUrl: string,
+  maxSide?: number,
+  quality?: number,
+): Promise<AiImageInput> {
   const blob = dataUrlToBlob(dataUrl)
   if (blob === null) throw new Error('图片读取失败，请重新选择或拍摄')
   const mimeType = blob.type.startsWith('image/') ? blob.type : (/^data:([^;,]+)/i.exec(dataUrl)?.[1] ?? 'image/jpeg')
   const typed = blob.type === mimeType ? blob : new Blob([blob], { type: mimeType })
-  const input = await encodeImageForAi(typed)
+  const input = await encodeImageForAi(typed, maxSide, quality)
   if (input === null) throw new Error('图片为空，请重新选择或拍摄')
   return input
 }
 
 async function blobsToImageInputs(blobs: Blob[]): Promise<AiImageInput[]> {
+  const enc = RecognizePolicy.imageEncodingForCount(blobs.length)
   const out: AiImageInput[] = []
   for (const blob of blobs) {
-    const input = await encodeImageForAi(blob)
+    const input = await encodeImageForAi(blob, enc.maxSide, enc.quality)
     if (input === null) continue
     out.push(input)
   }
@@ -114,11 +120,12 @@ async function aiRecognize(app: AppModel, images: Blob[], purpose: string, reche
   const cfg = app.readAiSettings()
   if (!cfg.canRecognize) return null
   const recheck = recheckIssues.length > 0
-  app.ui = {
-    ...app.ui,
-    statusText: recheck ? '数值对不上，AI 正在复核…' : 'AI 正在读取标签…',
+  const setStatus = (statusText: string) => {
+    if (!app.ui.processing) return
+    app.ui = { ...app.ui, statusText }
+    app.emit()
   }
-  app.emit()
+  setStatus(recheck ? '数值对不上，AI 正在复核…' : 'AI 正在读取标签…')
   const t0 = app.now()
   try {
     const inputs = await blobsToImageInputs(images)
@@ -130,7 +137,7 @@ async function aiRecognize(app: AppModel, images: Blob[], purpose: string, reche
       recheck ? LabelVision.RECHECK_TIMEOUT_MS : LabelVision.TIMEOUT_MS,
       purpose,
       recheck ? (cfg.isDeepSeek ? 'low' : 'off') : 'off',
-      { signal: app.processingJob?.signal },
+      { signal: app.processingJob?.signal, onStatus: setStatus },
     )
     app.aiLastMs = app.now() - t0
     const label = LabelVision.parse(res)

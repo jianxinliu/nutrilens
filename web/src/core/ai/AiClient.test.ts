@@ -1169,10 +1169,11 @@ describe('AiClient listModels / testConnection / recognize / completeText', () =
     expect(calls).toHaveLength(1)
     expect(calls[0].url).toBe('https://api.deepseek.com/v1/chat/completions')
     const headers = calls[0].init?.headers as Record<string, string>
-    expect(headers['Accept']).toBe('application/json')
+    expect(headers['Accept']).toBe('text/event-stream')
     const body = requestBody(calls[0])
     expect(body['model']).toBe('deepseek-flash')
-    expect(body['stream']).toBe(false)
+    expect(body['stream']).toBe(true)
+    expect(body['stream_options']).toEqual({ include_usage: true })
     expect(body['thinking']).toEqual({ type: 'disabled' })
     expect(body['temperature']).toBe(0)
     expect(body['max_tokens']).toBe(4000)
@@ -1194,6 +1195,54 @@ describe('AiClient listModels / testConnection / recognize / completeText', () =
     expect(records[0].ok).toBe(true)
     expect(records[0].usage.promptTokens).toBe(100)
     expect(records[0].costYuan).toBeGreaterThan(0)
+  })
+
+  test('recognize：SSE 流式分片拼接并返回完整 JSON，阶段回调 onStatus 正常触发', async () => {
+    const statuses: string[] = []
+    mockFetch(() =>
+      sse([
+        { choices: [{ delta: { reasoning_content: '核对数值' } }] },
+        { choices: [{ delta: { content: '{"has_nutrition":' } }] },
+        { choices: [{ delta: { content: 'true}' }, finish_reason: 'stop' }] },
+        { choices: [], usage: USAGE },
+        '[DONE]'
+      ])
+    )
+    const content = await AiClient.recognize(
+      base(),
+      [{ base64: 'QUJD', mimeType: 'image/jpeg' }],
+      'sys',
+      'user',
+      5000,
+      AiPurpose.RECOGNIZE_PRODUCT,
+      AI_THINKING.LOW,
+      { onStatus: (s) => statuses.push(s) }
+    )
+    expect(content).toBe('{"has_nutrition":true}')
+    expect(statuses).toEqual(['AI 正在分析核对…', '正在接收识别结果…'])
+  })
+
+  test('recognize：未收到正文前遇到瞬时 503 或超时自动重试一次并成功', async () => {
+    let n = 0
+    const statuses: string[] = []
+    mockFetch(() => {
+      n++
+      if (n === 1) return jsonResponse({ error: { message: '服务繁忙' } }, 503)
+      return jsonResponse({ choices: [{ message: { content: '{"ok":true}' } }], usage: USAGE })
+    })
+    const content = await AiClient.recognize(
+      base(),
+      [{ base64: 'QUJD', mimeType: 'image/jpeg' }],
+      'sys',
+      'user',
+      50,
+      AiPurpose.RECOGNIZE_PRODUCT,
+      AI_THINKING.OFF,
+      { maxRetries: 1, onStatus: (s) => statuses.push(s) }
+    )
+    expect(content).toBe('{"ok":true}')
+    expect(n).toBe(2)
+    expect(statuses).toContain('连接较慢，正在自动重试…')
   })
 
   test('recognize：thinking 参数覆盖设置中的思考强度；无图片直接失败；HTTP 错误按服务端信息上报', async () => {
@@ -1231,7 +1280,16 @@ describe('AiClient listModels / testConnection / recognize / completeText', () =
     const httpRecords: AiCallRecord[] = []
     AiClient.usageListener = (r) => httpRecords.push(r)
     await expect(
-      AiClient.recognize(base(), [{ base64: 'QUJD', mimeType: 'image/jpeg' }], 'sys', 'user', 1000, AiPurpose.RECOGNIZE_MEAL)
+      AiClient.recognize(
+        base(),
+        [{ base64: 'QUJD', mimeType: 'image/jpeg' }],
+        'sys',
+        'user',
+        1000,
+        AiPurpose.RECOGNIZE_MEAL,
+        AI_THINKING.OFF,
+        { maxRetries: 0 }
+      )
     ).rejects.toThrow('HTTP 500：上游错误')
     expect(httpRecords).toHaveLength(1)
     expect(httpRecords[0].ok).toBe(false)

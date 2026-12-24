@@ -14,7 +14,6 @@
   z-index: 10;
   display: flex;
   width: min(560px, 100vw);
-  height: 100dvh;
   margin: 0 auto;
   flex-direction: column;
   overflow: hidden;
@@ -27,18 +26,16 @@
 }
 
 .consult-screen--tab {
-  padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 10px);
+  padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom));
 }
 
-/* iOS 开键盘：钉到可视视口，底部只留安全区，避免多余空白与底栏高度。 */
-html.nl-keyboard-open .consult-screen {
+/* iOS 开键盘：钉到可视视口，键盘已覆盖底部安全区，直接清零底部留白避免输入框悬空。 */
+html.nl-keyboard-open .consult-screen,
+html.nl-keyboard-open .consult-screen--tab {
   top: var(--nl-vv-top, 0px);
   bottom: auto;
   height: var(--nl-vv-height, 100dvh);
-}
-
-html.nl-keyboard-open .consult-screen--tab {
-  padding-bottom: var(--safe-bottom);
+  padding-bottom: 0;
 }
 
 .consult-screen *,
@@ -768,7 +765,7 @@ html.nl-keyboard-open .consult-screen--tab {
 
 .consult-composer-wrap {
   flex: none;
-  padding: 6px 12px 8px;
+  padding: 6px 12px 6px;
   background: var(--canvas);
 }
 
@@ -822,7 +819,7 @@ html.nl-keyboard-open .consult-screen--tab {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  padding: 6px;
+  padding: 5px;
   border: 1px solid var(--card-outline);
   border-radius: 26px;
   background: var(--surface);

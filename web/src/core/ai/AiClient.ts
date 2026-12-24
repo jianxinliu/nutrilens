@@ -52,6 +52,7 @@ import {
   type ConverseResult
 } from './AiModels'
 import { BaseUrlPolicy } from './BaseUrlPolicy'
+import { RecognizePolicy } from './RecognizePolicy'
 import { ToolPolicy } from './ToolPolicy'
 import { ToolText } from './ToolText'
 import { UrlPolicy } from './UrlPolicy'
@@ -68,7 +69,7 @@ export interface AiLocalToolProvider {
   run(name: string, argsJson: string): Promise<string>
 }
 
-/** 每次调用的公共选项：外部取消信号，以及历史图片的存储路径解析器（可选）。 */
+/** 每次调用的公共选项：外部取消信号、可选进度提示回调与重试次数、以及历史图片解析器。 */
 export interface AiClientOptions {
   signal?: AbortSignal
   /**
@@ -76,6 +77,10 @@ export interface AiClientOptions {
    * Web 端图片以 Blob 存在 IndexedDB，编码由 App 层负责；未提供时只有本身是 data URL 的 imagePath 会带图。
    */
   resolveImage?: (imagePath: string) => Promise<string | null>
+  /** 识别等耗时请求的阶段进度文案回调（如「正在接收识别结果…」「连接较慢，正在自动重试…」）。 */
+  onStatus?: (status: string) => void
+  /** 识别请求在尚未收到正文前遇到瞬时故障时的最大重试次数；未指定时按超时阈值决定。 */
+  maxRetries?: number
 }
 
 /** 可替换的 fetch 实现（测试注入；默认使用 globalThis.fetch）。 */
@@ -102,11 +107,18 @@ function defaultFetch(url: string, init?: RequestInit): Promise<Response> {
   return f(url, init)
 }
 
-/** 调用方取消（请求已取消）；超时用普通 Error（保留超时上下文，作为工具失败交给模型）。 */
+/** 调用方取消（请求已取消）；超时用 AiTimeoutError 区分。 */
 class AiAbortError extends Error {
   constructor() {
     super('请求已取消')
     this.name = 'AiAbortError'
+  }
+}
+
+class AiTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(RecognizePolicy.formatTimeoutMessage(timeoutMs))
+    this.name = 'AiTimeoutError'
   }
 }
 
@@ -161,17 +173,19 @@ function requestHeaders(settings: AiSettings, accept: string): Record<string, st
 }
 
 /**
- * 一次 HTTP 操作的超时/取消作用域：内部 AbortController + 定时器，调用方的 signal 级联进来。
- * touch() 重设定时器，实现「读超时」（持续收到数据时不被总时长打断）；外部取消优先于超时。
+ * 一次 HTTP 操作的超时/取消作用域：内部 AbortController + 读超时定时器 + 可选总时长上限。
+ * touch() 仅刷新读超时（持续收到数据时不被读超时打断），总时长上限兜底防无限挂起；外部取消优先于超时。
  */
 class RequestScope {
   private readonly controller = new AbortController()
   readonly signal: AbortSignal
   private readonly timeoutMs: number
+  private readonly totalTimeoutMs: number | null
   private readonly callerSignal?: AbortSignal
-  private timedOut = false
+  private timedOutMs: number | null = null
   private cancelled = false
   private timer: ReturnType<typeof setTimeout> | null = null
+  private totalTimer: ReturnType<typeof setTimeout> | null = null
 
   private readonly onCallerAbort = (): void => {
     if (this.signal.aborted) return
@@ -179,8 +193,9 @@ class RequestScope {
     this.controller.abort()
   }
 
-  constructor(timeoutMs: number, callerSignal?: AbortSignal) {
+  constructor(timeoutMs: number, callerSignal?: AbortSignal, totalTimeoutMs?: number) {
     this.timeoutMs = timeoutMs
+    this.totalTimeoutMs = totalTimeoutMs ?? null
     this.callerSignal = callerSignal
     this.signal = this.controller.signal
     if (callerSignal) {
@@ -191,14 +206,24 @@ class RequestScope {
         callerSignal.addEventListener('abort', this.onCallerAbort, { once: true })
       }
     }
-    if (!this.signal.aborted) this.arm()
+    if (!this.signal.aborted) {
+      this.arm()
+      if (this.totalTimeoutMs !== null && this.totalTimeoutMs > 0) {
+        const limit = this.totalTimeoutMs
+        this.totalTimer = setTimeout(() => {
+          if (this.signal.aborted) return
+          this.timedOutMs = limit
+          this.controller.abort()
+        }, limit)
+      }
+    }
   }
 
   private arm(): void {
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       if (this.signal.aborted) return
-      this.timedOut = true
+      this.timedOutMs = this.timeoutMs
       this.controller.abort()
     }, this.timeoutMs)
   }
@@ -213,14 +238,14 @@ class RequestScope {
 
   error(): Error {
     if (this.cancelled || this.callerSignal?.aborted) return new AiAbortError()
-    if (this.timedOut) return new Error(`请求超时（${this.timeoutMs} ms）`)
+    if (this.timedOutMs !== null) return new AiTimeoutError(this.timedOutMs)
     return new Error('请求失败')
   }
 
   /** 把底层异常按超时/取消状态翻译后抛出；非取消/超时保持原异常。 */
   rethrow(error: unknown): never {
     if (this.cancelled || this.callerSignal?.aborted) throw new AiAbortError()
-    if (this.timedOut) throw new Error(`请求超时（${this.timeoutMs} ms）`)
+    if (this.timedOutMs !== null) throw new AiTimeoutError(this.timedOutMs)
     throw error instanceof Error ? error : new Error(String(error))
   }
 
@@ -228,6 +253,10 @@ class RequestScope {
     if (this.timer !== null) {
       clearTimeout(this.timer)
       this.timer = null
+    }
+    if (this.totalTimer !== null) {
+      clearTimeout(this.totalTimer)
+      this.totalTimer = null
     }
     this.callerSignal?.removeEventListener('abort', this.onCallerAbort)
   }
@@ -824,9 +853,167 @@ async function testConnection(settings: AiSettings, options: AiClientOptions = {
   }
 }
 
+/** 单次流式看图识别请求；兼容忽略 stream=true 直接返回整段 JSON 的服务端。 */
+async function streamRecognize(
+  settings: AiSettings,
+  payload: Record<string, unknown>,
+  readTimeoutMs: number,
+  totalTimeoutMs: number,
+  box: UsageBox,
+  options: {
+    signal?: AbortSignal
+    onFirstReasoning?: () => void
+    onFirstContent?: () => void
+  }
+): Promise<string> {
+  validateChatSettings(settings)
+  const scope = new RequestScope(readTimeoutMs, options.signal, totalTimeoutMs)
+  try {
+    const res = await sendFetch(scope, endpoint(settings, '/chat/completions', false), {
+      method: 'POST',
+      headers: requestHeaders(settings, 'text/event-stream'),
+      body: JSON.stringify(payload)
+    })
+    scope.touch()
+    const code = res.status
+    if (code < 200 || code > 299) {
+      const errBody = await readBody(res, scope)
+      if (code === 408 || code === 429 || code >= 500) {
+        throw new RetryableError(`HTTP ${code}：${extractError(errBody)}`)
+      }
+      throw new Error(`HTTP ${code}：${extractError(errBody)}`)
+    }
+    const ct = res.headers.get('content-type')
+    const isSse = ct === null || ct.includes('event-stream')
+    if (!isSse) {
+      const body = await readBody(res, scope)
+      if (body.trim() === '') throw new Error('AI 识别返回为空')
+      const obj = parseJsonObject(body)
+      box.usage = parseUsage(obj['usage'])
+      const message = firstMessage(obj)
+      const content = optStringOrNull(message, 'content') ?? ''
+      if (content.trim() === '') {
+        const reasoning = (optStringOrNull(message, 'reasoning_content') ?? '').trim()
+        throw new Error(reasoning !== '' ? '识别输出在思考阶段被截断，请重试' : 'AI 识别返回为空')
+      }
+      options.onFirstContent?.()
+      return content
+    }
+    const acc = new SseAccumulator()
+    let notifiedReasoning = false
+    let notifiedContent = false
+    const processLine = (line: string): boolean => {
+      const result = acc.feedLine(line)
+      box.usage = acc.usage
+      if (result === 'done') return true
+      if (result === 'delta' && !notifiedContent) {
+        const snap = acc.snapshot()
+        if (!notifiedReasoning && snap.reasoning.length > 0) {
+          notifiedReasoning = true
+          options.onFirstReasoning?.()
+        }
+        if (snap.content.length > 0) {
+          notifiedContent = true
+          options.onFirstContent?.()
+        }
+      }
+      return false
+    }
+    const reader = res.body?.getReader()
+    if (!reader) {
+      const text = await awaitAbort(res.text(), scope).catch((e: unknown) => scope.rethrow(e))
+      scope.touch()
+      for (const rawLine of text.split('\n')) {
+        const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+        if (processLine(line)) break
+      }
+    } else {
+      const MAX_STREAM_CHARS = 8 * 1024 * 1024
+      const MAX_STREAM_LINE_CHARS = 256 * 1024
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let totalChars = 0
+      let stopped = false
+      const drainBuffer = (flushAll: boolean): void => {
+        let nl: number
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const rawLine = buffer.slice(0, nl)
+          buffer = buffer.slice(nl + 1)
+          const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+          if (processLine(line)) {
+            stopped = true
+            return
+          }
+        }
+        if (flushAll && !stopped && buffer.length > 0) {
+          const line = buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer
+          buffer = ''
+          processLine(line)
+        }
+      }
+      try {
+        while (!stopped) {
+          let step: ReadableStreamReadResult<Uint8Array>
+          try {
+            step = await awaitAbort(reader.read(), scope)
+          } catch (e) {
+            scope.rethrow(e)
+            throw e instanceof Error ? e : new Error(String(e))
+          }
+          scope.touch()
+          if (step.done) break
+          if (step.value) {
+            const chunk = decoder.decode(step.value, { stream: true })
+            totalChars += chunk.length
+            if (totalChars > MAX_STREAM_CHARS) {
+              throw new Error('流式响应体超过安全上限')
+            }
+            buffer += chunk
+          }
+          drainBuffer(false)
+          if (!stopped && buffer.length > MAX_STREAM_LINE_CHARS) {
+            throw new Error('流式单行数据超过安全上限')
+          }
+        }
+        if (!stopped) {
+          const tail = decoder.decode()
+          if (tail.length > 0) buffer += tail
+          drainBuffer(true)
+        }
+      } finally {
+        try {
+          await reader.cancel()
+        } catch {
+          /* 流已结束或已出错 */
+        }
+        try {
+          reader.releaseLock()
+        } catch {
+          /* 读锁已释放 */
+        }
+      }
+    }
+    acc.finishStream()
+    box.usage = acc.usage
+    const finalMessage = acc.snapshot()
+    if (finalMessage.content.trim() === '') {
+      throw new Error(
+        finalMessage.reasoning.trim().length > 0 ? '识别输出在思考阶段被截断，请重试' : 'AI 识别返回为空'
+      )
+    }
+    if (acc.truncated && !finalMessage.content.trim().endsWith('}')) {
+      throw new Error('识别结果过长被截断，请减少单次图片张数后重试')
+    }
+    return finalMessage.content
+  } finally {
+    scope.dispose()
+  }
+}
+
 /**
- * 看图识别（非流式、JSON 输出、关思考/指定思考）。
- * images 为空时直接失败；返回模型 content 原文（不 trim），由各提示词的 parse 校验格式。
+ * 看图识别（SSE 流式 JSON + 非流式兼容，关思考/指定思考）。
+ * 持续收到分片时自动续期读超时，避免配料较长或多图输出被误判超时；
+ * 尚未收到正文前遇到瞬时超时、408/429/5xx 或网络断流时自动重试一次。
  */
 async function recognize(
   settings: AiSettings,
@@ -839,13 +1026,18 @@ async function recognize(
   options: AiClientOptions = {}
 ): Promise<string> {
   const started = Date.now()
-  let usage: AiUsage = AiUsage.of({ requests: 1 })
+  let totalUsage: AiUsage = AiUsage.EMPTY
+  let attempts = 0
   let ok = false
   let note = ''
   try {
     if (images.length === 0) throw new Error('没有可识别的图片')
+    const spec = RecognizePolicy.timeoutSpec(timeoutMs, images.length)
+    const maxRetries = options.maxRetries ?? (timeoutMs >= 1000 ? RecognizePolicy.MAX_RETRIES : 0)
+    const retryDelayMs = timeoutMs >= 1000 ? RecognizePolicy.RETRY_DELAY_MS : Math.min(20, timeoutMs)
     const payload = basePayload(withSettings(settings, { thinking, temperature: 0.0 }), 4000)
-    payload['stream'] = false
+    payload['stream'] = true
+    payload['stream_options'] = { include_usage: true }
     payload['response_format'] = { type: 'json_object' }
     payload['messages'] = [
       { role: 'system', content: systemPrompt },
@@ -857,22 +1049,53 @@ async function recognize(
         ]
       }
     ]
-    const body = await post(settings, '/chat/completions', payload, {
-      readTimeoutMs: timeoutMs,
-      signal: options.signal
-    })
-    const obj = parseJsonObject(body)
-    usage = parseUsage(obj['usage'])
-    const message = firstMessage(obj)
-    const content = optStringOrNull(message, 'content') ?? ''
-    if (content.trim() === '') throw new Error('AI 识别返回为空')
-    ok = true
-    return content
+    let attempt = 0
+    for (;;) {
+      if (options.signal?.aborted) throw new AiAbortError()
+      attempts++
+      let receivedAnyContent = false
+      const box: UsageBox = { usage: AiUsage.of({ requests: 1 }), truncated: false }
+      try {
+        const content = await streamRecognize(settings, payload, spec.readMs, spec.totalMs, box, {
+          signal: options.signal,
+          onFirstReasoning: () => options.onStatus?.('AI 正在分析核对…'),
+          onFirstContent: () => {
+            receivedAnyContent = true
+            options.onStatus?.('正在接收识别结果…')
+          }
+        })
+        totalUsage = AiUsage.plus(totalUsage, box.usage)
+        ok = true
+        return content
+      } catch (e) {
+        totalUsage = AiUsage.plus(totalUsage, box.usage)
+        if (e instanceof AiAbortError || options.signal?.aborted) {
+          throw e instanceof AiAbortError ? e : new AiAbortError()
+        }
+        if (
+          RecognizePolicy.shouldRetry({
+            error: e,
+            receivedAnyContent,
+            attempt,
+            maxRetries,
+            isTimeout: e instanceof AiTimeoutError,
+            isRetryableHttp: e instanceof RetryableError
+          })
+        ) {
+          attempt++
+          options.onStatus?.('连接较慢，正在自动重试…')
+          await abortableDelay(retryDelayMs, options.signal)
+          continue
+        }
+        throw RecognizePolicy.friendlyNetworkError(e)
+      }
+    }
   } catch (e) {
     note = errorNote(e)
     throw e
   } finally {
-    report(settings, purpose, usage, started, ok, note)
+    const reportedUsage = totalUsage.requests > 0 ? totalUsage : AiUsage.of({ requests: Math.max(attempts, 1) })
+    report(settings, purpose, reportedUsage, started, ok, note)
   }
 }
 
@@ -913,8 +1136,9 @@ async function completeText(
     ok = true
     return content
   } catch (e) {
-    note = errorNote(e)
-    throw e
+    const finalErr = e instanceof AiAbortError ? e : RecognizePolicy.friendlyNetworkError(e)
+    note = errorNote(finalErr)
+    throw finalErr
   } finally {
     report(settings, purpose, usage, started, ok, note)
   }

@@ -85,11 +85,11 @@ export function visionLabelRemark(label: VisionLabel): string {
 /** 看图识别的提示词与输出解析。识别只做转录，解读交给本地规则和 AI 顾问。 */
 const USER_TEXT = '识别这张图片中的食品标签，按约定 JSON 输出。'
 
-/** 识别超时：超时直接提示重拍，用户不必久等。 */
-const TIMEOUT_MS = 12_000
+/** 单图首次响应/分片等待超时；多图会在 RecognizePolicy 中按张数放宽。 */
+const TIMEOUT_MS = 30_000
 
 /** 复核（带少量思考）超时。 */
-const RECHECK_TIMEOUT_MS = 25_000
+const RECHECK_TIMEOUT_MS = 35_000
 
 const SYSTEM_PROMPT = `你是食品包装标签的转录器。只转录图片里真实印刷的文字，不解读、不评价。
 

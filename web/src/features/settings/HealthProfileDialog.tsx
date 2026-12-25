@@ -18,8 +18,10 @@ import { DialogActionButton, SettingsDialog } from './SettingsSupport'
 
 export interface HealthProfileDialogProps {
   initialProfile: UserHealthProfile
+  initialNickname?: string
   bodyMetrics: readonly BodyMetricLike[]
   onSave: (profile: UserHealthProfile) => void
+  onSaveNickname?: (nickname: string) => void
   onClose: () => void
 }
 
@@ -30,10 +32,13 @@ function parseOptionalNumber(raw: string): number | null {
 
 export function HealthProfileDialog({
   initialProfile,
+  initialNickname,
   bodyMetrics,
   onSave,
+  onSaveNickname,
   onClose,
 }: HealthProfileDialogProps) {
+  const [nicknameText, setNicknameText] = useState(initialNickname ?? '')
   const [sex, setSex] = useState<ProfileSex | null>(initialProfile.sex)
   const [ageText, setAgeText] = useState(initialProfile.ageYears !== null ? String(initialProfile.ageYears) : '')
   const [heightText, setHeightText] = useState(initialProfile.heightCm !== null ? String(initialProfile.heightCm) : '')
@@ -85,24 +90,42 @@ export function HealthProfileDialog({
       onDismiss={onClose}
       footer={
         <>
-          <DialogActionButton variant="quiet" text="取消" onClick={onClose} />
           <DialogActionButton
             variant="primary"
             text="保存档案"
             disabled={validationError !== null}
             onClick={() => {
               if (validationError !== null) return
+              onSaveNickname?.(nicknameText.trim())
               onSave(draft)
               onClose()
             }}
           />
+          <DialogActionButton variant="quiet" text="取消" onClick={onClose} />
         </>
       }
     >
       <div className="st-profile-form">
         <p className="st-dialog__hint">
-          全部选填、仅存本机。填齐基础四项后，会自动算出你的每日热量与蛋白参考，并同步给周报与 AI 顾问。
+          全部选填、仅存本机。填齐基础四项后，会自动算出每日热量与蛋白参考，并同步给周报与 AI 顾问。
         </p>
+
+        {onSaveNickname && (
+          <label className="st-profile-field">
+            <span className="st-profile-label">称呼与云空间标识（选填）</span>
+            <input
+              type="text"
+              className="st-input"
+              maxLength={24}
+              placeholder="如：小明、妈妈（留空使用默认空间）"
+              value={nicknameText}
+              onChange={(e) => setNicknameText(e.target.value)}
+            />
+            <span className="st-field__hint">
+              用于首页问候、AI 顾问称呼，以及按称呼隔离的私有云备份空间。
+            </span>
+          </label>
+        )}
 
         <div className="st-profile-field">
           <span className="st-profile-label">性别</span>

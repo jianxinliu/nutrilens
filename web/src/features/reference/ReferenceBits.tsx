@@ -4,7 +4,9 @@
  * [POS]: features/reference 的局部展示小件，只服务参考/工具页，不替代 ui/components 的通用组件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { acquireScrollLock } from '../../ui/app/scrollLock'
 import { EditorialNoteCard } from '../../ui/components/Components'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import './reference.css'
@@ -113,4 +115,62 @@ export function Chevron({ open }: { open: boolean }) {
 
 export function PageSection({ children, className }: { children: ReactNode; className?: string }) {
   return <section className={className ? `ref-section ${className}` : 'ref-section'}>{children}</section>
+}
+
+export function RefTopbarHelpButton({ onClick, label = '阅读说明' }: { onClick: () => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      className="ref-topbar-pill nl-pressable"
+      aria-label={label}
+      onClick={onClick}
+    >
+      <AppIcon name="info" size={16} />
+      <span>说明</span>
+    </button>
+  )
+}
+
+export function RefInfoSheet({
+  open,
+  title,
+  onClose,
+  children,
+}: {
+  open: boolean
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const titleId = useId()
+  useLayoutEffect(() => {
+    if (!open) return
+    return acquireScrollLock()
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  if (!open) return null
+  return createPortal(
+    <div className="ref-sheet-root">
+      <div className="ref-sheet-scrim" aria-hidden="true" onClick={onClose} />
+      <div className="ref-sheet-panel" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="ref-sheet-head">
+          <h2 id={titleId} className="ref-sheet-title">{title}</h2>
+          <button type="button" className="ref-sheet-close nl-pressable" aria-label="关闭" onClick={onClose}>
+            <AppIcon name="close" size={18} />
+          </button>
+        </div>
+        <div className="ref-sheet-body">{children}</div>
+      </div>
+    </div>,
+    document.body,
+  )
 }

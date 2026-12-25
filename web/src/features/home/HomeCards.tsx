@@ -7,7 +7,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import {
-  CaptureCardAccent,
   EmptyHistoryIllustration,
 } from '../../ui/components/EditorialIllustrations'
 import {
@@ -20,7 +19,6 @@ import {
 } from '../../ui/components/Components'
 import type { HistoryEntity } from '../../core/data/Entities'
 import { ScanSessions } from '../../core/data/ScanSessions'
-import { SeasonalVegetables } from '../../core/engine/SeasonalVegetables'
 import { PhotoThumb } from './Photos'
 import {
   WATER_GOAL_ML,
@@ -107,23 +105,22 @@ export interface BentoActionsProps {
   onPhoto: () => void
   onMealMenu: () => void
   onWater: () => void
+  onChangeCup?: () => void
 }
 
-export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater }: BentoActionsProps) {
+export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater, onChangeCup }: BentoActionsProps) {
   return (
     <section className="home-bento" aria-label="快捷记录">
       <button type="button" className="home-bento__capture nl-pressable" onClick={onPhoto}>
         <span className="home-bento__capture-glow" aria-hidden="true" />
-        <CaptureCardAccent />
         <span className="home-bento__capture-top">
           <span className="home-bento__camera" aria-hidden="true">
             <AppIcon name="camera" size={20} />
           </span>
-          <span className="home-bento__chip">支持多图</span>
         </span>
         <span className="home-bento__capture-bottom">
           <span className="home-bento__capture-title">拍照识别包装</span>
-          <span className="home-bento__capture-sub">读懂营养与配料，值不值得买</span>
+          <span className="home-bento__capture-sub">营养与配料 · 支持多图</span>
         </span>
       </button>
       <div className="home-bento__side">
@@ -134,15 +131,6 @@ export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater
           aria-haspopup="dialog"
           onClick={onMealMenu}
         >
-          <img
-            src="/meals/home_cook.jpg"
-            alt=""
-            aria-hidden="true"
-            width={64}
-            height={64}
-            decoding="async"
-            className="home-bento__meal-photo"
-          />
           <span className="home-bento__meal-top">
             <AppIcon name="utensils" size={18} />
             <span className="home-bento__plus" aria-hidden="true">
@@ -151,34 +139,46 @@ export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater
           </span>
           <span className="home-bento__meal-text">
             <span className="home-bento__meal-title">记录一餐</span>
-            <span className="home-bento__meal-sub">拍餐 · 文字</span>
+            <span className="home-bento__meal-sub">拍餐 · 文字 · 包装</span>
           </span>
         </button>
-        <button
-          type="button"
-          className="home-bento__water nl-pressable"
-          aria-label={`喝一杯水，加 ${waterCupMl} 毫升`}
-          onClick={onWater}
-        >
+        <div className="home-bento__water-shell">
           <span
             className="home-bento__water-fill"
             style={{ height: `${Math.round(waterFillFraction(waterMl) * 100)}%` }}
             aria-hidden="true"
           />
-          <span className="home-bento__water-content">
-            <span className="home-bento__water-top">
-              <span className="home-bento__water-label">
-                <AppIcon name="water" size={15} />
-                饮水
+          <button
+            type="button"
+            className="home-bento__water nl-pressable"
+            aria-label={`喝一杯水，加 ${waterCupMl} 毫升`}
+            onClick={onWater}
+          >
+            <span className="home-bento__water-content">
+              <span className="home-bento__water-top">
+                <span className="home-bento__water-label">
+                  <AppIcon name="water" size={15} />
+                  饮水
+                </span>
+                <span className="home-bento__water-chip">+{waterCupMl}</span>
               </span>
-              <span className="home-bento__water-chip">+{waterCupMl}</span>
+              <span className="home-bento__water-bottom">
+                <span className="home-bento__water-value">{waterMl}</span>
+                <span className="home-bento__water-unit">/ {WATER_GOAL_ML}ml</span>
+              </span>
             </span>
-            <span className="home-bento__water-bottom">
-              <span className="home-bento__water-value">{waterMl}</span>
-              <span className="home-bento__water-unit">/ {WATER_GOAL_ML}ml</span>
-            </span>
-          </span>
-        </button>
+          </button>
+          {onChangeCup && (
+            <button
+              type="button"
+              className="home-bento__water-cup nl-pressable"
+              aria-label={`调整常用杯量，当前 ${waterCupMl} 毫升`}
+              onClick={onChangeCup}
+            >
+              杯量
+            </button>
+          )}
+        </div>
       </div>
     </section>
   )
@@ -201,6 +201,10 @@ export function DietStructureCard({ summary, dailyTargetKcal, onOpen }: DietStru
     dailyTargetKcal !== null && Number.isFinite(dailyTargetKcal) && dailyTargetKcal > 0
       ? Math.trunc(dailyTargetKcal)
       : null
+  const sortedDims = sortDimensionsForDisplay(report.dimensions)
+  const warnDims = sortedDims.filter((dim) => dim.status === 'WARN')
+  const shownWarns = warnDims.slice(0, 3)
+  const extraWarnCount = Math.max(0, warnDims.length - shownWarns.length)
 
   return (
     <AppCard onClick={onOpen} contentPadding="12px" className="home-diet-card" ariaLabel="今日膳食结构">
@@ -222,11 +226,11 @@ export function DietStructureCard({ summary, dailyTargetKcal, onOpen }: DietStru
         </div>
         <div className="home-diet-head">
           <div className="home-diet-head__row">
-            <h2 className="home-diet-head__title">今日膳食结构</h2>
+            <h2 className="home-diet-head__title">今日膳食</h2>
             {empty ? (
               <StatusBadge text="待记录" tone={StatusTone.NEUTRAL} />
             ) : (
-              <StatusBadge text="详情 ›" tone={StatusTone.SUCCESS} />
+              <span className="home-diet-head__more">详情 ›</span>
             )}
           </div>
           <p className="home-diet-head__sub">
@@ -263,12 +267,26 @@ export function DietStructureCard({ summary, dailyTargetKcal, onOpen }: DietStru
                   : `约 ${Math.round(totalKcal)} kcal`}
               </span>
             )}
-            {sortDimensionsForDisplay(report.dimensions).map((dim) => (
-              <span key={dim.id} className={`home-diet-pill home-diet-pill--${dim.status.toLowerCase()}`}>
-                <span className="home-diet-pill__dot" aria-hidden="true" />
-                {shortDimensionLabel(dim.id)}
-              </span>
-            ))}
+            {shownWarns.length > 0 ? (
+              <>
+                {shownWarns.map((dim) => (
+                  <span key={dim.id} className="home-diet-pill home-diet-pill--warn">
+                    <span className="home-diet-pill__dot" aria-hidden="true" />
+                    需补{shortDimensionLabel(dim.id)}
+                  </span>
+                ))}
+                {extraWarnCount > 0 && (
+                  <span className="home-diet-pill">+{extraWarnCount} 项</span>
+                )}
+              </>
+            ) : (
+              report.dimensions.length > 0 && (
+                <span className="home-diet-pill home-diet-pill--good">
+                  <span className="home-diet-pill__dot" aria-hidden="true" />
+                  结构均衡
+                </span>
+              )
+            )}
           </div>
           {report.special.length > 0 && (
             <p className="home-diet-special">
@@ -288,7 +306,7 @@ export function PreMealActionBar({ onClick }: { onClick: () => void }) {
         <AppIcon name="sparkles" size={16} />
       </span>
       <span className="home-premeal-bar__title">餐前帮我选</span>
-      <span className="home-premeal-bar__hint">解馋 · 冰箱 · 点单</span>
+      <span className="home-premeal-bar__hint">解馋 · 冰箱 · 点单 · 全家</span>
       <span className="home-premeal-bar__chev" aria-hidden="true">
         <AppIcon name="chevron-right" size={16} />
       </span>
@@ -316,81 +334,27 @@ export function WikiTiles({
   seasonalCount,
 }: WikiTilesProps) {
   const month = seasonalMonth ?? new Date().getMonth() + 1
-  const vegSub = seasonalCount ? `${month}月 ${seasonalCount} 种应季` : `${month}月应季蔬果`
-  const peakVegPhotos = SeasonalVegetables.inSeasonForMonth(month)
-    .slice(0, 2)
-    .map((v) => SeasonalVegetables.imageUrl(v))
-
-  const featured = [
+  const items = [
     {
       key: 'seasonal',
-      title: '当季蔬菜',
-      subtitle: vegSub,
+      title: '当季菜',
+      subtitle: seasonalCount ? `${month}月${seasonalCount}种` : `${month}月应季`,
       tone: 'success',
+      icon: 'sprout' as const,
       action: onSeasonalVeg,
-      visual: (
-        <span className="home-wiki-photos" aria-hidden="true">
-          {peakVegPhotos[1] && (
-            <img
-              src={peakVegPhotos[1]}
-              alt=""
-              width={40}
-              height={40}
-              loading="lazy"
-              decoding="async"
-              className="home-wiki-photo home-wiki-photo--back"
-            />
-          )}
-          {peakVegPhotos[0] && (
-            <img
-              src={peakVegPhotos[0]}
-              alt=""
-              width={40}
-              height={40}
-              loading="lazy"
-              decoding="async"
-              className="home-wiki-photo home-wiki-photo--front"
-            />
-          )}
-        </span>
-      ),
     },
     {
       key: 'glycemic',
       title: '升糖 GI',
-      subtitle: '低/高 GI 速查',
+      subtitle: '低高速查',
       tone: 'brand',
+      icon: 'leaf' as const,
       action: onGlycemic,
-      visual: (
-        <span className="home-wiki-photos" aria-hidden="true">
-          <img
-            src="/foods/rice_brown.jpg"
-            alt=""
-            width={40}
-            height={40}
-            loading="lazy"
-            decoding="async"
-            className="home-wiki-photo home-wiki-photo--back"
-          />
-          <img
-            src="/foods/apple.jpg"
-            alt=""
-            width={40}
-            height={40}
-            loading="lazy"
-            decoding="async"
-            className="home-wiki-photo home-wiki-photo--front"
-          />
-        </span>
-      ),
     },
-  ]
-
-  const compact = [
     {
       key: 'additives',
       title: '添加剂',
-      subtitle: '75 条速查',
+      subtitle: '75条速查',
       tone: 'accent',
       icon: 'flask' as const,
       action: onAdditives,
@@ -408,7 +372,7 @@ export function WikiTiles({
           {
             key: 'herb_safety',
             title: '食养食安',
-            subtitle: '药食 · 红线',
+            subtitle: '药食红线',
             tone: 'success',
             icon: 'shield' as const,
             action: onHerbSafety,
@@ -418,43 +382,24 @@ export function WikiTiles({
   ]
 
   return (
-    <div className="home-wiki-stack" aria-label="饮食速查百科">
-      <div className="home-wiki-featured">
-        {featured.map((tile) => (
-          <AppCard
-            key={tile.key}
-            onClick={tile.action}
-            contentPadding="12px 12px 12px 14px"
-            className={`home-wiki-tile home-wiki-tile--${tile.tone}`}
-            ariaLabel={tile.title}
-          >
-            <div className="home-wiki-tile__body home-wiki-tile__body--featured">
-              <div className="home-wiki-tile__copy">
-                <span className="home-wiki-title">{tile.title}</span>
-                <span className="home-wiki-sub">{tile.subtitle}</span>
-              </div>
-              {tile.visual}
-            </div>
-          </AppCard>
-        ))}
-      </div>
-      <div className="home-wiki-compact">
-        {compact.map((item) => (
+    <section className="home-wiki-strip" aria-label="饮食速查百科">
+      <div className="home-wiki-strip__grid">
+        {items.map((item) => (
           <button
             key={item.key}
             type="button"
-            className={`home-wiki-mini home-wiki-mini--${item.tone} nl-pressable`}
+            className="home-wiki-item nl-pressable"
             onClick={item.action}
           >
-            <span className={`home-wiki-mini__icon home-wiki-mini__icon--${item.tone}`} aria-hidden="true">
+            <span className={`home-wiki-item__icon home-wiki-item__icon--${item.tone}`} aria-hidden="true">
               <AppIcon name={item.icon} size={17} />
             </span>
-            <span className="home-wiki-mini__title">{item.title}</span>
-            <span className="home-wiki-mini__sub">{item.subtitle}</span>
+            <span className="home-wiki-item__title">{item.title}</span>
+            <span className="home-wiki-item__sub">{item.subtitle}</span>
           </button>
         ))}
       </div>
-    </div>
+    </section>
   )
 }
 

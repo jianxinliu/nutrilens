@@ -10,20 +10,27 @@ import {
   AppCard,
   AppDivider,
   AppTopBar,
-  EditorialNoteCard,
   EditorialSearchBar,
   SecondaryButton,
   StatusBadge,
 } from '../../ui/components/Components'
 import { AdvisorKnowledgeLibrary, type AdvisorKnowledgeEntry } from '../../core/engine/AdvisorKnowledge'
 import {
-  GlycemicAdvice,
   GlycemicIndex,
+  GlycemicAdvice,
   type GlycemicFood,
   type GlycemicGrade,
 } from '../../core/engine/GlycemicIndex'
 import type { ReferenceApp } from './ReferenceAppModel'
-import { Chevron, FilterChips, LookupStatus, PageSection, type FilterOption } from './ReferenceBits'
+import {
+  Chevron,
+  FilterChips,
+  LookupStatus,
+  PageSection,
+  RefInfoSheet,
+  RefTopbarHelpButton,
+  type FilterOption,
+} from './ReferenceBits'
 import {
   GI_GRADE_ORDER,
   browseGlycemicSections,
@@ -115,9 +122,11 @@ export function GlycemicIndexScreenView() {
     <main className="ref-page">
       <AppTopBar
         title="食物升糖指数"
+        subtitle="低 ≤55 · 中 55–70 · 高 >70"
         onBack={() => {
           app.back()
         }}
+        actions={<RefTopbarHelpButton onClick={() => setKnowledgeOpen(true)} label="升糖与血糖常识" />}
       />
 
       <EditorialSearchBar
@@ -132,54 +141,8 @@ export function GlycemicIndexScreenView() {
         selectedKey={grade?.key ?? ALL_GRADE}
         onSelect={selectGrade}
         ariaLabel="按升糖指数分级筛选"
+        scrollable
       />
-
-      <AppCard className="ref-card" contentPadding="0">
-        <button
-          type="button"
-          className="ref-toggle"
-          aria-expanded={knowledgeOpen}
-          aria-controls={knowledgeOpen ? 'gi-knowledge-body' : undefined}
-          onClick={() => setKnowledgeOpen((open) => !open)}
-        >
-          <span className="ref-toggle__main">
-            <span className="ref-row-title">升糖与血糖常识</span>
-            <span className="ref-meta">
-              {knowledgeOpen ? 'GI、份量，以及血糖偏高时怎么吃' : 'GI 是什么、份量怎么算、血糖偏高怎么吃'}
-            </span>
-          </span>
-          <Chevron open={knowledgeOpen} />
-        </button>
-        {knowledgeOpen && (
-          <div className="ref-detail" id="gi-knowledge-body">
-            {entries.map((entry) => (
-              <Fragment key={entry.id}>
-                <AppDivider />
-                <div className="ref-knowledge__entry">
-                  <h3 className="ref-knowledge__title">{entry.title}</h3>
-                  <p className="ref-knowledge__summary">{entry.summary}</p>
-                  {entry.principles.length > 0 && (
-                    <ul className="ref-knowledge__list">
-                      {entry.principles.slice(0, 3).map((line) => (
-                        <li key={line}>· {line}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </Fragment>
-            ))}
-            <p className="ref-source">以上为公开资料摘要，个体情况请遵医嘱。</p>
-          </div>
-        )}
-      </AppCard>
-
-      {grouped && (
-        <EditorialNoteCard>
-          <p className="ref-note__text">
-            低 ≤55 · 中 55–70 · 高 &gt;70（70 属中）；数值仅供参考。
-          </p>
-        </EditorialNoteCard>
-      )}
 
       {!grouped && !lookupPendingEmpty && (
         <p className="ref-count" role="status" aria-live="polite">
@@ -241,21 +204,32 @@ export function GlycemicIndexScreenView() {
           </div>
         ))}
 
-      <EditorialNoteCard>
-        <p className="ref-usage">
-          {'· 同类替换比记数字有用：白米饭换一部分糙米或杂豆，白面包换全麦\n' +
-            '· 一餐里有蛋白质和蔬菜更稳；低 GI 吃多了血糖照样升，别忽略热量'}
-        </p>
-      </EditorialNoteCard>
+      <p className="ref-source">
+        {GlycemicIndex.SOURCE_TABLE} · {GlycemicIndex.SOURCE_STANDARD}。{GlycemicIndex.DISCLAIMER}
+      </p>
 
-      <AppCard containerColor="var(--surface-high)" elevated={false}>
-        <div className="ref-source-card">
-          <p className="ref-note__text">数据：{GlycemicIndex.SOURCE_TABLE}</p>
-          <p className="ref-note__text">分级：{GlycemicIndex.SOURCE_STANDARD}</p>
-          <AppDivider />
-          <p className="ref-source">{GlycemicIndex.DISCLAIMER}</p>
-        </div>
-      </AppCard>
+      <RefInfoSheet open={knowledgeOpen} title="升糖与血糖常识" onClose={() => setKnowledgeOpen(false)}>
+        <p className="ref-note__text">
+          低 ≤55 · 中 55–70 · 高 &gt;70（70 属中）。同类替换比记数字有用：白米饭换一部分糙米或杂豆，一餐里有蛋白质和蔬菜更稳。
+        </p>
+        {entries.map((entry) => (
+          <Fragment key={entry.id}>
+            <AppDivider />
+            <div className="ref-knowledge__entry">
+              <h3 className="ref-knowledge__title">{entry.title}</h3>
+              <p className="ref-knowledge__summary">{entry.summary}</p>
+              {entry.principles.length > 0 && (
+                <ul className="ref-knowledge__list">
+                  {entry.principles.slice(0, 3).map((line) => (
+                    <li key={line}>· {line}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Fragment>
+        ))}
+        <p className="ref-source">以上为公开资料摘要，个体情况请遵医嘱。</p>
+      </RefInfoSheet>
     </main>
   )
 }

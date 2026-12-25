@@ -1145,3 +1145,92 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+/* ── 统一顶栏说明/记一次按钮与轻量底栏 ─────────────────────────── */
+.ref-topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ref-topbar-pill--primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.ref-sheet-root {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.ref-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+}
+
+.ref-sheet-panel {
+  position: relative;
+  z-index: 1;
+  width: min(560px, 100%);
+  max-height: 82dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 18px calc(18px + var(--safe-bottom));
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--card-shadow);
+}
+
+.ref-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.ref-sheet-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-title-lg);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ref-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-variant);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ref-sheet-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+

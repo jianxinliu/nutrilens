@@ -2,10 +2,8 @@ import { useApp, useAppState } from '../../ui/app/AppContext'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import {
   AppCard,
-  EditorialNoteCard,
   SectionHeader,
   SegmentedControl,
-  SettingRow,
   StatusBadge,
   StatusTone
 } from '../../ui/components/Components'
@@ -16,7 +14,7 @@ import {
   VISUAL_STYLES,
   visualStyleLabel
 } from './settingsLogic'
-import { SettingsPage, SettingsSwitch, goBack } from './SettingsSupport'
+import { SettingsPage, goBack } from './SettingsSupport'
 
 export function AppearanceScreenView() {
   const app = useApp<SettingsApp>()
@@ -70,25 +68,6 @@ export function AppearanceScreenView() {
             )
           })}
         </div>
-
-        <AppCard contentPadding="0" className="st-list-card">
-          <SettingRow
-            title="桌面图标跟随风格"
-            subtitle={app.syncLauncherIcon ? '切换风格时同步更换图标' : '固定使用默认图标'}
-            icon={<AppIcon name="image" size={20} />}
-            iconContainer="var(--brand-soft)"
-            iconTint="var(--brand)"
-            showChevron={false}
-            onClick={() => app.setSyncLauncherIcon(!app.syncLauncherIcon)}
-            trailing={
-              <SettingsSwitch
-                checked={app.syncLauncherIcon}
-                onChange={(next) => app.setSyncLauncherIcon(next)}
-                label="桌面图标跟随风格"
-              />
-            }
-          />
-        </AppCard>
       </section>
 
       <section className="st-group">

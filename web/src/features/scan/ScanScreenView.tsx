@@ -38,6 +38,8 @@ export function ScanScreenView() {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
   const [sampleBusy, setSampleBusy] = useState<string | null>(null)
   const [fineMode, setFineMode] = useState(false)
+  const [tipsOpen, setTipsOpen] = useState(false)
+  const [samplesOpen, setSamplesOpen] = useState(false)
 
   const recognizing = Boolean(app.ui.processing)
   const busy = recognizing || draft.reading || sampleBusy != null
@@ -155,10 +157,19 @@ export function ScanScreenView() {
               <div className="nl-scan__section-head">
                 <h2 className="nl-scan__title">拍下营养成分表或配料表</h2>
                 <p className="nl-scan__hint">
-                  最多 {MAX_LABEL_IMAGES} 张，可同时拍正面、营养表与配料表。用底部按钮拍照或选图。
+                  可连拍多面（最多 {MAX_LABEL_IMAGES} 张），自动合并识别正面、营养表与配料表。
                 </p>
               </div>
-              <ScanClarityGuide />
+              <button
+                type="button"
+                className="nl-scan__fold-toggle nl-pressable"
+                aria-expanded={tipsOpen}
+                onClick={() => setTipsOpen((v) => !v)}
+              >
+                <span>怎么拍更清晰？</span>
+                <AppIcon name={tipsOpen ? 'chevron-down' : 'chevron-right'} size={15} />
+              </button>
+              {tipsOpen && <ScanClarityGuide />}
             </>
           ) : (
             <>
@@ -199,44 +210,52 @@ export function ScanScreenView() {
           )}
         </AppCard>
 
-        <AppCard className="nl-scan__samples">
-          <div className="nl-scan__section-head">
-            <h2 className="nl-scan__title">手边没有包装？</h2>
-          </div>
-          <ul className="nl-scan__sample-list">
-            {LABEL_SAMPLES.map((sample) => (
-              <li key={sample.id} className="nl-scan__sample">
-                <img
-                  className="nl-scan__sample-img"
-                  src={sampleAssetUrl(sample.asset)}
-                  alt={`${sample.title}示例图`}
-                  loading="lazy"
-                />
-                <div className="nl-scan__sample-text">
-                  <p className="nl-scan__sample-title">{sample.title}</p>
-                  <p className="nl-scan__sample-meta">
-                    {sample.ingredient ? '配料表示例' : '营养成分表示例'}
-                  </p>
-                </div>
-                <div className="nl-scan__sample-action">
-                  <SecondaryButton
-                    text={
-                      sampleBusy === sample.id
-                        ? '正在解析…'
-                        : needsSetup
-                          ? sample.ingredient
-                            ? '解析示例配料'
-                            : '解析示例标签'
-                          : '选入示例图'
-                    }
-                    onClick={() => applySample(sample)}
-                    enabled={!busy}
-                    ariaLabel={`${sample.title}：${needsSetup ? '用示例文字解析' : '选入示例图'}`}
+        <AppCard className="nl-scan__samples" contentPadding={samplesOpen ? undefined : '12px 14px'}>
+          <button
+            type="button"
+            className="nl-scan__fold-toggle nl-scan__fold-toggle--flush nl-pressable"
+            aria-expanded={samplesOpen}
+            onClick={() => setSamplesOpen((v) => !v)}
+          >
+            <span>手边没有包装？试试示例图（{LABEL_SAMPLES.length} 个）</span>
+            <AppIcon name={samplesOpen ? 'chevron-down' : 'chevron-right'} size={16} />
+          </button>
+          {samplesOpen && (
+            <ul className="nl-scan__sample-list">
+              {LABEL_SAMPLES.map((sample) => (
+                <li key={sample.id} className="nl-scan__sample">
+                  <img
+                    className="nl-scan__sample-img"
+                    src={sampleAssetUrl(sample.asset)}
+                    alt={`${sample.title}示例图`}
+                    loading="lazy"
                   />
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <div className="nl-scan__sample-text">
+                    <p className="nl-scan__sample-title">{sample.title}</p>
+                    <p className="nl-scan__sample-meta">
+                      {sample.ingredient ? '配料表示例' : '营养成分表示例'}
+                    </p>
+                  </div>
+                  <div className="nl-scan__sample-action">
+                    <SecondaryButton
+                      text={
+                        sampleBusy === sample.id
+                          ? '正在解析…'
+                          : needsSetup
+                            ? sample.ingredient
+                              ? '解析示例配料'
+                              : '解析示例标签'
+                            : '选入示例图'
+                      }
+                      onClick={() => applySample(sample)}
+                      enabled={!busy}
+                      ariaLabel={`${sample.title}：${needsSetup ? '用示例文字解析' : '选入示例图'}`}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </AppCard>
 
         <button
@@ -248,7 +267,7 @@ export function ScanScreenView() {
           <AppIcon name="edit" size={20} />
           <span>
             <span className="nl-scan__manual-title">手动输入标签文字</span>
-            <span className="nl-scan__manual-sub">没有清晰照片时，直接粘贴或输入标签上的文字</span>
+            <span className="nl-scan__manual-sub">直接粘贴或输入标签文字</span>
           </span>
           <AppIcon name="chevron-right" size={18} />
         </button>

@@ -253,6 +253,7 @@ html.nl-keyboard-open .nl-dialog-layer,
 html.nl-keyboard-open .st-overlay,
 html.nl-keyboard-open .meal-modal-root,
 html.nl-keyboard-open .home-modal-root,
+html.nl-keyboard-open .ref-sheet-root,
 html.nl-keyboard-open .consult-dialog-layer,
 html.nl-keyboard-open .consult-sheet-layer,
 html.nl-keyboard-open dialog.nl-lightbox {
@@ -266,10 +267,8 @@ html.nl-keyboard-open .st-dialog {
   max-height: calc(var(--nl-vv-height, 100dvh) - var(--space-3xl));
 }
 
-html.nl-keyboard-open .meal-modal-panel {
-  max-height: calc(var(--nl-vv-height, 100dvh) - 16px);
-}
-
-html.nl-keyboard-open .home-modal-panel {
+html.nl-keyboard-open .meal-modal-panel,
+html.nl-keyboard-open .home-modal-panel,
+html.nl-keyboard-open .ref-sheet-panel {
   max-height: calc(var(--nl-vv-height, 100dvh) - 16px);
 }

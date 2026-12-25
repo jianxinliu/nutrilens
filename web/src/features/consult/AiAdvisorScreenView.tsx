@@ -144,9 +144,6 @@ export function AiAdvisorScreenView() {
       {isConsult ? (
         <header className="consult-masthead">
           <div className="consult-masthead__text">
-            <div className="consult-masthead__eyebrow">
-              {configured ? '食鉴 · 营养顾问 · AI 生成仅供参考' : '食鉴 · 营养顾问'}
-            </div>
             <h1 className="consult-masthead__title">{title}</h1>
           </div>
           <div className="consult-masthead__actions">
@@ -201,9 +198,11 @@ export function AiAdvisorScreenView() {
       ) : isEmpty ? (
         <div className="consult-empty">
           <div className="consult-empty__inner">
-            <div className="consult-empty__illus">
-              <ConsultWelcomeIllustration />
-            </div>
+            {!(isConsult && app.showProfileIntro) && (
+              <div className="consult-empty__illus">
+                <ConsultWelcomeIllustration />
+              </div>
+            )}
             <h2 className="consult-empty__title">
               {app.userNickname?.trim() ? `${app.userNickname.trim()}，随时聊聊怎么吃` : '随时聊聊怎么吃'}
             </h2>
@@ -330,24 +329,27 @@ export function AiAdvisorScreenView() {
       )}
 
       {configured && (
-        <ConsultComposer
-          value={draft}
-          onChange={setDraft}
-          onSend={handleSendDraft}
-          onStop={() => {
-            void app.stopAi()
-          }}
-          loading={loading}
-          image={app.consultImage}
-          onAttachImage={(dataUrl) => {
-            void app.attachConsultImage(dataUrl)
-          }}
-          onClearImage={() => {
-            void app.clearConsultImage()
-          }}
-          placeholder={placeholder}
-          answering={pendingAsk != null}
-        />
+        <>
+          <ConsultComposer
+            value={draft}
+            onChange={setDraft}
+            onSend={handleSendDraft}
+            onStop={() => {
+              void app.stopAi()
+            }}
+            loading={loading}
+            image={app.consultImage}
+            onAttachImage={(dataUrl) => {
+              void app.attachConsultImage(dataUrl)
+            }}
+            onClearImage={() => {
+              void app.clearConsultImage()
+            }}
+            placeholder={placeholder}
+            answering={pendingAsk != null}
+          />
+          <p className="consult-disclaimer">AI 生成仅供参考，不替代专业诊疗</p>
+        </>
       )}
 
       {isConsult && (

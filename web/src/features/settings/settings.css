@@ -1551,3 +1551,24 @@
   color: var(--text);
   font-size: var(--fs-body-sm);
 }
+
+.st-section-note {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  line-height: 1.5;
+}
+
+.st-privacy-footer {
+  margin: var(--space-xs) 0 0;
+  padding: 0 4px;
+  color: var(--text-faint);
+  font-size: var(--fs-label-sm);
+  line-height: 1.55;
+  text-align: center;
+}
+
+.st-daily-row {
+  padding: 12px var(--space-md);
+}

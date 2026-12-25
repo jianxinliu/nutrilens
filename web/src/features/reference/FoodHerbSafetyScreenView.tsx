@@ -22,8 +22,8 @@ import {
   StatusBadge,
   StatusTone,
 } from '../../ui/components'
-import { AppIcon } from '../../ui/components/BrandIcons'
 import type { ReferenceApp } from './ReferenceAppModel'
+import { Chevron, FilterChips, type FilterOption } from './ReferenceBits'
 import './reference.css'
 
 type SafetyTab = 'herb' | 'safety'
@@ -41,6 +41,16 @@ const SHORT_SAFETY_LABEL: Record<KitchenSafetyCategory, string> = {
   烹调毒素: '毒素',
   厨房用油: '用油',
 }
+
+const HERB_FILTER_OPTIONS: FilterOption[] = [
+  { key: 'all', label: '全部' },
+  ...FOOD_HERB_GROUPS.map((g) => ({ key: g, label: SHORT_HERB_LABEL[g] })),
+]
+
+const SAFETY_FILTER_OPTIONS: FilterOption[] = [
+  { key: 'all', label: '全部' },
+  ...KITCHEN_SAFETY_CATEGORIES.map((c) => ({ key: c, label: SHORT_SAFETY_LABEL[c] })),
+]
 
 export function FoodHerbSafetyScreenView() {
   const app = useApp<ReferenceApp>()
@@ -106,45 +116,21 @@ export function FoodHerbSafetyScreenView() {
         />
 
         {tab === 'herb' ? (
-          <div className="ref-chips ref-chips--scroll" role="group" aria-label="食药物质分组">
-            <button
-              type="button"
-              className={`ref-chip${herbGroup === null ? ' is-selected' : ''}`}
-              onClick={() => setHerbGroup(null)}
-            >
-              全部
-            </button>
-            {FOOD_HERB_GROUPS.map((g) => (
-              <button
-                key={g}
-                type="button"
-                className={`ref-chip${herbGroup === g ? ' is-selected' : ''}`}
-                onClick={() => setHerbGroup(herbGroup === g ? null : g)}
-              >
-                {SHORT_HERB_LABEL[g]}
-              </button>
-            ))}
-          </div>
+          <FilterChips
+            options={HERB_FILTER_OPTIONS}
+            selectedKey={herbGroup ?? 'all'}
+            onSelect={(key) => setHerbGroup(key === 'all' ? null : (key as FoodHerbGroup))}
+            ariaLabel="食药物质分组"
+            scrollable
+          />
         ) : (
-          <div className="ref-chips ref-chips--scroll" role="group" aria-label="食安主题">
-            <button
-              type="button"
-              className={`ref-chip${safetyCat === null ? ' is-selected' : ''}`}
-              onClick={() => setSafetyCat(null)}
-            >
-              全部
-            </button>
-            {KITCHEN_SAFETY_CATEGORIES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`ref-chip${safetyCat === c ? ' is-selected' : ''}`}
-                onClick={() => setSafetyCat(safetyCat === c ? null : c)}
-              >
-                {SHORT_SAFETY_LABEL[c]}
-              </button>
-            ))}
-          </div>
+          <FilterChips
+            options={SAFETY_FILTER_OPTIONS}
+            selectedKey={safetyCat ?? 'all'}
+            onSelect={(key) => setSafetyCat(key === 'all' ? null : (key as KitchenSafetyCategory))}
+            ariaLabel="食安主题"
+            scrollable
+          />
         )}
       </div>
 
@@ -174,9 +160,7 @@ export function FoodHerbSafetyScreenView() {
                       </div>
                       <p className="ref-herb-row__preview">{item.traditionalUse}</p>
                     </div>
-                    <span className={`ref-herb-row__chev${open ? ' is-open' : ''}`} aria-hidden="true">
-                      <AppIcon name="chevron-right" size={16} />
-                    </span>
+                    <Chevron open={open} />
                   </button>
                   {open && (
                     <div className="ref-herb-detail">
@@ -244,9 +228,7 @@ export function FoodHerbSafetyScreenView() {
                     </div>
                     <p className="ref-herb-row__preview">{tip.summary}</p>
                   </div>
-                  <span className={`ref-herb-row__chev${open ? ' is-open' : ''}`} aria-hidden="true">
-                    <AppIcon name="chevron-right" size={16} />
-                  </span>
+                  <Chevron open={open} />
                 </button>
                 {open && (
                   <div className="ref-herb-detail">
@@ -266,7 +248,7 @@ export function FoodHerbSafetyScreenView() {
         </div>
       )}
 
-      <p className="ref-note__text">
+      <p className="ref-source">
         依据国家卫健委食药物质目录与 WHO 食品安全五要点整理，仅作日常膳食参考。
       </p>
     </div>

@@ -13,22 +13,16 @@ import { mealRecordPickableScans } from './homeModel'
 import type { HomeApp } from './types'
 
 export interface MealRecordMenuProps {
-  waterCupMl: number
   onPhoto: () => void
   onText: () => void
   onPickScans: () => void
-  onWater: () => void
-  onChangeCup: () => void
   onClose: () => void
 }
 
 export function MealRecordMenu({
-  waterCupMl,
   onPhoto,
   onText,
   onPickScans,
-  onWater,
-  onChangeCup,
   onClose,
 }: MealRecordMenuProps) {
   const act = (action: () => void) => {
@@ -36,11 +30,12 @@ export function MealRecordMenu({
     action()
   }
   return (
-    <Modal title="记录一餐" variant="dialog" onClose={onClose} className="home-meal-menu">
+    <Modal title="记录一餐" variant="sheet" onClose={onClose} className="home-meal-menu">
       <div className="home-sheet-list">
         <SheetRow
           icon={<AppIcon name="camera" size={19} />}
           title="拍照记录"
+          subtitle="拍下餐盘，自动识别食材与估算热量"
           tint="var(--accent)"
           container="var(--accent-soft)"
           onClick={() => act(onPhoto)}
@@ -48,6 +43,7 @@ export function MealRecordMenu({
         <SheetRow
           icon={<AppIcon name="edit" size={19} />}
           title="文字记录"
+          subtitle="一句话描述吃过什么"
           tint="var(--brand)"
           container="var(--brand-soft)"
           onClick={() => act(onText)}
@@ -55,26 +51,11 @@ export function MealRecordMenu({
         <SheetRow
           icon={<AppIcon name="book" size={19} />}
           title="从识别记录加入"
+          subtitle="直接复用拍过的包装食品"
           tint="var(--info)"
           container="var(--info-soft)"
           onClick={() => act(onPickScans)}
         />
-        <SheetRow
-          icon={<AppIcon name="water" size={19} />}
-          title="喝一杯"
-          subtitle={`常用杯量 ${waterCupMl} ml`}
-          tint="var(--info)"
-          container="var(--info-soft)"
-          onClick={() => act(onWater)}
-          trailing={
-            <button type="button" className="home-link-button nl-pressable" onClick={() => act(onChangeCup)}>
-              改杯量
-            </button>
-          }
-        />
-      </div>
-      <div className="home-modal__actions">
-        <SecondaryButton text="取消" onClick={onClose} />
       </div>
     </Modal>
   )

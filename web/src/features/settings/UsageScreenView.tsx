@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { AiPurpose } from '../../core/ai/AiModels'
 import { AiPricing } from '../../core/engine/AiPricing'
 import { useApp, useAppState } from '../../ui/app/AppContext'
-import { AppCard, SectionHeader, SegmentedControl } from '../../ui/components/Components'
+import { AppCard, AppDivider, SectionHeader, SegmentedControl } from '../../ui/components/Components'
 import type { SettingsApp } from './app-types'
 import {
   USAGE_PERIODS,
@@ -181,22 +181,25 @@ export function UsageScreenView() {
       ) : (
         <section className="st-group">
           <SectionHeader title="按天汇总" subtitle={`${daily.length} 天`} />
-          {daily.map((day) => (
-            <AppCard key={day.date} contentPadding="var(--space-md)">
-              <div className="st-purpose-row">
-                <div className="st-purpose-row__text">
-                  <p className="st-purpose-row__title">{day.date}</p>
-                  <p className="st-purpose-row__meta">
-                    {day.calls} 次 · {formatTokens(day.tokens)} tokens
-                    {day.failed > 0 ? ` 失败 ${day.failed}` : ''}
-                    {day.search > 0 ? ` · 检索 ${day.search} 次` : ''}
-                    {day.unpriced > 0 ? ` · 无价格 ${day.unpriced} 次` : ''}
-                  </p>
+          <AppCard contentPadding="0" className="st-list-card">
+            {daily.map((day, idx) => (
+              <Fragment key={day.date}>
+                {idx > 0 && <AppDivider />}
+                <div className="st-purpose-row st-daily-row">
+                  <div className="st-purpose-row__text">
+                    <p className="st-purpose-row__title">{day.date}</p>
+                    <p className="st-purpose-row__meta">
+                      {day.calls} 次 · {formatTokens(day.tokens)} tokens
+                      {day.failed > 0 ? ` 失败 ${day.failed}` : ''}
+                      {day.search > 0 ? ` · 检索 ${day.search} 次` : ''}
+                      {day.unpriced > 0 ? ` · 无价格 ${day.unpriced} 次` : ''}
+                    </p>
+                  </div>
+                  <span className="st-purpose-row__value">{formatYuan(day.cost)}</span>
                 </div>
-                <span className="st-purpose-row__value">{formatYuan(day.cost)}</span>
-              </div>
-            </AppCard>
-          ))}
+              </Fragment>
+            ))}
+          </AppCard>
         </section>
       )}
 

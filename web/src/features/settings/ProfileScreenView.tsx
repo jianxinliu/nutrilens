@@ -6,7 +6,6 @@ import { AppIcon } from '../../ui/components/BrandIcons'
 import {
   AppCard,
   AppDivider,
-  EditorialNoteCard,
   SectionHeader,
   SettingRow,
   StatusBadge,
@@ -42,9 +41,7 @@ export function ProfileScreenView() {
   const [exportOpen, setExportOpen] = useState(false)
   const [includeApiKey, setIncludeApiKey] = useState(true)
   const [memoryConsentOpen, setMemoryConsentOpen] = useState(false)
-  const [nicknameOpen, setNicknameOpen] = useState(false)
   const [healthProfileOpen, setHealthProfileOpen] = useState(false)
-  const [nicknameInput, setNicknameInput] = useState(() => app.userNickname ?? '')
   const [cloudOpen, setCloudOpen] = useState(false)
   const [cloudTokenInput, setCloudTokenInput] = useState(() => app.cloudSyncToken ?? '')
   const [cloudProfileInput, setCloudProfileInput] = useState(() => app.userNickname ?? '')
@@ -97,6 +94,13 @@ export function ProfileScreenView() {
   const hasPreviousBackup = app.lastBackupAt > 0
   const currentNickname = (app.userNickname ?? '').trim()
   const avatarGlyph = currentNickname ? Array.from(currentNickname)[0] : ''
+  const healthProfile = app.healthProfile ?? HealthProfile.empty()
+  const goalLabel = HEALTH_GOAL_OPTIONS.find((g) => g.id === healthProfile.primaryGoal)?.label ?? '均衡精力好'
+  const dailyTarget = app.dailyNutritionTarget ?? null
+  const profileSummary =
+    dailyTarget !== null
+      ? `${goalLabel} · ${Math.round(dailyTarget.kcal)} kcal / 蛋白 ${Math.round(dailyTarget.proteinGrams)}g`
+      : `${goalLabel} · 填身高体重自动算每日目标`
 
   async function inspectCloud(token: string, profile: string) {
     const t = token.trim()
@@ -192,9 +196,8 @@ export function ProfileScreenView() {
   return (
     <div className="st-screen st-screen--profile">
       <header className="st-profile__header">
-        <p className="st-eyebrow">食鉴 · 个人中心</p>
         <div className="st-profile__title-row">
-          <h1 className="st-profile__title">{currentNickname ? `${currentNickname}的食鉴` : '我的'}</h1>
+          <h1 className="st-profile__title">我的</h1>
           <StatusBadge
             text={aiStatusBadgeText(aiConfigured)}
             tone={aiConfigured ? StatusTone.SUCCESS : StatusTone.WARNING}
@@ -206,51 +209,29 @@ export function ProfileScreenView() {
         <AppCard
           className="st-user-card"
           contentPadding="14px 16px"
-          onClick={() => {
-            setNicknameInput(currentNickname)
-            setNicknameOpen(true)
-          }}
-          ariaLabel="设置个人称呼"
+          onClick={() => setHealthProfileOpen(true)}
+          ariaLabel="编辑个人与家庭档案"
         >
           <div className="st-user-card__row">
             <span className={`st-user-avatar ${currentNickname ? 'is-named' : ''}`} aria-hidden="true">
-              {avatarGlyph || <AppIcon name="leaf" size={20} />}
+              {avatarGlyph || <AppIcon name="person" size={20} />}
             </span>
             <div className="st-user-card__body">
               <div className="st-user-card__name-row">
-                <span className="st-user-card__name">{currentNickname || '设置称呼'}</span>
+                <span className="st-user-card__name">{currentNickname || '完善个人与家庭档案'}</span>
                 <span className="st-user-card__space">
-                  {currentNickname ? `云空间：${currentNickname}` : '默认空间'}
+                  {currentNickname ? `云空间 · ${currentNickname}` : '默认空间'}
                 </span>
               </div>
-              <p className="st-user-card__hint">
-                {currentNickname ? 'AI 称呼与私有云空间标识' : '用于顾问称呼与家人分空间云备份'}
-              </p>
+              <p className="st-user-card__hint">{profileSummary}</p>
             </div>
-            <span className="st-user-card__edit">{currentNickname ? '修改' : '去设置'}</span>
+            <span className="st-user-card__edit">{dailyTarget !== null || currentNickname ? '档案' : '去设置'}</span>
           </div>
         </AppCard>
 
         <section className="st-group">
-          <SectionHeader title="健康档案与记忆" />
+          <SectionHeader title="健康与记忆" />
           <AppCard contentPadding="0" className="st-list-card">
-            <SettingRow
-              title="个人与家庭档案"
-              subtitle={(() => {
-                const hp = app.healthProfile ?? HealthProfile.empty()
-                const goalLabel = HEALTH_GOAL_OPTIONS.find((g) => g.id === hp.primaryGoal)?.label ?? '均衡精力好'
-                const target = app.dailyNutritionTarget ?? null
-                if (target !== null) {
-                  return `${goalLabel} · ${Math.round(target.kcal)} kcal / 蛋白 ${Math.round(target.proteinGrams)}g`
-                }
-                return `${goalLabel} · 填身高体重自动算目标`
-              })()}
-              icon={<AppIcon name="person" size={20} />}
-              iconContainer="var(--brand-soft)"
-              iconTint="var(--brand)"
-              onClick={() => setHealthProfileOpen(true)}
-            />
-            <AppDivider />
             <SettingRow
               title="身体指标"
               subtitle="体重、血压、血糖趋势"
@@ -316,7 +297,7 @@ export function ProfileScreenView() {
                       : '已配置 · 点击立即备份或恢复'
                     : '按称呼分空间存私有云'
               }
-              icon={<AppIcon name="check-circle" size={20} />}
+              icon={<AppIcon name="shield" size={20} />}
               iconContainer="var(--success-soft)"
               iconTint="var(--success)"
               onClick={() => {
@@ -337,7 +318,7 @@ export function ProfileScreenView() {
             <SettingRow
               title="导出备份"
               subtitle={backupExportSubtitle(app.lastBackupAt)}
-              icon={<AppIcon name="check-circle" size={20} />}
+              icon={<AppIcon name="book" size={20} />}
               iconContainer="var(--brand-soft)"
               iconTint="var(--brand)"
               onClick={() => {
@@ -362,12 +343,9 @@ export function ProfileScreenView() {
             hidden
             onChange={handleImportChange}
           />
-          <EditorialNoteCard containerColor="var(--accent-soft)">
-            <p className="st-backup-note__title">换机或清缓存前请先备份</p>
-            <p className="st-backup-note__body">
-              记录仅存本机{storageInfo.usageMb ? `（已用 ${storageInfo.usageMb}）` : ''}，清理浏览器数据会丢失，建议定期导出或开启云同步。
-            </p>
-          </EditorialNoteCard>
+          <p className="st-section-note">
+            换机或清缓存前请先备份 · 记录仅存本机{storageInfo.usageMb ? `（已用 ${storageInfo.usageMb}）` : ''}，清理浏览器数据会丢失。
+          </p>
         </section>
 
         <section className="st-group">
@@ -393,43 +371,8 @@ export function ProfileScreenView() {
           </AppCard>
         </section>
 
-        <EditorialNoteCard>
-          <p className="st-privacy-note">{PRIVACY_FOOTNOTE}</p>
-        </EditorialNoteCard>
+        <p className="st-privacy-footer">{PRIVACY_FOOTNOTE}</p>
       </main>
-
-      {nicknameOpen && (
-        <SettingsDialog
-          title="怎么称呼你？"
-          onDismiss={() => setNicknameOpen(false)}
-          footer={
-            <>
-              <DialogActionButton
-                variant="primary"
-                text="保存称呼"
-                onClick={() => {
-                  app.setUserNickname?.(nicknameInput.trim())
-                  setNicknameOpen(false)
-                }}
-              />
-              <DialogActionButton variant="quiet" text="取消" onClick={() => setNicknameOpen(false)} />
-            </>
-          }
-        >
-          <p>首页问候、AI 营养顾问都会使用这个称呼；私有云备份也会按称呼自动隔开，方便家人或不同设备各自保存数据。</p>
-          <label className="st-field">
-            <span className="st-field__label">你的称呼</span>
-            <input
-              className="st-input"
-              type="text"
-              maxLength={24}
-              value={nicknameInput}
-              placeholder="比如：小明、妈妈、Kevin（留空使用默认空间）"
-              onChange={(event) => setNicknameInput(event.target.value)}
-            />
-          </label>
-        </SettingsDialog>
-      )}
 
       {exportOpen && (
         <SettingsDialog
@@ -472,8 +415,15 @@ export function ProfileScreenView() {
           footer={
             <>
               <DialogActionButton
-                text={app.cloudSyncing ? '后台运行' : '关闭'}
-                onClick={() => setCloudOpen(false)}
+                text={app.cloudSyncing ? '同步中…' : `备份到「${cloudProfileInput.trim() || '默认空间'}」`}
+                variant="primary"
+                disabled={Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
+                onClick={() => {
+                  const chosen = cloudProfileInput.trim()
+                  app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
+                  if (chosen !== currentNickname) app.setUserNickname?.(chosen)
+                  void app.pushCloudBackup?.({ token: cloudTokenInput, profile: chosen, includeApiKey: cloudKeyInput })
+                }}
               />
               <DialogActionButton
                 text={app.cloudSyncing ? '同步中…' : `从「${cloudProfileInput.trim() || '默认空间'}」恢复`}
@@ -486,15 +436,9 @@ export function ProfileScreenView() {
                 }}
               />
               <DialogActionButton
-                text={app.cloudSyncing ? '同步中…' : `备份到「${cloudProfileInput.trim() || '默认空间'}」`}
-                variant="primary"
-                disabled={Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
-                onClick={() => {
-                  const chosen = cloudProfileInput.trim()
-                  app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
-                  if (chosen !== currentNickname) app.setUserNickname?.(chosen)
-                  void app.pushCloudBackup?.({ token: cloudTokenInput, profile: chosen, includeApiKey: cloudKeyInput })
-                }}
+                variant="quiet"
+                text={app.cloudSyncing ? '后台运行' : '关闭'}
+                onClick={() => setCloudOpen(false)}
               />
             </>
           }
@@ -635,8 +579,10 @@ export function ProfileScreenView() {
 
       {healthProfileOpen && (
         <HealthProfileDialog
-          initialProfile={app.healthProfile ?? HealthProfile.empty()}
+          initialProfile={healthProfile}
+          initialNickname={currentNickname}
           bodyMetrics={app.bodyMetrics ?? []}
+          onSaveNickname={(name) => app.setUserNickname?.(name)}
           onSave={(next) => app.saveHealthProfile?.(next)}
           onClose={() => setHealthProfileOpen(false)}
         />

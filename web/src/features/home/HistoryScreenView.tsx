@@ -63,6 +63,7 @@ export function HistoryScreenView() {
   const [openSwipeId, setOpenSwipeId] = useState<number | null>(null)
   const [compareMode, setCompareMode] = useState(false)
   const [compareIds, setCompareIds] = useState<number[]>([])
+  const [topbarMenuOpen, setTopbarMenuOpen] = useState(false)
 
   const historyTags = app.historyTags
   const tagOf = (item: HistoryEntity): HistoryTag | null => app.getHistoryTag?.(item) ?? null
@@ -116,47 +117,49 @@ export function HistoryScreenView() {
   return (
     <div className="history-page">
       <header className="history-topbar">
-        <button
-          type="button"
-          className="history-icon-button nl-pressable"
-          aria-label="返回"
-          onClick={() => app.back()}
-        >
-          <AppIcon name="arrow-left" size={22} />
-        </button>
         <div className="history-topbar__text">
-          <p className="history-eyebrow">食鉴 · 扫描档案</p>
-          <h1 className="history-title">{history.length === 0 ? '记录' : `记录 · ${history.length}`}</h1>
+          <h1 className="history-title">
+            记录
+            {history.length > 0 && <span className="history-title__count">{history.length}</span>}
+          </h1>
         </div>
         {history.length > 0 && (
-          <>
-            {history.length >= 2 && (
+          <div className="history-topbar__actions">
+            {compareMode ? (
               <button
                 type="button"
-                className={`history-pk-pill nl-pressable${compareMode ? ' is-active' : ''}`}
-                aria-pressed={compareMode}
+                className="history-pk-pill is-active nl-pressable"
+                aria-pressed="true"
                 onClick={() => {
-                  setCompareMode((v) => !v)
+                  setCompareMode(false)
                   setCompareIds([])
-                  setOpenSwipeId(null)
                 }}
               >
-                <span>{compareMode ? '取消对比' : 'PK 对比'}</span>
+                <span>退出对比</span>
               </button>
+            ) : (
+              <>
+                <button type="button" className="history-scan-pill nl-pressable" onClick={() => app.openScan()}>
+                  <AppIcon name="camera" size={15} />
+                  <span>拍一张</span>
+                </button>
+                <button
+                  type="button"
+                  className="history-icon-button nl-pressable"
+                  aria-label="更多管理操作"
+                  aria-haspopup="dialog"
+                  aria-expanded={topbarMenuOpen}
+                  onClick={() => setTopbarMenuOpen(true)}
+                >
+                  <span className="history-more-dots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </button>
+              </>
             )}
-            <button type="button" className="history-scan-pill nl-pressable" onClick={() => app.openScan()}>
-              <AppIcon name="camera" size={15} />
-              <span>拍一张</span>
-            </button>
-            <button
-              type="button"
-              className="history-icon-button history-clear-button nl-pressable"
-              aria-label="清空记录"
-              onClick={() => setConfirmState({ kind: 'clear' })}
-            >
-            <AppIcon name="trash" size={20} />
-          </button>
-          </>
+          </div>
         )}
       </header>
 
@@ -379,6 +382,39 @@ export function HistoryScreenView() {
             setCompareMode(false)
           }}
         />
+      )}
+
+      {topbarMenuOpen && (
+        <Modal title="管理记录" onClose={() => setTopbarMenuOpen(false)} variant="sheet">
+          <div className="history-actions">
+            {history.length >= 2 && (
+              <button
+                type="button"
+                className="history-action nl-pressable"
+                onClick={() => {
+                  setTopbarMenuOpen(false)
+                  setCompareMode(true)
+                  setCompareIds([])
+                  setOpenSwipeId(null)
+                }}
+              >
+                <AppIcon name="sparkles" size={20} />
+                <span>PK 对比两款食品</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="history-action history-action--danger nl-pressable"
+              onClick={() => {
+                setTopbarMenuOpen(false)
+                setConfirmState({ kind: 'clear' })
+              }}
+            >
+              <AppIcon name="trash" size={20} />
+              <span>清空全部记录</span>
+            </button>
+          </div>
+        </Modal>
       )}
 
       {confirmState && (
@@ -683,17 +719,17 @@ function HistoryRow({
           <div className="history-row__body">
             <div className="history-row__title-line">
               <span className="history-row__name">{name}</span>
+              {tag === 'fav' && <span className="history-row__tag history-row__tag--fav">常购</span>}
+              {tag === 'avoid' && <span className="history-row__tag history-row__tag--avoid">避雷</span>}
+              {item.isSample && <span className="history-row__sample">示例</span>}
               <span className="history-row__time">{formatHistoryTime(item.createdAt, now)}</span>
             </div>
-            {(verdict.trim() !== '' || tag !== null || item.isSample) && (
-              <div className="history-row__verdict">
+            {(verdict.trim() !== '' || summary.trim() !== '') && (
+              <div className="history-row__meta-line">
                 {verdict.trim() !== '' && <StatusBadge text={verdict} tone={severityTone(item.verdictLevel)} />}
-                {tag === 'fav' && <span className="history-row__tag history-row__tag--fav">常购</span>}
-                {tag === 'avoid' && <span className="history-row__tag history-row__tag--avoid">避雷</span>}
-                {item.isSample && <span className="history-row__sample">示例</span>}
+                {summary.trim() !== '' && <span className="history-row__summary">{summary}</span>}
               </div>
             )}
-            {summary.trim() !== '' && <p className="history-row__summary">{summary}</p>}
           </div>
           {compareMode ? (
             <span

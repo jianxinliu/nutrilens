@@ -1104,3 +1104,38 @@ dialog.nl-sheet::backdrop {
   flex-direction: column;
   gap: 4px;
 }
+
+.nl-sub-block {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nl-fold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nl-fold-head__title {
+  font-size: var(--fs-title-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.nl-product-image--compact img {
+  max-height: 152px;
+  object-fit: cover;
+}
+

@@ -207,6 +207,7 @@ export const ConsultAnswerCard = memo(function ConsultAnswerCard({
   item: ConsultAnswerItem
   showThinking: boolean
 }) {
+  const [metaExpanded, setMetaExpanded] = useState(false)
   const lastStep = item.steps.length > 0 ? item.steps[item.steps.length - 1]! : null
   const metaParts: string[] = []
   if (item.elapsedMs > 0) metaParts.push(`用时 ${formatElapsedSeconds(item.elapsedMs)} 秒`)
@@ -214,6 +215,7 @@ export const ConsultAnswerCard = memo(function ConsultAnswerCard({
   if (totalTokens > 0) metaParts.push(`${formatTokens(totalTokens)} tokens`)
   if (item.costYuan !== null) metaParts.push(`≈${formatYuan(item.costYuan)}`)
   const meta = metaParts.join(' · ')
+  const showMetaText = showThinking || metaExpanded
 
   return (
     <article className={`consult-answer nl-card${item.live ? ' is-live' : ''}`}>
@@ -225,7 +227,28 @@ export const ConsultAnswerCard = memo(function ConsultAnswerCard({
             <span>{liveStatusText(item.content, item.reasoning, lastStep)}</span>
           </span>
         ) : (
-          meta !== '' && <span className="consult-answer__meta">{meta}</span>
+          meta !== '' &&
+          (showMetaText ? (
+            <button
+              type="button"
+              className="consult-answer__meta consult-answer__meta-btn"
+              onClick={() => {
+                if (!showThinking) setMetaExpanded(false)
+              }}
+              aria-label="隐藏本次耗时与用量"
+            >
+              {meta}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="consult-answer__meta-toggle"
+              aria-label="查看本次耗时与用量"
+              onClick={() => setMetaExpanded(true)}
+            >
+              <AppIcon name="info" size={14} />
+            </button>
+          ))
         )}
       </div>
       {showThinking && item.reasoning.trim() !== '' && (

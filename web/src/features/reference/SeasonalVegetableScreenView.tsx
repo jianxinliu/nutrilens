@@ -10,7 +10,6 @@ import {
   AppCard,
   AppDivider,
   AppTopBar,
-  EditorialNoteCard,
   EditorialSearchBar,
   StatusBadge,
   StatusTone,
@@ -24,7 +23,7 @@ import {
   type VegetableCategory,
 } from '../../core/engine/SeasonalVegetables'
 import type { ReferenceApp } from './ReferenceAppModel'
-import { Chevron, FilterChips, type FilterOption } from './ReferenceBits'
+import { Chevron, FilterChips, RefInfoSheet, RefTopbarHelpButton, type FilterOption } from './ReferenceBits'
 import { glycemicGradeTone } from './referenceUtils'
 import './reference.css'
 
@@ -121,9 +120,11 @@ export function SeasonalVegetableScreenView() {
     <main className="ref-page">
       <AppTopBar
         title="当季蔬菜"
+        subtitle={`${month}月 · ${currentSeason.shortLabel} ${inSeasonCount} 种应季`}
         onBack={() => {
           app.back()
         }}
+        actions={<RefTopbarHelpButton onClick={() => setGuideOpen(true)} label="为什么吃当季蔬菜说明" />}
       />
 
       <EditorialSearchBar
@@ -151,49 +152,10 @@ export function SeasonalVegetableScreenView() {
         />
       </div>
 
-      <AppCard className="ref-card" contentPadding="0">
-        <button
-          type="button"
-          className="ref-toggle"
-          aria-expanded={guideOpen}
-          aria-controls={guideOpen ? 'veg-guide-body' : undefined}
-          onClick={() => setGuideOpen((open) => !open)}
-        >
-          <span className="ref-toggle__main">
-            <span className="ref-row-title">为什么优先吃当季蔬菜？</span>
-            <span className="ref-meta">
-              {guideOpen
-                ? '应季更鲜甜少不适，淀粉类蔬菜别忘了看 GI'
-                : '反季菜为何易肠胃不适、淀粉类蔬菜怎么算主食'}
-            </span>
-          </span>
-          <Chevron open={guideOpen} />
-        </button>
-        {guideOpen && (
-          <div className="ref-detail" id="veg-guide-body">
-            <AppDivider />
-            <ul className="ref-knowledge__list">
-              <li>· 自然光照与温差长成的应季菜风味足、水分甜度更均衡，虫害少也更耐放。</li>
-              <li>· 反季大棚或冷库久存的菜常偏寒涩、纤维发老或提前采摘催熟，肠胃敏感人群更容易吃完不舒服。</li>
-              <li>· 土豆、红薯、老南瓜、山药、芋头、莲藕、甜玉米含较多淀粉，吃它们时建议适当少吃两口米饭，并参考关联 GI 值。</li>
-            </ul>
-          </div>
-        )}
-      </AppCard>
-
-      {query.trim() === '' && seasonFilter === 'now' && categoryFilter === 'all' ? (
-        <EditorialNoteCard>
-          <p className="ref-note__text">
-            当前 {month} 月（{currentSeason.shortLabel}），共收录 {inSeasonCount} 种应季蔬菜。{currentSeason.summary}
-            搜任意菜名也可快速判断是不是反季菜。
-          </p>
-        </EditorialNoteCard>
-      ) : (
-        <p className="ref-count" role="status" aria-live="polite">
-          {crossSeasonSearch ? '已跨全库搜索 · ' : ''}找到 {results.length} 种蔬菜
-          {offSeasonInResults > 0 ? `（含 ${offSeasonInResults} 种当前 ${month} 月反季菜）` : ''}
-        </p>
-      )}
+      <p className="ref-count" role="status" aria-live="polite">
+        {crossSeasonSearch ? '已跨全库搜索 · ' : ''}共 {results.length} 种蔬菜
+        {offSeasonInResults > 0 ? `（含 ${offSeasonInResults} 种 ${month} 月反季菜）` : ''}
+      </p>
 
       {results.length === 0 ? (
         <AppCard>
@@ -223,11 +185,19 @@ export function SeasonalVegetableScreenView() {
         </div>
       )}
 
-      <AppCard containerColor="var(--surface-high)" elevated={false}>
-        <div className="ref-source-card">
-          <p className="ref-source">{SeasonalVegetables.SOURCE_NOTE}</p>
-        </div>
-      </AppCard>
+      <p className="ref-source">{SeasonalVegetables.SOURCE_NOTE}</p>
+
+      <RefInfoSheet open={guideOpen} title="为什么优先吃当季蔬菜？" onClose={() => setGuideOpen(false)}>
+        <p className="ref-note__text">
+          当前 {month} 月（{currentSeason.shortLabel}），共收录 {inSeasonCount} 种应季蔬菜。{currentSeason.summary}
+          搜任意菜名也可快速判断是不是反季菜。
+        </p>
+        <ul className="ref-knowledge__list">
+          <li>· 自然光照与温差长成的应季菜风味足、水分甜度更均衡，虫害少也更耐放。</li>
+          <li>· 反季大棚或冷库久存的菜常偏寒涩、纤维发老或提前采摘催熟，肠胃敏感人群更容易吃完不舒服。</li>
+          <li>· 土豆、红薯、老南瓜、山药、芋头、莲藕、甜玉米含较多淀粉，吃它们时建议适当少吃两口米饭，并参考关联 GI 值。</li>
+        </ul>
+      </RefInfoSheet>
     </main>
   )
 }

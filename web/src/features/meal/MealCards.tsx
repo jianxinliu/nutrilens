@@ -264,6 +264,157 @@ export function DietStructureCard({ summary, schoolFit, schoolTitle, onOpenSchoo
   )
 }
 
+export interface TodayOverviewCardProps {
+  summary: MealDayStatsResult
+  streakDays: number
+  dateLabel: string
+  schoolFit: DietSchoolDayReport | null
+  schoolTitle: string
+  eatingEval: import('../../core/engine/EatingMethod').EatingDayEvaluation
+  onOpenSchool: () => void
+  onConfigureMethod: () => void
+}
+
+/** 合并后的今日饮食概览卡：餐次/种类/餐盘/核心缺口 + 折叠十维 + 底部流派/节律轻胶囊。 */
+export function TodayOverviewCard({
+  summary,
+  streakDays,
+  dateLabel,
+  schoolFit,
+  schoolTitle,
+  eatingEval,
+  onOpenSchool,
+  onConfigureMethod,
+}: TodayOverviewCardProps) {
+  const [dimsOpen, setDimsOpen] = useState(false)
+  const { report, foods, mealCount } = summary
+  const specialGaps = specialWarns(report)
+  const dimGaps = report.dimensions.filter((it) => it.status === 'WARN')
+  const hasAnyDimension = report.dimensions.length > 0
+  const schoolWarn = schoolFit?.warnCount ?? 0
+  const rhythmActive = eatingEval.method.id !== 'none'
+  const rhythmPct = Math.round(Math.max(0, Math.min(1, eatingEval.progress)) * 100)
+  const primaryGaps = dimGaps.slice(0, 2)
+  const extraGaps = dimGaps.slice(2)
+
+  return (
+    <AppCard className="meal-overview-card">
+      <div className="meal-overview__top">
+        <div className="meal-overview__heading">
+          <div className="meal-overview__title-row">
+            <h1 className="meal-overview__title">今日饮食</h1>
+            <span className="meal-overview__date">{dateLabel}</span>
+            {streakDays >= 2 && (
+              <span className="meal-streak-chip">
+                <AppIcon name="leaf" size={13} />
+                {streakDays}天
+              </span>
+            )}
+          </div>
+          <p className="meal-overview__sub">
+            已记 {mealCount} 餐 · 食物种类 <strong>{report.foodKinds}</strong>/{report.foodKindTarget} 种
+          </p>
+        </div>
+      </div>
+
+      {mealCount > 0 && <DietPlateChart foods={foods} />}
+
+      <p className="meal-overview__verdict">{structureSummaryText(report)}</p>
+
+      {specialGaps.length > 0 && (
+        <ul className="meal-gap-list">
+          {specialGaps.map((dimension) => (
+            <DietGapRow key={dimension.id} dimension={dimension} eyebrow="特别关注" />
+          ))}
+        </ul>
+      )}
+
+      {primaryGaps.length > 0 && (
+        <ul className="meal-gap-list">
+          {primaryGaps.map((dimension) => (
+            <DietGapRow key={dimension.id} dimension={dimension} />
+          ))}
+        </ul>
+      )}
+
+      {specialGaps.length === 0 && dimGaps.length === 0 && hasAnyDimension && (
+        <p className="meal-structure__fine">
+          <AppIcon name="check-circle" size={15} />
+          十维结构稳稳的，照常吃就好
+        </p>
+      )}
+
+      {hasAnyDimension && (
+        <div className="meal-overview__dims-wrap">
+          <button
+            type="button"
+            className="meal-overview__dims-toggle nl-pressable"
+            aria-expanded={dimsOpen}
+            onClick={() => setDimsOpen((v) => !v)}
+          >
+            <span>
+              {dimsOpen
+                ? '收起十维详情'
+                : extraGaps.length > 0
+                  ? `展开十维与其余 ${extraGaps.length} 项建议`
+                  : '查看十维结构详情'}
+            </span>
+            <AppIcon name={dimsOpen ? 'chevron-down' : 'chevron-right'} size={15} />
+          </button>
+          {dimsOpen && (
+            <div className="meal-overview__dims-body">
+              <DietDimensionLegend dimensions={report.dimensions} />
+              {extraGaps.length > 0 && (
+                <ul className="meal-gap-list">
+                  {extraGaps.map((dimension) => (
+                    <DietGapRow key={dimension.id} dimension={dimension} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="meal-overview__pills">
+        <button type="button" className="meal-pref-pill nl-pressable" onClick={onOpenSchool}>
+          <span className="meal-pref-pill__label">流派</span>
+          <span className="meal-pref-pill__val">{schoolFit?.schoolTitle ?? schoolTitle}</span>
+          {schoolWarn > 0 && <span className="meal-pref-pill__badge">{schoolWarn}缺</span>}
+          <AppIcon name="chevron-right" size={14} />
+        </button>
+        <button type="button" className="meal-pref-pill nl-pressable" onClick={onConfigureMethod}>
+          <span className="meal-pref-pill__label">节律</span>
+          <span className="meal-pref-pill__val">
+            {rhythmActive ? eatingEval.method.shortLabel : '未设置'}
+          </span>
+          <AppIcon name="chevron-right" size={14} />
+        </button>
+      </div>
+
+      {rhythmActive && (
+        <button
+          type="button"
+          className="meal-rhythm-bar nl-pressable"
+          aria-label="调整进食窗口设置"
+          onClick={onConfigureMethod}
+        >
+          <span className="meal-rhythm-bar__head">
+            <span className="meal-rhythm-bar__title">{eatingEval.headline}</span>
+            <span className="meal-rhythm-bar__detail">{eatingEval.detail}</span>
+          </span>
+          <span className="meal-window-card__track" aria-hidden="true">
+            <span
+              className={`meal-window-card__fill meal-window-card__fill--${eatingEval.status}`}
+              style={{ width: `${rhythmPct}%` }}
+            />
+          </span>
+        </button>
+      )}
+    </AppCard>
+  )
+}
+
 // —— 下一餐建议 ——
 
 export interface NextMealCardProps {
@@ -271,6 +422,7 @@ export interface NextMealCardProps {
   sceneIdeas?: Record<MealDecisionScene, FlavorMealIdea> | null
   onPlanWithAi: () => void
   onOpenPreMeal?: () => void
+  embedded?: boolean
 }
 
 export function NextMealCard({
@@ -278,14 +430,17 @@ export function NextMealCard({
   sceneIdeas = null,
   onPlanWithAi,
   onOpenPreMeal,
+  embedded = false,
 }: NextMealCardProps) {
   const [scene, setScene] = useState<MealDecisionScene>('home_cook')
   const activeIdea = sceneIdeas ? sceneIdeas[scene] : null
 
-  return (
-    <AppCard className="meal-next-card">
-      <p className="meal-eyebrow">下一餐 · {suggestion.mealLabel}</p>
-      <h2 className="meal-next-card__headline">{suggestion.headline}</h2>
+  const body = (
+    <div className={embedded ? 'meal-next-embedded' : undefined}>
+      <p className="meal-next-card__headline">
+        <span className="meal-next-card__tag">{suggestion.mealLabel}</span>
+        {suggestion.headline}
+      </p>
       {sceneIdeas ? (
         <>
           <div className="meal-scene-tabs" role="tablist" aria-label="用餐场景">
@@ -334,7 +489,7 @@ export function NextMealCard({
           onClick={onPlanWithAi}
           className="meal-next-card__cta"
         />
-        {onOpenPreMeal && (
+        {!embedded && onOpenPreMeal && (
           <SecondaryButton
             text="餐前帮我选"
             icon={<AppIcon name="sparkles" size={15} />}
@@ -343,8 +498,11 @@ export function NextMealCard({
           />
         )}
       </div>
-    </AppCard>
+    </div>
   )
+
+  if (embedded) return body
+  return <AppCard className="meal-next-card">{body}</AppCard>
 }
 
 // —— 时间线 ——
@@ -484,9 +642,10 @@ export interface DayReviewCardProps {
   hasMeals: boolean
   onAsk: (kind: DayDietKind) => void
   onRetry?: () => void
+  embedded?: boolean
 }
 
-export function DayReviewCard({ review, loading, error, hasMeals, onAsk, onRetry }: DayReviewCardProps) {
+export function DayReviewCard({ review, loading, error, hasMeals, onAsk, onRetry, embedded = false }: DayReviewCardProps) {
   const text = review?.text?.trim() ?? ''
   const errorText = (error ?? '').trim()
   const showReview = text !== ''
@@ -498,15 +657,17 @@ export function DayReviewCard({ review, loading, error, hasMeals, onAsk, onRetry
     </button>
   )
 
-  return (
-    <AppCard className="meal-review">
-      <div className="meal-review__head">
-        <span className="meal-review__icon" aria-hidden="true">
-          <AppIcon name="leaf" size={18} />
-        </span>
-        <h2 className="meal-review__title">AI 今日点评</h2>
-        {hasMeals && !loading && <span className="meal-review__tag">AI 生成</span>}
-      </div>
+  const content = (
+    <div className={embedded ? 'meal-review-embedded' : undefined}>
+      {!embedded && (
+        <div className="meal-review__head">
+          <span className="meal-review__icon" aria-hidden="true">
+            <AppIcon name="leaf" size={18} />
+          </span>
+          <h2 className="meal-review__title">AI 今日点评</h2>
+          {hasMeals && !loading && <span className="meal-review__tag">AI 生成</span>}
+        </div>
+      )}
 
       {loading && (
         <div role="status">
@@ -543,8 +704,11 @@ export function DayReviewCard({ review, loading, error, hasMeals, onAsk, onRetry
         {ask('trend', '看趋势')}
       </div>
       <p className="meal-review__hint">由 AI 生成，仅供参考。</p>
-    </AppCard>
+    </div>
   )
+
+  if (embedded) return content
+  return <AppCard className="meal-review">{content}</AppCard>
 }
 
 // —— 近 7 天周报入口 ——

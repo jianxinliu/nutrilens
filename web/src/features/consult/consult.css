@@ -1427,3 +1427,51 @@ html.nl-keyboard-open .consult-screen--tab {
     animation: none;
   }
 }
+
+.consult-answer__meta-btn {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.consult-answer__meta-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-top: -4px;
+  margin-bottom: -4px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0.65;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.consult-answer__meta-toggle:hover,
+.consult-answer__meta-toggle:active {
+  opacity: 1;
+  color: var(--text-muted);
+}
+
+.consult-disclaimer {
+  flex: none;
+  margin: 0;
+  padding: 0 16px 4px;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+html.nl-keyboard-open .consult-disclaimer {
+  display: none;
+}

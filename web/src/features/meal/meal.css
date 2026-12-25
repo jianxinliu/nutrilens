@@ -4251,3 +4251,484 @@
   color: var(--brand);
   font-size: 11px;
 }
+
+/* ── 精简版今日概览卡、统一建议中心与水平流派条 ───────────────── */
+.meal-hero__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.meal-overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.meal-overview__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.meal-overview__heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.meal-overview__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meal-overview__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-headline-md);
+  line-height: var(--lh-headline-md);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.meal-overview__date {
+  color: var(--text-faint);
+  font-size: var(--fs-label-md);
+  font-weight: 500;
+}
+
+.meal-overview__sub {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: 1.45;
+}
+
+.meal-overview__sub strong {
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-overview__verdict {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-title-sm);
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.meal-overview__dims-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.meal-overview__dims-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 0 2px;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meal-overview__dims-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.meal-overview__pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.meal-pref-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  color: var(--text);
+  font-size: var(--fs-label-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.meal-pref-pill__label {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--fs-label-sm);
+}
+
+.meal-pref-pill__val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.meal-pref-pill__badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.meal-pref-pill > .nl-icon {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.meal-rhythm-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-variant);
+  text-align: left;
+  cursor: pointer;
+}
+
+.meal-rhythm-bar__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.meal-rhythm-bar__title {
+  color: var(--text);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+}
+
+.meal-rhythm-bar__detail {
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 常吃高频轻提示条 */
+.meal-freq-alert-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-freq-alert-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border));
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.meal-freq-alert-bar__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 统一建议 Tab 卡（下一餐 / AI 点评 / 当季菜） */
+.meal-hub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.meal-hub-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-variant);
+}
+
+.meal-hub-tab {
+  position: relative;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.meal-hub-tab.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+}
+
+.meal-hub-tab__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.meal-next-embedded,
+.meal-review-embedded,
+.meal-seasonal-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.meal-next-card__tag {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+
+/* 饮食流派横向滑块 */
+.meal-school-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.meal-school-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.meal-school-chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  max-width: 176px;
+  padding: 7px 10px 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+}
+
+.meal-school-chip.is-selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.meal-school-chip__thumb {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: cover;
+  background: var(--surface-variant);
+}
+
+.meal-school-chip__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.meal-school-chip__title {
+  color: var(--text);
+  font-size: var(--fs-label-md);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meal-school-chip__group {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+.meal-school-chip__check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* 周报页内联节律与身体指标 */
+.meal-week-inline-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+}
+
+.meal-week-inline-strip__val {
+  margin-left: auto;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-week-body-inline {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-week-body-inline__label {
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+}
+
+.meal-week-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 确认页紧凑时间行、添加食物按钮与弹层 */
+.meal-time-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  color: var(--text);
+  font-size: var(--fs-body-sm);
+  cursor: pointer;
+}
+
+.meal-time-summary__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-time-summary__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+}
+
+.meal-portion__quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meal-portion__quick-btns {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.meal-add-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--brand) 42%, var(--border));
+  border-radius: var(--card-radius-sm, 14px);
+  background: color-mix(in srgb, var(--brand-soft) 50%, var(--surface));
+  color: var(--brand);
+  font-size: var(--fs-label-lg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meal-add-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.meal-add-sheet__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+

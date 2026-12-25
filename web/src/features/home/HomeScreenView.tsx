@@ -86,6 +86,7 @@ export function HomeScreenView() {
         onPhoto={() => app.openScan()}
         onMealMenu={() => setSheet('menu')}
         onWater={() => app.addWaterCup()}
+        onChangeCup={() => setSheet('cup')}
       />
       <PreMealActionBar onClick={() => setSheet('premeal')} />
       <div className="home-section-gap">
@@ -119,12 +120,9 @@ export function HomeScreenView() {
 
       {sheet === 'menu' && (
         <MealRecordMenu
-          waterCupMl={waterCupMl}
           onPhoto={() => app.openMealScan()}
           onText={() => setSheet('text')}
           onPickScans={() => setSheet('scan-picker')}
-          onWater={() => app.addWaterCup()}
-          onChangeCup={() => setSheet('cup')}
           onClose={closeSheet}
         />
       )}

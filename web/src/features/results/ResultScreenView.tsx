@@ -9,7 +9,6 @@ import {
   AppDivider,
   AppTopBar,
   EmptyState,
-  IconTile,
   PrimaryButton,
   SecondaryButton,
   SectionHeader,
@@ -173,30 +172,6 @@ export function ResultScreenView() {
           <TrustNote origin={app.resultSource.origin} note={app.resultSource.note} />
         )}
 
-        <AppCard border={false} elevated={false} containerColor="var(--brand-soft)" className="nl-tone-card nl-ai-card">
-          <div className="nl-ai-card__head">
-            <IconTile icon={<AppIcon name="chat" size={20} />} tint="var(--brand)" />
-            <p className="nl-ai-card__title">AI 健康解读</p>
-          </div>
-          <p className="nl-muted">
-            {aiConfigured
-              ? '解读营养特点与食用建议（会发送营养数据、文字和照片）。'
-              : '配置 AI 后可进一步解读。'}
-          </p>
-          {aiConfigured ? (
-            <PrimaryButton
-              text="生成 AI 解读"
-              icon={<AppIcon name="chat" size={18} />}
-              onClick={() => app.openNutritionConsult()}
-            />
-          ) : (
-            <SecondaryButton
-              text="去配置 Provider"
-              onClick={() => app.navigate(Screen.AI_SETTINGS)}
-            />
-          )}
-        </AppCard>
-
         {result.parseWarnings.length > 0 && (
           <AppCard border={false} elevated={false} className="nl-tone-card nl-tone--warning" containerColor="var(--warning-soft)">
             <SectionHeader title="解析提示" />
@@ -358,6 +333,21 @@ export function ResultScreenView() {
               )}
             </AppCard>
           </>
+        )}
+      </div>
+
+      <div className="nl-result__sticky-bar" aria-label="快捷操作">
+        {aiConfigured ? (
+          <PrimaryButton
+            text="问 AI 健康解读"
+            icon={<AppIcon name="chat" size={16} />}
+            onClick={() => app.openNutritionConsult()}
+          />
+        ) : (
+          <SecondaryButton
+            text="去配置 AI"
+            onClick={() => app.navigate(Screen.AI_SETTINGS)}
+          />
         )}
       </div>
     </div>

@@ -6,10 +6,10 @@
  */
 import { useMemo, useState } from 'react'
 import { useApp, useAppState } from '../../ui/app/AppContext'
-import { AppCard, AppDivider, AppTopBar, EditorialNoteCard, EditorialSearchBar, StatusBadge } from '../../ui/components/Components'
+import { AppCard, AppDivider, AppTopBar, EditorialSearchBar, StatusBadge } from '../../ui/components/Components'
 import type { AdditiveRisk } from '../../core/engine/Additives'
 import type { ReferenceApp } from './ReferenceAppModel'
-import { FilterChips, type FilterOption } from './ReferenceBits'
+import { Chevron, FilterChips, RefInfoSheet, RefTopbarHelpButton, type FilterOption } from './ReferenceBits'
 import {
   ADDITIVE_RISK_LABEL,
   ADDITIVE_RISK_ORDER,
@@ -35,6 +35,7 @@ export function AdditiveLibraryScreenView() {
   const [query, setQuery] = useState(() => app.additiveQuery ?? '')
   const [riskFilter, setRiskFilter] = useState<AdditiveRisk | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(() => initialAdditiveId(app.additiveQuery))
+  const [guideOpen, setGuideOpen] = useState(false)
 
   const results = useMemo(() => filterAdditives(query, riskFilter), [query, riskFilter])
 
@@ -54,6 +55,7 @@ export function AdditiveLibraryScreenView() {
         onBack={() => {
           app.back()
         }}
+        actions={<RefTopbarHelpButton onClick={() => setGuideOpen(true)} label="添加剂阅读提示" />}
       />
 
       <EditorialSearchBar
@@ -68,14 +70,8 @@ export function AdditiveLibraryScreenView() {
         selectedKey={riskFilter ?? ALL_RISK}
         onSelect={selectRisk}
         ariaLabel="按风险等级筛选"
+        scrollable
       />
-
-      <EditorialNoteCard>
-        <p className="ref-tip-title">阅读提示</p>
-        <p className="ref-note__text">
-          剂量决定风险，「允许使用」不等于可以无限吃。
-        </p>
-      </EditorialNoteCard>
 
       <p className="ref-count" role="status" aria-live="polite">
         共 {results.length} 条
@@ -105,7 +101,7 @@ export function AdditiveLibraryScreenView() {
                   <span className="ref-sub">常见于：{additive.commonFoods.join('、')}</span>
                 )}
               </span>
-              <span className="ref-toggle__side">{open ? '收起' : '详情'}</span>
+              <Chevron open={open} />
             </button>
 
             {open && (
@@ -149,6 +145,12 @@ export function AdditiveLibraryScreenView() {
           </AppCard>
         )
       })}
+
+      <RefInfoSheet open={guideOpen} title="阅读提示" onClose={() => setGuideOpen(false)}>
+        <p className="ref-note__text">
+          剂量决定风险，「允许使用」不等于可以无限吃。合法按标准使用的食品添加剂在日常饮食量下通常是安全的，但频繁叠加多种超加工食品仍应控制。
+        </p>
+      </RefInfoSheet>
     </main>
   )
 }

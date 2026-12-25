@@ -82,11 +82,13 @@ export function ProductResultScreenView() {
   const aiConfigured = !app.scanNeedsAiSetup
 
   const [showDetails, setShowDetails] = useState(false)
+  const [showGuide, setShowGuide] = useState(false)
   const [previewAdditive, setPreviewAdditive] = useState<Additive | null>(null)
   const [previewStandard, setPreviewStandard] = useState<FoodStandard | null>(null)
 
   useEffect(() => {
     setShowDetails(false)
+    setShowGuide(false)
     setPreviewAdditive(null)
     setPreviewStandard(null)
   }, [product.name, product.standardCode])
@@ -152,6 +154,22 @@ export function ProductResultScreenView() {
   const hasLog = typeof app.logScannedProductAsMeal === 'function'
   const title = product.name.trim()
   const sourceLabel = app.productSourceLabel.trim()
+  const extraWarnings = nutrition ? nutrition.warnings.slice(2, 6) : []
+  const extraAdditives = ingredients ? ingredients.additives.slice(12) : []
+  const hasProductMeta = Boolean(
+    product.manufacturer.trim() ||
+      product.standardCode.trim() ||
+      product.netContent.trim() ||
+      product.shelfLife.trim() ||
+      product.storage.trim(),
+  )
+  const hasExtraDetails =
+    hasProductMeta ||
+    Boolean(nutrition?.verdict.summary) ||
+    extraWarnings.length > 0 ||
+    Boolean(ingredients?.verdictSummary) ||
+    extraAdditives.length > 0 ||
+    Boolean(ingredients?.rawText.trim())
 
   return (
     <div className="nl-result">
@@ -163,19 +181,13 @@ export function ProductResultScreenView() {
         }}
       />
       <div className="nl-result__body">
-        {app.productImage && (
-          <AppCard border={false} elevated={false} className="nl-product-image">
-            <ScanImagePreview path={app.productImage} />
-          </AppCard>
-        )}
-
         <AppCard
           elevated={false}
           accentGradientBorder
           containerColor="var(--editorial-surface)"
           className="nl-conclusion"
         >
-          <SectionHeader title="综合判断 · 值不值得买" />
+          <SectionHeader title="值不值得买" />
 
           {!slot.aiLeads && slot.chips.length > 0 && (
             <div className="nl-conclusion__chips">
@@ -202,14 +214,11 @@ export function ProductResultScreenView() {
           )}
 
           {slot.aiLeads && slot.chips.length > 0 && (
-            <>
-              <p className="nl-conclusion__evidence-label">依据</p>
-              <div className="nl-conclusion__chips">
-                {slot.chips.map((chip) => (
-                  <StatusBadge key={chip.text} text={chip.text} tone={chip.tone} />
-                ))}
-              </div>
-            </>
+            <div className="nl-conclusion__chips">
+              {slot.chips.map((chip) => (
+                <StatusBadge key={chip.text} text={chip.text} tone={chip.tone} />
+              ))}
+            </div>
           )}
 
           {canRegenerate && (
@@ -225,9 +234,21 @@ export function ProductResultScreenView() {
           <p className="nl-conclusion__disclaimer">{PRODUCT_DISCLAIMER}</p>
         </AppCard>
 
+        {app.memoryAlerts.length > 0 && <MemoryAlertCard alerts={app.memoryAlerts} />}
+
         {(nutrition != null || ingredients != null) && (
           <AppCard border={false} elevated={false} className="nl-section-card">
-            <SectionHeader title="关键信息" />
+            <SectionHeader
+              title="营养与配料速览"
+              trailing={
+                processing ? (
+                  <StatusBadge
+                    text={processingBadge(processing).text}
+                    tone={processingBadge(processing).tone}
+                  />
+                ) : undefined
+              }
+            />
             <div className="nl-stack">
               {nutrition != null && (
                 <>
@@ -272,8 +293,41 @@ export function ProductResultScreenView() {
                 </>
               )}
 
+              {label2027 && (label2027.sugarLevel || label2027.saturatedFatLevel || label2027.missing.length > 0) && (
+                <div className="nl-sub-block">
+                  {(label2027.sugarPer100 != null && label2027.sugarLevel) ||
+                  (label2027.saturatedFatPer100 != null && label2027.saturatedFatLevel) ? (
+                    <p className="nl-fact-line nl-fact-line--strong">
+                      {[
+                        label2027.sugarPer100 != null && label2027.sugarLevel
+                          ? `糖 ${trimNum(label2027.sugarPer100)}g（${label2027.sugarLevel}）`
+                          : null,
+                        label2027.saturatedFatPer100 != null && label2027.saturatedFatLevel
+                          ? `饱和脂肪 ${trimNum(label2027.saturatedFatPer100)}g（${label2027.saturatedFatLevel}）`
+                          : null,
+                      ]
+                        .filter((v): v is string => v !== null)
+                        .join(' · ')}
+                    </p>
+                  ) : null}
+                  {label2027.missing.length > 0 && (
+                    <p className="nl-muted">未标注：{label2027.missing.join('、')}</p>
+                  )}
+                </div>
+              )}
+
+              {processing && (
+                <div className="nl-sub-block">
+                  <p className="nl-fact-line">
+                    {processing.markers.length > 0
+                      ? `加工特征：${processing.markers.slice(0, 3).join('、')} · ${processing.detail}`
+                      : processing.detail}
+                  </p>
+                </div>
+              )}
+
               {ingredients != null && (
-                <>
+                <div className="nl-sub-block">
                   <p className="nl-fact-line nl-fact-line--strong">
                     配料 {ingredients.items.length} 项 · 添加剂 {ingredients.additives.length} 种
                   </p>
@@ -291,7 +345,7 @@ export function ProductResultScreenView() {
                           </button>
                         ))}
                       </div>
-                      <p className="nl-muted">点名称可查看百科</p>
+                      <p className="nl-muted">点添加剂名称可查看百科</p>
                     </>
                   )}
                   {Object.keys(ingredients.insights.allergens).length > 0 && (
@@ -299,237 +353,208 @@ export function ProductResultScreenView() {
                       含致敏物质：{Object.keys(ingredients.insights.allergens).join('、')}
                     </p>
                   )}
-                </>
+                </div>
               )}
             </div>
           </AppCard>
         )}
 
-        {label2027 && (
-          <AppCard border={false} elevated={false} className="nl-section-card">
-            <SectionHeader title="糖与饱和脂肪" />
-            <div className="nl-stack">
-              <p className="nl-fact-line">
-                {label2027.missing.length === 0
-                  ? '能量、蛋白质、脂肪、饱和脂肪、碳水、糖、钠都标了。'
-                  : `标签上没标：${label2027.missing.join('、')}。`}
-              </p>
-              {label2027.sugarPer100 != null && label2027.sugarLevel && (
-                <p className="nl-fact-line nl-fact-line--strong">
-                  糖 {trimNum(label2027.sugarPer100)} g/100g · {label2027.sugarLevel}
-                </p>
-              )}
-              {label2027.saturatedFatPer100 != null && label2027.saturatedFatLevel && (
-                <p className="nl-fact-line nl-fact-line--strong">
-                  饱和脂肪 {trimNum(label2027.saturatedFatPer100)} g/100g ·{' '}
-                  {label2027.saturatedFatLevel}
-                </p>
-              )}
-              <p className="nl-muted">仅为分档参考，不是合格判断。</p>
-            </div>
+        {app.productImage && (
+          <AppCard border={false} elevated={false} className="nl-product-image nl-product-image--compact">
+            <ScanImagePreview path={app.productImage} />
           </AppCard>
         )}
-
-        {processing && (
-          <AppCard border={false} elevated={false} className="nl-section-card">
-            <SectionHeader
-              title="加工程度"
-              trailing={
-                <StatusBadge
-                  text={processingBadge(processing).text}
-                  tone={processingBadge(processing).tone}
-                />
-              }
-            />
-            <div className="nl-stack">
-              {processing.markers.length > 0 && (
-                <p className="nl-fact-line">
-                  配方里出现了：{processing.markers.slice(0, 3).join('、')}
-                </p>
-              )}
-              <p className="nl-fact-line">{processing.detail}</p>
-            </div>
-          </AppCard>
-        )}
-
-        {app.memoryAlerts.length > 0 && <MemoryAlertCard alerts={app.memoryAlerts} />}
 
         {buyGuide && (
           <AppCard border={false} elevated={false} className="nl-section-card">
-            <SectionHeader title={`${buyGuide.title}怎么选`} />
-            <div className="nl-guide-lines">
-              {buyGuide.purpose && (
-                <p className="nl-guide-line">
-                  <span className="nl-guide-line__label">目的</span>
-                  {buyGuide.purpose}
-                </p>
-              )}
-              {buyGuide.health && (
-                <p className="nl-guide-line">
-                  <span className="nl-guide-line__label">健康</span>
-                  {buyGuide.health}
-                </p>
-              )}
-              {buyGuide.effect && (
-                <p className="nl-guide-line">
-                  <span className="nl-guide-line__label">效果</span>
-                  {buyGuide.effect}
-                </p>
-              )}
-              {buyGuide.economy && (
-                <p className="nl-guide-line">
-                  <span className="nl-guide-line__label">经济</span>
-                  {buyGuide.economy}
-                </p>
-              )}
-            </div>
-            <p className="nl-muted nl-stack">按品类给的通用选购要点，不评价具体品牌。</p>
+            <button
+              type="button"
+              className="nl-fold-head nl-pressable"
+              aria-expanded={showGuide}
+              onClick={() => setShowGuide((v) => !v)}
+            >
+              <span className="nl-fold-head__title">{buyGuide.title}怎么选（选购参考）</span>
+              <AppIcon name={showGuide ? 'chevron-down' : 'chevron-right'} size={16} />
+            </button>
+            {showGuide && (
+              <div className="nl-guide-lines nl-stack">
+                {buyGuide.purpose && (
+                  <p className="nl-guide-line">
+                    <span className="nl-guide-line__label">目的</span>
+                    {buyGuide.purpose}
+                  </p>
+                )}
+                {buyGuide.health && (
+                  <p className="nl-guide-line">
+                    <span className="nl-guide-line__label">健康</span>
+                    {buyGuide.health}
+                  </p>
+                )}
+                {buyGuide.effect && (
+                  <p className="nl-guide-line">
+                    <span className="nl-guide-line__label">效果</span>
+                    {buyGuide.effect}
+                  </p>
+                )}
+                {buyGuide.economy && (
+                  <p className="nl-guide-line">
+                    <span className="nl-guide-line__label">经济</span>
+                    {buyGuide.economy}
+                  </p>
+                )}
+                <p className="nl-muted">按品类给的通用选购要点，不评价具体品牌。</p>
+              </div>
+            )}
           </AppCard>
         )}
 
-        <button
-          type="button"
-          className="nl-details-toggle"
-          aria-expanded={showDetails}
-          onClick={() => setShowDetails((value) => !value)}
-        >
-          {showDetails ? '收起产品与配料细节' : '查看产品、营养与配料细节'}
-        </button>
-
-        {showDetails && (
+        {hasExtraDetails && (
           <>
-            {(product.manufacturer.trim() ||
-              product.standardCode.trim() ||
-              product.netContent.trim() ||
-              product.shelfLife.trim() ||
-              product.storage.trim()) && (
-              <AppCard border={false} elevated={false} className="nl-section-card">
-                <SectionHeader title="产品信息" />
-                <div className="nl-info-list">
-                  {product.manufacturer.trim() && (
-                    <div className="nl-info-row">
-                      <span className="nl-info-row__label">生产厂家</span>
-                      <p className="nl-info-row__value">{product.manufacturer}</p>
-                    </div>
-                  )}
-                  {product.standardCode.trim() && (
-                    <div className="nl-info-row">
-                      <span className="nl-info-row__label">执行标准</span>
-                      <div className="nl-info-row__value">
-                        <div className="nl-standard-row">
-                          <div className="nl-standard-row__body">
-                            <div className="nl-standard-row__line">
-                              <span className="nl-standard-row__code">
-                                {product.standardCode}
-                              </span>
-                              {(() => {
-                                const codes =
-                                  standards.length > 0
-                                    ? standards.map((standard) => standard.code)
-                                    : FoodStandardLibrary.extractCodes(
-                                        product.standardCode,
-                                      ).slice(0, 3)
-                                return codes.slice(0, 2).map((code) => (
-                                  <button
-                                    key={code}
-                                    type="button"
-                                    className="nl-inline-link"
-                                    onClick={() => handleStandardTap(code)}
-                                  >
-                                    {FoodStandardLibrary.byCode(code)
-                                      ? '查看 ›'
-                                      : '补充 ›'}
-                                  </button>
-                                ))
-                              })()}
+            <button
+              type="button"
+              className="nl-details-toggle"
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails((value) => !value)}
+            >
+              {showDetails ? '收起产品与配料细节' : '查看产品参数、标准与配料原文'}
+            </button>
+
+            {showDetails && (
+              <>
+                {hasProductMeta && (
+                  <AppCard border={false} elevated={false} className="nl-section-card">
+                    <SectionHeader title="产品信息" />
+                    <div className="nl-info-list">
+                      {product.manufacturer.trim() && (
+                        <div className="nl-info-row">
+                          <span className="nl-info-row__label">生产厂家</span>
+                          <p className="nl-info-row__value">{product.manufacturer}</p>
+                        </div>
+                      )}
+                      {product.standardCode.trim() && (
+                        <div className="nl-info-row">
+                          <span className="nl-info-row__label">执行标准</span>
+                          <div className="nl-info-row__value">
+                            <div className="nl-standard-row">
+                              <div className="nl-standard-row__body">
+                                <div className="nl-standard-row__line">
+                                  <span className="nl-standard-row__code">
+                                    {product.standardCode}
+                                  </span>
+                                  {(() => {
+                                    const codes =
+                                      standards.length > 0
+                                        ? standards.map((standard) => standard.code)
+                                        : FoodStandardLibrary.extractCodes(
+                                            product.standardCode,
+                                          ).slice(0, 3)
+                                    return codes.slice(0, 2).map((code) => (
+                                      <button
+                                        key={code}
+                                        type="button"
+                                        className="nl-inline-link"
+                                        onClick={() => handleStandardTap(code)}
+                                      >
+                                        {FoodStandardLibrary.byCode(code)
+                                          ? '查看 ›'
+                                          : '补充 ›'}
+                                      </button>
+                                    ))
+                                  })()}
+                                </div>
+                                {standards[0] && (
+                                  <p className="nl-standard-row__title">
+                                    {standards[0].title}（{standards[0].kind}）
+                                  </p>
+                                )}
+                              </div>
                             </div>
-                            {standards[0] && (
-                              <p className="nl-standard-row__title">
-                                {standards[0].title}（{standards[0].kind}）
-                              </p>
-                            )}
                           </div>
                         </div>
-                      </div>
+                      )}
+                      {product.netContent.trim() && (
+                        <div className="nl-info-row">
+                          <span className="nl-info-row__label">净含量</span>
+                          <p className="nl-info-row__value">{product.netContent}</p>
+                        </div>
+                      )}
+                      {product.shelfLife.trim() && (
+                        <div className="nl-info-row">
+                          <span className="nl-info-row__label">保质期</span>
+                          <p className="nl-info-row__value">{product.shelfLife}</p>
+                        </div>
+                      )}
+                      {product.storage.trim() && (
+                        <div className="nl-info-row">
+                          <span className="nl-info-row__label">贮存条件</span>
+                          <p className="nl-info-row__value">{product.storage}</p>
+                        </div>
+                      )}
                     </div>
-                  )}
-                  {product.netContent.trim() && (
-                    <div className="nl-info-row">
-                      <span className="nl-info-row__label">净含量</span>
-                      <p className="nl-info-row__value">{product.netContent}</p>
-                    </div>
-                  )}
-                  {product.shelfLife.trim() && (
-                    <div className="nl-info-row">
-                      <span className="nl-info-row__label">保质期</span>
-                      <p className="nl-info-row__value">{product.shelfLife}</p>
-                    </div>
-                  )}
-                  {product.storage.trim() && (
-                    <div className="nl-info-row">
-                      <span className="nl-info-row__label">贮存条件</span>
-                      <p className="nl-info-row__value">{product.storage}</p>
-                    </div>
-                  )}
-                </div>
-              </AppCard>
-            )}
+                  </AppCard>
+                )}
 
-            {nutrition != null && (
-              <AppCard border={false} elevated={false} className="nl-section-card">
-                <SectionHeader
-                  title="营养成分"
-                  trailing={
-                    <StatusBadge
-                      text={nutrition.verdict.title}
-                      tone={severityTone(nutrition.verdict.level)}
+                {nutrition != null && (nutrition.verdict.summary || extraWarnings.length > 0) && (
+                  <AppCard border={false} elevated={false} className="nl-section-card">
+                    <SectionHeader
+                      title="营养解读补充"
+                      trailing={
+                        <StatusBadge
+                          text={nutrition.verdict.title}
+                          tone={severityTone(nutrition.verdict.level)}
+                        />
+                      }
                     />
-                  }
-                />
-                <div className="nl-stack">
-                  {nutrition.verdict.summary && (
-                    <p className="nl-body-text nl-muted">{nutrition.verdict.summary}</p>
-                  )}
-                  {nutrition.warnings.slice(0, 5).map((warning) => (
-                    <p key={warning.key} className="nl-fact-line">
-                      · {warning.name}：{warning.msg}
-                    </p>
-                  ))}
-                </div>
-              </AppCard>
-            )}
-
-            {ingredients != null && (
-              <AppCard border={false} elevated={false} className="nl-section-card">
-                <SectionHeader
-                  title="配料与添加剂"
-                  trailing={
-                    <StatusBadge
-                      text={ingredients.verdictTitle}
-                      tone={severityTone(ingredients.verdictLevel)}
-                    />
-                  }
-                />
-                <div className="nl-stack">
-                  {ingredients.verdictSummary && (
-                    <p className="nl-body-text nl-muted">{ingredients.verdictSummary}</p>
-                  )}
-                  {ingredients.additives.length > 0 && (
-                    <div className="nl-additive-chips nl-stack">
-                      {ingredients.additives.map((additive) => (
-                        <button
-                          key={additive.id}
-                          type="button"
-                          className="nl-additive-chip"
-                          onClick={() => handleAdditiveTap(additive.name)}
-                        >
-                          {additive.name}
-                        </button>
+                    <div className="nl-stack">
+                      {nutrition.verdict.summary && (
+                        <p className="nl-body-text nl-muted">{nutrition.verdict.summary}</p>
+                      )}
+                      {extraWarnings.map((warning) => (
+                        <p key={warning.key} className="nl-fact-line">
+                          · {warning.name}：{warning.msg}
+                        </p>
                       ))}
                     </div>
+                  </AppCard>
+                )}
+
+                {ingredients != null &&
+                  (ingredients.verdictSummary || extraAdditives.length > 0 || ingredients.rawText.trim()) && (
+                    <AppCard border={false} elevated={false} className="nl-section-card">
+                      <SectionHeader
+                        title="配料原文与补充"
+                        trailing={
+                          <StatusBadge
+                            text={ingredients.verdictTitle}
+                            tone={severityTone(ingredients.verdictLevel)}
+                          />
+                        }
+                      />
+                      <div className="nl-stack">
+                        {ingredients.verdictSummary && (
+                          <p className="nl-body-text nl-muted">{ingredients.verdictSummary}</p>
+                        )}
+                        {extraAdditives.length > 0 && (
+                          <div className="nl-additive-chips">
+                            {extraAdditives.map((additive) => (
+                              <button
+                                key={additive.id}
+                                type="button"
+                                className="nl-additive-chip"
+                                onClick={() => handleAdditiveTap(additive.name)}
+                              >
+                                {additive.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {ingredients.rawText.trim() && (
+                          <p className="nl-body-text">{ingredients.rawText.trim()}</p>
+                        )}
+                      </div>
+                    </AppCard>
                   )}
-                </div>
-              </AppCard>
+              </>
             )}
           </>
         )}

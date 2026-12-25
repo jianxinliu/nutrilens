@@ -46,7 +46,7 @@ function SchoolFitCard({ fit }: { fit: DietSchoolDayReport }) {
   )
 }
 
-function SchoolRow({
+function SchoolChip({
   school,
   selected,
   focused,
@@ -63,33 +63,25 @@ function SchoolRow({
       id={schoolRowId(school.id)}
       role="radio"
       aria-checked={selected}
-      className={`meal-school-row${focused ? ' is-focused' : ''}${selected ? ' is-selected' : ''}`}
+      className={`meal-school-chip nl-pressable${focused ? ' is-focused' : ''}${selected ? ' is-selected' : ''}`}
       onClick={onPick}
     >
-      <span className="meal-school-row__dot" aria-hidden="true">
-        {selected && <span className="meal-school-row__dot-core" />}
-      </span>
       <img
         src={DietSchoolFit.imageUrl(school.id)}
         alt=""
-        width={48}
-        height={48}
+        width={34}
+        height={34}
         loading="lazy"
         decoding="async"
-        className="meal-school-row__thumb"
+        className="meal-school-chip__thumb"
       />
-      <span className="meal-school-row__body">
-        <span className="meal-school-row__title-line">
-          <span className="meal-school-row__title">{school.title}</span>
-          <span className={`meal-school-row__tag meal-school-row__tag--${DietSchoolFit.groupOf(school.id)}`}>
-            {DietSchoolFit.groupLabel(school.id)}
-          </span>
-        </span>
-        <span className="meal-school-row__summary">{school.summary}</span>
+      <span className="meal-school-chip__body">
+        <span className="meal-school-chip__title">{school.title}</span>
+        <span className="meal-school-chip__group">{DietSchoolFit.groupLabel(school.id)}</span>
       </span>
       {selected && (
-        <span className="meal-school-row__check" aria-label="当前选择">
-          <AppIcon name="check" size={18} />
+        <span className="meal-school-chip__check" aria-label="当前选择">
+          <AppIcon name="check" size={14} />
         </span>
       )}
     </button>
@@ -146,7 +138,7 @@ export function DietSchoolScreenView() {
   useEffect(() => {
     if (app.dietSchoolFocusId === null || app.dietSchoolFocusId === '') return
     const node = document.getElementById(schoolRowId(app.dietSchoolFocusId))
-    if (node !== null) node.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (node !== null) node.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
   }, [app.dietSchoolFocusId, schools])
 
   const pick = (school: AdvisorKnowledgeEntry): void => {
@@ -197,19 +189,18 @@ export function DietSchoolScreenView() {
             </button>
           ))}
         </div>
-        <AppCard className="meal-school__list-card" contentPadding="0">
-          <div className="meal-school__list" role="radiogroup" aria-label="饮食模式" ref={listRef}>
-            {visibleSchools.map((school) => (
-              <SchoolRow
-                key={school.id}
-                school={school}
-                selected={school.id === selectedId}
-                focused={school.id === focus.id}
-                onPick={() => pick(school)}
-              />
-            ))}
-          </div>
-        </AppCard>
+
+        <div className="meal-school-strip" role="radiogroup" aria-label="饮食模式" ref={listRef}>
+          {visibleSchools.map((school) => (
+            <SchoolChip
+              key={school.id}
+              school={school}
+              selected={school.id === selectedId}
+              focused={school.id === focus.id}
+              onPick={() => pick(school)}
+            />
+          ))}
+        </div>
 
         <AppCard className="meal-school__intro">
           <div className="meal-school__hero">

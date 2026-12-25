@@ -934,3 +934,30 @@ dialog.nl-lightbox::backdrop {
   cursor: default;
 }
 
+.nl-scan__fold-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 6px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nl-scan__fold-toggle--flush {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  color: var(--text);
+}
+
+

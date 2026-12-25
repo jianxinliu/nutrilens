@@ -37,6 +37,7 @@ import { DrugFoodRules } from '../../core/engine/DrugFoodRules'
 import { FoodHerbSafety } from '../../core/engine/FoodHerbSafety'
 import { MealDayStats } from '../../core/logic/MealDayStats'
 import { MealPhoto } from './MealCards'
+import { MealModal } from './MealModal'
 import type { MealApp } from './MealApp'
 import {
   MEAL_TYPE_OPTIONS,
@@ -267,7 +268,7 @@ function FoodCard({ entry, index, avoidMemos, disabled, onRename, onCategory, on
               setEditingMeta((open) => !open)
             }}
           >
-            {editingMeta ? '收起' : '改名'}
+            {editingMeta ? '收起' : '编辑'}
           </button>
           <button
             type="button"
@@ -334,22 +335,6 @@ function FoodCard({ entry, index, avoidMemos, disabled, onRename, onCategory, on
         >
           <AppIcon name="plus" size={16} />
         </button>
-        <button
-          type="button"
-          className="meal-chip meal-tap meal-portion__quick"
-          disabled={disabled}
-          onClick={() => adjust('half')}
-        >
-          ×0.5
-        </button>
-        <button
-          type="button"
-          className="meal-chip meal-tap meal-portion__quick"
-          disabled={disabled}
-          onClick={() => adjust('double')}
-        >
-          ×1.5
-        </button>
       </div>
 
       {entry.nutritionNote.trim() !== '' && <p className="meal-food-card__note">{entry.nutritionNote}</p>}
@@ -363,6 +348,27 @@ function FoodCard({ entry, index, avoidMemos, disabled, onRename, onCategory, on
       {editingMeta && (
         <div className="meal-food-card__meta">
           <AppDivider />
+          <div className="meal-portion__quick-row" role="group" aria-label="快捷份量倍数">
+            <span className="meal-field__label">快捷调量</span>
+            <div className="meal-portion__quick-btns">
+              <button
+                type="button"
+                className="meal-chip meal-tap meal-portion__quick"
+                disabled={disabled}
+                onClick={() => adjust('half')}
+              >
+                ×0.5
+              </button>
+              <button
+                type="button"
+                className="meal-chip meal-tap meal-portion__quick"
+                disabled={disabled}
+                onClick={() => adjust('double')}
+              >
+                ×1.5
+              </button>
+            </div>
+          </div>
           <label className="meal-field" htmlFor={nameId}>
             <span className="meal-field__label">食物名称</span>
             <input
@@ -457,64 +463,6 @@ function AddFoodCard({
       </label>
       <CategoryChips selected={category} disabled={disabled} ariaLabel="新食物的分类" onSelect={setCategory} />
       <PrimaryButton text="添加到本餐" onClick={submit} enabled={canAdd} className="meal-btn--full" />
-    </AppCard>
-  )
-}
-
-/* —— 常吃食物 / 常吃组合 —— */
-
-function FrequentFoodsCard({
-  foods,
-  disabled,
-  onAdd,
-}: {
-  foods: readonly { name: string; category: string }[]
-  disabled: boolean
-  onAdd: (name: string, category: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const shown = useMemo(() => {
-    const seen = new Set<string>()
-    const out: { name: string; category: string }[] = []
-    for (const food of foods) {
-      const key = `${food.name}#${food.category}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push(food)
-      if (out.length >= 12) break
-    }
-    return out
-  }, [foods])
-  if (shown.length === 0) return null
-  return (
-    <AppCard className="meal-frequent">
-      <button
-        type="button"
-        className="meal-frequent__toggle meal-tap"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="meal-frequent__heading">
-          <span className="meal-card-title">常吃食物</span>
-          <span className="meal-card-sub">点一下直接加入本餐</span>
-        </span>
-        <AppIcon name="chevron-down" size={18} className={open ? 'meal-chevron is-open' : 'meal-chevron'} />
-      </button>
-      {open && (
-        <div className="meal-chips meal-frequent__chips">
-          {shown.map((food) => (
-            <button
-              key={`${food.name}#${food.category}`}
-              type="button"
-              className="meal-chip meal-tap"
-              disabled={disabled}
-              onClick={() => onAdd(food.name, food.category)}
-            >
-              {food.name}
-            </button>
-          ))}
-        </div>
-      )}
     </AppCard>
   )
 }
@@ -726,6 +674,9 @@ export function MealConfirmScreenView() {
   const savingRef = useRef(false)
   const draftAtSaveRef = useRef<MealDraft | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
+  const [timeEditOpen, setTimeEditOpen] = useState(false)
+  const [addSheetOpen, setAddSheetOpen] = useState(false)
+  const [addTab, setAddTab] = useState<'manual' | 'frequent' | 'combos'>('manual')
 
   // 保存兜底：AppModel 成功会切页/换草稿；若草稿被替换或页面落到别的屏，收掉 loading。
   useEffect(() => {
@@ -761,6 +712,9 @@ export function MealConfirmScreenView() {
   const isEditing = draft.editingMealId !== null
   const hasNamedFood = draft.foods.some((food) => food.name.trim() !== '')
   const canSave = canSaveDraft(draft.foods, saving)
+  const now = Date.now()
+  const frequentFoods = app.frequentFoods ?? []
+  const mealCombos = app.mealCombos ?? []
 
   const save = (): void => {
     if (savingRef.current || !canSave) return
@@ -832,7 +786,6 @@ export function MealConfirmScreenView() {
         })()}
 
         <AppCard className="meal-confirm__when">
-          <h2 className="meal-card-title">餐次与时间</h2>
           <SegmentedControl
             options={mealTypeOptions}
             selectedIndex={mealTypeIndex}
@@ -842,13 +795,31 @@ export function MealConfirmScreenView() {
               if (next && next !== draft.mealType) app.setMealType(next)
             }}
           />
-          <MealTimeRow draft={draft} disabled={saving} />
+          <button
+            type="button"
+            className="meal-time-summary nl-pressable"
+            aria-expanded={timeEditOpen}
+            disabled={saving}
+            onClick={() => setTimeEditOpen((v) => !v)}
+          >
+            <span className="meal-time-summary__left">
+              <AppIcon name="clock" size={15} />
+              <span>
+                {formatDateTitle(draft.mealTime, now)} · {formatClock(draft.mealTime)}
+              </span>
+            </span>
+            <span className="meal-time-summary__right">
+              {timeEditOpen ? '收起' : '改时间'}
+              <AppIcon name={timeEditOpen ? 'chevron-down' : 'chevron-right'} size={14} />
+            </span>
+          </button>
+          {timeEditOpen && <MealTimeRow draft={draft} disabled={saving} />}
         </AppCard>
 
         <SectionHeader title={`食物清单 · ${draft.foods.length} 项`} />
         {draft.foods.length === 0 ? (
           <AppCard className="meal-confirm__no-foods meal-tone-paper" elevated={false}>
-            <p>还没有列出具体食物，可以在下方手动添加。</p>
+            <p>还没有列出具体食物，点下方按钮补充。</p>
           </AppCard>
         ) : (
           <div className="meal-food-list">
@@ -868,32 +839,21 @@ export function MealConfirmScreenView() {
           </div>
         )}
 
-        <FrequentFoodsCard foods={app.frequentFoods ?? []} disabled={saving} onAdd={addFood} />
-
-        {(app.mealCombos ?? []).length > 0 && (
-          <AppCard className="meal-confirm__combos">
-            <h2 className="meal-card-title">常吃组合</h2>
-            <p className="meal-card-sub">整组加入本餐，仍可逐项改份量</p>
-            <div className="meal-confirm__combo-list">
-              {(app.mealCombos ?? []).slice(0, 6).map((combo) => (
-                <button
-                  key={`${combo.mealType}#${combo.label}`}
-                  type="button"
-                  className="meal-combo-chip meal-tap"
-                  disabled={saving}
-                  onClick={() => app.applyMealCombo(combo)}
-                >
-                  <span className="meal-combo-chip__label">{combo.label}</span>
-                  <span className="meal-combo-chip__meta">
-                    {combo.mealType} · 吃过 {combo.count} 次
-                  </span>
-                </button>
-              ))}
-            </div>
-          </AppCard>
-        )}
-
-        <AddFoodCard disabled={saving} onAdd={addFood} />
+        <button
+          type="button"
+          className="meal-add-trigger nl-pressable"
+          disabled={saving}
+          onClick={() => {
+            setAddTab('manual')
+            setAddSheetOpen(true)
+          }}
+        >
+          <AppIcon name="plus" size={16} />
+          <span>
+            添加食物
+            {frequentFoods.length > 0 || mealCombos.length > 0 ? ' · 常吃 / 组合' : ''}
+          </span>
+        </button>
 
         <JournalCard
           journal={draft.journal}
@@ -926,6 +886,105 @@ export function MealConfirmScreenView() {
           enabled={canSave}
         />
       </div>
+
+      {addSheetOpen && (
+        <MealModal title="补充食物到本餐" variant="sheet" onClose={() => setAddSheetOpen(false)}>
+          <div className="meal-add-sheet">
+            {(frequentFoods.length > 0 || mealCombos.length > 0) && (
+              <div className="meal-hub-tabs" role="tablist" aria-label="添加方式">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={addTab === 'manual'}
+                  className={`meal-hub-tab${addTab === 'manual' ? ' is-active' : ''}`}
+                  onClick={() => setAddTab('manual')}
+                >
+                  手动添加
+                </button>
+                {frequentFoods.length > 0 && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={addTab === 'frequent'}
+                    className={`meal-hub-tab${addTab === 'frequent' ? ' is-active' : ''}`}
+                    onClick={() => setAddTab('frequent')}
+                  >
+                    常吃食物
+                  </button>
+                )}
+                {mealCombos.length > 0 && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={addTab === 'combos'}
+                    className={`meal-hub-tab${addTab === 'combos' ? ' is-active' : ''}`}
+                    onClick={() => setAddTab('combos')}
+                  >
+                    常吃组合
+                  </button>
+                )}
+              </div>
+            )}
+
+            {addTab === 'manual' && (
+              <AddFoodCard
+                disabled={saving}
+                onAdd={(name, category) => {
+                  addFood(name, category)
+                  setAddSheetOpen(false)
+                }}
+              />
+            )}
+
+            {addTab === 'frequent' && frequentFoods.length > 0 && (
+              <div className="meal-add-sheet__section">
+                <p className="meal-card-sub">点一下直接加入本餐</p>
+                <div className="meal-chips">
+                  {frequentFoods.slice(0, 16).map((food) => (
+                    <button
+                      key={`${food.name}#${food.category}`}
+                      type="button"
+                      className="meal-chip meal-tap"
+                      disabled={saving}
+                      onClick={() => {
+                        addFood(food.name, food.category)
+                        setAddSheetOpen(false)
+                      }}
+                    >
+                      {food.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {addTab === 'combos' && mealCombos.length > 0 && (
+              <div className="meal-add-sheet__section">
+                <p className="meal-card-sub">整组加入本餐，仍可逐项改份量</p>
+                <div className="meal-confirm__combo-list">
+                  {mealCombos.slice(0, 8).map((combo) => (
+                    <button
+                      key={`${combo.mealType}#${combo.label}`}
+                      type="button"
+                      className="meal-combo-chip meal-tap"
+                      disabled={saving}
+                      onClick={() => {
+                        app.applyMealCombo(combo)
+                        setAddSheetOpen(false)
+                      }}
+                    >
+                      <span className="meal-combo-chip__label">{combo.label}</span>
+                      <span className="meal-combo-chip__meta">
+                        {combo.mealType} · 吃过 {combo.count} 次
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </MealModal>
+      )}
     </div>
   )
 }

@@ -279,6 +279,7 @@ export function MealWeekScreenView() {
 
   const [detailId, setDetailId] = useState<number | null>(null)
   const [pendingDelete, setPendingDelete] = useState<MealEntity | null>(null)
+  const [insightTab, setInsightTab] = useState<'freq' | 'patterns'>('freq')
   const allMeals = useMemo(() => days.flatMap((d) => d.meals), [days])
   const detailMeal = detailId === null ? null : (allMeals.find((m) => m.id === detailId) ?? null)
 
@@ -298,14 +299,24 @@ export function MealWeekScreenView() {
     void app.updateMealJournal(meal, journal)
   }
 
+  const weekRhythm = useMemo(() => {
+    if (!app.eatingMethodId || app.eatingMethodId === 'none') return null
+    const allWeekMeals = recorded.flatMap((d) => d.meals)
+    const ws = EatingMethod.weekSummary(allWeekMeals, app.eatingMethodId, app.eatingCutoffMinutes)
+    return ws.trackedDays > 0 ? ws : null
+  }, [recorded, app.eatingMethodId, app.eatingCutoffMinutes])
+
+  const hasFreq = Boolean(app.foodFrequencyReport)
+  const hasPatterns = patterns.length > 0
+  const activeInsightTab = insightTab === 'freq' && !hasFreq ? 'patterns' : insightTab
+
   return (
     <div className="meal-page meal-page--sub meal-week">
       <AppTopBar title="近 7 天周报" onBack={() => app.back()} />
 
       <div className="meal-week__scroll">
         <AppCard className="meal-week-overview">
-          <span className="meal-eyebrow">近 7 天</span>
-          <h2 className="meal-week-overview__title">记录了 {recorded.length} 天</h2>
+          <h2 className="meal-week-overview__title">近 7 天记录了 {recorded.length} 天</h2>
           <p className="meal-week-overview__sub">
             {recorded.length === 0
               ? '这 7 天还没有记录'
@@ -347,6 +358,42 @@ export function MealWeekScreenView() {
               <p className="meal-week-overview__note">记录不全，暂不算日均</p>
             ))}
 
+          {weekRhythm !== null && (
+            <div className="meal-week-inline-strip">
+              <AppIcon name="clock" size={15} />
+              <span>{weekRhythm.method.title}</span>
+              <strong className="meal-week-inline-strip__val">
+                达标 {weekRhythm.metDays} / {weekRhythm.trackedDays} 天
+              </strong>
+            </div>
+          )}
+
+          {app.bodyMetricSummaries && app.bodyMetricSummaries.length > 0 && (
+            <div className="meal-week-body-inline">
+              <div className="meal-body-trend-card__head">
+                <span className="meal-week-body-inline__label">身体反馈</span>
+                {app.openBodyMetrics && (
+                  <button
+                    type="button"
+                    className="meal-body-trend-card__link"
+                    onClick={() => app.openBodyMetrics?.()}
+                  >
+                    记指标 ›
+                  </button>
+                )}
+              </div>
+              <div className="meal-body-trend-grid">
+                {app.bodyMetricSummaries.map((m) => (
+                  <div key={m.kind} className="meal-body-trend-item">
+                    <span className="meal-body-trend-item__label">{m.label}</span>
+                    <strong className="meal-body-trend-item__value">{m.latestText}</strong>
+                    {m.changeText && <span className="meal-body-trend-item__change">{m.changeText}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {weekReport !== null && weekReport.hasContent && (
             <div className="meal-week-overview__report">
               <div className="meal-week-overview__divider" aria-hidden="true" />
@@ -362,25 +409,6 @@ export function MealWeekScreenView() {
           )}
         </AppCard>
 
-        {app.eatingMethodId && app.eatingMethodId !== 'none' && (() => {
-          const allWeekMeals = recorded.flatMap((d) => d.meals)
-          const ws = EatingMethod.weekSummary(allWeekMeals, app.eatingMethodId, app.eatingCutoffMinutes)
-          if (ws.trackedDays === 0) return null
-          return (
-            <AppCard className="meal-window-week">
-              <div className="meal-window-card__head">
-                <div className="meal-window-card__title-wrap">
-                  <AppIcon name="clock" size={16} />
-                  <span className="meal-window-card__title">{ws.method.title} · 近 7 天</span>
-                </div>
-                <span className="meal-window-week__stat">
-                  达标 {ws.metDays} / {ws.trackedDays} 天
-                </span>
-              </div>
-            </AppCard>
-          )
-        })()}
-
         {app.weeklyExperiment && (() => {
           const exp = app.weeklyExperiment
           const doneDays = app.experimentDoneDays ?? []
@@ -393,7 +421,7 @@ export function MealWeekScreenView() {
             <AppCard className="meal-experiment-card">
               <div className="meal-experiment-card__head">
                 <div>
-                  <p className="meal-eyebrow">本周 1 个微实验 · 轻松试 5 天</p>
+                  <p className="meal-eyebrow">本周微实验 · 试 5 天</p>
                   <h2 className="meal-experiment-card__title">{exp.title}</h2>
                 </div>
                 <span className="meal-experiment-card__count">
@@ -424,40 +452,38 @@ export function MealWeekScreenView() {
           )
         })()}
 
-        {app.bodyMetricSummaries && app.bodyMetricSummaries.length > 0 && (
-          <AppCard className="meal-body-trend-card">
-            <div className="meal-body-trend-card__head">
-              <div>
-                <p className="meal-eyebrow">身体反馈 · 指标对照</p>
-                <h2 className="meal-body-trend-card__title">吃得怎么样，看身体怎么变</h2>
-              </div>
-              {app.openBodyMetrics && (
+        {(hasFreq || hasPatterns) && (
+          <div className="meal-week-insights">
+            {hasFreq && hasPatterns && (
+              <div className="meal-hub-tabs" role="tablist" aria-label="本周习惯洞察">
                 <button
                   type="button"
-                  className="meal-body-trend-card__link"
-                  onClick={() => app.openBodyMetrics?.()}
+                  role="tab"
+                  aria-selected={activeInsightTab === 'freq'}
+                  className={`meal-hub-tab${activeInsightTab === 'freq' ? ' is-active' : ''}`}
+                  onClick={() => setInsightTab('freq')}
                 >
-                  记指标 ›
+                  常吃守护
                 </button>
-              )}
-            </div>
-            <div className="meal-body-trend-grid">
-              {app.bodyMetricSummaries.map((m) => (
-                <div key={m.kind} className="meal-body-trend-item">
-                  <span className="meal-body-trend-item__label">{m.label}</span>
-                  <strong className="meal-body-trend-item__value">{m.latestText}</strong>
-                  {m.changeText && <span className="meal-body-trend-item__change">{m.changeText}</span>}
-                </div>
-              ))}
-            </div>
-          </AppCard>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeInsightTab === 'patterns'}
+                  className={`meal-hub-tab${activeInsightTab === 'patterns' ? ' is-active' : ''}`}
+                  onClick={() => setInsightTab('patterns')}
+                >
+                  饮食规律
+                </button>
+              </div>
+            )}
+            {activeInsightTab === 'freq' && app.foodFrequencyReport && (
+              <FoodFrequencyCard report={app.foodFrequencyReport} />
+            )}
+            {activeInsightTab === 'patterns' && hasPatterns && (
+              <PersonalPatternsCard patterns={patterns} />
+            )}
+          </div>
         )}
-
-        {app.foodFrequencyReport && (
-          <FoodFrequencyCard report={app.foodFrequencyReport} />
-        )}
-
-        {patterns.length > 0 && <PersonalPatternsCard patterns={patterns} />}
 
         {recorded.length === 0 ? (
           <AppCard className="meal-week-empty">

@@ -10,15 +10,13 @@ import {
   AppCard,
   AppDivider,
   AppTopBar,
-  EditorialNoteCard,
+  DestructiveConfirmDialog,
   PrimaryButton,
-  SecondaryButton,
-  SectionHeader,
-} from '../../ui/components/Components'
+} from '../../ui/components'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { BodyMetricKind } from '../../core/engine/BodyMetrics'
 import type { ReferenceApp } from './ReferenceAppModel'
-import { FilterChips, type FilterOption } from './ReferenceBits'
+import { FilterChips, RefInfoSheet, type FilterOption } from './ReferenceBits'
 import {
   BODY_METRIC_KINDS,
   METRIC_NOTE_MAX,
@@ -57,7 +55,8 @@ export function BodyMetricScreenView() {
   const [secondText, setSecondText] = useState('')
   const [note, setNote] = useState('')
   const [submitAttempted, setSubmitAttempted] = useState(false)
-  const [confirmId, setConfirmId] = useState<number | null>(null)
+  const [entryOpen, setEntryOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; label: string } | null>(null)
 
   const isBloodPressure = kind === BodyMetricKind.BLOOD_PRESSURE
   const groups = groupBodyMetrics(app.bodyMetrics)
@@ -92,7 +91,92 @@ export function BodyMetricScreenView() {
     setSecondText('')
     setNote('')
     setSubmitAttempted(false)
+    setEntryOpen(false)
   }
+
+  const formContent = (
+    <div className="ref-form">
+      <FilterChips
+        options={KIND_OPTIONS}
+        selectedKey={kind}
+        onSelect={selectKind}
+        ariaLabel="选择身体指标类型"
+        scrollable
+      />
+
+      <div className={isBloodPressure ? 'ref-field-row' : 'ref-field-row ref-field-row--single'}>
+        <div className="ref-field">
+          <label className="ref-field__label" htmlFor="body-metric-value">
+            {metricValueFieldLabel(kind)}
+          </label>
+          <input
+            id="body-metric-value"
+            className="ref-input"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={valueText}
+            placeholder={isBloodPressure ? '如 120' : '如 65.5'}
+            aria-invalid={valueInvalid ? true : undefined}
+            aria-describedby={errorText !== null ? 'body-metric-error' : undefined}
+            onChange={(event) => {
+              setValueText(sanitizeDecimalInput(event.target.value))
+              setSubmitAttempted(false)
+            }}
+          />
+        </div>
+
+        {isBloodPressure && (
+          <div className="ref-field">
+            <label className="ref-field__label" htmlFor="body-metric-second">
+              {metricSecondFieldLabel(kind)}
+            </label>
+            <input
+              id="body-metric-second"
+              className="ref-input"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={secondText}
+              placeholder="如 80"
+              aria-invalid={secondInvalid ? true : undefined}
+              aria-describedby={errorText !== null ? 'body-metric-error' : undefined}
+              onChange={(event) => {
+                setSecondText(sanitizeDecimalInput(event.target.value))
+                setSubmitAttempted(false)
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="ref-field">
+        <label className="ref-field__label" htmlFor="body-metric-note">
+          备注（选填）
+        </label>
+        <input
+          id="body-metric-note"
+          className="ref-input"
+          type="text"
+          autoComplete="off"
+          value={note}
+          maxLength={METRIC_NOTE_MAX}
+          placeholder="例如：晨起空腹"
+          onChange={(event) => setNote(clampMetricNote(event.target.value))}
+        />
+      </div>
+
+      <p className="ref-hint">{metricHint(kind)}</p>
+
+      {errorText !== null && (
+        <p className="ref-error" id="body-metric-error" role="alert">
+          {errorText}
+        </p>
+      )}
+
+      <PrimaryButton text="保存这一次" onClick={save} />
+    </div>
+  )
 
   return (
     <main className="ref-page">
@@ -101,105 +185,25 @@ export function BodyMetricScreenView() {
         onBack={() => {
           app.back()
         }}
+        actions={
+          groups.length > 0 ? (
+            <button
+              type="button"
+              className="ref-topbar-pill ref-topbar-pill--primary nl-pressable"
+              onClick={() => setEntryOpen(true)}
+            >
+              <AppIcon name="plus" size={15} />
+              <span>记一次</span>
+            </button>
+          ) : undefined
+        }
       />
 
-      <EditorialNoteCard>
-        <p className="ref-note__text">
-          只记录你测到的数值，不做诊断。
-        </p>
-      </EditorialNoteCard>
-
-      <AppCard className="ref-card">
-        <div className="ref-form">
-          <h2 className="ref-card-title">记一次</h2>
-
-          <FilterChips
-            options={KIND_OPTIONS}
-            selectedKey={kind}
-            onSelect={selectKind}
-            ariaLabel="选择身体指标类型"
-          />
-
-          <div className={isBloodPressure ? 'ref-field-row' : 'ref-field-row ref-field-row--single'}>
-            <div className="ref-field">
-              <label className="ref-field__label" htmlFor="body-metric-value">
-                {metricValueFieldLabel(kind)}
-              </label>
-              <input
-                id="body-metric-value"
-                className="ref-input"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={valueText}
-                placeholder={isBloodPressure ? '如 120' : '如 65.5'}
-                aria-invalid={valueInvalid ? true : undefined}
-                aria-describedby={errorText !== null ? 'body-metric-error' : undefined}
-                onChange={(event) => {
-                  setValueText(sanitizeDecimalInput(event.target.value))
-                  setSubmitAttempted(false)
-                }}
-              />
-            </div>
-
-            {isBloodPressure && (
-              <div className="ref-field">
-                <label className="ref-field__label" htmlFor="body-metric-second">
-                  {metricSecondFieldLabel(kind)}
-                </label>
-                <input
-                  id="body-metric-second"
-                  className="ref-input"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={secondText}
-                  placeholder="如 80"
-                  aria-invalid={secondInvalid ? true : undefined}
-                  aria-describedby={errorText !== null ? 'body-metric-error' : undefined}
-                  onChange={(event) => {
-                    setSecondText(sanitizeDecimalInput(event.target.value))
-                    setSubmitAttempted(false)
-                  }}
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="ref-field">
-            <label className="ref-field__label" htmlFor="body-metric-note">
-              备注（选填）
-            </label>
-            <input
-              id="body-metric-note"
-              className="ref-input"
-              type="text"
-              autoComplete="off"
-              value={note}
-              maxLength={METRIC_NOTE_MAX}
-              placeholder="例如：晨起空腹"
-              onChange={(event) => setNote(clampMetricNote(event.target.value))}
-            />
-          </div>
-
-          <p className="ref-hint">{metricHint(kind)}</p>
-
-          {errorText !== null && (
-            <p className="ref-error" id="body-metric-error" role="alert">
-              {errorText}
-            </p>
-          )}
-
-          <PrimaryButton text="保存这一次" onClick={save} />
-        </div>
-      </AppCard>
-
-      <SectionHeader title="最近的记录" />
-
       {groups.length === 0 ? (
-        <p className="ref-empty-text">
-          还没有记录。
-        </p>
+        <AppCard className="ref-card">
+          <h2 className="ref-card-title" style={{ marginBottom: 10 }}>记下第一条指标</h2>
+          {formContent}
+        </AppCard>
       ) : (
         groups.map((group) => {
           const latest = group.items[0]
@@ -219,58 +223,57 @@ export function BodyMetricScreenView() {
               <AppDivider />
 
               <ul className="ref-history-rows">
-                {group.items.slice(0, 5).map((row) => {
-                  const confirming = confirmId === row.id
-                  return (
-                    <li key={row.id} className="ref-history-item">
-                      <div className="ref-history-row">
-                        <div className="ref-history-row__main">
-                          <div className="ref-history-row__top">
-                            <span className="ref-history-time">{formatMetricAt(row.at)}</span>
-                            <span className="ref-history-reading">
-                              {formatMetricReading(group.kind, row.value, row.second)}
-                            </span>
-                          </div>
-                          {row.note.trim() !== '' && <span className="ref-history-note">{row.note}</span>}
+                {group.items.slice(0, 5).map((row) => (
+                  <li key={row.id} className="ref-history-item">
+                    <div className="ref-history-row">
+                      <div className="ref-history-row__main">
+                        <div className="ref-history-row__top">
+                          <span className="ref-history-time">{formatMetricAt(row.at)}</span>
+                          <span className="ref-history-reading">
+                            {formatMetricReading(group.kind, row.value, row.second)}
+                          </span>
                         </div>
-                        <button
-                          type="button"
-                          className="ref-icon-button"
-                          aria-label={`删除 ${formatMetricAt(row.at)} 的${metricLabel(group.kind)}记录`}
-                          aria-expanded={confirming}
-                          onClick={() => setConfirmId((current) => (current === row.id ? null : row.id))}
-                        >
-                          <AppIcon name="trash" size={18} />
-                        </button>
+                        {row.note.trim() !== '' && <span className="ref-history-note">{row.note}</span>}
                       </div>
-
-                      {confirming && (
-                        <div className="ref-confirm" role="group" aria-label="确认删除记录">
-                          <p className="ref-confirm__text">删除这条记录？删除后不可恢复。</p>
-                          <div className="ref-confirm__actions">
-                            <SecondaryButton text="取消" onClick={() => setConfirmId(null)} />
-                            <SecondaryButton
-                              text="确认删除"
-                              className="ref-danger-button"
-                              onClick={() => {
-                                app.deleteBodyMetric(row.id)
-                                setConfirmId(null)
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
+                      <button
+                        type="button"
+                        className="ref-icon-button"
+                        aria-label={`删除 ${formatMetricAt(row.at)} 的${metricLabel(group.kind)}记录`}
+                        onClick={() =>
+                          setDeleteTarget({
+                            id: row.id,
+                            label: `${formatMetricAt(row.at)} ${metricLabel(group.kind)} ${formatMetricReading(group.kind, row.value, row.second)}`,
+                          })
+                        }
+                      >
+                        <AppIcon name="trash" size={18} />
+                      </button>
+                    </div>
+                  </li>
+                ))}
               </ul>
             </AppCard>
           )
         })
       )}
 
-      {groups.length > 0 && (
-        <p className="ref-hint">参考范围为常见成人标准，特殊人群以医生目标为准。</p>
+      <p className="ref-hint">只记录你测到的数值，参考范围为常见成人标准，不做诊断。</p>
+
+      <RefInfoSheet open={entryOpen} title="记一次身体指标" onClose={() => setEntryOpen(false)}>
+        {formContent}
+      </RefInfoSheet>
+
+      {deleteTarget !== null && (
+        <DestructiveConfirmDialog
+          title="删除这条记录？"
+          text={`「${deleteTarget.label}」删除后不可恢复。`}
+          confirmText="删除"
+          onConfirm={() => {
+            app.deleteBodyMetric(deleteTarget.id)
+            setDeleteTarget(null)
+          }}
+          onDismiss={() => setDeleteTarget(null)}
+        />
       )}
     </main>
   )

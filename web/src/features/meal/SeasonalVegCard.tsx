@@ -27,6 +27,7 @@ export interface SeasonalVegCardProps {
   isLowCarb: boolean
   onOpenLibrary: (query?: string | null) => void
   onOpenGlycemic?: (query: string) => void
+  embedded?: boolean
 }
 
 export function SeasonalVegCard({
@@ -36,6 +37,7 @@ export function SeasonalVegCard({
   isLowCarb,
   onOpenLibrary,
   onOpenGlycemic,
+  embedded = false,
 }: SeasonalVegCardProps) {
   const month = SeasonalVegetables.currentMonth(now)
   const season = SeasonalVegetables.seasonOfMonth(month)
@@ -74,8 +76,8 @@ export function SeasonalVegCard({
 
   const selectedGi = selectedVeg ? SeasonalVegetables.resolveGlycemic(selectedVeg) : null
 
-  return (
-    <AppCard className="meal-seasonal-card">
+  const inner = (
+    <div className={embedded ? 'meal-seasonal-embedded' : undefined}>
       <div className="meal-seasonal-card__head">
         <div className="meal-seasonal-card__title-wrap">
           <span className="meal-seasonal-card__icon" aria-hidden="true">
@@ -211,6 +213,9 @@ export function SeasonalVegCard({
           </div>
         </div>
       )}
-    </AppCard>
+    </div>
   )
+
+  if (embedded) return inner
+  return <AppCard className="meal-seasonal-card">{inner}</AppCard>
 }

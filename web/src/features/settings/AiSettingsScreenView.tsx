@@ -22,7 +22,6 @@ import {
 import type { SettingsApp } from './app-types'
 import {
   AI_LANGUAGE_OPTIONS,
-  AI_SHOW_THINKING_OPTIONS,
   AI_STYLE_OPTIONS,
   AI_THINKING_OPTIONS,
   aiFormFromSettings,
@@ -92,6 +91,35 @@ export function AiSettingsScreenView() {
   function patchForm(partial: Partial<AiFormState>) {
     setForm((previous) => ({ ...previous, ...partial }))
     clearTestFeedback()
+  }
+
+  /** 思考深度、风格、开关等偏好项在连接配置合法时立即生效保存，减少手动点保存的负担。 */
+  function patchPreference(partial: Partial<AiFormState>) {
+    const next: AiFormState = { ...form, ...partial }
+    setForm(next)
+    if (app.ui.aiTestMessage) app.dismissAiTest()
+    const nextHasProvider = next.provider !== AI_PROVIDERS.OFF
+    const nextCanSave = !nextHasProvider || (next.baseUrl.trim() !== '' && next.model.trim() !== '')
+    const safeToAutoSave =
+      !aiTesting &&
+      nextCanSave &&
+      !(app.aiSettings.apiKey.trim() !== '' && next.apiKey.trim() === '' && nextHasProvider) &&
+      (!nextHasProvider || /^https?:\/\//i.test(next.baseUrl.trim()))
+    if (safeToAutoSave) {
+      const built: AiSettings = aiSettingsFromForm(app.aiSettings, {
+        ...next,
+        baseUrl: next.baseUrl.trim(),
+        model: next.model.trim(),
+        apiKey: next.apiKey.trim(),
+      })
+      if (built.customPrompt !== app.aiSettings.customPrompt) {
+        app.saveCustomPrompt(built.customPrompt)
+      }
+      app.saveAiSettings(built)
+      setSaved(true)
+    } else {
+      setSaved(false)
+    }
   }
 
   function handleProviderChange(event: ChangeEvent<HTMLSelectElement>) {
@@ -271,19 +299,9 @@ export function AiSettingsScreenView() {
             selectedIndex={thinkingIndex}
             onSelect={(index) => {
               const option = AI_THINKING_OPTIONS[index]
-              if (option) patchForm({ thinking: option.key })
+              if (option) patchPreference({ thinking: option.key })
             }}
             ariaLabel="思考深度"
-          />
-        </div>
-
-        <div className="st-choice-block">
-          <span className="st-choice-title">显示思考过程</span>
-          <SegmentedControl
-            options={AI_SHOW_THINKING_OPTIONS.map((option) => option.label)}
-            selectedIndex={form.showThinking ? 1 : 0}
-            onSelect={(index) => patchForm({ showThinking: index === 1 })}
-            ariaLabel="显示思考过程"
           />
         </div>
 
@@ -294,7 +312,7 @@ export function AiSettingsScreenView() {
             selectedIndex={styleIndex}
             onSelect={(index) => {
               const option = AI_STYLE_OPTIONS[index]
-              if (option) patchForm({ answerStyle: option.key })
+              if (option) patchPreference({ answerStyle: option.key })
             }}
             ariaLabel="回答风格"
           />
@@ -307,7 +325,7 @@ export function AiSettingsScreenView() {
             selectedIndex={languageIndex}
             onSelect={(index) => {
               const option = AI_LANGUAGE_OPTIONS[index]
-              if (option) patchForm({ language: option.key })
+              if (option) patchPreference({ language: option.key })
             }}
             ariaLabel="回答语言"
           />
@@ -315,6 +333,23 @@ export function AiSettingsScreenView() {
       </AppCard>
 
       <AppCard contentPadding="0" className="st-list-card">
+        <SettingRow
+          title="显示思考过程"
+          subtitle={form.showThinking ? '回答顶部展示推理步骤与耗时用量' : '仅展示结论，保持阅读清爽'}
+          icon={<AppIcon name="sparkles" size={20} />}
+          iconContainer="var(--accent-soft)"
+          iconTint="var(--accent)"
+          showChevron={false}
+          onClick={() => patchPreference({ showThinking: !form.showThinking })}
+          trailing={
+            <SettingsSwitch
+              checked={form.showThinking}
+              onChange={(next) => patchPreference({ showThinking: next })}
+              label="显示思考过程"
+            />
+          }
+        />
+        <AppDivider />
         <SettingRow
           title="联网搜索"
           subtitle={
@@ -326,12 +361,12 @@ export function AiSettingsScreenView() {
           iconContainer="var(--info-soft)"
           iconTint="var(--info)"
           showChevron={false}
-          onClick={hasProvider ? () => patchForm({ webSearch: !form.webSearch }) : undefined}
+          onClick={hasProvider ? () => patchPreference({ webSearch: !form.webSearch }) : undefined}
           trailing={
             <SettingsSwitch
               checked={form.webSearch}
               disabled={!hasProvider}
-              onChange={(next) => patchForm({ webSearch: next })}
+              onChange={(next) => patchPreference({ webSearch: next })}
               label="联网搜索"
             />
           }
@@ -349,13 +384,13 @@ export function AiSettingsScreenView() {
           iconTint="var(--brand)"
           showChevron={false}
           onClick={
-            hasProvider ? () => patchForm({ aiRecognition: !form.aiRecognition }) : undefined
+            hasProvider ? () => patchPreference({ aiRecognition: !form.aiRecognition }) : undefined
           }
           trailing={
             <SettingsSwitch
               checked={form.aiRecognition}
               disabled={!hasProvider}
-              onChange={(next) => patchForm({ aiRecognition: next })}
+              onChange={(next) => patchPreference({ aiRecognition: next })}
               label="AI 看图识别"
             />
           }

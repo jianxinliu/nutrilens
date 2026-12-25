@@ -311,7 +311,7 @@
 }
 
 .home-bento__meal,
-.home-bento__water {
+.home-bento__water-shell {
   position: relative;
   display: flex;
   flex: 1;
@@ -319,36 +319,19 @@
   justify-content: space-between;
   min-width: 0;
   min-height: 85px;
-  padding: 12px 13px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--card-radius, 20px);
-  text-align: left;
   box-shadow: var(--shadow-soft);
-  cursor: pointer;
   isolation: isolate;
 }
 
 .home-bento__meal {
-  background:
-    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 66%),
-    var(--accent-soft);
+  padding: 12px 13px;
+  background: var(--surface);
   color: var(--text);
-}
-
-.home-bento__meal-photo {
-  position: absolute;
-  z-index: 0;
-  right: -8px;
-  bottom: -10px;
-  width: 62px;
-  height: 62px;
-  border-radius: 50%;
-  object-fit: cover;
-  opacity: 0.92;
-  border: 2px solid color-mix(in srgb, var(--surface) 88%, transparent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  pointer-events: none;
+  text-align: left;
+  cursor: pointer;
 }
 
 .home-bento__meal-top {
@@ -367,9 +350,8 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: var(--shadow-soft);
 }
 
 .home-bento__meal-text {
@@ -379,7 +361,6 @@
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  padding-right: 44px;
 }
 
 .home-bento__meal-title {
@@ -394,11 +375,28 @@
   font-size: var(--fs-label-sm);
   line-height: var(--lh-label-sm);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-bento__water-shell {
+  background: var(--surface);
+  color: var(--info);
 }
 
 .home-bento__water {
-  background: var(--info-soft);
-  color: var(--info);
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 13px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .home-bento__water-fill {
@@ -406,7 +404,7 @@
   right: 0;
   bottom: 0;
   left: 0;
-  background: color-mix(in srgb, var(--info) 16%, transparent);
+  background: color-mix(in srgb, var(--info-soft) 85%, transparent);
   transition: height 280ms ease;
   pointer-events: none;
 }
@@ -443,7 +441,7 @@
   min-height: 22px;
   padding: 0 7px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: var(--info-soft);
   color: var(--info);
   font-size: 11px;
   font-weight: 700;
@@ -455,12 +453,13 @@
   align-items: baseline;
   gap: 4px;
   min-width: 0;
+  padding-right: 34px;
 }
 
 .home-bento__water-value {
   color: var(--text);
   font-family: var(--font-serif);
-  font-size: 22px;
+  font-size: 21px;
   line-height: 1.1;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -470,6 +469,26 @@
   color: var(--text-muted);
   font-size: 11px;
   white-space: nowrap;
+}
+
+.home-bento__water-cup {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
 }
 
 /* ── 区块间距 ─────────────────────────────────────────────── */
@@ -2158,72 +2177,140 @@
   color: var(--text-faint);
 }
 
-.home-wiki-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+.home-diet-head__more {
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.home-wiki-strip {
   margin-top: var(--card-gap);
 }
-.home-wiki-featured {
+
+.home-wiki-strip__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-sm);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
 }
-.home-wiki-tile__body--featured {
-  min-height: 60px;
-}
-.home-wiki-compact {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-sm);
-}
-.home-wiki-mini {
+
+.home-wiki-item {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 4px;
   min-width: 0;
-  padding: 12px 10px 12px 12px;
+  padding: 10px 4px;
   border: 1px solid var(--border);
-  border-radius: var(--card-radius-sm, 16px);
+  border-radius: var(--card-radius-sm, 14px);
   background: var(--surface);
   box-shadow: var(--shadow-soft);
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
-.home-wiki-mini__icon {
+
+.home-wiki-item__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 10px;
-  margin-bottom: 2px;
 }
-.home-wiki-mini__icon--accent {
+
+.home-wiki-item__icon--brand {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.home-wiki-item__icon--accent {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.home-wiki-mini__icon--info {
+
+.home-wiki-item__icon--info {
   background: var(--info-soft);
   color: var(--info);
 }
-.home-wiki-mini__icon--success {
+
+.home-wiki-item__icon--success {
   background: var(--success-soft);
   color: var(--success);
 }
-.home-wiki-mini__title {
-  font-size: var(--fs-label-lg);
-  font-weight: 700;
+
+.home-wiki-item__title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.25;
-  white-space: nowrap;
 }
-.home-wiki-mini__sub {
-  font-size: var(--fs-label-sm);
-  color: var(--text-muted);
-  line-height: 1.25;
+
+.home-wiki-item__sub {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+@media (max-width: 359px) {
+  .home-wiki-strip__grid {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .home-wiki-strip__grid::-webkit-scrollbar {
+    display: none;
+  }
+  .home-wiki-item {
+    flex: 0 0 74px;
+  }
+}
+
+.history-topbar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.history-title__count {
+  margin-left: 8px;
+  color: var(--text-faint);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-row__meta-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.history-row__meta-line .nl-status-badge {
+  flex: none;
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+.history-row__meta-line .history-row__summary {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
 }
 
 .home-premeal__lead {

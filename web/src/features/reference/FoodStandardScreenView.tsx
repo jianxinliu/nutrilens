@@ -10,14 +10,13 @@ import {
   AppCard,
   AppDivider,
   AppTopBar,
-  EditorialNoteCard,
   EditorialSearchBar,
   SecondaryButton,
   StatusBadge,
 } from '../../ui/components/Components'
 import { FoodStandardLibrary, fullCode, type FoodStandard } from '../../core/engine/FoodStandards'
 import type { ReferenceApp } from './ReferenceAppModel'
-import { FilterChips, LookupStatus, PageSection, type FilterOption } from './ReferenceBits'
+import { Chevron, FilterChips, LookupStatus, PageSection, RefInfoSheet, RefTopbarHelpButton, type FilterOption } from './ReferenceBits'
 import {
   browseStandardSections,
   initialStandardExpanded,
@@ -47,6 +46,7 @@ export function FoodStandardScreenView() {
     return initial === null ? '全部' : FoodStandardLibrary.browseCategory(initial)
   })
   const [expandedCode, setExpandedCode] = useState<string | null>(() => initialStandardExpanded(app.standardCode))
+  const [guideOpen, setGuideOpen] = useState(false)
 
   // 未知标准号由 AI 补查写入补充库后（extrasVersion 递增），自动填入规范标准号并展开该条。
   // standardExtrasVersion 仅作为触发依赖读取，不直接参与渲染。
@@ -89,6 +89,7 @@ export function FoodStandardScreenView() {
         onBack={() => {
           app.back()
         }}
+        actions={<RefTopbarHelpButton onClick={() => setGuideOpen(true)} label="食品标准阅读说明" />}
       />
 
       <EditorialSearchBar
@@ -110,13 +111,6 @@ export function FoodStandardScreenView() {
           ariaLabel="按食品品类筛选"
           scrollable
         />
-      )}
-
-      {!searching && (
-        <EditorialNoteCard>
-          <p className="ref-tip-title">标准说明</p>
-          <p className="ref-note__text">{note}</p>
-        </EditorialNoteCard>
       )}
 
       {(app.standardLookupLoading || app.standardLookupHint !== null) && (
@@ -166,6 +160,10 @@ export function FoodStandardScreenView() {
             ))}
           </PageSection>
         ))}
+
+      <RefInfoSheet open={guideOpen} title="食品标准说明" onClose={() => setGuideOpen(false)}>
+        <p className="ref-note__text">{note}</p>
+      </RefInfoSheet>
     </main>
   )
 }
@@ -197,7 +195,7 @@ function StandardRow({
             {FoodStandardLibrary.browseCategory(std)} · {std.scope}
           </span>
         </span>
-        <span className="ref-toggle__side">{expanded ? '收起' : '详情'}</span>
+        <Chevron open={expanded} />
       </button>
 
       {expanded && (

@@ -7,7 +7,6 @@ import {
   AppCard,
   AppTopBar,
   EmptyState,
-  IconTile,
   PrimaryButton,
   SecondaryButton,
   SectionHeader,
@@ -183,35 +182,6 @@ export function IngredientResultScreenView() {
           </AppCard>
         )}
 
-        <AppCard
-          border={false}
-          elevated={false}
-          containerColor="var(--brand-soft)"
-          className="nl-tone-card nl-ai-card"
-        >
-          <div className="nl-ai-card__head">
-            <IconTile icon={<AppIcon name="chat" size={20} />} tint="var(--brand)" />
-            <p className="nl-ai-card__title">AI 配料表解读</p>
-          </div>
-          <p className="nl-muted">
-            {aiConfigured
-              ? '逐项解读配料与添加剂（会发送配料文字和照片）。'
-              : '配置 AI 后可解读配料表。'}
-          </p>
-          {aiConfigured ? (
-            <PrimaryButton
-              text="生成 AI 解读"
-              icon={<AppIcon name="chat" size={18} />}
-              onClick={() => app.openIngredientAi()}
-            />
-          ) : (
-            <SecondaryButton
-              text="去配置 Provider"
-              onClick={() => app.navigate(Screen.AI_SETTINGS)}
-            />
-          )}
-        </AppCard>
-
         <AppCard border={false} elevated={false} className="nl-section-card">
           <SectionHeader title={`成分清单 · ${analysis.items.length} 项`} />
           {analysis.items.length === 0 ? (
@@ -264,6 +234,21 @@ export function IngredientResultScreenView() {
           <SectionHeader title="怎么科学看待添加剂" />
           <p className="nl-science-note nl-stack">{SCIENCE_NOTE}</p>
         </AppCard>
+      </div>
+
+      <div className="nl-result__sticky-bar" aria-label="快捷操作">
+        {aiConfigured ? (
+          <PrimaryButton
+            text="问 AI 配料解读"
+            icon={<AppIcon name="chat" size={16} />}
+            onClick={() => app.openIngredientAi()}
+          />
+        ) : (
+          <SecondaryButton
+            text="去配置 AI"
+            onClick={() => app.navigate(Screen.AI_SETTINGS)}
+          />
+        )}
       </div>
     </div>
   )

@@ -77,7 +77,6 @@ export function ConsultSessionsSheet({
       <aside className="consult-sheet" role="dialog" aria-modal="true" aria-label="咨询记录">
         <div className="consult-sheet__head">
           <div className="consult-sheet__titles">
-            <div className="consult-sheet__eyebrow">食鉴 · 对话档案</div>
             <h2 className="consult-sheet__title">咨询记录</h2>
           </div>
           <div className="consult-sheet__head-actions">

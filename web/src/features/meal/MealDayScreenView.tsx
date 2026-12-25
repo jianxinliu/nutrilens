@@ -27,12 +27,11 @@ import { formatMonthDay } from './mealModel'
 import { buildTimeline } from './mealModel'
 import {
   DayReviewCard,
-  DaySummaryCard,
-  DietStructureCard,
   FrequentCombosCard,
   MealTimeline,
   NextMealCard,
   PersonalPatternsCard,
+  TodayOverviewCard,
   WeekReportSummaryCard,
 } from './MealCards'
 import { MealDetailSheet } from './MealDetailSheet'
@@ -48,6 +47,8 @@ function runOptional(action: (() => void | Promise<void>) | undefined): void {
     // AppModel 会把可展示的失败写进 dayReviewError 等状态；这里只兜住同步抛出，避免打断页面。
   }
 }
+
+type AdvisorHubTab = 'next' | 'review' | 'seasonal'
 
 export function MealDayScreenView() {
   const app = useApp<MealApp>()
@@ -112,6 +113,8 @@ export function MealDayScreenView() {
   const [detailId, setDetailId] = useState<number | null>(null)
   const [textOpen, setTextOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [freqAlertOpen, setFreqAlertOpen] = useState(false)
+  const [hubTab, setHubTab] = useState<AdvisorHubTab>('next')
   const [methodSheetOpen, setMethodSheetOpen] = useState(false)
   const [preMealOpen, setPreMealOpen] = useState(false)
   const detailMeal = detailId === null ? null : (meals.find((meal) => meal.id === detailId) ?? null)
@@ -150,6 +153,10 @@ export function MealDayScreenView() {
     [meals.length, summary.report, summary.nutrition, app.dailyNutritionTarget, app.dietSchoolId, app.dietGroups, now, eatenFoods],
   )
   const freqReport = app.foodFrequencyReport ?? null
+  const freqHasAlerts =
+    freqReport !== null && (freqReport.habitAlerts.length > 0 || freqReport.varietyAlerts.length > 0)
+  const firstFreqAlert =
+    freqReport?.habitAlerts[0]?.headline ?? freqReport?.varietyAlerts[0]?.headline ?? ''
   const vegDim = summary.report.dimensions.find((d) => d.id === DietQuality.ID_VEG_FRUIT)
   const needDarkVeg = meals.length > 0 && vegDim !== undefined && vegDim.status !== DietStatus.GOOD
   const isLowCarb = app.dietSchoolId === 'keto' || app.dietSchoolId === 'low_carb'
@@ -213,32 +220,36 @@ export function MealDayScreenView() {
     ? () => runOptional(app.retryDayReview)
     : undefined
 
+  const activeHubTab: AdvisorHubTab =
+    hubTab === 'next' && nextMeal === null ? 'review' : hubTab
+
   return (
     <div className="meal-page meal-page--day">
       {hasAnyRecord ? (
         <>
           {meals.length > 0 ? (
-            <DaySummaryCard summary={summary} streakDays={streakDays} dateLabel={dateLabel} />
+            <TodayOverviewCard
+              summary={summary}
+              streakDays={streakDays}
+              dateLabel={dateLabel}
+              schoolFit={app.dietSchoolFit ?? null}
+              schoolTitle={currentSchoolTitle}
+              eatingEval={eatingEval}
+              onOpenSchool={openSchool}
+              onConfigureMethod={() => setMethodSheetOpen(true)}
+            />
           ) : (
             <>
               <header className="meal-page__hero">
-                <p className="meal-eyebrow">饮食 · {dateLabel}</p>
-                <h1 className="meal-page__title">今日饮食手账</h1>
+                <div className="meal-hero__row">
+                  <h1 className="meal-page__title">今日饮食</h1>
+                  <span className="meal-overview__date">{dateLabel}</span>
+                </div>
               </header>
               <AppCard className="meal-water-only">
-                <p className="meal-eyebrow">今天只记了饮水</p>
-                <p className="meal-water-only__value">已饮水 {waterTotal} ml</p>
+                <p className="meal-water-only__value">已饮水 {waterTotal} ml · 还没记餐食</p>
               </AppCard>
             </>
-          )}
-
-          {meals.length > 0 && (
-            <DietStructureCard
-              summary={summary}
-              schoolFit={app.dietSchoolFit ?? null}
-              schoolTitle={currentSchoolTitle}
-              onOpenSchool={openSchool}
-            />
           )}
 
           <div className="meal-quick-bar" aria-label="快捷记录">
@@ -262,30 +273,6 @@ export function MealDayScreenView() {
             )}
           </div>
 
-          <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
-
-          {nextMeal !== null && (
-            <NextMealCard
-              suggestion={nextMeal}
-              sceneIdeas={sceneIdeas}
-              onPlanWithAi={() => app.askAboutDayDiet('plan')}
-              onOpenPreMeal={() => setPreMealOpen(true)}
-            />
-          )}
-
-          {freqReport !== null && (
-            <FoodFrequencyCard report={freqReport} compact />
-          )}
-
-          <SeasonalVegCard
-            now={now}
-            eatenFoods={eatenFoods}
-            needDarkVeg={needDarkVeg}
-            isLowCarb={isLowCarb}
-            onOpenLibrary={openSeasonalVeg}
-            onOpenGlycemic={openGlycemic}
-          />
-
           <section className="meal-day__timeline" aria-label="今日时间线">
             <SectionHeader
               title="今日食光轴"
@@ -294,75 +281,124 @@ export function MealDayScreenView() {
             <MealTimeline items={timeline} onOpenMeal={openMeal} />
           </section>
 
-          <DayReviewCard
-            review={app.dayReview ?? null}
-            loading={app.dayReviewLoading === true}
-            error={app.dayReviewError ?? null}
-            hasMeals={meals.length > 0}
-            onAsk={(kind) => app.askAboutDayDiet(kind)}
-            onRetry={retryReview}
-          />
+          {freqHasAlerts && freqReport !== null && (
+            <div className="meal-freq-alert-wrap">
+              <button
+                type="button"
+                className="meal-freq-alert-bar nl-pressable"
+                aria-expanded={freqAlertOpen}
+                onClick={() => setFreqAlertOpen((v) => !v)}
+              >
+                <AppIcon name="warning" size={15} />
+                <span className="meal-freq-alert-bar__text">常吃提醒：{firstFreqAlert}</span>
+                <AppIcon name={freqAlertOpen ? 'chevron-down' : 'chevron-right'} size={15} />
+              </button>
+              {freqAlertOpen && <FoodFrequencyCard report={freqReport} compact />}
+            </div>
+          )}
+
+          <AppCard className="meal-hub-card">
+            <div className="meal-hub-tabs" role="tablist" aria-label="今日饮食建议">
+              {nextMeal !== null && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeHubTab === 'next'}
+                  className={`meal-hub-tab${activeHubTab === 'next' ? ' is-active' : ''}`}
+                  onClick={() => setHubTab('next')}
+                >
+                  下一餐
+                </button>
+              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeHubTab === 'review'}
+                className={`meal-hub-tab${activeHubTab === 'review' ? ' is-active' : ''}`}
+                onClick={() => setHubTab('review')}
+              >
+                AI 点评
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeHubTab === 'seasonal'}
+                className={`meal-hub-tab${activeHubTab === 'seasonal' ? ' is-active' : ''}`}
+                onClick={() => setHubTab('seasonal')}
+              >
+                当季菜
+                {needDarkVeg && <span className="meal-hub-tab__dot" aria-hidden="true" />}
+              </button>
+            </div>
+
+            {activeHubTab === 'next' && nextMeal !== null && (
+              <NextMealCard
+                suggestion={nextMeal}
+                sceneIdeas={sceneIdeas}
+                onPlanWithAi={() => app.askAboutDayDiet('plan')}
+                embedded
+              />
+            )}
+            {activeHubTab === 'review' && (
+              <DayReviewCard
+                review={app.dayReview ?? null}
+                loading={app.dayReviewLoading === true}
+                error={app.dayReviewError ?? null}
+                hasMeals={meals.length > 0}
+                onAsk={(kind) => app.askAboutDayDiet(kind)}
+                onRetry={retryReview}
+                embedded
+              />
+            )}
+            {activeHubTab === 'seasonal' && (
+              <SeasonalVegCard
+                now={now}
+                eatenFoods={eatenFoods}
+                needDarkVeg={needDarkVeg}
+                isLowCarb={isLowCarb}
+                onOpenLibrary={openSeasonalVeg}
+                onOpenGlycemic={openGlycemic}
+                embedded
+              />
+            )}
+          </AppCard>
 
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
 
-          <section className="meal-more-section">
-            <button
-              type="button"
-              className="meal-more-toggle nl-pressable"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((v) => !v)}
-            >
-              <span>更多洞察与偏好（规律 · 常吃 · {currentSchoolTitle}）</span>
-              <span style={{ display: 'inline-flex', transform: moreOpen ? 'rotate(180deg)' : undefined, transition: 'transform 160ms ease' }}>
-                <AppIcon name="chevron-down" size={16} />
-              </span>
-            </button>
-            {moreOpen && (
-              <div className="meal-more-body">
-                <PersonalPatternsCard patterns={app.personalPatterns ?? []} />
-                <FrequentCombosCard combos={app.mealCombos ?? []} onApply={(combo) => app.applyMealCombo(combo)} />
-                <AppCard className="meal-school-entry">
-                  <SettingRow
-                    title="饮食流派（吃什么）"
-                    subtitle={`当前：${currentSchoolTitle} · 中西流派自由切换`}
-                    icon={
-                      <img
-                        src={DietSchoolFit.imageUrl(app.dietSchoolId ?? 'balanced')}
-                        alt=""
-                        width={36}
-                        height={36}
-                        loading="lazy"
-                        decoding="async"
-                        className="meal-school-entry__thumb"
-                      />
-                    }
-                    iconContainer="transparent"
-                    onClick={openSchool}
-                    showChevron
-                  />
-                </AppCard>
-                <AppCard className="meal-school-entry">
-                  <SettingRow
-                    title="进食方法（什么时候吃）"
-                    subtitle={
-                      eatingMethodId === 'none'
-                        ? '可选 16+8 / 14+10 / 戒夜宵 / 进餐顺序'
-                        : `当前：${eatingEval.method.title}${eatingEval.targetWindowText ? ` · ${eatingEval.targetWindowText}` : ''}`
-                    }
-                    icon={<AppIcon name="clock" size={18} />}
-                    onClick={() => setMethodSheetOpen(true)}
-                    showChevron
-                  />
-                </AppCard>
-              </div>
-            )}
-          </section>
+          {((app.personalPatterns ?? []).length > 0 ||
+            (app.mealCombos ?? []).length > 0 ||
+            (!freqHasAlerts && freqReport !== null)) && (
+            <section className="meal-more-section">
+              <button
+                type="button"
+                className="meal-more-toggle nl-pressable"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((v) => !v)}
+              >
+                <span>更多洞察与常吃组合</span>
+                <span style={{ display: 'inline-flex', transform: moreOpen ? 'rotate(180deg)' : undefined, transition: 'transform 160ms ease' }}>
+                  <AppIcon name="chevron-down" size={16} />
+                </span>
+              </button>
+              {moreOpen && (
+                <div className="meal-more-body">
+                  <PersonalPatternsCard patterns={app.personalPatterns ?? []} />
+                  <FrequentCombosCard combos={app.mealCombos ?? []} onApply={(combo) => app.applyMealCombo(combo)} />
+                  {!freqHasAlerts && freqReport !== null && (
+                    <FoodFrequencyCard report={freqReport} compact />
+                  )}
+                </div>
+              )}
+            </section>
+          )}
         </>
       ) : (
         <>
           <header className="meal-page__hero">
-            <p className="meal-eyebrow">饮食 · {dateLabel}</p>
-            <h1 className="meal-page__title">今日饮食手账</h1>
+            <div className="meal-hero__row">
+              <h1 className="meal-page__title">今日饮食</h1>
+              <span className="meal-overview__date">{dateLabel}</span>
+            </div>
           </header>
           <AppCard className="meal-empty">
             <EmptyState
@@ -397,20 +433,6 @@ export function MealDayScreenView() {
             />
           </AppCard>
           <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
-          {freqReport !== null && (
-            <FoodFrequencyCard report={freqReport} compact />
-          )}
-          <SeasonalVegCard
-            now={now}
-            eatenFoods={eatenFoods}
-            needDarkVeg={false}
-            isLowCarb={isLowCarb}
-            onOpenLibrary={openSeasonalVeg}
-            onOpenGlycemic={openGlycemic}
-          />
-          {report !== null && report.hasContent && (
-            <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
-          )}
           <AppCard className="meal-school-entry" contentPadding="0">
             <SettingRow
               title="饮食流派"
@@ -430,30 +452,40 @@ export function MealDayScreenView() {
               onClick={openSchool}
               showChevron
             />
-            {eatingMethodId === 'none' && (
-              <>
-                <AppDivider />
-                <SettingRow
-                  title="进食节律"
-                  subtitle="16+8 / 14+10 / 戒夜宵"
-                  icon={<AppIcon name="clock" size={18} />}
-                  onClick={() => setMethodSheetOpen(true)}
-                  showChevron
-                />
-              </>
-            )}
-            {(report === null || !report.hasContent) && (
-              <>
-                <AppDivider />
-                <SettingRow
-                  title="近 7 天周报"
-                  subtitle="记满几餐自动生成"
-                  icon={<AppIcon name="history" size={18} />}
-                  onClick={openWeek}
-                  showChevron
-                />
-              </>
-            )}
+            <AppDivider />
+            <SettingRow
+              title="进食节律"
+              subtitle={
+                eatingMethodId === 'none'
+                  ? '16+8 / 14+10 / 戒夜宵'
+                  : `当前：${eatingEval.method.title}`
+              }
+              icon={<AppIcon name="clock" size={18} />}
+              onClick={() => setMethodSheetOpen(true)}
+              showChevron
+            />
+            <AppDivider />
+            <SettingRow
+              title="近 7 天周报"
+              subtitle={
+                report !== null && report.hasContent
+                  ? `已记 ${report.recordedDays} 天${fresh ? ' · 有更新' : ''}`
+                  : '记满几餐自动生成'
+              }
+              icon={<AppIcon name="history" size={18} />}
+              onClick={openWeek}
+              showChevron
+            />
+            <AppDivider />
+            <SettingRow
+              title="当季蔬菜参考"
+              subtitle="看看本月应季鲜蔬与 GI"
+              icon={<AppIcon name="sprout" size={18} />}
+              iconContainer="var(--success-soft)"
+              iconTint="var(--success)"
+              onClick={() => openSeasonalVeg()}
+              showChevron
+            />
           </AppCard>
         </>
       )}

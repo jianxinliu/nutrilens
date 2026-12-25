@@ -118,6 +118,18 @@ const ICON_PATHS = {
   water: <path d="M12 2.5C9 7 5 10.5 5 15a7 7 0 0 0 14 0c0-4.5-4-8-7-12.5Z" />,
   heart: <path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 1 0-7.1 7.1L12 21l8.8-8.3a5 5 0 0 0 0-7.1Z" />,
   scan: <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" />,
+  shield: (
+    <>
+      <path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z" />
+      <path d="m9.5 12 1.8 1.8 3.4-3.6" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z" />
+      <path d="M18.5 14.5 19.3 17 21.5 17.8 19.3 18.6 18.5 21 17.7 18.6 15.5 17.8 17.7 17 18.5 14.5Z" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof ICON_PATHS

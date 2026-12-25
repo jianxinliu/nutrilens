@@ -19,6 +19,7 @@ import type { MealEntity } from '../../core/data/Entities'
 import { dietStatusLabel, mealFallbackImageUrl, mealKcalText } from './mealModel'
 import { DietDimensionRow, DietStatusDot } from './DietPlate'
 import { MealDetailSheet } from './MealDetailSheet'
+import { FoodFrequencyCard } from './FoodFrequencyCard'
 import {
   MealPhoto,
   PersonalPatternsCard,
@@ -379,6 +380,82 @@ export function MealWeekScreenView() {
             </AppCard>
           )
         })()}
+
+        {app.weeklyExperiment && (() => {
+          const exp = app.weeklyExperiment
+          const doneDays = app.experimentDoneDays ?? []
+          const todayIso = (() => {
+            const d = new Date()
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          })()
+          const doneToday = doneDays.includes(todayIso)
+          return (
+            <AppCard className="meal-experiment-card">
+              <div className="meal-experiment-card__head">
+                <div>
+                  <p className="meal-eyebrow">本周 1 个微实验 · 轻松试 5 天</p>
+                  <h2 className="meal-experiment-card__title">{exp.title}</h2>
+                </div>
+                <span className="meal-experiment-card__count">
+                  {doneDays.length} / {exp.targetDays} 天
+                </span>
+              </div>
+              <p className="meal-experiment-card__action">{exp.action}</p>
+              <p className="meal-experiment-card__why">{exp.why}</p>
+              <div className="meal-experiment-card__dots" aria-hidden="true">
+                {Array.from({ length: exp.targetDays }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`meal-experiment-card__dot${i < doneDays.length ? ' is-done' : ''}`}
+                  />
+                ))}
+              </div>
+              {app.toggleWeeklyExperimentToday && (
+                <button
+                  type="button"
+                  className={`meal-experiment-card__btn nl-pressable${doneToday ? ' is-done' : ''}`}
+                  onClick={() => app.toggleWeeklyExperimentToday?.()}
+                >
+                  <AppIcon name={doneToday ? 'check-circle' : 'sparkles'} size={15} />
+                  <span>{doneToday ? '今天已打卡（点击可撤销）' : '今天做到了 · 打卡 +1'}</span>
+                </button>
+              )}
+            </AppCard>
+          )
+        })()}
+
+        {app.bodyMetricSummaries && app.bodyMetricSummaries.length > 0 && (
+          <AppCard className="meal-body-trend-card">
+            <div className="meal-body-trend-card__head">
+              <div>
+                <p className="meal-eyebrow">身体反馈 · 指标对照</p>
+                <h2 className="meal-body-trend-card__title">吃得怎么样，看身体怎么变</h2>
+              </div>
+              {app.openBodyMetrics && (
+                <button
+                  type="button"
+                  className="meal-body-trend-card__link"
+                  onClick={() => app.openBodyMetrics?.()}
+                >
+                  记指标 ›
+                </button>
+              )}
+            </div>
+            <div className="meal-body-trend-grid">
+              {app.bodyMetricSummaries.map((m) => (
+                <div key={m.kind} className="meal-body-trend-item">
+                  <span className="meal-body-trend-item__label">{m.label}</span>
+                  <strong className="meal-body-trend-item__value">{m.latestText}</strong>
+                  {m.changeText && <span className="meal-body-trend-item__change">{m.changeText}</span>}
+                </div>
+              ))}
+            </div>
+          </AppCard>
+        )}
+
+        {app.foodFrequencyReport && (
+          <FoodFrequencyCard report={app.foodFrequencyReport} />
+        )}
 
         {patterns.length > 0 && <PersonalPatternsCard patterns={patterns} />}
 

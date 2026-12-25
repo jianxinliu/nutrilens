@@ -26,6 +26,8 @@ import {
   memoryVersionGroups,
   usageSummary
 } from './settingsLogic'
+import { HEALTH_GOAL_OPTIONS, HealthProfile } from '../../core/engine/HealthProfile'
+import { HealthProfileDialog } from './HealthProfileDialog'
 import {
   DialogActionButton,
   MemoryConsentDialog,
@@ -41,6 +43,7 @@ export function ProfileScreenView() {
   const [includeApiKey, setIncludeApiKey] = useState(true)
   const [memoryConsentOpen, setMemoryConsentOpen] = useState(false)
   const [nicknameOpen, setNicknameOpen] = useState(false)
+  const [healthProfileOpen, setHealthProfileOpen] = useState(false)
   const [nicknameInput, setNicknameInput] = useState(() => app.userNickname ?? '')
   const [cloudOpen, setCloudOpen] = useState(false)
   const [cloudTokenInput, setCloudTokenInput] = useState(() => app.cloudSyncToken ?? '')
@@ -235,6 +238,23 @@ export function ProfileScreenView() {
           <SectionHeader title="数据与记忆" />
           <AppCard contentPadding="0" className="st-list-card">
             <SettingRow
+              title="个人与家庭健康档案"
+              subtitle={(() => {
+                const hp = app.healthProfile ?? HealthProfile.empty()
+                const goalLabel = HEALTH_GOAL_OPTIONS.find((g) => g.id === hp.primaryGoal)?.label ?? '均衡精力好'
+                const target = app.dailyNutritionTarget ?? null
+                if (target !== null) {
+                  return `${goalLabel} · 日参考 ${Math.round(target.kcal)} kcal / 蛋白 ${Math.round(target.proteinGrams)}g${hp.familyNote ? ' · 含家人约束' : ''}`
+                }
+                return `${goalLabel} · 填身高体重自动算每日参考与全家方案`
+              })()}
+              icon={<AppIcon name="person" size={20} />}
+              iconContainer="var(--brand-soft)"
+              iconTint="var(--brand)"
+              onClick={() => setHealthProfileOpen(true)}
+            />
+            <AppDivider />
+            <SettingRow
               title="我的记忆"
               subtitle={memoryEntrySubtitle(app.memories.length, pendingChoices)}
               icon={<AppIcon name="leaf" size={20} />}
@@ -254,7 +274,7 @@ export function ProfileScreenView() {
           <AppCard contentPadding="0" className="st-list-card">
             <SettingRow
               title="身体指标"
-              subtitle="体重、血压、血糖等"
+              subtitle="体重、血压、血糖等（体重自动同步到档案目标）"
               icon={<AppIcon name="heart" size={20} />}
               iconContainer="var(--accent-soft)"
               iconTint="var(--accent)"
@@ -619,6 +639,15 @@ export function ProfileScreenView() {
           <p>{pendingBackup.fileName}</p>
           <p>点「存储或分享…」可在系统面板里保存到「文件」、隔空投送或发到其他设备。</p>
         </SettingsDialog>
+      )}
+
+      {healthProfileOpen && (
+        <HealthProfileDialog
+          initialProfile={app.healthProfile ?? HealthProfile.empty()}
+          bodyMetrics={app.bodyMetrics ?? []}
+          onSave={(next) => app.saveHealthProfile?.(next)}
+          onClose={() => setHealthProfileOpen(false)}
+        />
       )}
 
       <MemoryConsentDialog

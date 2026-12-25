@@ -1,6 +1,8 @@
 import type { Screen } from '../../core/app/Navigation'
 import type { AiSettings } from '../../core/data/AiSettings'
-import type { AiUsageEntity, MemoryEntity } from '../../core/data/Entities'
+import type { AiUsageEntity, BodyMetricEntity, MemoryEntity } from '../../core/data/Entities'
+import type { UserHealthProfile } from '../../core/engine/HealthProfile'
+import type { DailyNutritionTarget } from '../../core/engine/MealLog'
 import type { AppStore } from '../../ui/app/AppContext'
 
 /**
@@ -42,6 +44,9 @@ export interface SettingsApp extends AppStore {
 
   lastBackupAt: number
   userNickname?: string
+  healthProfile?: UserHealthProfile
+  bodyMetrics?: BodyMetricEntity[]
+  dailyNutritionTarget?: DailyNutritionTarget | null
   cloudSyncToken?: string
   cloudSyncAuto?: boolean
   cloudSyncIncludeKey?: boolean
@@ -58,6 +63,7 @@ export interface SettingsApp extends AppStore {
   back: () => boolean
   openBodyMetrics: () => void
   setUserNickname?: (name: string) => void
+  saveHealthProfile?: (profile: UserHealthProfile) => void
 
   setMemoryEnabled: (enabled: boolean) => void
   markMemoryConsentAsked: () => void

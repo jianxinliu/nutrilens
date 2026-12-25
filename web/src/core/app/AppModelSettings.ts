@@ -11,7 +11,8 @@ import type { HistoryEntity } from '../data/Entities'
 import type { HistoryTag } from '../data/SettingsStore'
 import { DietSchoolFit } from '../engine/DietSchoolFit'
 import { EatingMethod, type EatingMethodId } from '../engine/EatingMethod'
-import { errorMessage } from './AppModel'
+import { HealthProfile, type UserHealthProfile } from '../engine/HealthProfile'
+import { errorMessage, localDayKey } from './AppModel'
 
 /** 红黑榜稳定内容键：不拼入可变的 rawText（AI 解读会回写 review），换机恢复与示例记录都稳定。 */
 export function historyTagKey(item: Pick<HistoryEntity, 'createdAt' | 'kind' | 'title' | 'isSample'>): string {
@@ -28,6 +29,8 @@ export interface SettingsActions {
   setSyncLauncherIcon(enabled: boolean): void
   setWaterCupMl(ml: number): void
   setUserNickname(name: string): void
+  saveHealthProfile(profile: UserHealthProfile): void
+  toggleWeeklyExperimentToday(): void
   setDietSchoolId(id: string): void
   setEatingMethod(
     id: EatingMethodId,
@@ -56,6 +59,39 @@ export const settingsActions: SettingsActions = {
       this.emit()
     } catch {
       this.showMessage('称呼没存上，请再试一次', 'ERROR')
+    }
+  },
+
+  saveHealthProfile(this: AppModel, profile) {
+    const normalized = HealthProfile.decode(HealthProfile.encode(profile))
+    try {
+      this.settings.setHealthProfileJson(HealthProfile.encode(normalized))
+      this.healthProfile = normalized
+      this.refreshDerived()
+      this.emit()
+      this.showMessage('个人与家庭档案已更新', 'SUCCESS')
+    } catch {
+      this.showMessage('档案没存上，请再试一次', 'ERROR')
+    }
+  },
+
+  toggleWeeklyExperimentToday(this: AppModel) {
+    const todayKey = localDayKey(this.now())
+    const expId = this.weeklyExperiment.id
+    const cur = new Set(HealthProfile.recentExperimentDays(this.experimentDoneDays, todayKey))
+    const added = !cur.has(todayKey)
+    if (added) cur.add(todayKey)
+    else cur.delete(todayKey)
+    const next = HealthProfile.recentExperimentDays([...cur], todayKey)
+    try {
+      this.settings.setWeeklyExperimentJson(
+        HealthProfile.encodeExperimentProgress({ experimentId: expId, doneDateKeys: next }),
+      )
+      this.experimentDoneDays = next
+      this.emit()
+      this.showMessage(added ? '已完成今日微实验打卡' : '已取消今日微实验打卡', 'SUCCESS')
+    } catch {
+      this.showMessage('打卡没存上，请再试一次', 'ERROR')
     }
   },
 

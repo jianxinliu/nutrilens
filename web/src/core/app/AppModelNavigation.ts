@@ -20,6 +20,7 @@ export interface NavActions {
   openBodyMetrics(): void
   openGlycemicIndex(query?: string | null): void
   openSeasonalVegetables(query?: string | null): void
+  openFoodHerbSafety(query?: string | null): void
   openFoodStandards(code?: string | null): void
   openManual(mode?: ScanMode): void
   openConsult(): void
@@ -54,6 +55,9 @@ export const navActions: NavActions = {
     if (this.ui.screen === Screen.SEASONAL_VEGETABLES && target !== Screen.SEASONAL_VEGETABLES) {
       this.seasonalVegQuery = null
     }
+    if (this.ui.screen === Screen.FOOD_HERB_SAFETY && target !== Screen.FOOD_HERB_SAFETY) {
+      this.herbSafetyQuery = null
+    }
     this.ui = { ...this.ui, screen: target, error: null }
     if (target === Screen.MEAL) this.refreshDayReview()
     this.maybeRefreshWeekReportBadge()
@@ -69,6 +73,8 @@ export const navActions: NavActions = {
       this.glycemicLookupHint = null
     } else if (screen === Screen.SEASONAL_VEGETABLES) {
       this.seasonalVegQuery = null
+    } else if (screen === Screen.FOOD_HERB_SAFETY) {
+      this.herbSafetyQuery = null
     }
     this.goTo(screen, false, { error: null })
     if (screen === Screen.MEAL) this.refreshDayReview()
@@ -162,6 +168,12 @@ export const navActions: NavActions = {
     const q = query?.trim() ?? ''
     this.seasonalVegQuery = q === '' ? null : q
     this.goTo(Screen.SEASONAL_VEGETABLES, false, { error: null })
+  },
+
+  openFoodHerbSafety(this: AppModel, query = null) {
+    const q = query?.trim() ?? ''
+    this.herbSafetyQuery = q === '' ? null : q
+    this.goTo(Screen.FOOD_HERB_SAFETY, false, { error: null })
   },
 
   openFoodStandards(this: AppModel, code = null) {

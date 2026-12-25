@@ -72,4 +72,12 @@ members:
   EatingRhythmIntegration.test.ts: 进食方法 × 饮食流派 × 时钟/规律/下一餐/AI 提示词/首页联动 6 组用例
   SeasonalVegetables.ts: 当季蔬菜知识库 48 种（自然应季/反季判定、营养价值、烹调建议、饮食页推荐与 GlycemicIndex 关联）
   SeasonalVegetables.test.ts: 当季蔬菜应季/反季、加工品排除、最长匹配、GI 关联、推荐与搜索单测
+  FoodFrequencyGuard.ts: 近 7–14 天食物重复频次与习惯守护引擎（偶尝无妨/高频习惯提醒/单一重复轮换/安心多吃区）
+  FoodFrequencyGuard.test.ts: 食物频次守护、偶尝不误报、高频提醒、轮换与安心食材单测
+  FoodHerbSafety.ts: 20 种药食同源（食药物质）+ 10 条家庭餐桌食安红线 + 单餐食材安全提示 + 调味品一勺折盐换算
+  FoodHerbSafety.test.ts: 食药物质检索、家庭食安、单餐安全与调味品隐形钠换算单测
+  FlavorAndDecision.ts: 4 场景美味下一餐推荐（在家快手/点外卖/食堂/解馋救场）、中式风味技巧与餐前决策提问构造
+  FlavorAndDecision.test.ts: 4 场景美味方案、素食适配与餐前决策提问构造单测
+  HealthProfile.ts: 结构化个人与家庭健康档案、最新体重联动每日目标、身体指标趋势摘要与每周微实验建议
+  HealthProfile.test.ts: 档案编解码、体重联动目标、身体指标汇总与每周微实验单测
 protocol: 变更时更新此头部，然后检查 web/CLAUDE.md

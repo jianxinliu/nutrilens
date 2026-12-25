@@ -1092,3 +1092,15 @@ dialog.nl-sheet::backdrop {
 .nl-result__sticky-bar > * {
   flex: 1;
 }
+
+/* ── 调味品厨房隐形钠换算卡 ─────────────────────────────────── */
+.nl-condiment-sodium {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 12px);
+  background: var(--warn-soft, rgba(200, 93, 50, 0.08));
+  border: 1px solid rgba(200, 93, 50, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

@@ -7,7 +7,7 @@ import type { AiLocalToolProvider } from './AiClient'
 import { ConsultChatCodec } from './ConsultChatCodec'
 import { ConsultDigest } from './ConsultDigest'
 import { ToolText } from './ToolText'
-import type { ConsultSessionDao, CustomStandardDao, HistoryDao, MealDao, WaterDao } from '../data/AppDatabase'
+import type { BodyMetricDao, ConsultSessionDao, CustomStandardDao, HistoryDao, MealDao, WaterDao } from '../data/AppDatabase'
 import type { HistoryEntity } from '../data/Entities'
 import { MEMORY_STATUS } from '../data/Entities'
 import type { MemoryEntity } from '../data/Entities'
@@ -18,7 +18,10 @@ import { AdditiveLibrary } from '../engine/Additives'
 import { AdvisorKnowledgeLibrary } from '../engine/AdvisorKnowledge'
 import { DietGroupRules } from '../engine/DietQuality'
 import type { SpecialGroup } from '../engine/DietQuality'
+import { FoodFrequencyGuard, type FoodFrequencyReport } from '../engine/FoodFrequencyGuard'
+import { FoodHerbSafety } from '../engine/FoodHerbSafety'
 import { FoodStandardLibrary, fullCode } from '../engine/FoodStandards'
+import { HealthProfile } from '../engine/HealthProfile'
 import { MemoryCategory } from '../engine/Memory'
 import type { MemoryEntry } from '../engine/Memory'
 import { NUTRIENTS } from '../engine/NutritionData'
@@ -35,6 +38,9 @@ export interface AgentToolsDeps {
   customStandardDao?: CustomStandardDao | null
   mealDao?: MealDao | null
   waterDao?: WaterDao | null
+  bodyMetricDao?: BodyMetricDao | null
+  /** 读取近期食物重复频次报告（供 get_food_frequency 工具返回）。 */
+  getFoodFrequencyReport?: () => FoodFrequencyReport | null
   /** 读取当前进食节律配置（用于 get_day_diet 与当日规律评估保持口径一致）。 */
   getEatingSchedule?: () => import('../engine/EatingMethod').EatingScheduleInput | null
   /** 写操作前请用户确认；未提供时一律按拒绝处理。 */
@@ -43,20 +49,23 @@ export interface AgentToolsDeps {
 
 const TOOL_NAMES = [
   'list_scans', 'get_scan', 'lookup_additive', 'lookup_standard', 'lookup_advisor_knowledge',
+  'lookup_food_herb_safety', 'get_food_frequency', 'list_body_metrics',
   'nutrient_reference', 'save_memory', 'list_memories', 'update_memory', 'delete_memory',
   'list_consults', 'get_consult', 'save_standard', 'list_meals', 'get_day_diet',
 ] as const
 
 const NUTRITION_NAMES = [
-  'nutrient_reference', 'lookup_advisor_knowledge', 'list_scans', 'get_scan', 'list_meals',
+  'nutrient_reference', 'lookup_advisor_knowledge', 'lookup_food_herb_safety', 'get_food_frequency',
+  'list_body_metrics', 'list_scans', 'get_scan', 'list_meals',
   'get_day_diet', 'save_memory', 'list_memories', 'update_memory', 'delete_memory',
 ]
 const INGREDIENT_NAMES = [
-  'lookup_additive', 'lookup_standard', 'save_standard', 'get_scan', 'save_memory', 'list_memories',
+  'lookup_additive', 'lookup_standard', 'lookup_food_herb_safety', 'save_standard', 'get_scan', 'save_memory', 'list_memories',
 ]
 const GENERAL_NAMES = [
   'list_consults', 'get_consult', 'list_scans', 'get_scan', 'list_meals', 'get_day_diet',
-  'lookup_additive', 'lookup_standard', 'save_standard', 'lookup_advisor_knowledge',
+  'get_food_frequency', 'list_body_metrics',
+  'lookup_additive', 'lookup_standard', 'lookup_food_herb_safety', 'save_standard', 'lookup_advisor_knowledge',
   'nutrient_reference', 'save_memory', 'list_memories',
 ]
 
@@ -114,9 +123,16 @@ function buildSpecs(): Record<string, unknown>[] {
     fn('nutrient_reference', '查营养素参考值（GB 28050-2011 附录 A 的 NRV），用于换算 NRV% 或比较含量。', {
       name: prop('string', '营养素名称，如 钠、膳食纤维、维生素C'),
     }, ['name']),
-    fn('lookup_advisor_knowledge', '查本地营养顾问知识库：饮食流派（地中海/DASH/MIND/北欧/控碳/生酮/轻断食/素食/高蛋白/抗炎/低FODMAP/孕期等）、生活方式（睡眠/运动/久坐/屏幕睡眠/应酬/出差/压力/饮水/节律/习惯）、常见问答（早餐/夜宵/代餐/外卖/奶茶/蛋白粉/少油/血压与盐）、以及《中国居民膳食指南》要点。返回原理、适合谁、风险、怎么做与出处。谈这些话题必须先查再答；本地没有或要最新数值再联网。', {
-      query: prop('string', '流派名、生活方式主题、指南关键词，如 生酮、地中海、轻断食、睡眠、控盐、膳食指南'),
+    fn('lookup_advisor_knowledge', '查本地营养顾问知识库：饮食流派（东方健康膳食/地中海/DASH/MIND/北欧/控碳/生酮/轻断食/素食/高蛋白/抗炎/低FODMAP/孕期等）、中式风味补偿、传统体感科学解释、生活方式、常见问答与《中国居民膳食指南》要点。谈这些话题必须先查再答；本地没有或要最新数值再联网。', {
+      query: prop('string', '流派名、生活方式主题、指南关键词，如 东方健康膳食、生酮、地中海、减盐、上火、食用油、睡眠'),
     }, ['query']),
+    fn('lookup_food_herb_safety', '查本地「药食同源（国家卫健委食药物质目录，如山药/陈皮/枸杞/红枣/甘草/薏米等）」的入菜做法、现代营养与用药禁忌，以及家庭餐桌食安红线（农残清洗、剩菜2小时冷藏、木耳泡发、四季豆熟透、厨房用油轮换、隐形钠）。', {
+      query: prop('string', '食药物质名或家庭食安关键词，如 山药、陈皮、甘草、木耳、隔夜菜、食用油'),
+    }, ['query']),
+    fn('get_food_frequency', '查看用户近 14 天常吃食物的重复频次分析：区分「需注意别养成高频习惯」「单一重复建议换花样」「可以放心多吃的安心好食材」。问最近是不是老吃一样东西、哪些吃太频、哪些可以多吃时调用。', {}),
+    fn('list_body_metrics', '读取用户在「身体指标」里记录的体重、腰围、血压、空腹血糖、尿酸最新读数、变化趋势与最近明细。结合身体变化调整饮食建议时调用。', {
+      limit: prop('integer', '返回最近记录条数，默认 15，最多 30'),
+    }),
     fn('save_memory', '把用户长期有效的信息记下来，以后回答和扫描提醒都会用到。只在用户明确说出自己的基本信息、疾病/忌口、饮食目标、过敏、饮食限制、家人情况，或反复关心同一个问题时调用；一次只记一条，内容用一句简短的中文陈述，不要把临时话题或一次性的食物记下来。', {
       category: prop('string', 'profile（年龄/性别/身高体重/职业/地区/家庭构成）、health（疾病/忌口）、goal（饮食目标）、knowledge（反复问的知识）、allergy（过敏与不耐受）、stage（孕期/哺乳/年龄阶段）、diet（素食/清真/口味）、family（家人）'),
       content: prop('string', '一句话，例如「高血压，需要少盐」'),
@@ -239,6 +255,12 @@ export class AgentTools implements AiLocalToolProvider {
           return this.lookupStandard(optString(a, 'query'))
         case 'lookup_advisor_knowledge':
           return this.lookupAdvisorKnowledge(optString(a, 'query'))
+        case 'lookup_food_herb_safety':
+          return ToolText.clipWithNotice(FoodHerbSafety.lookupForAgent(optString(a, 'query')), 1400)
+        case 'get_food_frequency':
+          return this.getFoodFrequency()
+        case 'list_body_metrics':
+          return this.listBodyMetrics(Math.min(30, Math.max(1, optInt(a, 'limit', 15))))
         case 'nutrient_reference':
           return this.nutrientRef(optString(a, 'name'))
         case 'save_memory':
@@ -523,6 +545,25 @@ export class AgentTools implements AiLocalToolProvider {
     const water = this.deps.waterDao?.observeBetween(w.startInclusive, w.endExclusive) ?? []
     const groups = this.dietGroupsFromMemory()
     return MealDietQuery.formatDiet(w, meals, MealDietQuery.waterMlByDay(water), groups, Date.now(), this.deps.getEatingSchedule?.() ?? null)
+  }
+
+  private getFoodFrequency(): string {
+    const report = this.deps.getFoodFrequencyReport?.() ?? null
+    if (report === null || report.totalMeals === 0) {
+      return '近期还没有足够的餐食记录用于频次分析。引导用户先记录几餐，同时可说明「非淀粉深色蔬菜、菌菇、清蒸鱼虾、原生豆制品、无糖奶与淡茶」平时多吃一点没问题。'
+    }
+    const text = FoodFrequencyGuard.digest(report)
+    const generousTips = FoodFrequencyGuard.generousGuides()
+      .map((g) => `- ${g.title}（${g.examples}）`)
+      .join('\n')
+    return ToolText.clipWithNotice(`${text}\n\n【可放心多吃的常见基础食材】\n${generousTips}`, 1400)
+  }
+
+  private listBodyMetrics(limit: number): string {
+    const dao = this.deps.bodyMetricDao
+    if (!dao) return '当前没有可用的身体指标记录。'
+    const readings = dao.observeAll()
+    return ToolText.clipWithNotice(HealthProfile.formatBodyMetricsForTool(readings, limit), 1400)
   }
 }
 

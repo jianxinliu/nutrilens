@@ -19,6 +19,7 @@ import {
 } from './HomeCards'
 import { QuickSearchSheet, UserProfileDialog, WaterCupDialog } from './HomeSheets'
 import { MealRecordMenu, ScanPickerSheet, TextRecordDialog } from './MealRecordMenu'
+import { PreMealDecisionSheet } from './PreMealDecisionSheet'
 import { buildHomeDaySummary, greetingFor } from './homeModel'
 import type { HomeApp } from './types'
 import './home.css'
@@ -40,6 +41,7 @@ type ActiveSheet =
   | 'scan-picker'
   | 'cup'
   | 'profile'
+  | 'premeal'
 
 export function HomeScreenView() {
   const app = useApp<HomeApp>()
@@ -96,6 +98,10 @@ export function HomeScreenView() {
         onStandards={() => app.openFoodStandards()}
         onGlycemic={() => app.openGlycemicIndex()}
         onSeasonalVeg={() => app.openSeasonalVegetables()}
+        onHerbSafety={() =>
+          app.openFoodHerbSafety ? app.openFoodHerbSafety() : app.navigate(Screen.FOOD_HERB_SAFETY)
+        }
+        onPreMealDecision={() => setSheet('premeal')}
         seasonalMonth={SeasonalVegetables.currentMonth(now)}
         seasonalCount={SeasonalVegetables.inSeasonForMonth(SeasonalVegetables.currentMonth(now)).length}
       />
@@ -150,6 +156,22 @@ export function HomeScreenView() {
               if (goal) answers.goal = goal
               if (health) answers.health = health
               void app.saveProfileIntro?.(answers)
+            }
+          }}
+          onClose={closeSheet}
+        />
+      )}
+      {sheet === 'premeal' && (
+        <PreMealDecisionSheet
+          now={now}
+          gapSummary={summary.mealCount > 0 ? summary.report.summary : ''}
+          defaultFamilyNote={app.healthProfile?.familyNote ?? ''}
+          onAskAdvisor={(question, img) => {
+            if (img && app.attachConsultImage) app.attachConsultImage(img)
+            if (app.startConsultWithQuestion) void app.startConsultWithQuestion(question)
+            else {
+              app.openConsult()
+              void app.askAi?.(question)
             }
           }}
           onClose={closeSheet}

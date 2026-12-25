@@ -14,6 +14,7 @@ export interface ReferenceApp extends AppStore {
   standardCode: string | null
   glycemicQuery?: string | null
   seasonalVegQuery?: string | null
+  herbSafetyQuery?: string | null
   standardLookupLoading: boolean
   standardLookupHint: string | null
   standardExtrasVersion: number
@@ -29,6 +30,8 @@ export interface ReferenceApp extends AppStore {
   back(): boolean
   openGlycemicIndex?(query?: string | null): void
   openSeasonalVegetables?(query?: string | null): void
+  openFoodHerbSafety?(query?: string | null): void
+  startConsultWithQuestion?(question: string): Promise<void> | void
   lookupMissingStandard(query: string): void
   lookupMissingGlycemic(query: string): void
   addBodyMetric(kind: string, value: number, second: number | null, at: number, note?: string): void

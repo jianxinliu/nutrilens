@@ -1022,3 +1022,62 @@
   outline-offset: 2px;
 }
 
+/* ── 食养与家庭食安卡片 ──────────────────────────────────────── */
+.ref-herb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ref-herb-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ref-herb-card__title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-title-sm);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.ref-herb-card__sub {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+}
+
+.ref-herb-card__line {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  line-height: 1.55;
+}
+
+.ref-herb-card__caution {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--warn-soft, rgba(200, 93, 50, 0.08));
+  color: var(--text-1);
+  font-size: var(--fs-body-sm);
+  line-height: 1.5;
+}
+
+.ref-herb-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.ref-herb-card__source {
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+}
+
+

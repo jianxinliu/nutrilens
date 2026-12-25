@@ -23,9 +23,15 @@ import { DietSchoolFit } from '../engine/DietSchoolFit'
 import type { DietSchoolDayReport } from '../engine/DietSchoolFit'
 import { EatingMethod, type EatingMethodId, type EatingScheduleInput } from '../engine/EatingMethod'
 import type { DietWeekReport } from '../engine/DietWeek'
+import { FoodFrequencyGuard, type FoodFrequencyReport } from '../engine/FoodFrequencyGuard'
+import {
+  HealthProfile,
+  type BodyMetricTrendSummary,
+  type UserHealthProfile,
+  type WeeklyMicroExperiment,
+} from '../engine/HealthProfile'
 import type { IngredientAnalysis } from '../engine/IngredientParser'
 import type { DailyNutritionTarget } from '../engine/MealLog'
-import { DailyNutritionTargets } from '../engine/MealLog'
 import type { PersonalPattern } from '../engine/MealCompanion'
 import { MemoryCategory } from '../engine/Memory'
 import { appMessage } from '../logic/AppMessage'
@@ -137,6 +143,7 @@ export class AppModel {
   cloudSyncProgress = ''
   cloudSyncError: string | null = null
   userNickname = ''
+  healthProfile: UserHealthProfile = HealthProfile.empty()
 
   history: HistoryEntity[] = []
   historyForDisplay: HistoryEntity[] = []
@@ -144,6 +151,7 @@ export class AppModel {
   consultSessions: ConsultSessionEntity[] = []
   aiUsage: AiUsageEntity[] = []
   bodyMetrics: BodyMetricEntity[] = []
+  bodyMetricSummaries: BodyMetricTrendSummary[] = []
   mealsToday: MealEntity[] = []
   waterToday: WaterEntity[] = []
   mealsLast14Days: MealEntity[] = []
@@ -153,6 +161,9 @@ export class AppModel {
   mealWeekDays: DayDetail[] = []
   mealCompanionDays: DayDetail[] = []
   dietWeekReport: DietWeekReport
+  foodFrequencyReport: FoodFrequencyReport = FoodFrequencyGuard.analyze([])
+  weeklyExperiment: WeeklyMicroExperiment
+  experimentDoneDays: string[] = []
   personalPatterns: PersonalPattern[] = []
   mealStreakDays = 0
   weekReportIsFresh = false
@@ -230,6 +241,7 @@ export class AppModel {
   standardCode: string | null = null
   glycemicQuery: string | null = null
   seasonalVegQuery: string | null = null
+  herbSafetyQuery: string | null = null
   standardLookupLoading = false
   standardLookupHint: string | null = null
   standardExtrasVersion = 0
@@ -278,6 +290,12 @@ export class AppModel {
       [AiTopic.GENERAL]: AiChatState(),
     }
     this.dietWeekReport = MealWeekStats.weekReport([])
+    this.weeklyExperiment = HealthProfile.suggestWeeklyMicroExperiment({
+      weekReport: this.dietWeekReport,
+      frequencyReport: this.foodFrequencyReport,
+      patterns: [],
+      profile: this.healthProfile,
+    })
     this.dietSchoolFit = this.computeDietSchoolFit('mediterranean')
     this.dietSchoolSample = { loading: false, text: '', error: null, schoolId: 'mediterranean' }
     for (const topic of [AiTopic.NUTRITION, AiTopic.INGREDIENTS, AiTopic.GENERAL]) {
@@ -292,6 +310,8 @@ export class AppModel {
       customStandardDao: this.database.customStandard,
       mealDao: this.database.meal,
       waterDao: this.database.water,
+      bodyMetricDao: this.database.bodyMetric,
+      getFoodFrequencyReport: () => this.foodFrequencyReport,
       getEatingSchedule: () => this.eatingSchedule(),
       onConfirmWrite: (title, detail) => this.awaitToolConfirm(title, detail),
     })
@@ -518,6 +538,7 @@ export class AppModel {
     this.cloudSyncIncludeKey = this.safeSetting(() => this.settings.cloudSyncIncludeKey(), true)
     this.cloudLastSyncAt = this.safeSetting(() => this.settings.cloudLastSyncAt(), 0)
     this.userNickname = this.safeSetting(() => this.settings.userNickname(), '')
+    this.healthProfile = HealthProfile.decode(this.safeSetting(() => this.settings.healthProfileJson(), ''))
     this.dietSchoolSample = { ...this.dietSchoolSample, schoolId: this.dietSchoolId }
   }
 
@@ -556,6 +577,7 @@ export class AppModel {
     )
     this.aiUsage = this.database.aiUsage.observeAll()
     this.bodyMetrics = this.database.bodyMetric.observeAll()
+    this.bodyMetricSummaries = HealthProfile.summarizeBodyMetrics(this.bodyMetrics)
     const entries = this.memories.map((it) => ({
       id: it.id, category: it.category, content: it.content,
       firstSeenAt: it.firstSeenAt, lastSeenAt: it.lastSeenAt, mentions: it.mentions,
@@ -564,11 +586,20 @@ export class AppModel {
     this.avoidMemos = this.memories
       .filter((m) => m.category === MemoryCategory.ALLERGY || m.category === MemoryCategory.DIET)
       .map((m) => m.content)
-    this.dailyNutritionTarget = DailyNutritionTargets.fromText(
-      this.memories
-        .filter((m) => m.category === MemoryCategory.GOAL || m.category === MemoryCategory.DIET || m.category === MemoryCategory.HEALTH)
-        .map((m) => m.content)
-        .join('；'),
+    const profileFallbackText = this.memories
+      .filter(
+        (m) =>
+          m.category === MemoryCategory.PROFILE ||
+          m.category === MemoryCategory.GOAL ||
+          m.category === MemoryCategory.DIET ||
+          m.category === MemoryCategory.HEALTH,
+      )
+      .map((m) => m.content)
+      .join('；')
+    this.dailyNutritionTarget = HealthProfile.computeDailyTarget(
+      this.healthProfile,
+      this.bodyMetrics,
+      profileFallbackText,
     )
     const schedule = this.eatingSchedule()
     this.mealWeekDays = MealWeekStats.byDay(this.mealsLast14Days, now, this.dietGroups, 7, this.waterLast14Days, schedule)
@@ -577,6 +608,30 @@ export class AppModel {
     this.personalPatterns = MealWeekStats.personalPatterns(
       this.mealCompanionDays, this.dailyNutritionTarget, localDayKey(now), now, schedule,
     )
+    const freqSamples = this.mealCompanionDays.flatMap((day) =>
+      day.meals.map((meal) => ({
+        dateKey: day.dateKey,
+        foods: toDietMeal(meal).foods,
+      })),
+    )
+    this.foodFrequencyReport = FoodFrequencyGuard.analyze(freqSamples, {
+      todayDateKey: localDayKey(now),
+      nowMillis: now,
+    })
+    this.weeklyExperiment = HealthProfile.suggestWeeklyMicroExperiment({
+      weekReport: this.dietWeekReport,
+      frequencyReport: this.foodFrequencyReport,
+      patterns: this.personalPatterns,
+      profile: this.healthProfile,
+      nowMillis: now,
+    })
+    const savedExp = HealthProfile.decodeExperimentProgress(
+      this.safeSetting(() => this.settings.weeklyExperimentJson(), ''),
+    )
+    this.experimentDoneDays =
+      savedExp && savedExp.experimentId === this.weeklyExperiment.id
+        ? HealthProfile.recentExperimentDays(savedExp.doneDateKeys, localDayKey(now))
+        : []
     this.mealStreakDays = MealWeekStats.streakDays(this.mealCompanionDays)
     this.mealCombos = MealCombos.find(allMeals)
     this.frequentFoods = MealFrequentFoods.top(allMeals.map((it) => it.itemsJson))

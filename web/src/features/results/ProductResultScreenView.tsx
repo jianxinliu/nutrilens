@@ -18,6 +18,7 @@ import {
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { BuyGuideLibrary } from '../../core/engine/BuyGuide'
+import { FoodHerbSafety } from '../../core/engine/FoodHerbSafety'
 import { FoodStandardLibrary } from '../../core/engine/FoodStandards'
 import type { FoodStandard } from '../../core/engine/FoodStandards'
 import { NutritionLabelFocus } from '../../core/engine/NutritionLabelFocus'
@@ -258,6 +259,16 @@ export function ProductResultScreenView() {
                       · {warning.name}：{warning.msg}
                     </p>
                   ))}
+                  {(() => {
+                    const sodiumHint = FoodHerbSafety.condimentSodiumHint(product.name, macroPer100.sodium)
+                    if (!sodiumHint) return null
+                    return (
+                      <div className="nl-condiment-sodium" role="note">
+                        <p className="nl-fact-line nl-fact-line--strong">{sodiumHint.headline}</p>
+                        <p className="nl-fact-line">{sodiumHint.tip}</p>
+                      </div>
+                    )
+                  })()}
                 </>
               )}
 

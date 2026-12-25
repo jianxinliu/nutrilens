@@ -18,8 +18,12 @@ describe('DietSchoolFitTest', () => {
     expect(DietSchoolFit.resolveId('dash')).toBe('dash')
   })
 
-  test('schools list only contains selectable daily patterns', () => {
-    expect(DietSchoolFit.schools().length).toBe(11)
+  test('schools list only contains selectable daily patterns (Chinese + Western)', () => {
+    expect(DietSchoolFit.schools().length).toBe(12)
+    const ids = DietSchoolFit.schools().map((it) => it.id)
+    expect(ids).toContain('eastern_balanced')
+    expect(ids).toContain('mediterranean')
+    expect(DietSchoolFit.resolveId('eastern_balanced')).toBe('eastern_balanced')
     expect(DietSchoolFit.schools().every((it) => it.kind === AdvisorTopicKind.DIET_SCHOOL)).toBe(
       true,
     )

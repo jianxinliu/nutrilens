@@ -71,6 +71,7 @@ const DEFAULT_SCHOOL_ID = 'mediterranean'
  * 它们是特定人群/特定情境的补充内容，不该被当成长期日常模式来对照，因此不进入选择列表。
  */
 const SELECTABLE_IDS = [
+  'eastern_balanced',
   'mediterranean',
   'dash',
   'low_carb',
@@ -83,6 +84,23 @@ const SELECTABLE_IDS = [
   'nordic',
   'low_fodmap',
 ]
+
+export type DietSchoolGroup = 'chinese' | 'classic_west' | 'carb_rhythm' | 'focused'
+
+const SCHOOL_GROUPS: Record<string, DietSchoolGroup> = {
+  eastern_balanced: 'chinese',
+  mediterranean: 'classic_west',
+  dash: 'classic_west',
+  nordic: 'classic_west',
+  mind: 'classic_west',
+  low_carb: 'carb_rhythm',
+  keto: 'carb_rhythm',
+  intermittent_fasting: 'carb_rhythm',
+  vegetarian_flexitarian: 'focused',
+  high_protein: 'focused',
+  anti_inflammatory: 'focused',
+  low_fodmap: 'focused',
+}
 
 /** 有专属对照规则的流派；其余 id 走中性通用对照。 */
 const RULE_IDS = new Set(SELECTABLE_IDS)
@@ -549,9 +567,49 @@ function glp1(f: TagFacts): DietSchoolGap[] {
   ]
 }
 
+function easternBalanced(f: TagFacts): DietSchoolGap[] {
+  return [
+    need(
+      'veg',
+      '时令蔬菜',
+      f.any(FoodTag.DARK_VEG, FoodTag.VEG),
+      '今天还没记录到蔬菜。',
+      '东方膳食讲求「餐餐有蔬菜」：添一盘蒜蓉白灼绿叶菜或当季清炒时蔬，清香又下饭。',
+    ),
+    need(
+      'fish_or_soy',
+      '鱼虾/豆制品',
+      f.any(FoodTag.FISH, FoodTag.SOY),
+      '今天蛋白里还没看到鱼虾或豆制品。',
+      '用清蒸鱼、白灼虾、嫩豆腐或无糖豆浆穿插替代一部分红肉，更轻盈贴合江南/东方膳食。',
+      true,
+    ),
+    need(
+      'dairy_or_nuts',
+      '奶类/坚果',
+      f.any(FoodTag.DAIRY, FoodTag.NUTS),
+      '还没看到奶类或原味坚果。',
+      '加一杯纯奶/无糖酸奶，或一小把原味坚果补足钙和不饱和脂肪。',
+      true,
+    ),
+    preferWholeGrain(f),
+    warnIf(
+      'salt_pickled',
+      '腌制/重口',
+      f.any(FoodTag.PICKLED_SALTED),
+      '记录里有腌制偏咸食材。',
+      '中式菜最容易超隐形钠：用了酱油蚝油就减盐，起锅前再放盐，用香菇番茄葱姜提鲜。',
+    ),
+    limitProcessed(f),
+    limitSugarFried(f),
+  ]
+}
+
 /** 介绍页可展示的本土化说明。 */
 function localizationNote(schoolId: string): string {
   switch (schoolId) {
+    case 'eastern_balanced':
+      return '本土优势：菜市场日常的当季绿叶菜、菌菇、豆腐、鲈鱼、基围虾、菜籽油/山茶油就是核心食材，无需额外购买进口货，重点是蒸煮快炒、减隐形钠与粗细搭配。'
     case 'mediterranean':
     case 'mind':
     case 'anti_inflammatory':
@@ -577,11 +635,33 @@ function localizationNote(schoolId: string): string {
 export const DietSchoolFit = {
   DEFAULT_SCHOOL_ID,
 
-  /** 全部可选饮食流派（知识库 DIET_SCHOOL 中可作日常模式的部分）。 */
+  /** 全部可选饮食流派（知识库 DIET_SCHOOL 中可作日常模式的部分，中西流派并存）。 */
   schools(): AdvisorKnowledgeEntry[] {
-    return AdvisorKnowledgeLibrary.byKind(AdvisorTopicKind.DIET_SCHOOL).filter((it) =>
-      SELECTABLE_IDS.includes(it.id),
+    const map = new Map(
+      AdvisorKnowledgeLibrary.byKind(AdvisorTopicKind.DIET_SCHOOL).map((it) => [it.id, it]),
     )
+    return SELECTABLE_IDS.map((id) => map.get(id)).filter(
+      (it): it is AdvisorKnowledgeEntry => it !== undefined,
+    )
+  },
+
+  /** 流派所属风格分组（便于界面按中式/西式/控碳/专项浏览）。 */
+  groupOf(schoolId: string): DietSchoolGroup {
+    return SCHOOL_GROUPS[schoolId] ?? 'focused'
+  },
+
+  /** 流派风格的简短展示标签。 */
+  groupLabel(schoolId: string): string {
+    switch (SCHOOL_GROUPS[schoolId]) {
+      case 'chinese':
+        return '中式平衡'
+      case 'classic_west':
+        return '西式经典'
+      case 'carb_rhythm':
+        return '控碳与节律'
+      default:
+        return '专项调理'
+    }
   },
 
   /** 解析任意 DIET_SCHOOL 条目（含不可选的说明条目），用于展示介绍内容。 */
@@ -645,6 +725,9 @@ export const DietSchoolFit = {
     const facts = new TagFacts(tagSets)
     let gaps: DietSchoolGap[]
     switch (school.id) {
+      case 'eastern_balanced':
+        gaps = easternBalanced(facts)
+        break
       case 'mediterranean':
         gaps = mediterranean(facts)
         break

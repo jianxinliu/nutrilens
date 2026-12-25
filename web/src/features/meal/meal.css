@@ -3851,3 +3851,376 @@
   cursor: pointer;
 }
 
+
+/* ── 中西流派筛选、4 场景美味建议、频次守护、微实验与身体指标对照 ── */
+.meal-school-filters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+}
+.meal-school-filters::-webkit-scrollbar {
+  display: none;
+}
+.meal-school-filter-pill {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--fs-label-md);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.meal-school-filter-pill.is-active {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+}
+.meal-school-row__title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.meal-school-row__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface-low);
+  color: var(--text-muted);
+}
+.meal-school-row__tag--chinese {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.meal-school-row__tag--classic_west {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.meal-scene-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 10px 0 8px;
+}
+.meal-scene-tabs::-webkit-scrollbar {
+  display: none;
+}
+.meal-scene-tab {
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-low);
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.meal-scene-tab.is-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 650;
+}
+.meal-scene-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.meal-scene-box__tip {
+  margin: 0;
+  color: var(--brand);
+  font-size: var(--fs-label-sm);
+  line-height: 1.5;
+}
+.meal-next-card__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.meal-next-card__actions > .nl-button {
+  flex: 1 1 130px;
+}
+
+/* 常吃与频次守护卡 */
+.meal-freq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.meal-freq-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.meal-freq-card__title {
+  margin: 2px 0 0;
+  font-size: var(--fs-title-sm);
+  line-height: 1.35;
+  color: var(--text);
+}
+.meal-freq-card__summary {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: 1.55;
+}
+.meal-freq-block {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meal-freq-block--warn {
+  background: var(--warn-soft, rgba(200, 93, 50, 0.08));
+}
+.meal-freq-block--info {
+  background: var(--surface-low);
+}
+.meal-freq-block__label {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-label-md);
+  font-weight: 650;
+  color: var(--text);
+}
+.meal-freq-block__label--good {
+  color: var(--brand);
+}
+.meal-freq-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meal-freq-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.meal-freq-item__head {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  font-weight: 650;
+  color: var(--text);
+}
+.meal-freq-item__reason,
+.meal-freq-item__swap {
+  margin: 0;
+  font-size: var(--fs-label-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.meal-freq-item__swap {
+  color: var(--text);
+}
+.meal-freq-generous {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meal-freq-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.meal-freq-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-label-sm);
+  font-weight: 600;
+}
+.meal-freq-guide-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 2px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+.meal-freq-guide-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meal-freq-guide-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--fs-label-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.meal-freq-guide-item strong {
+  color: var(--text);
+  font-size: var(--fs-body-sm);
+}
+.meal-freq-guide-item__bound {
+  color: var(--accent);
+}
+
+/* 确认页食安与用药提醒 */
+.meal-confirm__safety {
+  background: var(--warn-soft, rgba(200, 93, 50, 0.08));
+  border: 1px solid rgba(200, 93, 50, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meal-confirm__safety-item {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  line-height: 1.55;
+  color: var(--text);
+}
+.meal-confirm__safety-item--warn {
+  color: var(--danger);
+}
+
+/* 周报微实验与身体指标对照卡 */
+.meal-experiment-card,
+.meal-body-trend-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meal-experiment-card__head,
+.meal-body-trend-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.meal-experiment-card__title,
+.meal-body-trend-card__title {
+  margin: 2px 0 0;
+  font-size: var(--fs-title-sm);
+  line-height: 1.35;
+  color: var(--text);
+}
+.meal-experiment-card__count {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-label-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.meal-experiment-card__action,
+.meal-experiment-card__why {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  line-height: 1.55;
+}
+.meal-experiment-card__why {
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+}
+.meal-experiment-card__dots {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0;
+}
+.meal-experiment-card__dot {
+  flex: 1;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+.meal-experiment-card__dot.is-done {
+  background: var(--brand);
+}
+.meal-experiment-card__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--fs-label-lg);
+  font-weight: 600;
+  cursor: pointer;
+}
+.meal-experiment-card__btn.is-done {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.meal-body-trend-card__link {
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.meal-body-trend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.meal-body-trend-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.meal-body-trend-item__label {
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+}
+.meal-body-trend-item__value {
+  color: var(--text);
+  font-size: var(--fs-title-sm);
+  font-weight: 700;
+}
+.meal-body-trend-item__change {
+  color: var(--brand);
+  font-size: 11px;
+}

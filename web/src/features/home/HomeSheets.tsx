@@ -230,7 +230,7 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
       <EditorialSearchBar
         value={query}
         onValueChange={setQuery}
-        placeholder="搜添加剂、GB 标准、当季蔬菜、食物 GI…"
+        placeholder="搜添加剂、GB 标准、当季蔬菜、GI、食养食安…"
         ariaLabel="全局速查"
       />
       {q === '' ? (
@@ -277,7 +277,9 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
                           ? 'check-circle'
                           : hit.kind === 'vegetable'
                             ? 'sprout'
-                            : 'leaf'
+                            : hit.kind === 'herb_safety'
+                              ? 'shield'
+                              : 'leaf'
                     }
                     size={18}
                   />
@@ -291,7 +293,9 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
                       ? 'var(--info)'
                       : hit.kind === 'vegetable'
                         ? 'var(--success)'
-                        : 'var(--brand)'
+                        : hit.kind === 'herb_safety'
+                          ? 'var(--warm-accent, var(--accent))'
+                          : 'var(--brand)'
                 }
                 container={
                   hit.kind === 'additive'
@@ -300,13 +304,16 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
                       ? 'var(--info-soft)'
                       : hit.kind === 'vegetable'
                         ? 'var(--success-soft)'
-                        : 'var(--brand-soft)'
+                        : hit.kind === 'herb_safety'
+                          ? 'var(--accent-soft)'
+                          : 'var(--brand-soft)'
                 }
                 onClick={() =>
                   runThenClose(() => {
                     if (hit.kind === 'additive') app.openAdditiveLibrary(hit.query)
                     else if (hit.kind === 'standard') app.openFoodStandards(hit.query)
                     else if (hit.kind === 'vegetable') app.openSeasonalVegetables(hit.query)
+                    else if (hit.kind === 'herb_safety') app.openFoodHerbSafety?.(hit.query)
                     else app.openGlycemicIndex(hit.query)
                   })
                 }

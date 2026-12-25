@@ -45,6 +45,8 @@ export const SETTINGS_KEYS = {
   CLOUD_SYNC_INCLUDE_KEY: 'cloud_sync_include_key',
   CLOUD_LAST_SYNC_AT: 'cloud_last_sync_at',
   USER_NICKNAME: 'user_nickname',
+  HEALTH_PROFILE: 'health_profile_json',
+  WEEKLY_EXPERIMENT: 'weekly_experiment_json',
   BACKUP_DEDUPE_DONE: 'backup_dedupe_done',
   BACKUP_DEDUPE_VERSION: 'backup_dedupe_version',
   LAST_BACKUP_AT: 'last_backup_at',
@@ -433,6 +435,28 @@ export class SettingsStore {
     else this.storage.setItem(SETTINGS_KEYS.USER_NICKNAME, clean)
   }
 
+  /** 结构化个人与家庭健康档案 JSON。 */
+  healthProfileJson(): string {
+    return this.str(SETTINGS_KEYS.HEALTH_PROFILE, '')
+  }
+
+  setHealthProfileJson(raw: string): void {
+    const clean = raw.trim()
+    if (clean === '') this.storage.removeItem(SETTINGS_KEYS.HEALTH_PROFILE)
+    else this.storage.setItem(SETTINGS_KEYS.HEALTH_PROFILE, clean)
+  }
+
+  /** 本周微实验打卡进度 JSON。 */
+  weeklyExperimentJson(): string {
+    return this.str(SETTINGS_KEYS.WEEKLY_EXPERIMENT, '')
+  }
+
+  setWeeklyExperimentJson(raw: string): void {
+    const clean = raw.trim()
+    if (clean === '') this.storage.removeItem(SETTINGS_KEYS.WEEKLY_EXPERIMENT)
+    else this.storage.setItem(SETTINGS_KEYS.WEEKLY_EXPERIMENT, clean)
+  }
+
   // ---- 备份导出 ----
 
   /** 导出给 backup.json 的 `settings` 字段，字段名与 Android 一致。 */
@@ -466,6 +490,8 @@ export class SettingsStore {
       historyTags: this.historyTags(),
       profileIntroDone: this.profileIntroDone(),
       userNickname: this.userNickname(),
+      healthProfileJson: this.healthProfileJson(),
+      weeklyExperimentJson: this.weeklyExperimentJson(),
       memoryConsentAsked: this.memoryConsentAsked(),
       memoryTidyAt: this.memoryLastTidyAt(),
       memoryTidySummary: this.memoryTidySummary(),

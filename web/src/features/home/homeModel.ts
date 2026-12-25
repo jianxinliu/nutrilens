@@ -16,6 +16,7 @@ import { EatingMethod, type EatingMealPlan, type EatingScheduleInput } from '../
 import { MealClock } from '../../core/engine/MealClock'
 import { AdditiveLibrary } from '../../core/engine/Additives'
 import { FoodStandardLibrary, fullCode } from '../../core/engine/FoodStandards'
+import { FoodHerbSafety } from '../../core/engine/FoodHerbSafety'
 import { GlycemicIndex } from '../../core/engine/GlycemicIndex'
 import { SeasonalVegetables } from '../../core/engine/SeasonalVegetables'
 import type { HistoryEntity, MealEntity, WaterEntity } from '../../core/data/Entities'
@@ -250,14 +251,14 @@ export function waterFillFraction(ml: number): number {
   return Math.min(1, Math.max(0.18, ml / WATER_GOAL_ML))
 }
 
-export type QuickHitKind = 'additive' | 'standard' | 'gi' | 'vegetable'
+export type QuickHitKind = 'additive' | 'standard' | 'gi' | 'vegetable' | 'herb_safety'
 
 export interface QuickHit {
   key: string
   kind: QuickHitKind
   title: string
   subtitle: string
-  /** 传给对应页面的查询词：添加剂名 / 标准号 / 食物名 / 蔬菜名。 */
+  /** 传给对应页面的查询词：添加剂名 / 标准号 / 食物名 / 蔬菜名 / 食养食安关键词。 */
   query: string
   /** 可选缩略图路径（目前用于蔬菜百科条目）。 */
   imageUrl?: string
@@ -268,7 +269,7 @@ export interface QuickSearchResult {
   empty: boolean
 }
 
-/** 全局速查：空白查询没有命中；每个库最多取 3 条，保持添加剂→国标→当季蔬菜→升糖的顺序。 */
+/** 全局速查：空白查询没有命中；每个库最多取 3 条，保持添加剂→国标→当季蔬菜→升糖→食养食安的顺序。 */
 export function quickSearch(raw: string, now: number = Date.now()): QuickSearchResult {
   const q = raw.trim()
   if (!q) return { hits: [], empty: false }
@@ -318,6 +319,24 @@ export function quickSearch(raw: string, now: number = Date.now()): QuickSearchR
       subtitle: `GI ${GlycemicIndex.formatGi(food.gi)} · ${food.category}`,
       query: food.name,
       imageUrl: GlycemicIndex.imageUrl(food),
+    })
+  }
+  for (const herb of FoodHerbSafety.searchHerbs(q).slice(0, 2)) {
+    hits.push({
+      key: `herb:${herb.id}`,
+      kind: 'herb_safety',
+      title: `药食同源 · ${herb.name}`,
+      subtitle: `${herb.group} · ${herb.tastyWays.slice(0, 24)}`,
+      query: herb.name,
+    })
+  }
+  for (const tip of FoodHerbSafety.searchSafety(q).slice(0, 2)) {
+    hits.push({
+      key: `safety:${tip.id}`,
+      kind: 'herb_safety',
+      title: `家庭食安 · ${tip.title}`,
+      subtitle: `${tip.category} · ${tip.summary.slice(0, 24)}`,
+      query: q,
     })
   }
   return { hits, empty: hits.length === 0 }

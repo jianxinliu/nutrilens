@@ -27,6 +27,8 @@ import type { AiSettings } from '../data/AiSettings'
 import { AdvisorKnowledgeLibrary } from '../engine/AdvisorKnowledge'
 import { DietSchoolFit } from '../engine/DietSchoolFit'
 import { EatingMethod } from '../engine/EatingMethod'
+import { FoodFrequencyGuard } from '../engine/FoodFrequencyGuard'
+import { HealthProfile } from '../engine/HealthProfile'
 import { MealClock } from '../engine/MealClock'
 import { DietSchoolNote } from '../logic/DietSchoolNote'
 import { MealDigest } from '../logic/MealDigest'
@@ -217,6 +219,26 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
     }
     if (memoryDigest.trim() !== '') {
       systemParts.push(`【用户记忆】\n${memoryDigest}\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）`)
+    }
+    try {
+      const profileDigest = HealthProfile.digest(this.healthProfile, this.bodyMetrics, this.dailyNutritionTarget)
+      if (profileDigest.trim() !== '') {
+        systemParts.push(
+          `【个人与家庭档案】\n${profileDigest}\n（结构化档案与最新身体指标，回答个性化建议、每日份量与家庭菜单时优先参考，无需逐条复述。）`,
+        )
+      }
+    } catch {
+      // 档案摘要生成失败不阻断咨询。
+    }
+    try {
+      const freqDigest = FoodFrequencyGuard.digest(this.foodFrequencyReport)
+      if (freqDigest.trim() !== '') {
+        systemParts.push(
+          `【近期常吃与重复提醒】\n${freqDigest}\n（遵循「什么都可以偶尔吃，别过量、别养成高频习惯；安心好食材多吃一点没问题」的原则，仅在与当前问题相关时自然结合。）`,
+        )
+      }
+    } catch {
+      // 频次摘要生成失败不阻断咨询。
     }
     const schedule = this.eatingSchedule()
     let mealDigest = ''

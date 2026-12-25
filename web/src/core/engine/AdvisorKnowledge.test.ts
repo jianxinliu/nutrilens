@@ -4,11 +4,11 @@ import { AdvisorKnowledgeLibrary, AdvisorTopicKind } from './AdvisorKnowledge'
 describe('AdvisorKnowledge', () => {
   test('catalog covers schools lifestyle guidelines and faqs', () => {
     const all = AdvisorKnowledgeLibrary.all
-    expect(all.filter((e) => e.kind === AdvisorTopicKind.DIET_SCHOOL).length).toBe(14)
-    expect(all.filter((e) => e.kind === AdvisorTopicKind.LIFESTYLE).length).toBe(10)
-    expect(all.filter((e) => e.kind === AdvisorTopicKind.GUIDELINE).length).toBe(6)
-    expect(all.filter((e) => e.kind === AdvisorTopicKind.FAQ).length).toBe(8)
-    expect(all.length).toBe(38)
+    expect(all.filter((e) => e.kind === AdvisorTopicKind.DIET_SCHOOL).length).toBe(15)
+    expect(all.filter((e) => e.kind === AdvisorTopicKind.LIFESTYLE).length).toBe(12)
+    expect(all.filter((e) => e.kind === AdvisorTopicKind.GUIDELINE).length).toBe(7)
+    expect(all.filter((e) => e.kind === AdvisorTopicKind.FAQ).length).toBe(10)
+    expect(all.length).toBe(44)
     all.forEach((e) => {
       expect(e.id.trim().length, e.id).toBeGreaterThan(0)
       expect(e.title.trim().length, e.id).toBeGreaterThan(0)
@@ -22,6 +22,10 @@ describe('AdvisorKnowledge', () => {
   })
 
   test('search resolves common aliases', () => {
+    expect(AdvisorKnowledgeLibrary.search('东方健康膳食')[0].id).toBe('eastern_balanced')
+    expect(AdvisorKnowledgeLibrary.search('减盐不减味')[0].id).toBe('chinese_flavor_compensation')
+    expect(AdvisorKnowledgeLibrary.search('上火')[0].id).toBe('traditional_body_signals')
+    expect(AdvisorKnowledgeLibrary.search('食用油')[0].id).toBe('cooking_oil_rotation')
     expect(AdvisorKnowledgeLibrary.search('地中海饮食')[0].id).toBe('mediterranean')
     expect(AdvisorKnowledgeLibrary.search('DASH 控压')[0].id).toBe('dash')
     expect(AdvisorKnowledgeLibrary.search('生酮')[0].id).toBe('keto')

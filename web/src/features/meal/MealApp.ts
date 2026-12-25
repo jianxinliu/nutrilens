@@ -9,11 +9,17 @@ import type {
   MealJournalMeta,
   Screen,
 } from '../../core/app/Navigation'
-import type { MealEntity, WaterEntity } from '../../core/data/Entities'
+import type { MealEntity, MemoryEntity, WaterEntity } from '../../core/data/Entities'
 import type { StoredReview } from '../../core/data/MealReviewStore'
 import type { DietWeekReport } from '../../core/engine/DietWeek'
 import type { DietSchoolDayReport } from '../../core/engine/DietSchoolFit'
 import type { EatingMethodId } from '../../core/engine/EatingMethod'
+import type { FoodFrequencyReport } from '../../core/engine/FoodFrequencyGuard'
+import type {
+  BodyMetricTrendSummary,
+  UserHealthProfile,
+  WeeklyMicroExperiment,
+} from '../../core/engine/HealthProfile'
 import type { AdvisorKnowledgeEntry } from '../../core/engine/AdvisorKnowledge'
 import type { DailyNutritionTarget } from '../../core/engine/MealLog'
 import type { PersonalPattern } from '../../core/engine/MealCompanion'
@@ -52,6 +58,12 @@ export interface MealApp extends AppStore {
   dayReviewError: string | null
   mealWeekDays: DayDetail[]
   dietWeekReport: DietWeekReport
+  foodFrequencyReport?: FoodFrequencyReport
+  bodyMetricSummaries?: BodyMetricTrendSummary[]
+  healthProfile?: UserHealthProfile
+  weeklyExperiment?: WeeklyMicroExperiment
+  experimentDoneDays?: string[]
+  memories?: MemoryEntity[]
   personalPatterns: PersonalPattern[]
   mealStreakDays: number
   weekReportIsFresh: boolean
@@ -79,9 +91,16 @@ export interface MealApp extends AppStore {
   back(): void
   openMealScan(): void
   openScan(): void
+  openBodyMetrics?(): void
   openSeasonalVegetables?(query?: string | null): void
   openGlycemicIndex?(query?: string | null): void
+  openFoodHerbSafety?(query?: string | null): void
   addWaterCup?(): void
+  toggleWeeklyExperimentToday?(): void
+  startConsultWithQuestion?(question: string): void | Promise<void>
+  attachConsultImage?(dataUrl: string): void
+  openConsult?(): void
+  askAi?(question: string): void | Promise<void>
   setEatingMethod?(
     id: EatingMethodId,
     startOrOptions?: number | { startMinutes?: number; cutoffMinutes?: number },
@@ -102,7 +121,7 @@ export interface MealApp extends AppStore {
   setMealDateDaysAgo(days: number): void
   setMealJournalContext(value: string): void
   setMealJournalSatiety(value: string): void
-  setMealJournalNote(value: string): void
+  setMealJournalNote(note: string): void
   toggleMealJournalFeeling(value: string): void
   applyMealCombo(combo: MealCombo): void
   updateMealJournal(meal: MealEntity, journal: MealJournalMeta): void | Promise<void>

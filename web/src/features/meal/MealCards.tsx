@@ -12,6 +12,11 @@ import { ImagePaths } from '../../core/data/ImagePaths'
 import type { DietSchoolDayReport } from '../../core/engine/DietSchoolFit'
 import type { DietWeekReport } from '../../core/engine/DietWeek'
 import type { NextMealSuggestion, PersonalPattern } from '../../core/engine/MealCompanion'
+import {
+  MEAL_DECISION_SCENES,
+  type FlavorMealIdea,
+  type MealDecisionScene,
+} from '../../core/engine/FlavorAndDecision'
 import type { MealDayStatsResult } from '../../core/logic/MealDayStats'
 import type { MealCombo } from '../../core/logic/MealCombos'
 import { useApp } from '../../ui/app/AppContext'
@@ -263,26 +268,71 @@ export function DietStructureCard({ summary, schoolFit, schoolTitle, onOpenSchoo
 
 export interface NextMealCardProps {
   suggestion: NextMealSuggestion
+  sceneIdeas?: Record<MealDecisionScene, FlavorMealIdea> | null
   onPlanWithAi: () => void
+  onOpenPreMeal?: () => void
 }
 
-export function NextMealCard({ suggestion, onPlanWithAi }: NextMealCardProps) {
+export function NextMealCard({
+  suggestion,
+  sceneIdeas = null,
+  onPlanWithAi,
+  onOpenPreMeal,
+}: NextMealCardProps) {
+  const [scene, setScene] = useState<MealDecisionScene>('home_cook')
+  const activeIdea = sceneIdeas ? sceneIdeas[scene] : null
+
   return (
     <AppCard className="meal-next-card">
       <p className="meal-eyebrow">下一餐 · {suggestion.mealLabel}</p>
       <h2 className="meal-next-card__headline">{suggestion.headline}</h2>
-      {suggestion.example.trim() !== '' && (
-        <p className="meal-next-card__example">{suggestion.example}</p>
+      {sceneIdeas ? (
+        <>
+          <div className="meal-scene-tabs" role="tablist" aria-label="用餐场景">
+            {MEAL_DECISION_SCENES.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={scene === tab.id}
+                className={`meal-scene-tab${scene === tab.id ? ' is-active' : ''}`}
+                onClick={() => setScene(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          {activeIdea && (
+            <div className="meal-scene-box">
+              <p className="meal-next-card__example">{activeIdea.menu}</p>
+              <p className="meal-scene-box__tip">{activeIdea.flavorTip}</p>
+            </div>
+          )}
+        </>
+      ) : (
+        suggestion.example.trim() !== '' && (
+          <p className="meal-next-card__example">{suggestion.example}</p>
+        )
       )}
       {suggestion.reason.trim() !== '' && (
         <p className="meal-next-card__reason">{suggestion.reason}</p>
       )}
-      <SecondaryButton
-        text="让 AI 帮我配一餐"
-        icon={<AppIcon name="chat" size={16} />}
-        onClick={onPlanWithAi}
-        className="meal-next-card__cta"
-      />
+      <div className="meal-next-card__actions">
+        <SecondaryButton
+          text="让 AI 帮我配一餐"
+          icon={<AppIcon name="chat" size={16} />}
+          onClick={onPlanWithAi}
+          className="meal-next-card__cta"
+        />
+        {onOpenPreMeal && (
+          <SecondaryButton
+            text="餐前帮我选"
+            icon={<AppIcon name="sparkles" size={15} />}
+            onClick={onOpenPreMeal}
+            className="meal-next-card__cta"
+          />
+        )}
+      </div>
     </AppCard>
   )
 }

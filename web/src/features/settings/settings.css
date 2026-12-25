@@ -1494,3 +1494,60 @@
   font-size: var(--fs-body-sm);
   line-height: var(--lh-body-sm);
 }
+
+/* ── 个人与家庭健康档案表单 ──────────────────────────────────── */
+.st-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.st-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.st-profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.st-profile-label {
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.st-profile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.st-profile-chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-label-sm);
+  cursor: pointer;
+}
+.st-profile-chip.is-selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 650;
+}
+.st-profile-sync-note {
+  margin: 0;
+  font-size: var(--fs-label-sm);
+  color: var(--brand);
+  line-height: 1.45;
+}
+.st-profile-preview {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  color: var(--text);
+  font-size: var(--fs-body-sm);
+}

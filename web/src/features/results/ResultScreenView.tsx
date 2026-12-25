@@ -20,6 +20,7 @@ import {
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { Screen } from '../../core/app/Navigation'
+import { FoodHerbSafety } from '../../core/engine/FoodHerbSafety'
 import { MemoryAlertCard, ScanImagePreview, TrustBadge, TrustNote } from '../scan/ScanComponents'
 import '../scan/scan.css'
 import './results.css'
@@ -152,6 +153,16 @@ export function ResultScreenView() {
           ) : (
             <p className="nl-muted nl-stack">本次识别结果较稳定，继续查看详细数据即可。</p>
           )}
+          {(() => {
+            const sodiumHint = FoodHerbSafety.condimentSodiumHint(productTitle, result.per100['sodium'])
+            if (!sodiumHint) return null
+            return (
+              <div className="nl-condiment-sodium" role="note">
+                <p className="nl-fact-line nl-fact-line--strong">{sodiumHint.headline}</p>
+                <p className="nl-fact-line">{sodiumHint.tip}</p>
+              </div>
+            )
+          })()}
         </AppCard>
 
         {app.memoryAlerts.length > 0 && <MemoryAlertCard alerts={app.memoryAlerts} />}

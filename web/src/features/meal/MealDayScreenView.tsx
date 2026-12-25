@@ -16,9 +16,12 @@ import { MealCompanion } from '../../core/engine/MealCompanion'
 import { DietQuality, DietStatus, SpecialGroup } from '../../core/engine/DietQuality'
 import { DietSchoolFit } from '../../core/engine/DietSchoolFit'
 import { EatingMethod } from '../../core/engine/EatingMethod'
+import { FlavorAndDecision } from '../../core/engine/FlavorAndDecision'
 import { MealDayStats } from '../../core/logic/MealDayStats'
 import { MealItemsCodec } from '../../core/logic/MealItemsCodec'
+import { PreMealDecisionSheet } from '../home/PreMealDecisionSheet'
 import { EatingMethodSheet, EatingWindowCard } from './EatingMethodCard'
+import { FoodFrequencyCard } from './FoodFrequencyCard'
 import { SeasonalVegCard } from './SeasonalVegCard'
 import { formatMonthDay } from './mealModel'
 import { buildTimeline } from './mealModel'
@@ -110,6 +113,7 @@ export function MealDayScreenView() {
   const [textOpen, setTextOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [methodSheetOpen, setMethodSheetOpen] = useState(false)
+  const [preMealOpen, setPreMealOpen] = useState(false)
   const detailMeal = detailId === null ? null : (meals.find((meal) => meal.id === detailId) ?? null)
   const waterCupMl = Math.round(app.waterCupMl ?? 250)
   const eatingEval = EatingMethod.evaluateDay(
@@ -130,6 +134,22 @@ export function MealDayScreenView() {
       ),
     [meals],
   )
+  const sceneIdeas = useMemo(
+    () =>
+      meals.length > 0
+        ? FlavorAndDecision.ideasForNextMeal({
+            report: summary.report,
+            consumed: summary.nutrition,
+            target: app.dailyNutritionTarget ?? null,
+            schoolId: app.dietSchoolId,
+            isVegetarian: app.dietGroups.has(SpecialGroup.VEGETARIAN),
+            nowMillis: now,
+            eatenNames: eatenFoods.map((f) => f.name),
+          })
+        : null,
+    [meals.length, summary.report, summary.nutrition, app.dailyNutritionTarget, app.dietSchoolId, app.dietGroups, now, eatenFoods],
+  )
+  const freqReport = app.foodFrequencyReport ?? null
   const vegDim = summary.report.dimensions.find((d) => d.id === DietQuality.ID_VEG_FRUIT)
   const needDarkVeg = meals.length > 0 && vegDim !== undefined && vegDim.status !== DietStatus.GOOD
   const isLowCarb = app.dietSchoolId === 'keto' || app.dietSchoolId === 'low_carb'
@@ -230,6 +250,10 @@ export function MealDayScreenView() {
               <AppIcon name="edit" size={15} />
               <span>文字记</span>
             </button>
+            <button type="button" className="meal-quick-btn nl-pressable" onClick={() => setPreMealOpen(true)}>
+              <AppIcon name="sparkles" size={15} />
+              <span>帮我选</span>
+            </button>
             {app.addWaterCup && (
               <button type="button" className="meal-quick-btn nl-pressable" onClick={() => app.addWaterCup?.()}>
                 <AppIcon name="water" size={15} />
@@ -241,7 +265,16 @@ export function MealDayScreenView() {
           <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
 
           {nextMeal !== null && (
-            <NextMealCard suggestion={nextMeal} onPlanWithAi={() => app.askAboutDayDiet('plan')} />
+            <NextMealCard
+              suggestion={nextMeal}
+              sceneIdeas={sceneIdeas}
+              onPlanWithAi={() => app.askAboutDayDiet('plan')}
+              onOpenPreMeal={() => setPreMealOpen(true)}
+            />
+          )}
+
+          {freqReport !== null && (
+            <FoodFrequencyCard report={freqReport} compact />
           )}
 
           <SeasonalVegCard
@@ -291,7 +324,7 @@ export function MealDayScreenView() {
                 <AppCard className="meal-school-entry">
                   <SettingRow
                     title="饮食流派（吃什么）"
-                    subtitle={`当前：${currentSchoolTitle}`}
+                    subtitle={`当前：${currentSchoolTitle} · 中西流派自由切换`}
                     icon={
                       <img
                         src={DietSchoolFit.imageUrl(app.dietSchoolId ?? 'balanced')}
@@ -335,7 +368,7 @@ export function MealDayScreenView() {
             <EmptyState
               illustration={<EmptyMealIllustration />}
               title="今天还没有餐食记录"
-              subtitle="先记下第一餐，再来看今天的膳食结构。"
+              subtitle="先记下第一餐，或者先用「餐前帮我选」决定这顿吃什么。"
               action={
                 <div className="meal-empty__actions">
                   <PrimaryButton
@@ -348,11 +381,19 @@ export function MealDayScreenView() {
                     icon={<AppIcon name="edit" size={16} />}
                     onClick={() => setTextOpen(true)}
                   />
+                  <SecondaryButton
+                    text="餐前帮我选"
+                    icon={<AppIcon name="sparkles" size={16} />}
+                    onClick={() => setPreMealOpen(true)}
+                  />
                 </div>
               }
             />
           </AppCard>
           <EatingWindowCard evaluation={eatingEval} onConfigure={() => setMethodSheetOpen(true)} />
+          {freqReport !== null && (
+            <FoodFrequencyCard report={freqReport} compact />
+          )}
           <SeasonalVegCard
             now={now}
             eatenFoods={eatenFoods}
@@ -365,7 +406,7 @@ export function MealDayScreenView() {
           <AppCard className="meal-school-entry">
             <SettingRow
               title="饮食流派（吃什么）"
-              subtitle={`当前：${currentSchoolTitle} · 查看 11 种常见流派与餐盘参考`}
+              subtitle={`当前：${currentSchoolTitle} · 查看 12 种中西流派与餐盘参考`}
               icon={
                 <img
                   src={DietSchoolFit.imageUrl(app.dietSchoolId ?? 'balanced')}
@@ -409,6 +450,23 @@ export function MealDayScreenView() {
       )}
 
       {textOpen && <MealTextDialog onClose={() => setTextOpen(false)} />}
+
+      {preMealOpen && (
+        <PreMealDecisionSheet
+          now={now}
+          gapSummary={meals.length > 0 ? summary.report.summary : ''}
+          defaultFamilyNote={app.healthProfile?.familyNote ?? ''}
+          onAskAdvisor={(question, img) => {
+            if (img && app.attachConsultImage) app.attachConsultImage(img)
+            if (app.startConsultWithQuestion) void app.startConsultWithQuestion(question)
+            else {
+              app.openConsult?.()
+              void app.askAi?.(question)
+            }
+          }}
+          onClose={() => setPreMealOpen(false)}
+        />
+      )}
 
       {methodSheetOpen && (
         <EatingMethodSheet

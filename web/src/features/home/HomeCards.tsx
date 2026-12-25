@@ -288,6 +288,8 @@ export interface WikiTilesProps {
   onStandards: () => void
   onGlycemic: () => void
   onSeasonalVeg: () => void
+  onHerbSafety?: () => void
+  onPreMealDecision?: () => void
   seasonalMonth?: number
   seasonalCount?: number
 }
@@ -297,6 +299,8 @@ export function WikiTiles({
   onStandards,
   onGlycemic,
   onSeasonalVeg,
+  onHerbSafety,
+  onPreMealDecision,
   seasonalMonth,
   seasonalCount,
 }: WikiTilesProps) {
@@ -396,6 +400,40 @@ export function WikiTiles({
         </span>
       ),
     },
+    ...(onHerbSafety
+      ? [
+          {
+            key: 'herb_safety',
+            title: '食养与食安',
+            subtitle: '药食同源 · 用油红线',
+            badge: '厨台安全',
+            tone: 'info',
+            action: onHerbSafety,
+            visual: (
+              <span className="home-wiki-icon-badge" aria-hidden="true">
+                <AppIcon name="shield" size={22} />
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(onPreMealDecision
+      ? [
+          {
+            key: 'premeal',
+            title: '餐前帮我选',
+            subtitle: '点外卖 · 冰箱 · 解馋',
+            badge: '吃前决策',
+            tone: 'accent',
+            action: onPreMealDecision,
+            visual: (
+              <span className="home-wiki-icon-badge" aria-hidden="true">
+                <AppIcon name="sparkles" size={22} />
+              </span>
+            ),
+          },
+        ]
+      : []),
   ]
   return (
     <div className="home-wiki-row">

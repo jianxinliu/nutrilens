@@ -38,14 +38,14 @@ afterEach(async () => {
 })
 
 describe('AgentTools 定义与白名单', () => {
-  it('提供 15 个本地工具（不含 ask_user_question）', async () => {
+  it('提供 18 个本地工具（不含 ask_user_question）', async () => {
     const { tools } = await openTools()
     const names = tools.namesFor('other')
     const specs = tools.specsFor('other') as Array<{ function: { name: string; parameters: { type: string } } }>
-    expect(names).toHaveLength(15)
+    expect(names).toHaveLength(18)
     expect(names).not.toContain('ask_user_question')
-    expect(new Set(names).size).toBe(15)
-    expect(specs).toHaveLength(15)
+    expect(new Set(names).size).toBe(18)
+    expect(specs).toHaveLength(18)
     for (const spec of specs) {
       const f = spec.function
       expect(names).toContain(f.name)
@@ -58,22 +58,28 @@ describe('AgentTools 定义与白名单', () => {
     const nutrition = tools.namesFor('consult_nutrition')
     expect(nutrition).toContain('nutrient_reference')
     expect(nutrition).toContain('get_day_diet')
+    expect(nutrition).toContain('get_food_frequency')
+    expect(nutrition).toContain('list_body_metrics')
     expect(nutrition).not.toContain('lookup_additive')
     expect(tools.handles('consult_nutrition', 'list_meals')).toBe(true)
     expect(tools.handles('consult_nutrition', 'lookup_additive')).toBe(false)
 
     const ingredients = tools.namesFor('consult_ingredients')
     expect(ingredients).toContain('lookup_additive')
+    expect(ingredients).toContain('lookup_food_herb_safety')
     expect(ingredients).toContain('save_standard')
     expect(ingredients).not.toContain('list_consults')
 
     const general = tools.namesFor('consult_general')
     expect(general).toContain('list_consults')
     expect(general).toContain('get_consult')
+    expect(general).toContain('get_food_frequency')
+    expect(general).toContain('lookup_food_herb_safety')
+    expect(general).toContain('list_body_metrics')
     expect(general).toContain('save_memory')
     expect(general).not.toContain('update_memory')
 
-    expect(tools.namesFor('other')).toHaveLength(15)
+    expect(tools.namesFor('other')).toHaveLength(18)
     expect(tools.specsFor('consult_ingredients')).toHaveLength(ingredients.length)
   })
 })

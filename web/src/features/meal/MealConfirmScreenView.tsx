@@ -33,6 +33,8 @@ import {
   type MealJournalMeta,
 } from '../../core/app/Navigation'
 import { AllergyAdvisor } from '../../core/logic/AllergyAdvisor'
+import { DrugFoodRules } from '../../core/engine/DrugFoodRules'
+import { FoodHerbSafety } from '../../core/engine/FoodHerbSafety'
 import { MealDayStats } from '../../core/logic/MealDayStats'
 import { MealPhoto } from './MealCards'
 import type { MealApp } from './MealApp'
@@ -802,6 +804,32 @@ export function MealConfirmScreenView() {
             <p className="meal-confirm__review-text">{draft.review.trim()}</p>
           </AppCard>
         )}
+
+        {(() => {
+          const foodNames = foods.map((f) => f.name).filter((n) => n.trim() !== '')
+          const safetyNotices = FoodHerbSafety.checkMealSafety(foodNames)
+          const memoryText = (app.memories ?? []).map((m) => m.content).join('；')
+          const joined = foodNames.join('、')
+          const drugHits = joined && memoryText ? DrugFoodRules.alerts(memoryText, joined) : []
+          if (safetyNotices.length === 0 && drugHits.length === 0) return null
+          return (
+            <AppCard className="meal-confirm__safety" elevated={false}>
+              <p className="meal-eyebrow">食安与用药提醒</p>
+              {drugHits.map((hit) => (
+                <p key={`drug-${hit.ruleId}`} className="meal-confirm__safety-item meal-confirm__safety-item--warn">
+                  <strong>{hit.title}：</strong>
+                  {hit.detail}
+                </p>
+              ))}
+              {safetyNotices.map((n) => (
+                <p key={n.id} className="meal-confirm__safety-item">
+                  <strong>{n.title}：</strong>
+                  {n.tip}
+                </p>
+              ))}
+            </AppCard>
+          )
+        })()}
 
         <AppCard className="meal-confirm__when">
           <h2 className="meal-card-title">餐次与时间</h2>

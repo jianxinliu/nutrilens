@@ -26,6 +26,7 @@ export interface HomeApp extends AppStore {
   dailyNutritionTarget: { kcal: number } | null
   mealStreakDays?: number
   userNickname?: string
+  healthProfile?: { familyNote?: string }
   mealRecognizing: boolean
   mealTextError: string | null
   scanNeedsAiSetup?: boolean
@@ -38,6 +39,7 @@ export interface HomeApp extends AppStore {
   openFoodStandards(code?: string): void
   openGlycemicIndex(query?: string): void
   openSeasonalVegetables(query?: string): void
+  openFoodHerbSafety?(query?: string): void
   openConsult(): void
   openHistory(item: HistoryEntity): void
   recognizeMealText(text: string): void
@@ -52,6 +54,8 @@ export interface HomeApp extends AppStore {
   getHistoryTag?(item: HistoryEntity): HistoryTag | null
   setHistoryTag?(item: HistoryEntity, tag: HistoryTag | null): void
   askAi?(question: string): void | Promise<void>
+  startConsultWithQuestion?(question: string): void | Promise<void>
+  attachConsultImage?(dataUrl: string): void
 }
 
 /** 记录页用到的成员是 HomeApp 的子集，别名保留给调用方与后续独立演进。 */

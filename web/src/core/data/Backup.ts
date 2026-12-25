@@ -902,6 +902,14 @@ export async function importArchive(
     if (importedNickname.length > 0 && settings.userNickname().trim().length === 0) {
       settings.setUserNickname(importedNickname)
     }
+    const importedHealthProfile = optString(s, 'healthProfileJson').trim()
+    if (importedHealthProfile.length > 0 && settings.healthProfileJson().trim().length === 0) {
+      settings.setHealthProfileJson(importedHealthProfile)
+    }
+    const importedExperiment = optString(s, 'weeklyExperimentJson').trim()
+    if (importedExperiment.length > 0 && settings.weeklyExperimentJson().trim().length === 0) {
+      settings.setWeeklyExperimentJson(importedExperiment)
+    }
     if (has(s, 'memoryConsentAsked')) settings.setMemoryConsentAsked(optBool(s, 'memoryConsentAsked', false))
     if (has(s, 'memoryTidySummary') || has(s, 'memoryTidyAt')) {
       settings.setMemoryTidy(optNumber(s, 'memoryTidyAt', 0), optString(s, 'memoryTidySummary'))

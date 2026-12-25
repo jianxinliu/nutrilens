@@ -79,7 +79,12 @@ function SchoolRow({
         className="meal-school-row__thumb"
       />
       <span className="meal-school-row__body">
-        <span className="meal-school-row__title">{school.title}</span>
+        <span className="meal-school-row__title-line">
+          <span className="meal-school-row__title">{school.title}</span>
+          <span className={`meal-school-row__tag meal-school-row__tag--${DietSchoolFit.groupOf(school.id)}`}>
+            {DietSchoolFit.groupLabel(school.id)}
+          </span>
+        </span>
         <span className="meal-school-row__summary">{school.summary}</span>
       </span>
       {selected && (
@@ -105,6 +110,14 @@ function BulletList({ title, items, tone }: { title: string; items: string[]; to
   )
 }
 
+const SCHOOL_FILTER_TABS = [
+  { id: 'all', label: '全部（中西）' },
+  { id: 'chinese', label: '中式平衡' },
+  { id: 'classic_west', label: '西式经典' },
+  { id: 'carb_rhythm', label: '控碳与节律' },
+  { id: 'focused', label: '专项调理' },
+] as const
+
 export function DietSchoolScreenView() {
   const app = useApp<MealApp>()
   useAppState(app)
@@ -121,6 +134,12 @@ export function DietSchoolScreenView() {
   const sampleForFocus = sample !== null && sample.schoolId === focus.id ? sample : null
   const sampleLoading = sample?.loading === true
   const [localError, setLocalError] = useState<string | null>(null)
+  const [groupFilter, setGroupFilter] = useState<string>('all')
+
+  const visibleSchools =
+    groupFilter === 'all'
+      ? schools
+      : schools.filter((s) => DietSchoolFit.groupOf(s.id) === groupFilter)
 
   const listRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -163,10 +182,24 @@ export function DietSchoolScreenView() {
       <AppTopBar title="饮食模式" onBack={() => app.back()} />
 
       <div className="meal-school__scroll">
-        <SectionHeader title="选择模式" />
+        <SectionHeader title="选择模式 · 中西流派按喜好自由选" />
+        <div className="meal-school-filters" role="tablist" aria-label="按风格筛选流派">
+          {SCHOOL_FILTER_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={groupFilter === tab.id}
+              className={`meal-school-filter-pill${groupFilter === tab.id ? ' is-active' : ''}`}
+              onClick={() => setGroupFilter(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
         <AppCard className="meal-school__list-card" contentPadding="0">
           <div className="meal-school__list" role="radiogroup" aria-label="饮食模式" ref={listRef}>
-            {schools.map((school) => (
+            {visibleSchools.map((school) => (
               <SchoolRow
                 key={school.id}
                 school={school}

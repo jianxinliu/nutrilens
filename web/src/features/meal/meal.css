@@ -29,9 +29,9 @@
 
 .meal-school-entry__thumb {
   display: block;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   object-fit: cover;
   border: 1px solid var(--border);
   background: var(--surface-variant);
@@ -1381,13 +1381,12 @@
 /* ── 饮食模式入口卡 ─────────────────────────────────────── */
 .meal-school-entry {
   margin-top: var(--space-md);
-  padding-top: 0;
-  padding-bottom: 0;
+  overflow: hidden;
 }
 
 .meal-school-entry .nl-setting-row {
-  padding-left: 0;
-  padding-right: 0;
+  padding: 12px var(--space-md);
+  border-radius: 0;
 }
 
 /* ── 每日确认页 ─────────────────────────────────────────── */
@@ -3177,25 +3176,28 @@
 
 /* ── 饮食页快捷记录条与折叠洞察区 ───────────────────────────── */
 .meal-quick-bar {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-sm);
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
   margin-top: var(--space-md);
 }
 
 .meal-quick-btn {
   display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text);
-  font-size: var(--fs-label-md);
+  font-size: 12.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -4259,9 +4261,7 @@
   gap: 8px;
 }
 
-.meal-overview-card {
-  display: flex;
-  flex-direction: column;
+.meal-overview-card .nl-card__content {
   gap: 12px;
 }
 
@@ -4440,6 +4440,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: var(--space-md);
 }
 
 .meal-freq-alert-bar {
@@ -4469,8 +4470,10 @@
 
 /* 统一建议 Tab 卡（下一餐 / AI 点评 / 当季菜） */
 .meal-hub-card {
-  display: flex;
-  flex-direction: column;
+  margin-top: var(--space-md);
+}
+
+.meal-hub-card .nl-card__content {
   gap: 12px;
 }
 

@@ -441,8 +441,8 @@ export function MealDayScreenView() {
                 <img
                   src={DietSchoolFit.imageUrl(app.dietSchoolId ?? 'balanced')}
                   alt=""
-                  width={36}
-                  height={36}
+                  width={40}
+                  height={40}
                   loading="lazy"
                   decoding="async"
                   className="meal-school-entry__thumb"
@@ -460,7 +460,9 @@ export function MealDayScreenView() {
                   ? '16+8 / 14+10 / 戒夜宵'
                   : `当前：${eatingEval.method.title}`
               }
-              icon={<AppIcon name="clock" size={18} />}
+              icon={<AppIcon name="clock" size={19} />}
+              iconContainer="var(--accent-soft)"
+              iconTint="var(--accent)"
               onClick={() => setMethodSheetOpen(true)}
               showChevron
             />
@@ -472,7 +474,9 @@ export function MealDayScreenView() {
                   ? `已记 ${report.recordedDays} 天${fresh ? ' · 有更新' : ''}`
                   : '记满几餐自动生成'
               }
-              icon={<AppIcon name="history" size={18} />}
+              icon={<AppIcon name="history" size={19} />}
+              iconContainer="var(--info-soft)"
+              iconTint="var(--info)"
               onClick={openWeek}
               showChevron
             />
@@ -480,7 +484,7 @@ export function MealDayScreenView() {
             <SettingRow
               title="当季蔬菜参考"
               subtitle="看看本月应季鲜蔬与 GI"
-              icon={<AppIcon name="sprout" size={18} />}
+              icon={<AppIcon name="sprout" size={19} />}
               iconContainer="var(--success-soft)"
               iconTint="var(--success)"
               onClick={() => openSeasonalVeg()}

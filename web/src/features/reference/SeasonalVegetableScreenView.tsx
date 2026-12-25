@@ -133,19 +133,23 @@ export function SeasonalVegetableScreenView() {
         ariaLabel="搜索当季蔬菜"
       />
 
-      <FilterChips
-        options={seasonOptions}
-        selectedKey={seasonFilter}
-        onSelect={(key) => setSeasonFilter(key as SeasonFilterKey)}
-        ariaLabel="按季节筛选蔬菜"
-      />
+      <div className="ref-filter-stack">
+        <FilterChips
+          options={seasonOptions}
+          selectedKey={seasonFilter}
+          onSelect={(key) => setSeasonFilter(key as SeasonFilterKey)}
+          ariaLabel="按季节筛选蔬菜"
+          scrollable
+        />
 
-      <FilterChips
-        options={categoryOptions}
-        selectedKey={categoryFilter}
-        onSelect={(key) => setCategoryFilter(key as CategoryFilterKey)}
-        ariaLabel="按蔬菜品类筛选"
-      />
+        <FilterChips
+          options={categoryOptions}
+          selectedKey={categoryFilter}
+          onSelect={(key) => setCategoryFilter(key as CategoryFilterKey)}
+          ariaLabel="按蔬菜品类筛选"
+          scrollable
+        />
+      </div>
 
       <AppCard className="ref-card" contentPadding="0">
         <button

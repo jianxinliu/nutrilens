@@ -4,7 +4,7 @@
  * [POS]: features/reference 的局部展示小件，只服务参考/工具页，不替代 ui/components 的通用组件
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { EditorialNoteCard } from '../../ui/components/Components'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import './reference.css'
@@ -19,20 +19,57 @@ export interface FilterChipsProps {
   selectedKey: string
   onSelect: (key: string) => void
   ariaLabel: string
+  /** 为 true 时单行横向滚动，超出屏宽的选项通过滑动浏览，避免占满多行。 */
+  scrollable?: boolean
 }
 
 /**
- * 换行排列的筛选芯片：每项最小 44px 高，窄屏下整行折行而不横向滚动。
- * 选中态用 aria-pressed 暴露给读屏。
+ * 筛选芯片行：默认折行排列；传入 scrollable 时改为单行横滑（适合顶部多选项筛选）。
+ * 每项最小 44px 高，选中态用 aria-pressed 暴露给读屏。
  */
-export function FilterChips({ options, selectedKey, onSelect, ariaLabel }: FilterChipsProps) {
+export function FilterChips({
+  options,
+  selectedKey,
+  onSelect,
+  ariaLabel,
+  scrollable = false,
+}: FilterChipsProps) {
+  const groupRef = useRef<HTMLDivElement>(null)
+  const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+
+  useEffect(() => {
+    if (!scrollable) return
+    const container = groupRef.current
+    const active = itemRefs.current.get(selectedKey)
+    if (!container || !active || container.scrollWidth <= container.clientWidth) return
+    const pad = 16
+    const itemLeft = active.offsetLeft
+    const itemRight = itemLeft + active.offsetWidth
+    const viewLeft = container.scrollLeft
+    const viewRight = viewLeft + container.clientWidth
+    if (itemLeft < viewLeft + pad) {
+      container.scrollTo({ left: Math.max(0, itemLeft - pad), behavior: 'auto' })
+    } else if (itemRight > viewRight - pad) {
+      container.scrollTo({ left: itemRight - container.clientWidth + pad, behavior: 'auto' })
+    }
+  }, [scrollable, selectedKey])
+
   return (
-    <div className="ref-chips" role="group" aria-label={ariaLabel}>
+    <div
+      ref={groupRef}
+      className={scrollable ? 'ref-chips ref-chips--scroll' : 'ref-chips'}
+      role="group"
+      aria-label={ariaLabel}
+    >
       {options.map((option) => {
         const selected = option.key === selectedKey
         return (
           <button
             key={option.key}
+            ref={(el) => {
+              if (el) itemRefs.current.set(option.key, el)
+              else itemRefs.current.delete(option.key)
+            }}
             type="button"
             className={selected ? 'ref-chip is-selected nl-pressable' : 'ref-chip nl-pressable'}
             aria-pressed={selected}

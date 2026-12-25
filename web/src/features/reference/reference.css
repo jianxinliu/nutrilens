@@ -45,10 +45,40 @@
 }
 
 /* ── 筛选芯片 ───────────────────────────────────────────────── */
+.ref-filter-stack {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
 .ref-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
+}
+
+.ref-chips--scroll {
+  position: relative;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  margin-inline: calc(var(--screen-h) * -1);
+  padding-inline: var(--screen-h);
+  scroll-padding-inline: var(--screen-h);
+}
+
+.ref-chips--scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.ref-chips--scroll .ref-chip {
+  flex: none;
+  padding: 0 14px;
+  white-space: nowrap;
 }
 
 .ref-chip {

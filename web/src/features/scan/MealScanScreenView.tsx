@@ -104,6 +104,30 @@ export function MealScanScreenView() {
       />
 
       <main className="nl-scan__body">
+        <input
+          ref={cameraRef}
+          className="nl-scan__file"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          aria-label="拍照选择这一餐"
+          onChange={onFilesChange}
+        />
+        <input
+          ref={galleryRef}
+          className="nl-scan__file"
+          type="file"
+          accept="image/*"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          aria-label="从相册选择这一餐"
+          onChange={onFilesChange}
+        />
+
         {needsSetup && (
           <AppCard className="nl-scan__setup" containerColor="var(--warning-soft)" border={false}>
             <div className="nl-scan__setup-head">
@@ -127,95 +151,98 @@ export function MealScanScreenView() {
         )}
 
         <AppCard className="nl-scan__capture">
-          <div className="nl-scan__section-head">
-            <h2 className="nl-scan__title">拍下这一餐</h2>
-          </div>
+          {draft.images.length === 0 ? (
+            <>
+              <div className="nl-scan__section-head">
+                <h2 className="nl-scan__title">拍下这一餐</h2>
+                <p className="nl-scan__hint">
+                  最多 {MAX_MEAL_IMAGES} 张，不同菜品或角度可分张拍。用底部按钮拍照或从相册选图。
+                </p>
+              </div>
 
-          <input
-            ref={cameraRef}
-            className="nl-scan__file"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            multiple
-            tabIndex={-1}
-            aria-hidden="true"
-            aria-label="拍照选择这一餐"
-            onChange={onFilesChange}
-          />
-          <input
-            ref={galleryRef}
-            className="nl-scan__file"
-            type="file"
-            accept="image/*"
-            multiple
-            tabIndex={-1}
-            aria-hidden="true"
-            aria-label="从相册选择这一餐"
-            onChange={onFilesChange}
-          />
+              <div className="nl-scan__meal-stage" aria-label="拍摄小贴士">
+                <div className="nl-scan__stage-frame" aria-hidden="true">
+                  <img
+                    src="/meals/home_cook.jpg"
+                    alt=""
+                    width={84}
+                    height={84}
+                    className="nl-scan__stage-img"
+                  />
+                  <span className="nl-scan__stage-corners" />
+                </div>
+                <ul className="nl-scan__stage-tips">
+                  <li>
+                    <span className="nl-scan__stage-dot" aria-hidden="true" />
+                    自然光俯拍整盘，尽量看清主食和配菜
+                  </li>
+                  <li>
+                    <span className="nl-scan__stage-dot" aria-hidden="true" />
+                    菜品多可分张连拍，自动合并去重
+                  </li>
+                  <li>
+                    <span className="nl-scan__stage-dot" aria-hidden="true" />
+                    选图后可补充「少油 / 两人份」等说明
+                  </li>
+                </ul>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="nl-scan__draft-head">
+                <span className="nl-scan__draft-count">
+                  已选 {draft.images.length} / {MAX_MEAL_IMAGES} 张
+                </span>
+                <button
+                  type="button"
+                  className="nl-scan__draft-clear"
+                  onClick={draft.clear}
+                  disabled={busy}
+                >
+                  清空
+                </button>
+              </div>
 
-          <div className="nl-scan__pick">
-            <SecondaryButton
-              text="从相册选择"
-              onClick={() => openPicker(galleryRef)}
-              enabled={!busy}
-              icon={<AppIcon name="image" size={20} />}
-            />
-            <PrimaryButton
-              text={draft.images.length > 0 ? '再拍一张' : '拍照'}
-              onClick={() => openPicker(cameraRef)}
-              enabled={!busy && draft.images.length < MAX_MEAL_IMAGES}
-              icon={<AppIcon name="camera" size={20} />}
-            />
-          </div>
-          <p className="nl-scan__meta">
-            一次最多识别 {MAX_MEAL_IMAGES} 张，底部操作栏也可顺手连拍。
-          </p>
+              <ImageDraftGrid
+                images={draft.images}
+                onRemove={draft.remove}
+                onPreview={setPreviewIndex}
+              />
 
-          <ImageDraftGrid
-            images={draft.images}
-            onRemove={draft.remove}
-            onPreview={setPreviewIndex}
-            onAddMore={() => openPicker(cameraRef)}
-            max={MAX_MEAL_IMAGES}
-            disabled={busy}
-            caption={`已选 ${draft.images.length} / ${MAX_MEAL_IMAGES} 张`}
-          />
+              <label className="nl-scan__field">
+                <span className="nl-scan__field-label">补充说明（可选）</span>
+                <textarea
+                  className="nl-scan__textarea"
+                  value={supplement}
+                  onChange={(event) => setSupplement(event.target.value)}
+                  placeholder="比如：这碗少油、两人份"
+                  rows={2}
+                  disabled={recognizing}
+                />
+              </label>
 
-          <label className="nl-scan__field">
-            <span className="nl-scan__field-label">补充说明（可选）</span>
-            <textarea
-              className="nl-scan__textarea"
-              value={supplement}
-              onChange={(event) => setSupplement(event.target.value)}
-              placeholder="比如：这碗少油、两人份"
-              rows={2}
-              disabled={recognizing}
-            />
-          </label>
-
-          <div className="nl-scan__actions">
-            <SecondaryButton
-              text="文字记餐"
-              onClick={() => setTextOpen(true)}
-              enabled={!recognizing}
-              icon={<AppIcon name="edit" size={18} />}
-            />
-            {draft.images.length > 0 && (
-              <button type="button" className="nl-scan__link" onClick={draft.clear} disabled={busy}>
-                清空已选图片
-              </button>
-            )}
-          </div>
-          {draft.images.length > 0 && needsSetup && (
-            <p className="nl-scan__note nl-scan__note--warn">配置 AI 后才能识别，已选好的图片会保留。</p>
+              {needsSetup && (
+                <p className="nl-scan__note nl-scan__note--warn">配置 AI 后才能识别，已选好的图片会保留。</p>
+              )}
+            </>
           )}
         </AppCard>
 
         <AppCard className="nl-scan__examples">
-          <div className="nl-scan__section-head">
-            <h2 className="nl-scan__title">描述示例</h2>
+          <div className="nl-scan__inline-head">
+            <div className="nl-scan__inline-head-text">
+              <h2 className="nl-scan__title">文字记餐</h2>
+              <p className="nl-scan__meta">没拍照片时，点示例或直接输入这顿吃了什么</p>
+            </div>
+            <button
+              type="button"
+              className="nl-scan__inline-cta nl-pressable"
+              onClick={() => setTextOpen(true)}
+              disabled={recognizing}
+            >
+              <AppIcon name="edit" size={16} />
+              <span>直接输入</span>
+            </button>
           </div>
           <ul className="nl-scan__example-list">
             {MEAL_TEXT_EXAMPLES.map((example) => (

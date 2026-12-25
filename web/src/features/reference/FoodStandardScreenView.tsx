@@ -108,6 +108,7 @@ export function FoodStandardScreenView() {
             setExpandedCode(null)
           }}
           ariaLabel="按食品品类筛选"
+          scrollable
         />
       )}
 

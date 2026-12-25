@@ -101,6 +101,30 @@ export function ScanScreenView() {
       />
 
       <main className="nl-scan__body">
+        <input
+          ref={cameraRef}
+          className="nl-scan__file"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          aria-label="拍照选择图片"
+          onChange={onFilesChange}
+        />
+        <input
+          ref={galleryRef}
+          className="nl-scan__file"
+          type="file"
+          accept="image/*"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          aria-label="从相册选择图片"
+          onChange={onFilesChange}
+        />
+
         {needsSetup && (
           <AppCard className="nl-scan__setup" containerColor="var(--warning-soft)" border={false}>
             <div className="nl-scan__setup-head">
@@ -126,64 +150,38 @@ export function ScanScreenView() {
         )}
 
         <AppCard className="nl-scan__capture">
-          <div className="nl-scan__section-head">
-            <h2 className="nl-scan__title">拍下营养成分表或配料表</h2>
-          </div>
+          {draft.images.length === 0 ? (
+            <>
+              <div className="nl-scan__section-head">
+                <h2 className="nl-scan__title">拍下营养成分表或配料表</h2>
+                <p className="nl-scan__hint">
+                  最多 {MAX_LABEL_IMAGES} 张，可同时拍正面、营养表与配料表。用底部按钮拍照或选图。
+                </p>
+              </div>
+              <ScanClarityGuide />
+            </>
+          ) : (
+            <>
+              <div className="nl-scan__draft-head">
+                <span className="nl-scan__draft-count">
+                  已选 {draft.images.length} / {MAX_LABEL_IMAGES} 张
+                </span>
+                <button
+                  type="button"
+                  className="nl-scan__draft-clear"
+                  onClick={draft.clear}
+                  disabled={busy}
+                >
+                  清空
+                </button>
+              </div>
 
-          <input
-            ref={cameraRef}
-            className="nl-scan__file"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            multiple
-            tabIndex={-1}
-            aria-hidden="true"
-            aria-label="拍照选择图片"
-            onChange={onFilesChange}
-          />
-          <input
-            ref={galleryRef}
-            className="nl-scan__file"
-            type="file"
-            accept="image/*"
-            multiple
-            tabIndex={-1}
-            aria-hidden="true"
-            aria-label="从相册选择图片"
-            onChange={onFilesChange}
-          />
+              <ImageDraftGrid
+                images={draft.images}
+                onRemove={draft.remove}
+                onPreview={setPreviewIndex}
+              />
 
-          <div className="nl-scan__pick">
-            <SecondaryButton
-              text="从相册选择"
-              onClick={() => openPicker(galleryRef)}
-              enabled={!busy}
-              icon={<AppIcon name="image" size={20} />}
-            />
-            <PrimaryButton
-              text={draft.images.length > 0 ? '再拍一张' : '拍照'}
-              onClick={() => openPicker(cameraRef)}
-              enabled={!busy && draft.images.length < MAX_LABEL_IMAGES}
-              icon={<AppIcon name="camera" size={20} />}
-            />
-          </div>
-          <p className="nl-scan__meta">一次最多识别 {MAX_LABEL_IMAGES} 张，可同时拍营养表与配料表。</p>
-
-          {draft.images.length === 0 && <ScanClarityGuide />}
-
-          <ImageDraftGrid
-            images={draft.images}
-            onRemove={draft.remove}
-            onPreview={setPreviewIndex}
-            onAddMore={() => openPicker(cameraRef)}
-            max={MAX_LABEL_IMAGES}
-            disabled={busy}
-            caption={`已选 ${draft.images.length} / ${MAX_LABEL_IMAGES} 张`}
-          />
-
-          {draft.images.length > 0 && (
-            <div className="nl-scan__draft-bar">
               <label className="nl-scan__fine-toggle">
                 <input
                   type="checkbox"
@@ -193,18 +191,11 @@ export function ScanScreenView() {
                 />
                 <span>精细识别（字很小或较糊时开启）</span>
               </label>
-              <button
-                type="button"
-                className="nl-scan__link"
-                onClick={draft.clear}
-                disabled={busy}
-              >
-                清空已选图片
-              </button>
-            </div>
-          )}
-          {draft.images.length > 0 && needsSetup && (
-            <p className="nl-scan__note nl-scan__note--warn">配置 AI 后才能识别，已选好的图片会保留。</p>
+
+              {needsSetup && (
+                <p className="nl-scan__note nl-scan__note--warn">配置 AI 后才能识别，已选好的图片会保留。</p>
+              )}
+            </>
           )}
         </AppCard>
 

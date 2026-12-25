@@ -200,7 +200,6 @@ export function ProfileScreenView() {
             tone={aiConfigured ? StatusTone.SUCCESS : StatusTone.WARNING}
           />
         </div>
-        <p className="st-profile__subtitle">个人称呼、记忆、模型偏好与多用户云备份</p>
       </header>
 
       <main className="st-content">
@@ -219,15 +218,13 @@ export function ProfileScreenView() {
             </span>
             <div className="st-user-card__body">
               <div className="st-user-card__name-row">
-                <span className="st-user-card__name">{currentNickname || '还没有称呼'}</span>
+                <span className="st-user-card__name">{currentNickname || '设置称呼'}</span>
                 <span className="st-user-card__space">
-                  {currentNickname ? `云空间：${currentNickname}` : '默认云空间'}
+                  {currentNickname ? `云空间：${currentNickname}` : '默认空间'}
                 </span>
               </div>
               <p className="st-user-card__hint">
-                {currentNickname
-                  ? 'AI 顾问会这样称呼你，云备份也按此称呼独立隔离'
-                  : '填一个称呼（如 小明、妈妈），支持多用户独立云备份'}
+                {currentNickname ? 'AI 称呼与私有云空间标识' : '用于顾问称呼与家人分空间云备份'}
               </p>
             </div>
             <span className="st-user-card__edit">{currentNickname ? '修改' : '去设置'}</span>
@@ -235,23 +232,32 @@ export function ProfileScreenView() {
         </AppCard>
 
         <section className="st-group">
-          <SectionHeader title="数据与记忆" />
+          <SectionHeader title="健康档案与记忆" />
           <AppCard contentPadding="0" className="st-list-card">
             <SettingRow
-              title="个人与家庭健康档案"
+              title="个人与家庭档案"
               subtitle={(() => {
                 const hp = app.healthProfile ?? HealthProfile.empty()
                 const goalLabel = HEALTH_GOAL_OPTIONS.find((g) => g.id === hp.primaryGoal)?.label ?? '均衡精力好'
                 const target = app.dailyNutritionTarget ?? null
                 if (target !== null) {
-                  return `${goalLabel} · 日参考 ${Math.round(target.kcal)} kcal / 蛋白 ${Math.round(target.proteinGrams)}g${hp.familyNote ? ' · 含家人约束' : ''}`
+                  return `${goalLabel} · ${Math.round(target.kcal)} kcal / 蛋白 ${Math.round(target.proteinGrams)}g`
                 }
-                return `${goalLabel} · 填身高体重自动算每日参考与全家方案`
+                return `${goalLabel} · 填身高体重自动算目标`
               })()}
               icon={<AppIcon name="person" size={20} />}
               iconContainer="var(--brand-soft)"
               iconTint="var(--brand)"
               onClick={() => setHealthProfileOpen(true)}
+            />
+            <AppDivider />
+            <SettingRow
+              title="身体指标"
+              subtitle="体重、血压、血糖趋势"
+              icon={<AppIcon name="heart" size={20} />}
+              iconContainer="var(--accent-soft)"
+              iconTint="var(--accent)"
+              onClick={() => app.openBodyMetrics()}
             />
             <AppDivider />
             <SettingRow
@@ -271,20 +277,10 @@ export function ProfileScreenView() {
               }
             />
           </AppCard>
-          <AppCard contentPadding="0" className="st-list-card">
-            <SettingRow
-              title="身体指标"
-              subtitle="体重、血压、血糖等（体重自动同步到档案目标）"
-              icon={<AppIcon name="heart" size={20} />}
-              iconContainer="var(--accent-soft)"
-              iconTint="var(--accent)"
-              onClick={() => app.openBodyMetrics()}
-            />
-          </AppCard>
         </section>
 
         <section className="st-group">
-          <SectionHeader title="AI 解读 / 健康顾问" />
+          <SectionHeader title="AI 顾问" />
           <AppCard contentPadding="0" className="st-list-card">
             <SettingRow
               title="AI 设置"
@@ -310,15 +306,15 @@ export function ProfileScreenView() {
           <SectionHeader title="备份与恢复" />
           <AppCard contentPadding="0" className="st-list-card">
             <SettingRow
-              title="私有云同步（Cloudflare R2）"
+              title="私有云同步"
               subtitle={
                 app.cloudSyncing
                   ? app.cloudSyncProgress || '正在同步…'
                   : (app.cloudSyncToken ?? '') !== ''
                     ? app.cloudLastSyncAt && app.cloudLastSyncAt > 0
-                      ? `${currentNickname ? `空间「${currentNickname}」` : '默认空间'} · 上次同步 ${backupExportSubtitle(app.cloudLastSyncAt).replace(/^上次备份：/, '')}`
-                      : `${currentNickname ? `空间「${currentNickname}」` : '默认空间'} · 点击立即备份或恢复`
-                    : '按用户称呼分空间存私有 R2，家人共用也互不覆盖'
+                      ? `上次同步 ${backupExportSubtitle(app.cloudLastSyncAt).replace(/^上次备份：/, '')}`
+                      : '已配置 · 点击立即备份或恢复'
+                    : '按称呼分空间存私有云'
               }
               icon={<AppIcon name="check-circle" size={20} />}
               iconContainer="var(--success-soft)"
@@ -344,7 +340,6 @@ export function ProfileScreenView() {
               icon={<AppIcon name="check-circle" size={20} />}
               iconContainer="var(--brand-soft)"
               iconTint="var(--brand)"
-              showChevron={false}
               onClick={() => {
                 setIncludeApiKey(true)
                 setExportOpen(true)
@@ -353,10 +348,10 @@ export function ProfileScreenView() {
             <AppDivider />
             <SettingRow
               title="从备份恢复"
+              subtitle="导入本地备份 zip 文件"
               icon={<AppIcon name="history" size={20} />}
               iconContainer="var(--info-soft)"
               iconTint="var(--info)"
-              showChevron={false}
               onClick={() => fileInputRef.current?.click()}
             />
           </AppCard>
@@ -368,12 +363,9 @@ export function ProfileScreenView() {
             onChange={handleImportChange}
           />
           <EditorialNoteCard containerColor="var(--accent-soft)">
-            <p className="st-backup-note__title">卸载或换机前请先导出备份</p>
+            <p className="st-backup-note__title">换机或清缓存前请先备份</p>
             <p className="st-backup-note__body">
-              卸载或清理浏览器站点数据会清空记录与照片。
-              {storageInfo.usageMb ? ` 当前本地已占用约 ${storageInfo.usageMb}` : ''}
-              {storageInfo.ratio !== null && storageInfo.ratio >= 0.8 ? '（空间接近上限，建议尽快导出备份）' : ''}
-              {storageInfo.persisted === false ? '；浏览器尚未授予持久化存储，长期不访问可能被系统清理，建议添加到主屏幕并定期备份。' : ''}
+              记录仅存本机{storageInfo.usageMb ? `（已用 ${storageInfo.usageMb}）` : ''}，清理浏览器数据会丢失，建议定期导出或开启云同步。
             </p>
           </EditorialNoteCard>
         </section>

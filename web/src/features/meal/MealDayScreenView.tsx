@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import './meal.css'
 import { useApp, useAppState } from '../../ui/app/AppContext'
-import { AppCard, EmptyState, PrimaryButton, SecondaryButton, SectionHeader, SettingRow } from '../../ui/components'
+import { AppCard, AppDivider, EmptyState, PrimaryButton, SecondaryButton, SectionHeader, SettingRow } from '../../ui/components'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import { EmptyMealIllustration } from '../../ui/components/EditorialIllustrations'
 import { Screen, type MealJournalMeta } from '../../core/app/Navigation'
@@ -368,24 +368,30 @@ export function MealDayScreenView() {
             <EmptyState
               illustration={<EmptyMealIllustration />}
               title="今天还没有餐食记录"
-              subtitle="先记下第一餐，或者先用「餐前帮我选」决定这顿吃什么。"
+              subtitle="拍下第一餐，或先让顾问帮你挑。"
               action={
                 <div className="meal-empty__actions">
-                  <PrimaryButton
-                    text="记录第一餐"
-                    icon={<AppIcon name="camera" size={18} />}
-                    onClick={() => app.openMealScan()}
-                  />
-                  <SecondaryButton
-                    text="文字记一餐"
-                    icon={<AppIcon name="edit" size={16} />}
-                    onClick={() => setTextOpen(true)}
-                  />
-                  <SecondaryButton
-                    text="餐前帮我选"
-                    icon={<AppIcon name="sparkles" size={16} />}
+                  <div className="meal-empty__row">
+                    <PrimaryButton
+                      text="拍一餐"
+                      icon={<AppIcon name="camera" size={17} />}
+                      onClick={() => app.openMealScan()}
+                    />
+                    <SecondaryButton
+                      text="文字记"
+                      icon={<AppIcon name="edit" size={15} />}
+                      onClick={() => setTextOpen(true)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="meal-empty__premeal nl-pressable"
                     onClick={() => setPreMealOpen(true)}
-                  />
+                  >
+                    <AppIcon name="sparkles" size={15} />
+                    <span>吃前不知道选啥？餐前帮我选</span>
+                    <AppIcon name="chevron-right" size={15} />
+                  </button>
                 </div>
               }
             />
@@ -402,11 +408,13 @@ export function MealDayScreenView() {
             onOpenLibrary={openSeasonalVeg}
             onOpenGlycemic={openGlycemic}
           />
-          <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
-          <AppCard className="meal-school-entry">
+          {report !== null && report.hasContent && (
+            <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
+          )}
+          <AppCard className="meal-school-entry" contentPadding="0">
             <SettingRow
-              title="饮食流派（吃什么）"
-              subtitle={`当前：${currentSchoolTitle} · 查看 12 种中西流派与餐盘参考`}
+              title="饮食流派"
+              subtitle={`当前：${currentSchoolTitle}`}
               icon={
                 <img
                   src={DietSchoolFit.imageUrl(app.dietSchoolId ?? 'balanced')}
@@ -422,18 +430,31 @@ export function MealDayScreenView() {
               onClick={openSchool}
               showChevron
             />
+            {eatingMethodId === 'none' && (
+              <>
+                <AppDivider />
+                <SettingRow
+                  title="进食节律"
+                  subtitle="16+8 / 14+10 / 戒夜宵"
+                  icon={<AppIcon name="clock" size={18} />}
+                  onClick={() => setMethodSheetOpen(true)}
+                  showChevron
+                />
+              </>
+            )}
+            {(report === null || !report.hasContent) && (
+              <>
+                <AppDivider />
+                <SettingRow
+                  title="近 7 天周报"
+                  subtitle="记满几餐自动生成"
+                  icon={<AppIcon name="history" size={18} />}
+                  onClick={openWeek}
+                  showChevron
+                />
+              </>
+            )}
           </AppCard>
-          {eatingMethodId === 'none' && (
-            <AppCard className="meal-school-entry">
-              <SettingRow
-                title="进食方法（16+8 / 14+10 / 戒夜宵）"
-                subtitle="记录餐食后自动计算每日进食窗口与空腹时长"
-                icon={<AppIcon name="clock" size={18} />}
-                onClick={() => setMethodSheetOpen(true)}
-                showChevron
-              />
-            </AppCard>
-          )}
         </>
       )}
 

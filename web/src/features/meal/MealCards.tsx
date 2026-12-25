@@ -289,18 +289,28 @@ export function NextMealCard({
       {sceneIdeas ? (
         <>
           <div className="meal-scene-tabs" role="tablist" aria-label="用餐场景">
-            {MEAL_DECISION_SCENES.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={scene === tab.id}
-                className={`meal-scene-tab${scene === tab.id ? ' is-active' : ''}`}
-                onClick={() => setScene(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
+            {MEAL_DECISION_SCENES.map((tab) => {
+              const shortLabel =
+                tab.id === 'home_cook'
+                  ? '家常'
+                  : tab.id === 'takeout'
+                    ? '外卖'
+                    : tab.id === 'canteen'
+                      ? '堂食'
+                      : '解馋'
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={scene === tab.id}
+                  className={`meal-scene-tab${scene === tab.id ? ' is-active' : ''}`}
+                  onClick={() => setScene(tab.id)}
+                >
+                  {shortLabel}
+                </button>
+              )
+            })}
           </div>
           {activeIdea && (
             <div className="meal-scene-box">

@@ -16,18 +16,33 @@ export interface FoodFrequencyCardProps {
 
 export function FoodFrequencyCard({ report, compact = false }: FoodFrequencyCardProps) {
   const [guideOpen, setGuideOpen] = useState(false)
+  const [allOpen, setAllOpen] = useState(false)
   const guides = FoodFrequencyGuard.generousGuides()
   const hasAlerts = report.habitAlerts.length > 0 || report.varietyAlerts.length > 0
   const isStarter = report.totalMeals < 2
 
+  const shownHabits = compact && !allOpen ? report.habitAlerts.slice(0, 1) : report.habitAlerts
+  const shownVariety = compact && !allOpen ? report.varietyAlerts.slice(0, 1) : report.varietyAlerts
+  const hiddenCount =
+    compact && !allOpen
+      ? Math.max(0, report.habitAlerts.length - shownHabits.length) +
+        Math.max(0, report.varietyAlerts.length - shownVariety.length)
+      : 0
+
   return (
     <AppCard className="meal-freq-card">
       <div className="meal-freq-card__head">
-        <div>
-          <p className="meal-eyebrow">
-            {isStarter ? '常吃与频次守护 · 饮食原则' : `常吃与频次守护 · 近 ${Math.max(1, report.analyzedDays)} 天`}
+        <div className="meal-freq-card__title-wrap">
+          <h2 className="meal-freq-card__title">
+            {isStarter ? '常吃守护' : report.headline}
+          </h2>
+          <p className="meal-freq-card__sub">
+            {isStarter
+              ? '偶尝无妨，别过量成习惯；记几餐自动提醒'
+              : hasAlerts
+                ? `近 ${Math.max(1, report.analyzedDays)} 天 · 偶尝无妨，拉疏频次更稳`
+                : report.summary}
           </p>
-          <h2 className="meal-freq-card__title">{report.headline}</h2>
         </div>
         <StatusBadge
           text={
@@ -51,56 +66,51 @@ export function FoodFrequencyCard({ report, compact = false }: FoodFrequencyCard
         />
       </div>
 
-      <p className="meal-freq-card__summary">{report.summary}</p>
-
-      {report.habitAlerts.length > 0 && (
-        <div className="meal-freq-block meal-freq-block--warn">
-          <p className="meal-freq-block__label">
-            <AppIcon name="warning" size={14} />
-            偶尝无妨，但别养成高频习惯
-          </p>
-          <ul className="meal-freq-list">
-            {(compact ? report.habitAlerts.slice(0, 2) : report.habitAlerts).map((alert) => (
-              <li key={alert.id} className="meal-freq-item">
-                <p className="meal-freq-item__head">{alert.headline}</p>
-                <p className="meal-freq-item__reason">{alert.reason}</p>
-                <p className="meal-freq-item__swap">换着吃：{alert.swapTip}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {shownHabits.length > 0 && (
+        <ul className="meal-freq-list meal-freq-list--warn">
+          {shownHabits.map((alert) => (
+            <li key={alert.id} className="meal-freq-item">
+              <p className="meal-freq-item__head">
+                <AppIcon name="warning" size={14} />
+                <span>{alert.headline}</span>
+              </p>
+              <p className="meal-freq-item__swap">{alert.swapTip}</p>
+            </li>
+          ))}
+        </ul>
       )}
 
-      {report.varietyAlerts.length > 0 && (
-        <div className="meal-freq-block meal-freq-block--info">
-          <p className="meal-freq-block__label">
-            <AppIcon name="info" size={14} />
-            最近吃得比较单一，顺手换换花样
-          </p>
-          <ul className="meal-freq-list">
-            {(compact ? report.varietyAlerts.slice(0, 2) : report.varietyAlerts).map((alert) => (
-              <li key={alert.id} className="meal-freq-item">
-                <p className="meal-freq-item__head">{alert.headline}</p>
-                <p className="meal-freq-item__swap">{alert.swapTip}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {shownVariety.length > 0 && (
+        <ul className="meal-freq-list meal-freq-list--info">
+          {shownVariety.map((alert) => (
+            <li key={alert.id} className="meal-freq-item">
+              <p className="meal-freq-item__head">
+                <AppIcon name="info" size={14} />
+                <span>{alert.headline}</span>
+              </p>
+              <p className="meal-freq-item__swap">{alert.swapTip}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          className="meal-freq-more"
+          onClick={() => setAllOpen(true)}
+        >
+          查看其余 {hiddenCount} 条频次提醒 ›
+        </button>
       )}
 
       {report.generousHits.length > 0 && (
-        <div className="meal-freq-generous">
-          <p className="meal-freq-block__label meal-freq-block__label--good">
-            <AppIcon name="check-circle" size={14} />
-            常吃里的安心好食材（多吃一点没问题）
-          </p>
-          <div className="meal-freq-pills">
-            {report.generousHits.map((item) => (
-              <span key={item.key} className="meal-freq-pill">
-                {item.name} · {item.mealCount}次
-              </span>
-            ))}
-          </div>
+        <div className="meal-freq-pills" aria-label="常吃里的安心食材">
+          {report.generousHits.slice(0, 4).map((item) => (
+            <span key={item.key} className="meal-freq-pill">
+              {item.name} · {item.mealCount}次
+            </span>
+          ))}
         </div>
       )}
 
@@ -110,7 +120,7 @@ export function FoodFrequencyCard({ report, compact = false }: FoodFrequencyCard
         aria-expanded={guideOpen}
         onClick={() => setGuideOpen((v) => !v)}
       >
-        <span>哪些东西平时多吃一点没问题？</span>
+        <span>哪些多吃一点没问题</span>
         <AppIcon name={guideOpen ? 'chevron-down' : 'chevron-right'} size={15} />
       </button>
 
@@ -119,9 +129,8 @@ export function FoodFrequencyCard({ report, compact = false }: FoodFrequencyCard
           {guides.map((g) => (
             <li key={g.id} className="meal-freq-guide-item">
               <strong>{g.title}</strong>
-              <span className="meal-freq-guide-item__ex">常见：{g.examples}</span>
-              <span className="meal-freq-guide-item__why">{g.whyOk}</span>
-              <span className="meal-freq-guide-item__bound">小边界：{g.boundary}</span>
+              <span>{g.examples}</span>
+              <span className="meal-freq-guide-item__bound">{g.boundary}</span>
             </li>
           ))}
         </ul>

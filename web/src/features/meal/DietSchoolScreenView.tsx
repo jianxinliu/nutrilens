@@ -111,11 +111,11 @@ function BulletList({ title, items, tone }: { title: string; items: string[]; to
 }
 
 const SCHOOL_FILTER_TABS = [
-  { id: 'all', label: '全部（中西）' },
-  { id: 'chinese', label: '中式平衡' },
-  { id: 'classic_west', label: '西式经典' },
-  { id: 'carb_rhythm', label: '控碳与节律' },
-  { id: 'focused', label: '专项调理' },
+  { id: 'all', label: '全部' },
+  { id: 'chinese', label: '中式' },
+  { id: 'classic_west', label: '西式' },
+  { id: 'carb_rhythm', label: '控碳' },
+  { id: 'focused', label: '专项' },
 ] as const
 
 export function DietSchoolScreenView() {
@@ -135,6 +135,7 @@ export function DietSchoolScreenView() {
   const sampleLoading = sample?.loading === true
   const [localError, setLocalError] = useState<string | null>(null)
   const [groupFilter, setGroupFilter] = useState<string>('all')
+  const [detailOpen, setDetailOpen] = useState(false)
 
   const visibleSchools =
     groupFilter === 'all'
@@ -179,10 +180,9 @@ export function DietSchoolScreenView() {
 
   return (
     <div className="meal-page meal-page--sub meal-school">
-      <AppTopBar title="饮食模式" onBack={() => app.back()} />
+      <AppTopBar title="饮食流派" onBack={() => app.back()} />
 
       <div className="meal-school__scroll">
-        <SectionHeader title="选择模式 · 中西流派按喜好自由选" />
         <div className="meal-school-filters" role="tablist" aria-label="按风格筛选流派">
           {SCHOOL_FILTER_TABS.map((tab) => (
             <button
@@ -211,40 +211,51 @@ export function DietSchoolScreenView() {
           </div>
         </AppCard>
 
-        <SectionHeader title="模式说明" />
         <AppCard className="meal-school__intro">
           <div className="meal-school__hero">
             <img
               src={DietSchoolFit.imageUrl(focus.id)}
               alt={`${focus.title}典型一餐参考`}
-              width={104}
-              height={104}
+              width={88}
+              height={88}
               decoding="async"
               className="meal-school__hero-img"
             />
             <div className="meal-school__hero-text">
-              <span className="meal-eyebrow">典型一餐参考</span>
+              <span className="meal-eyebrow">
+                {focus.id === selectedId ? '当前模式' : '模式简介'}
+              </span>
               <h2 className="meal-school__intro-title">{focus.title}</h2>
               <p className="meal-school__intro-summary">{focus.summary}</p>
             </div>
           </div>
-          <BulletList title="怎么做" items={focus.principles} />
-          <BulletList title="更适合" items={focus.whoFits} />
-          <BulletList title="需注意" items={focus.risks} tone="warn" />
-          <BulletList title="落地建议" items={focus.howToPractice} />
           <p className="meal-school__localization">{DietSchoolFit.localizationNote(focus.id)}</p>
-          {focus.evidence.trim() !== '' && (
-            <p className="meal-school__evidence">证据口径：{focus.evidence}</p>
-          )}
-          {focus.sources.length > 0 && (
-            <p className="meal-school__sources">参考：{focus.sources.join('；')}</p>
+          <button
+            type="button"
+            className="meal-freq-guide-toggle"
+            aria-expanded={detailOpen}
+            onClick={() => setDetailOpen((v) => !v)}
+          >
+            <span>{detailOpen ? '收起原理与做法' : '展开原理、适合谁与做法'}</span>
+            <AppIcon name={detailOpen ? 'chevron-down' : 'chevron-right'} size={15} />
+          </button>
+          {detailOpen && (
+            <div className="meal-school__detail-body">
+              <BulletList title="怎么做" items={focus.principles} />
+              <BulletList title="更适合" items={focus.whoFits} />
+              <BulletList title="需注意" items={focus.risks} tone="warn" />
+              <BulletList title="落地建议" items={focus.howToPractice} />
+              {focus.evidence.trim() !== '' && (
+                <p className="meal-school__evidence">证据口径：{focus.evidence}</p>
+              )}
+              {focus.sources.length > 0 && (
+                <p className="meal-school__sources">参考：{focus.sources.join('；')}</p>
+              )}
+            </div>
           )}
         </AppCard>
-        <p className="meal-school__current" role="status">
-          {focus.id === selectedId ? `当前模式：${focus.title}` : `查看「${focus.title}」说明`}
-        </p>
 
-        {fit !== null && fit.gaps.length + fit.notes.length > 0 && (
+        {fit !== null && fit.gaps.length > 0 && (
           <SchoolFitCard fit={fit} />
         )}
 

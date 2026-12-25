@@ -14,6 +14,7 @@ import {
   DietStructureCard,
   HomeHeader,
   NoAiNotice,
+  PreMealActionBar,
   RecentSection,
   WikiTiles,
 } from './HomeCards'
@@ -86,6 +87,7 @@ export function HomeScreenView() {
         onMealMenu={() => setSheet('menu')}
         onWater={() => app.addWaterCup()}
       />
+      <PreMealActionBar onClick={() => setSheet('premeal')} />
       <div className="home-section-gap">
         <DietStructureCard
           summary={summary}
@@ -101,7 +103,6 @@ export function HomeScreenView() {
         onHerbSafety={() =>
           app.openFoodHerbSafety ? app.openFoodHerbSafety() : app.navigate(Screen.FOOD_HERB_SAFETY)
         }
-        onPreMealDecision={() => setSheet('premeal')}
         seasonalMonth={SeasonalVegetables.currentMonth(now)}
         seasonalCount={SeasonalVegetables.inSeasonForMonth(SeasonalVegetables.currentMonth(now)).length}
       />

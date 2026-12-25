@@ -9,8 +9,6 @@ import { AppIcon } from '../../ui/components/BrandIcons'
 import {
   CaptureCardAccent,
   EmptyHistoryIllustration,
-  WikiAdditiveArt,
-  WikiStandardArt,
 } from '../../ui/components/EditorialIllustrations'
 import {
   AppCard,
@@ -125,7 +123,7 @@ export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater
         </span>
         <span className="home-bento__capture-bottom">
           <span className="home-bento__capture-title">拍照识别包装</span>
-          <span className="home-bento__capture-sub">读懂营养表、配料与值不值得买</span>
+          <span className="home-bento__capture-sub">读懂营养与配料，值不值得买</span>
         </span>
       </button>
       <div className="home-bento__side">
@@ -283,13 +281,27 @@ export function DietStructureCard({ summary, dailyTargetKcal, onOpen }: DietStru
   )
 }
 
+export function PreMealActionBar({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="home-premeal-bar nl-pressable" onClick={onClick}>
+      <span className="home-premeal-bar__icon" aria-hidden="true">
+        <AppIcon name="sparkles" size={16} />
+      </span>
+      <span className="home-premeal-bar__title">餐前帮我选</span>
+      <span className="home-premeal-bar__hint">解馋 · 冰箱 · 点单</span>
+      <span className="home-premeal-bar__chev" aria-hidden="true">
+        <AppIcon name="chevron-right" size={16} />
+      </span>
+    </button>
+  )
+}
+
 export interface WikiTilesProps {
   onAdditives: () => void
   onStandards: () => void
   onGlycemic: () => void
   onSeasonalVeg: () => void
   onHerbSafety?: () => void
-  onPreMealDecision?: () => void
   seasonalMonth?: number
   seasonalCount?: number
 }
@@ -300,77 +312,20 @@ export function WikiTiles({
   onGlycemic,
   onSeasonalVeg,
   onHerbSafety,
-  onPreMealDecision,
   seasonalMonth,
   seasonalCount,
 }: WikiTilesProps) {
   const month = seasonalMonth ?? new Date().getMonth() + 1
-  const vegSub = seasonalCount ? `${month}月 ${seasonalCount} 种应季` : `${month}月应季与反季`
+  const vegSub = seasonalCount ? `${month}月 ${seasonalCount} 种应季` : `${month}月应季蔬果`
   const peakVegPhotos = SeasonalVegetables.inSeasonForMonth(month)
     .slice(0, 2)
     .map((v) => SeasonalVegetables.imageUrl(v))
-  const tiles = [
-    {
-      key: 'additives',
-      title: '添加剂',
-      subtitle: '75 条速查',
-      badge: '配料解码',
-      tone: 'accent',
-      action: onAdditives,
-      visual: (
-        <span className="home-wiki-art" aria-hidden="true">
-          <WikiAdditiveArt />
-        </span>
-      ),
-    },
-    {
-      key: 'standards',
-      title: 'GB 标准',
-      subtitle: '国标对照',
-      badge: '执行标准',
-      tone: 'info',
-      action: onStandards,
-      visual: (
-        <span className="home-wiki-art" aria-hidden="true">
-          <WikiStandardArt />
-        </span>
-      ),
-    },
-    {
-      key: 'glycemic',
-      title: '升糖 GI',
-      subtitle: '食物升糖参考',
-      badge: '低 / 高 GI',
-      tone: 'brand',
-      action: onGlycemic,
-      visual: (
-        <span className="home-wiki-photos" aria-hidden="true">
-          <img
-            src="/foods/rice_brown.jpg"
-            alt=""
-            width={44}
-            height={44}
-            loading="lazy"
-            decoding="async"
-            className="home-wiki-photo home-wiki-photo--back"
-          />
-          <img
-            src="/foods/apple.jpg"
-            alt=""
-            width={44}
-            height={44}
-            loading="lazy"
-            decoding="async"
-            className="home-wiki-photo home-wiki-photo--front"
-          />
-        </span>
-      ),
-    },
+
+  const featured = [
     {
       key: 'seasonal',
       title: '当季蔬菜',
       subtitle: vegSub,
-      badge: `${month}月正当时`,
       tone: 'success',
       action: onSeasonalVeg,
       visual: (
@@ -379,8 +334,8 @@ export function WikiTiles({
             <img
               src={peakVegPhotos[1]}
               alt=""
-              width={44}
-              height={44}
+              width={40}
+              height={40}
               loading="lazy"
               decoding="async"
               className="home-wiki-photo home-wiki-photo--back"
@@ -390,8 +345,8 @@ export function WikiTiles({
             <img
               src={peakVegPhotos[0]}
               alt=""
-              width={44}
-              height={44}
+              width={40}
+              height={40}
               loading="lazy"
               decoding="async"
               className="home-wiki-photo home-wiki-photo--front"
@@ -400,61 +355,105 @@ export function WikiTiles({
         </span>
       ),
     },
+    {
+      key: 'glycemic',
+      title: '升糖 GI',
+      subtitle: '低/高 GI 速查',
+      tone: 'brand',
+      action: onGlycemic,
+      visual: (
+        <span className="home-wiki-photos" aria-hidden="true">
+          <img
+            src="/foods/rice_brown.jpg"
+            alt=""
+            width={40}
+            height={40}
+            loading="lazy"
+            decoding="async"
+            className="home-wiki-photo home-wiki-photo--back"
+          />
+          <img
+            src="/foods/apple.jpg"
+            alt=""
+            width={40}
+            height={40}
+            loading="lazy"
+            decoding="async"
+            className="home-wiki-photo home-wiki-photo--front"
+          />
+        </span>
+      ),
+    },
+  ]
+
+  const compact = [
+    {
+      key: 'additives',
+      title: '添加剂',
+      subtitle: '75 条速查',
+      tone: 'accent',
+      icon: 'flask' as const,
+      action: onAdditives,
+    },
+    {
+      key: 'standards',
+      title: 'GB 标准',
+      subtitle: '查国标',
+      tone: 'info',
+      icon: 'book' as const,
+      action: onStandards,
+    },
     ...(onHerbSafety
       ? [
           {
             key: 'herb_safety',
-            title: '食养与食安',
-            subtitle: '药食同源 · 用油红线',
-            badge: '厨台安全',
-            tone: 'info',
+            title: '食养食安',
+            subtitle: '药食 · 红线',
+            tone: 'success',
+            icon: 'shield' as const,
             action: onHerbSafety,
-            visual: (
-              <span className="home-wiki-icon-badge" aria-hidden="true">
-                <AppIcon name="shield" size={22} />
-              </span>
-            ),
-          },
-        ]
-      : []),
-    ...(onPreMealDecision
-      ? [
-          {
-            key: 'premeal',
-            title: '餐前帮我选',
-            subtitle: '点外卖 · 冰箱 · 解馋',
-            badge: '吃前决策',
-            tone: 'accent',
-            action: onPreMealDecision,
-            visual: (
-              <span className="home-wiki-icon-badge" aria-hidden="true">
-                <AppIcon name="sparkles" size={22} />
-              </span>
-            ),
           },
         ]
       : []),
   ]
+
   return (
-    <div className="home-wiki-row">
-      {tiles.map((tile) => (
-        <AppCard
-          key={tile.key}
-          onClick={tile.action}
-          contentPadding="12px"
-          className={`home-wiki-tile home-wiki-tile--${tile.tone}`}
-          ariaLabel={tile.title}
-        >
-          <div className="home-wiki-tile__body">
-            <div className="home-wiki-tile__copy">
-              <span className={`home-wiki-badge home-wiki-badge--${tile.tone}`}>{tile.badge}</span>
-              <span className="home-wiki-title">{tile.title}</span>
-              <span className="home-wiki-sub">{tile.subtitle}</span>
+    <div className="home-wiki-stack" aria-label="饮食速查百科">
+      <div className="home-wiki-featured">
+        {featured.map((tile) => (
+          <AppCard
+            key={tile.key}
+            onClick={tile.action}
+            contentPadding="12px 12px 12px 14px"
+            className={`home-wiki-tile home-wiki-tile--${tile.tone}`}
+            ariaLabel={tile.title}
+          >
+            <div className="home-wiki-tile__body home-wiki-tile__body--featured">
+              <div className="home-wiki-tile__copy">
+                <span className="home-wiki-title">{tile.title}</span>
+                <span className="home-wiki-sub">{tile.subtitle}</span>
+              </div>
+              {tile.visual}
             </div>
-            {tile.visual}
-          </div>
-        </AppCard>
-      ))}
+          </AppCard>
+        ))}
+      </div>
+      <div className="home-wiki-compact">
+        {compact.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`home-wiki-mini home-wiki-mini--${item.tone} nl-pressable`}
+            onClick={item.action}
+          >
+            <span className={`home-wiki-mini__icon home-wiki-mini__icon--${item.tone}`} aria-hidden="true">
+              <AppIcon name={item.icon} size={17} />
+            </span>
+            <span className="home-wiki-mini__title">{item.title}</span>
+            <span className="home-wiki-mini__sub">{item.subtitle}</span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

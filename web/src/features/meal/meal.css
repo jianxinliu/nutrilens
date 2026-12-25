@@ -3854,20 +3854,14 @@
 
 /* ── 中西流派筛选、4 场景美味建议、频次守护、微实验与身体指标对照 ── */
 .meal-school-filters {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 4px;
-  margin-bottom: 8px;
-}
-.meal-school-filters::-webkit-scrollbar {
-  display: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
 }
 .meal-school-filter-pill {
-  flex: none;
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 6px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -3887,10 +3881,22 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  min-width: 0;
+}
+.meal-school-row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meal-school-row__summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
 }
 .meal-school-row__tag {
   display: inline-flex;
+  flex: none;
   align-items: center;
   padding: 1px 7px;
   border-radius: var(--radius-pill);
@@ -3898,6 +3904,7 @@
   font-weight: 600;
   background: var(--surface-low);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 .meal-school-row__tag--chinese {
   background: var(--brand-soft);
@@ -3906,6 +3913,12 @@
 .meal-school-row__tag--classic_west {
   background: var(--info-soft);
   color: var(--info);
+}
+.meal-school__detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
 }
 
 .meal-scene-tabs {
@@ -3960,6 +3973,30 @@
   flex: 1 1 130px;
 }
 
+/* 饮食空态双列按钮与轻型餐前入口 */
+.meal-empty__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.meal-empty__premeal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-low);
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* 常吃与频次守护卡 */
 .meal-freq-card {
   display: flex;
@@ -3972,50 +4009,36 @@
   justify-content: space-between;
   gap: 10px;
 }
+.meal-freq-card__title-wrap {
+  min-width: 0;
+  flex: 1;
+}
 .meal-freq-card__title {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: var(--fs-title-sm);
   line-height: 1.35;
   color: var(--text);
 }
-.meal-freq-card__summary {
-  margin: 0;
+.meal-freq-card__sub {
+  margin: 3px 0 0;
   color: var(--text-muted);
-  font-size: var(--fs-body-sm);
-  line-height: 1.55;
-}
-.meal-freq-block {
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.meal-freq-block--warn {
-  background: var(--warn-soft, rgba(200, 93, 50, 0.08));
-}
-.meal-freq-block--info {
-  background: var(--surface-low);
-}
-.meal-freq-block__label {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   font-size: var(--fs-label-md);
-  font-weight: 650;
-  color: var(--text);
-}
-.meal-freq-block__label--good {
-  color: var(--brand);
+  line-height: 1.45;
 }
 .meal-freq-list {
   margin: 0;
-  padding: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
   list-style: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.meal-freq-list--warn {
+  background: var(--warn-soft, rgba(200, 93, 50, 0.08));
+}
+.meal-freq-list--info {
+  background: var(--surface-low);
 }
 .meal-freq-item {
   display: flex;
@@ -4024,24 +4047,28 @@
 }
 .meal-freq-item__head {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: var(--fs-body-sm);
   font-weight: 650;
   color: var(--text);
 }
-.meal-freq-item__reason,
 .meal-freq-item__swap {
   margin: 0;
   font-size: var(--fs-label-sm);
   line-height: 1.5;
   color: var(--text-muted);
 }
-.meal-freq-item__swap {
-  color: var(--text);
-}
-.meal-freq-generous {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.meal-freq-more {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-size: var(--fs-label-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 .meal-freq-pills {
   display: flex;
@@ -4061,8 +4088,8 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 40px;
-  padding: 4px 2px 0;
+  min-height: 36px;
+  padding: 6px 2px 0;
   border: 0;
   border-top: 1px solid var(--line);
   background: transparent;
@@ -4080,14 +4107,14 @@
   gap: 8px;
 }
 .meal-freq-guide-item {
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: var(--radius-md);
   background: var(--surface-low);
   display: flex;
   flex-direction: column;
   gap: 3px;
   font-size: var(--fs-label-sm);
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--text-muted);
 }
 .meal-freq-guide-item strong {

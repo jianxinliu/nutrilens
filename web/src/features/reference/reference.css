@@ -1022,18 +1022,37 @@
   outline-offset: 2px;
 }
 
-/* ── 食养与家庭食安卡片 ──────────────────────────────────────── */
+/* ── 食养与家庭食安折叠卡片 ──────────────────────────────────── */
 .ref-herb-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  overflow: hidden;
 }
 
-.ref-herb-card__head {
+.ref-herb-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ref-herb-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ref-herb-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .ref-herb-card__title {
@@ -1044,8 +1063,39 @@
   line-height: 1.35;
 }
 
+.ref-herb-row__preview {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref-herb-row__chev {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+  transition: transform 160ms ease;
+}
+
+.ref-herb-row__chev.is-open {
+  transform: rotate(90deg);
+  color: var(--brand);
+}
+
+.ref-herb-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
 .ref-herb-card__sub {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--text-muted);
   font-size: var(--fs-label-sm);
 }
@@ -1076,8 +1126,22 @@
 }
 
 .ref-herb-card__source {
+  flex: 1;
+  min-width: 0;
   color: var(--text-muted);
   font-size: var(--fs-label-sm);
+  line-height: 1.4;
 }
 
-
+.ref-herb-ask {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}

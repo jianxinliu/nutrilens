@@ -133,14 +133,25 @@ export function SeasonalVegCard({
               className={`meal-seasonal-chip nl-pressable${active ? ' is-selected' : ''}`}
               onClick={() => setSelectedId((cur) => (cur === veg.id ? null : veg.id))}
             >
-              <span className="meal-seasonal-chip__top">
-                <span className="meal-seasonal-chip__name">{veg.name}</span>
-                <span className={`meal-seasonal-chip__gi meal-seasonal-chip__gi--${gi.grade.key}`}>
-                  GI {GlycemicIndex.formatGi(gi.gi)}
+              <img
+                src={SeasonalVegetables.imageUrl(veg)}
+                alt=""
+                width={40}
+                height={40}
+                loading="lazy"
+                decoding="async"
+                className="meal-seasonal-chip__thumb"
+              />
+              <span className="meal-seasonal-chip__info">
+                <span className="meal-seasonal-chip__top">
+                  <span className="meal-seasonal-chip__name">{veg.name}</span>
+                  <span className={`meal-seasonal-chip__gi meal-seasonal-chip__gi--${gi.grade.key}`}>
+                    GI {GlycemicIndex.formatGi(gi.gi)}
+                  </span>
                 </span>
-              </span>
-              <span className="meal-seasonal-chip__meta">
-                {veg.keyNutrients.slice(0, 2).join(' · ')}
+                <span className="meal-seasonal-chip__meta">
+                  {veg.keyNutrients.slice(0, 2).join(' · ')}
+                </span>
               </span>
             </button>
           )
@@ -150,10 +161,20 @@ export function SeasonalVegCard({
       {selectedVeg !== null && selectedGi !== null && (
         <div className="meal-seasonal-preview" role="region" aria-label={`${selectedVeg.name}速览`}>
           <div className="meal-seasonal-preview__head">
-            <span className="meal-seasonal-preview__name">
-              {selectedVeg.name}
-              <span className="meal-seasonal-preview__months">
-                应季 {SeasonalVegetables.formatMonths(selectedVeg.months)}
+            <span className="meal-seasonal-preview__lead">
+              <img
+                src={SeasonalVegetables.imageUrl(selectedVeg)}
+                alt=""
+                width={44}
+                height={44}
+                decoding="async"
+                className="meal-seasonal-preview__thumb"
+              />
+              <span className="meal-seasonal-preview__name">
+                {selectedVeg.name}
+                <span className="meal-seasonal-preview__months">
+                  应季 {SeasonalVegetables.formatMonths(selectedVeg.months)}
+                </span>
               </span>
             </span>
             <StatusBadge

@@ -166,6 +166,7 @@ export function ConfirmDialog({
 
 export interface SheetRowProps {
   icon: ReactNode
+  thumbUrl?: string
   title: string
   subtitle?: string
   tint?: string
@@ -175,11 +176,23 @@ export interface SheetRowProps {
 }
 
 /** 弹层内的图标行；主点击区与右侧附加按钮分开，避免按钮嵌套。 */
-export function SheetRow({ icon, title, subtitle, tint, container, trailing, onClick }: SheetRowProps) {
+export function SheetRow({ icon, thumbUrl, title, subtitle, tint, container, trailing, onClick }: SheetRowProps) {
   return (
     <div className="home-sheet-row-wrap">
       <button type="button" className="home-sheet-row nl-pressable" onClick={onClick}>
-        <IconTile icon={icon} size={38} tint={tint} container={container} />
+        {thumbUrl ? (
+          <img
+            src={thumbUrl}
+            alt=""
+            width={38}
+            height={38}
+            loading="lazy"
+            decoding="async"
+            className="home-sheet-row__thumb"
+          />
+        ) : (
+          <IconTile icon={icon} size={38} tint={tint} container={container} />
+        )}
         <span className="home-sheet-row__text">
           <span className="home-sheet-row__title">{title}</span>
           {subtitle && <span className="home-sheet-row__subtitle">{subtitle}</span>}
@@ -195,7 +208,7 @@ export function SheetRow({ icon, title, subtitle, tint, container, trailing, onC
   )
 }
 
-/** 全局速查：空白时列快捷操作，有输入时防抖 160ms 查询三类本地百科。 */
+/** 全局速查：空白时列快捷操作，有输入时防抖 160ms 查询四类本地百科。 */
 export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -254,6 +267,7 @@ export function QuickSearchSheet({ app, onClose }: { app: HomeApp; onClose: () =
             {hits.map((hit) => (
               <SheetRow
                 key={hit.key}
+                thumbUrl={hit.imageUrl}
                 icon={
                   <AppIcon
                     name={

@@ -257,11 +257,20 @@ function SeasonalVegRow({
     >
       <button
         type="button"
-        className="ref-toggle"
+        className="ref-toggle ref-veg-toggle"
         aria-expanded={expanded}
         aria-controls={detailId}
         onClick={onToggle}
       >
+        <img
+          src={SeasonalVegetables.imageUrl(veg)}
+          alt=""
+          width={52}
+          height={52}
+          loading="lazy"
+          decoding="async"
+          className="ref-veg-thumb"
+        />
         <span className="ref-toggle__main">
           <span className="ref-veg-title-row">
             <span className="ref-row-title">{veg.name}</span>

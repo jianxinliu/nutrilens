@@ -24,3 +24,5 @@
   Cache-Control: public, max-age=2592000
 /splash/*
   Cache-Control: public, max-age=2592000
+/vegetables/*
+  Cache-Control: public, max-age=2592000

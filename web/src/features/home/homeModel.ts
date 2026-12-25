@@ -256,6 +256,8 @@ export interface QuickHit {
   subtitle: string
   /** 传给对应页面的查询词：添加剂名 / 标准号 / 食物名 / 蔬菜名。 */
   query: string
+  /** 可选缩略图路径（目前用于蔬菜百科条目）。 */
+  imageUrl?: string
 }
 
 export interface QuickSearchResult {
@@ -302,6 +304,7 @@ export function quickSearch(raw: string, now: number = Date.now()): QuickSearchR
       title: `${status === 'off_season' ? '反季菜' : '当季菜'} · ${veg.name}`,
       subtitle: `${seasonTag} · GI ${GlycemicIndex.formatGi(gi.gi)}（${gi.grade.label}）`,
       query: veg.name,
+      imageUrl: SeasonalVegetables.imageUrl(veg),
     })
   }
   for (const food of GlycemicIndex.search(q).slice(0, 3)) {

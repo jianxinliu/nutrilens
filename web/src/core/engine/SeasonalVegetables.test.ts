@@ -174,4 +174,15 @@ describe('SeasonalVegetables', () => {
     expect(GlycemicIndex.find('西红柿鸡蛋面条')?.id).toBe('noodle_dried')
     expect(GlycemicIndex.find('西兰花鸡胸肉米饭')?.id).toBe('rice_japonica')
   })
+
+  test('每种蔬菜都有对应的本地实拍缩略图文件', () => {
+    const assetKeys = new Set(Object.keys(import.meta.glob('/public/vegetables/*.jpg')))
+    expect(assetKeys.size).toBe(SeasonalVegetables.entries.length)
+    for (const veg of SeasonalVegetables.entries) {
+      const url = SeasonalVegetables.imageUrl(veg)
+      expect(url).toBe(`/vegetables/${veg.id}.jpg`)
+      expect(SeasonalVegetables.imageUrl(veg.id)).toBe(url)
+      expect(assetKeys.has(`/public${url}`), `缺少蔬菜图片：/public${url}`).toBe(true)
+    }
+  })
 })

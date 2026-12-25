@@ -1199,6 +1199,12 @@ export const SeasonalVegetables = {
     return picked
   },
 
+  /** 返回蔬菜本地实拍缩略图路径（192×192 暖底棚拍图）。 */
+  imageUrl(vegOrId: SeasonalVegetable | string): string {
+    const id = typeof vegOrId === 'string' ? vegOrId : vegOrId.id
+    return `/vegetables/${id}.jpg`
+  },
+
   /** 当该蔬菜在指定月份为反季时，返回醒目的中文提示；应季时返回 null。 */
   offSeasonNotice(veg: SeasonalVegetable, month: number): string | null {
     const m = normalizeMonth(month)

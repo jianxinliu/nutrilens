@@ -801,6 +801,20 @@
   border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
 }
 
+.ref-veg-toggle {
+  gap: 11px;
+}
+
+.ref-veg-thumb {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #f5f1ea;
+  object-fit: cover;
+}
+
 .ref-veg-title-row {
   display: flex;
   flex-wrap: wrap;

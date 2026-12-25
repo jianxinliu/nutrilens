@@ -3620,11 +3620,11 @@
 .meal-seasonal-chip {
   display: flex;
   flex: none;
-  min-width: 112px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 9px 11px;
+  min-width: 152px;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px 8px 8px;
   border: 1px solid var(--border);
   border-radius: var(--card-radius-sm);
   background: var(--surface-container);
@@ -3637,6 +3637,25 @@
 .meal-seasonal-chip.is-selected {
   border-color: var(--brand);
   background: var(--brand-soft);
+}
+
+.meal-seasonal-chip__thumb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #f5f1ea;
+  object-fit: cover;
+}
+
+.meal-seasonal-chip__info {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
 }
 
 .meal-seasonal-chip__top {
@@ -3702,7 +3721,24 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+}
+
+.meal-seasonal-preview__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.meal-seasonal-preview__thumb {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f5f1ea;
+  object-fit: cover;
 }
 
 .meal-seasonal-preview__name {

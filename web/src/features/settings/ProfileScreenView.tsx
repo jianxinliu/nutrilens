@@ -40,12 +40,24 @@ export function ProfileScreenView() {
   const [exportOpen, setExportOpen] = useState(false)
   const [includeApiKey, setIncludeApiKey] = useState(true)
   const [memoryConsentOpen, setMemoryConsentOpen] = useState(false)
+  const [nicknameOpen, setNicknameOpen] = useState(false)
+  const [nicknameInput, setNicknameInput] = useState(() => app.userNickname ?? '')
   const [cloudOpen, setCloudOpen] = useState(false)
   const [cloudTokenInput, setCloudTokenInput] = useState(() => app.cloudSyncToken ?? '')
+  const [cloudProfileInput, setCloudProfileInput] = useState(() => app.userNickname ?? '')
   const [cloudAutoInput, setCloudAutoInput] = useState(() => Boolean(app.cloudSyncAuto))
   const [cloudKeyInput, setCloudKeyInput] = useState(() => app.cloudSyncIncludeKey !== false)
   const [cloudTesting, setCloudTesting] = useState(false)
   const [cloudInfo, setCloudInfo] = useState<string | null>(null)
+  const [cloudProfiles, setCloudProfiles] = useState<
+    Array<{
+      nickname: string
+      isDefault: boolean
+      exportedAt: number
+      totalRecords: number
+      updatedAt: number
+    }>
+  >([])
   const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null)
   const [storageInfo, setStorageInfo] = useState<{
     usageMb: string | null
@@ -80,6 +92,30 @@ export function ProfileScreenView() {
   const aiConfigured = isAiConfigured(app.aiSettings)
   const pendingChoices = memoryVersionGroups(app.memories).length
   const hasPreviousBackup = app.lastBackupAt > 0
+  const currentNickname = (app.userNickname ?? '').trim()
+  const avatarGlyph = currentNickname ? Array.from(currentNickname)[0] : ''
+
+  async function inspectCloud(token: string, profile: string) {
+    const t = token.trim()
+    const p = profile.trim()
+    if (!t) return
+    setCloudTesting(true)
+    setCloudInfo(null)
+    const [st, list] = await Promise.all([
+      app.testCloudSync?.(t, p) ?? Promise.resolve(null),
+      app.listCloudProfiles?.(t) ?? Promise.resolve([]),
+    ])
+    setCloudTesting(false)
+    setCloudProfiles(list)
+    if (st) {
+      const spaceLabel = p ? `「${p}」空间` : '默认空间'
+      setCloudInfo(
+        st.hasSnapshot
+          ? `连接正常（${spaceLabel}）：已有 ${st.totalRecords} 条记录、${st.imageCount} 张照片（${st.historyCount} 份历史快照）`
+          : `连接正常（${spaceLabel}）：尚未备份（已有 ${st.imageCount} 张照片）`,
+      )
+    }
+  }
 
   function handleMemoryToggle(next: boolean) {
     if (next && !app.memoryConsentAsked) {
@@ -151,20 +187,50 @@ export function ProfileScreenView() {
   }
 
   return (
-    <div className="st-screen">
+    <div className="st-screen st-screen--profile">
       <header className="st-profile__header">
         <p className="st-eyebrow">食鉴 · 个人中心</p>
         <div className="st-profile__title-row">
-          <h1 className="st-profile__title">我的</h1>
+          <h1 className="st-profile__title">{currentNickname ? `${currentNickname}的食鉴` : '我的'}</h1>
           <StatusBadge
             text={aiStatusBadgeText(aiConfigured)}
             tone={aiConfigured ? StatusTone.SUCCESS : StatusTone.WARNING}
           />
         </div>
-        <p className="st-profile__subtitle">记忆、模型偏好与数据备份</p>
+        <p className="st-profile__subtitle">个人称呼、记忆、模型偏好与多用户云备份</p>
       </header>
 
       <main className="st-content">
+        <AppCard
+          className="st-user-card"
+          contentPadding="14px 16px"
+          onClick={() => {
+            setNicknameInput(currentNickname)
+            setNicknameOpen(true)
+          }}
+          ariaLabel="设置个人称呼"
+        >
+          <div className="st-user-card__row">
+            <span className={`st-user-avatar ${currentNickname ? 'is-named' : ''}`} aria-hidden="true">
+              {avatarGlyph || <AppIcon name="leaf" size={20} />}
+            </span>
+            <div className="st-user-card__body">
+              <div className="st-user-card__name-row">
+                <span className="st-user-card__name">{currentNickname || '还没有称呼'}</span>
+                <span className="st-user-card__space">
+                  {currentNickname ? `云空间：${currentNickname}` : '默认云空间'}
+                </span>
+              </div>
+              <p className="st-user-card__hint">
+                {currentNickname
+                  ? 'AI 顾问会这样称呼你，云备份也按此称呼独立隔离'
+                  : '填一个称呼（如 小明、妈妈），支持多用户独立云备份'}
+              </p>
+            </div>
+            <span className="st-user-card__edit">{currentNickname ? '修改' : '去设置'}</span>
+          </div>
+        </AppCard>
+
         <section className="st-group">
           <SectionHeader title="数据与记忆" />
           <AppCard contentPadding="0" className="st-list-card">
@@ -230,19 +296,25 @@ export function ProfileScreenView() {
                   ? app.cloudSyncProgress || '正在同步…'
                   : (app.cloudSyncToken ?? '') !== ''
                     ? app.cloudLastSyncAt && app.cloudLastSyncAt > 0
-                      ? `已配置 · 上次同步 ${backupExportSubtitle(app.cloudLastSyncAt).replace(/^上次备份：/, '')}`
-                      : '已配置口令 · 点击立即备份或恢复'
-                    : '照片增量存私有 R2，浏览器清缓存也不丢数据'
+                      ? `${currentNickname ? `空间「${currentNickname}」` : '默认空间'} · 上次同步 ${backupExportSubtitle(app.cloudLastSyncAt).replace(/^上次备份：/, '')}`
+                      : `${currentNickname ? `空间「${currentNickname}」` : '默认空间'} · 点击立即备份或恢复`
+                    : '按用户称呼分空间存私有 R2，家人共用也互不覆盖'
               }
               icon={<AppIcon name="check-circle" size={20} />}
               iconContainer="var(--success-soft)"
               iconTint="var(--success)"
               onClick={() => {
-                setCloudTokenInput(app.cloudSyncToken ?? '')
+                const token = app.cloudSyncToken ?? ''
+                setCloudTokenInput(token)
+                setCloudProfileInput(currentNickname)
                 setCloudAutoInput(Boolean(app.cloudSyncAuto))
                 setCloudKeyInput(app.cloudSyncIncludeKey !== false)
                 setCloudInfo(null)
+                setCloudProfiles([])
                 setCloudOpen(true)
+                if (token.trim()) {
+                  void inspectCloud(token, currentNickname)
+                }
               }}
             />
             <AppDivider />
@@ -314,6 +386,39 @@ export function ProfileScreenView() {
         </EditorialNoteCard>
       </main>
 
+      {nicknameOpen && (
+        <SettingsDialog
+          title="怎么称呼你？"
+          onDismiss={() => setNicknameOpen(false)}
+          footer={
+            <>
+              <DialogActionButton
+                variant="primary"
+                text="保存称呼"
+                onClick={() => {
+                  app.setUserNickname?.(nicknameInput.trim())
+                  setNicknameOpen(false)
+                }}
+              />
+              <DialogActionButton variant="quiet" text="取消" onClick={() => setNicknameOpen(false)} />
+            </>
+          }
+        >
+          <p>首页问候、AI 营养顾问都会使用这个称呼；私有云备份也会按称呼自动隔开，方便家人或不同设备各自保存数据。</p>
+          <label className="st-field">
+            <span className="st-field__label">你的称呼</span>
+            <input
+              className="st-input"
+              type="text"
+              maxLength={24}
+              value={nicknameInput}
+              placeholder="比如：小明、妈妈、Kevin（留空使用默认空间）"
+              onChange={(event) => setNicknameInput(event.target.value)}
+            />
+          </label>
+        </SettingsDialog>
+      )}
+
       {exportOpen && (
         <SettingsDialog
           title="导出备份"
@@ -359,28 +464,73 @@ export function ProfileScreenView() {
                 onClick={() => setCloudOpen(false)}
               />
               <DialogActionButton
-                text={app.cloudSyncing ? '同步中…' : '从云端恢复'}
+                text={app.cloudSyncing ? '同步中…' : `从「${cloudProfileInput.trim() || '默认空间'}」恢复`}
                 disabled={Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
                 onClick={() => {
+                  const chosen = cloudProfileInput.trim()
                   app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
-                  void app.pullCloudBackup?.(cloudTokenInput)
+                  if (chosen) app.setUserNickname?.(chosen)
+                  void app.pullCloudBackup?.(cloudTokenInput, chosen)
                 }}
               />
               <DialogActionButton
-                text={app.cloudSyncing ? '同步中…' : '立即云备份'}
+                text={app.cloudSyncing ? '同步中…' : `备份到「${cloudProfileInput.trim() || '默认空间'}」`}
                 variant="primary"
                 disabled={Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
                 onClick={() => {
+                  const chosen = cloudProfileInput.trim()
                   app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
-                  void app.pushCloudBackup?.({ token: cloudTokenInput, includeApiKey: cloudKeyInput })
+                  if (chosen !== currentNickname) app.setUserNickname?.(chosen)
+                  void app.pushCloudBackup?.({ token: cloudTokenInput, profile: chosen, includeApiKey: cloudKeyInput })
                 }}
               />
             </>
           }
         >
           <p className="st-dialog__body">
-            照片按文件名去重增量存入你自己的 Cloudflare R2，结构化数据仅保留最新快照及最近 5 份历史版本，已删除记录的旧照片会自动清理，换设备或清缓存后可随时一键恢复。
+            按用户称呼在你的 Cloudflare R2 中独立存放快照与照片，不同成员互不覆盖；照片按文件名增量上传，已删除记录的旧图自动清理。
           </p>
+          <label className="st-field" style={{ marginTop: 8 }}>
+            <span className="st-field__label">当前云备份用户（称呼）</span>
+            <input
+              className="st-input"
+              type="text"
+              maxLength={24}
+              value={cloudProfileInput}
+              disabled={Boolean(app.cloudSyncing)}
+              placeholder="填称呼如 小明、妈妈；留空使用默认空间"
+              onChange={(event) => {
+                setCloudProfileInput(event.target.value)
+                setCloudInfo(null)
+              }}
+            />
+          </label>
+          {cloudProfiles.length > 0 && (
+            <div className="st-cloud-profiles" aria-label="云端已有用户空间">
+              <span className="st-field__label">云端已有空间（点选切换）</span>
+              <div className="st-cloud-profiles__list">
+                {cloudProfiles.map((p) => {
+                  const targetName = p.isDefault ? '' : p.nickname
+                  const selected = cloudProfileInput.trim() === targetName
+                  return (
+                    <button
+                      key={p.isDefault ? '__default__' : p.nickname}
+                      type="button"
+                      className={`st-cloud-chip ${selected ? 'is-selected' : ''}`}
+                      disabled={Boolean(app.cloudSyncing)}
+                      onClick={() => {
+                        setCloudProfileInput(targetName)
+                        void inspectCloud(cloudTokenInput, targetName)
+                      }}
+                    >
+                      <span>{p.isDefault ? '默认空间' : p.nickname}</span>
+                      <span className="st-cloud-chip__count">{p.totalRecords}条</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           <label className="st-field" style={{ marginTop: 10 }}>
             <span className="st-field__label">同步口令（SYNC_TOKEN）</span>
             <input
@@ -404,21 +554,10 @@ export function ProfileScreenView() {
               disabled={cloudTesting || Boolean(app.cloudSyncing) || cloudTokenInput.trim() === ''}
               onClick={() => {
                 app.saveCloudSyncSettings?.(cloudTokenInput, cloudAutoInput, cloudKeyInput)
-                setCloudTesting(true)
-                setCloudInfo(null)
-                void app.testCloudSync?.(cloudTokenInput).then((st) => {
-                  setCloudTesting(false)
-                  if (st) {
-                    setCloudInfo(
-                      st.hasSnapshot
-                        ? `连接正常：云端已有 ${st.totalRecords} 条记录、${st.imageCount} 张照片（${st.historyCount} 份历史快照）`
-                        : `连接正常：云端尚未备份（已有 ${st.imageCount} 张照片）`,
-                    )
-                  }
-                })
+                void inspectCloud(cloudTokenInput, cloudProfileInput)
               }}
             >
-              {cloudTesting ? '正在检查云端…' : '测试连接并查看云端状态'}
+              {cloudTesting ? '正在检查云端…' : '测试连接并查看全部用户空间'}
             </button>
           </div>
           <label className="st-checkbox-row" style={{ marginTop: 10 }}>

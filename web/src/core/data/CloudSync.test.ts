@@ -144,4 +144,47 @@ describe('CloudSync', () => {
     const mock = createMockWorkerFetcher('secret-token-123')
     await expect(fetchCloudStatus({ token: 'wrong-token', fetcher: mock.fetcher })).rejects.toThrow('同步口令无效')
   })
+
+  test('按用户称呼传递 profile 查询参数并能列出云端多用户空间', async () => {
+    const seenUrls: string[] = []
+    const fetcher: SyncFetcher = async (input) => {
+      seenUrls.push(input)
+      const url = new URL(input, 'https://meal.sdx88.com')
+      if (url.pathname === '/api/sync/profiles') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            profiles: [
+              { nickname: '小明', isDefault: false, exportedAt: 20_000, totalRecords: 12, updatedAt: 20_000 },
+              { nickname: '', isDefault: true, exportedAt: 10_000, totalRecords: 5, updatedAt: 10_000 },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          profile: url.searchParams.get('profile') ?? '',
+          hasSnapshot: true,
+          snapshotBytes: 120,
+          exportedAt: 20_000,
+          totalRecords: 12,
+          imageCount: 4,
+          historyCount: 1,
+        }),
+        { status: 200 },
+      )
+    }
+
+    const { fetchCloudProfiles } = await import('./CloudSync')
+    const st = await fetchCloudStatus({ token: 'tok', profile: '  小明  ', fetcher })
+    expect(st.hasSnapshot).toBe(true)
+    expect(seenUrls[0]).toContain('profile=%E5%B0%8F%E6%98%8E')
+
+    const profiles = await fetchCloudProfiles({ token: 'tok', fetcher })
+    expect(profiles).toHaveLength(2)
+    expect(profiles[0]?.nickname).toBe('小明')
+    expect(profiles[1]?.isDefault).toBe(true)
+  })
 })

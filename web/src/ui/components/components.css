@@ -2423,6 +2423,27 @@
   line-height: var(--lh-title-sm);
 }
 
+.nl-profile__input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin-top: calc(var(--space-sm) - var(--space-xxs));
+  padding: 0 var(--space-md);
+  border: var(--card-border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body-md);
+  line-height: var(--lh-body-md);
+}
+
+.nl-profile__input:focus {
+  border-color: var(--brand);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
 .nl-profile__chips {
   display: flex;
   flex-wrap: wrap;

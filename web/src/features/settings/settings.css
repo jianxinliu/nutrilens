@@ -394,6 +394,13 @@
 }
 
 /* ── 我的（根页） ───────────────────────────────────────────── */
+.st-screen--profile {
+  background:
+    radial-gradient(ellipse 88% 36% at 90% -6%, color-mix(in srgb, var(--brand-soft) 72%, transparent), transparent 64%),
+    radial-gradient(ellipse 68% 30% at 6% 4%, color-mix(in srgb, var(--accent-soft) 55%, transparent), transparent 58%),
+    var(--canvas);
+}
+
 .st-profile__header {
   flex: none;
   padding: calc(var(--safe-top) + var(--space-xl)) var(--screen-h) var(--space-xs);
@@ -421,6 +428,136 @@
   color: var(--text-muted);
   font-size: var(--fs-body-sm);
   line-height: var(--lh-body-sm);
+}
+
+.st-user-card {
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--brand-soft) 75%, transparent) 0%, transparent 62%),
+    var(--surface);
+}
+
+.st-user-card__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.st-user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 16px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.st-user-avatar.is-named {
+  background: linear-gradient(145deg, var(--brand) 0%, var(--brand-700, var(--brand)) 100%);
+  color: var(--on-brand);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+
+.st-user-card__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.st-user-card__name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.st-user-card__name {
+  color: var(--text);
+  font-size: var(--fs-title-md);
+  font-weight: 700;
+  line-height: var(--lh-title-md);
+}
+
+.st-user-card__space {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.st-user-card__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-label-sm);
+  line-height: 1.45;
+}
+
+.st-user-card__edit {
+  flex: none;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-variant);
+  color: var(--brand);
+  font-size: var(--fs-label-sm);
+  font-weight: 600;
+}
+
+.st-cloud-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.st-cloud-profiles__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.st-cloud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-variant);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-label-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.st-cloud-chip.is-selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.st-cloud-chip__count {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 11px;
+}
+
+.st-cloud-chip.is-selected .st-cloud-chip__count {
+  color: var(--brand);
 }
 
 /* ── 外观页 ─────────────────────────────────────────────────── */

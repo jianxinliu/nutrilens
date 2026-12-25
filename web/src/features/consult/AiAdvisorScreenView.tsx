@@ -204,11 +204,14 @@ export function AiAdvisorScreenView() {
             <div className="consult-empty__illus">
               <ConsultWelcomeIllustration />
             </div>
-            <h2 className="consult-empty__title">随时聊聊怎么吃</h2>
-            <p className="consult-empty__sub">结合你的记录与记忆</p>
+            <h2 className="consult-empty__title">
+              {app.userNickname?.trim() ? `${app.userNickname.trim()}，随时聊聊怎么吃` : '随时聊聊怎么吃'}
+            </h2>
+            <p className="consult-empty__sub">结合你的记录、当季食材与记忆</p>
             {isConsult && app.showProfileIntro && (
               <div className="consult-empty__profile">
                 <ProfileIntroCard
+                  initialNickname={app.userNickname ?? ''}
                   onSave={(answers) => {
                     void app.saveProfileIntro(Object.fromEntries(answers))
                   }}
@@ -220,6 +223,19 @@ export function AiAdvisorScreenView() {
             )}
             {isConsult && (
               <div className="consult-starters" aria-label="开场问题">
+                <div className="consult-starters__head">
+                  <span className="consult-starters__label">试试这样问</span>
+                  <button
+                    type="button"
+                    className="consult-starters__shuffle"
+                    onClick={() => {
+                      if (app.shuffleConsultStarters) void app.shuffleConsultStarters()
+                      else void app.refreshConsultStarters(true)
+                    }}
+                  >
+                    换一批
+                  </button>
+                </div>
                 {(app.consultStarters.length > 0 ? app.consultStarters : FALLBACK_STARTERS).map((q, i) => (
                   <button
                     key={`${i}-${q}`}
@@ -227,6 +243,7 @@ export function AiAdvisorScreenView() {
                     className="consult-starter nl-card"
                     onClick={() => sendQuestion(q)}
                   >
+                    <span className="consult-starter__dot" aria-hidden="true" />
                     <span className="consult-starter__text">{q}</span>
                     <AppIcon name="chevron-right" size={16} />
                   </button>

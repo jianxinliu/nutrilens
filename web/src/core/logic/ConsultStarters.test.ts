@@ -50,4 +50,12 @@ describe('ConsultStarters', () => {
     expect(list).toHaveLength(3)
     expect(new Set(list).size).toBe(list.length)
   })
+
+  test('shuffleVariantRotatesFreshQuestions', () => {
+    const first = ConsultStarters.build([], 0, [], null, at(12), null, 0)
+    const second = ConsultStarters.build([], 0, [], null, at(12), null, 1)
+    expect(first).toHaveLength(3)
+    expect(second).toHaveLength(3)
+    expect(second.join('|')).not.toBe(first.join('|'))
+  })
 })

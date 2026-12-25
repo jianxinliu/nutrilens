@@ -23,6 +23,7 @@ export interface ConsultApp extends AppStore {
   consultImage: string | null
   pendingMemories: PendingMemory[]
   showProfileIntro: boolean
+  userNickname?: string
 
   navigate(screen: Screen): MaybePromise
   back(): MaybePromise<boolean>
@@ -46,6 +47,7 @@ export interface ConsultApp extends AppStore {
   renameConsultSession(id: number, title: string): MaybePromise
   togglePinConsultSession(id: number): MaybePromise
   refreshConsultStarters(force?: boolean): MaybePromise
+  shuffleConsultStarters?(): MaybePromise
 
   /** 把消息里的本地图片路径换成可显示的地址（blob/data URL）；没有图时返回 null。 */
   imageUrl(path: string): Promise<string | null>

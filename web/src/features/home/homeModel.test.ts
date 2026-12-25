@@ -75,6 +75,11 @@ describe('greetingFor', () => {
     expect(greetingFor(at(8), 1).eyebrow).toBe('食鉴 · 饮食手账')
     expect(greetingFor(at(8), 3).eyebrow).toBe('食鉴 · 饮食手账 · 连续 3 天')
   })
+
+  it('有用户称呼时在眉题中个性化展示', () => {
+    expect(greetingFor(at(8), 0, null, '小明').eyebrow).toBe('食鉴 · 小明的饮食手账')
+    expect(greetingFor(at(8), 4, null, '小明').eyebrow).toBe('食鉴 · 小明的饮食手账 · 连续 4 天')
+  })
 })
 
 describe('decodeMealFoods', () => {

@@ -14,9 +14,11 @@ import {
 } from '../data/Backup'
 import type { BackupStats, PurgeResult } from '../data/Backup'
 import {
+  fetchCloudProfiles,
   fetchCloudStatus,
   pullCloudSync,
   pushCloudSync,
+  type CloudProfileSummary,
   type CloudSyncStatus,
 } from '../data/CloudSync'
 
@@ -37,9 +39,10 @@ export interface BackupActions {
   maybePromptBackup(): void
   maybePurgeDuplicateRecords(): Promise<void>
   saveCloudSyncSettings(token: string, auto: boolean, includeApiKey: boolean): void
-  testCloudSync(token?: string): Promise<CloudSyncStatus | null>
-  pushCloudBackup(options?: { silent?: boolean; token?: string; includeApiKey?: boolean }): Promise<boolean>
-  pullCloudBackup(token?: string): Promise<boolean>
+  listCloudProfiles(token?: string): Promise<CloudProfileSummary[]>
+  testCloudSync(token?: string, profile?: string): Promise<CloudSyncStatus | null>
+  pushCloudBackup(options?: { silent?: boolean; token?: string; profile?: string; includeApiKey?: boolean }): Promise<boolean>
+  pullCloudBackup(token?: string, profile?: string): Promise<boolean>
   maybeAutoCloudBackup(): void
 }
 
@@ -233,12 +236,23 @@ export const backupActions: BackupActions = {
     }
   },
 
-  async testCloudSync(this: AppModel, tokenOverride?: string): Promise<CloudSyncStatus | null> {
+  async listCloudProfiles(this: AppModel, tokenOverride?: string): Promise<CloudProfileSummary[]> {
     const token = (tokenOverride ?? this.cloudSyncToken).trim()
+    if (token === '') return []
+    try {
+      return await fetchCloudProfiles({ token })
+    } catch {
+      return []
+    }
+  },
+
+  async testCloudSync(this: AppModel, tokenOverride?: string, profileOverride?: string): Promise<CloudSyncStatus | null> {
+    const token = (tokenOverride ?? this.cloudSyncToken).trim()
+    const profile = (profileOverride ?? this.userNickname).trim()
     this.cloudSyncError = null
     this.emit()
     try {
-      return await fetchCloudStatus({ token })
+      return await fetchCloudStatus({ token, profile })
     } catch (err) {
       this.cloudSyncError = errorMessage(err)
       this.emit()
@@ -248,22 +262,24 @@ export const backupActions: BackupActions = {
 
   async pushCloudBackup(
     this: AppModel,
-    options: { silent?: boolean; token?: string; includeApiKey?: boolean } = {},
+    options: { silent?: boolean; token?: string; profile?: string; includeApiKey?: boolean } = {},
   ): Promise<boolean> {
     if (this.cloudSyncing) return false
     const token = (options.token ?? this.cloudSyncToken).trim()
+    const profile = (options.profile ?? this.userNickname).trim()
     if (token === '') {
       if (!options.silent) this.showMessage('请先填写云同步口令', 'WARNING')
       return false
     }
     this.cloudSyncing = true
     this.cloudSyncError = null
-    this.cloudSyncProgress = '正在准备云同步…'
+    this.cloudSyncProgress = profile ? `正在准备「${profile}」的云同步…` : '正在准备云同步…'
     this.emit()
     try {
       const now = this.now()
       const res = await pushCloudSync(this.database, this.settings, {
         token,
+        profile,
         includeApiKey: options.includeApiKey ?? this.cloudSyncIncludeKey,
         now,
         onProgress: (text) => {
@@ -281,7 +297,8 @@ export const backupActions: BackupActions = {
             : res.skippedImages > 0
               ? '，照片均已同步'
               : ''
-        this.showMessage(`云端备份完成${photoNote}`, 'SUCCESS', 4000)
+        const who = profile ? `「${profile}」的` : ''
+        this.showMessage(`${who}云端备份完成${photoNote}`, 'SUCCESS', 4000)
       }
       return true
     } catch (err) {
@@ -296,21 +313,23 @@ export const backupActions: BackupActions = {
     }
   },
 
-  async pullCloudBackup(this: AppModel, tokenOverride?: string): Promise<boolean> {
+  async pullCloudBackup(this: AppModel, tokenOverride?: string, profileOverride?: string): Promise<boolean> {
     if (this.cloudSyncing) return false
     const token = (tokenOverride ?? this.cloudSyncToken).trim()
+    const profile = (profileOverride ?? this.userNickname).trim()
     if (token === '') {
       this.showMessage('请先填写云同步口令', 'WARNING')
       return false
     }
     this.cloudSyncing = true
     this.cloudSyncError = null
-    this.cloudSyncProgress = '正在连接云端…'
+    this.cloudSyncProgress = profile ? `正在连接「${profile}」的云端空间…` : '正在连接云端…'
     this.emit()
     try {
       const now = this.now()
       const res = await pullCloudSync(this.database, this.settings, {
         token,
+        profile,
         now,
         onProgress: (text) => {
           this.cloudSyncProgress = text
@@ -321,12 +340,17 @@ export const backupActions: BackupActions = {
       await this.database.flush()
       this.settings.setBackupDedupeVersion(CURRENT_BACKUP_DEDUPE_VERSION)
       this.settings.setCloudLastSyncAt(now)
+      // 明确从某个称呼空间拉取时，如果本机还没有称呼，自动把称呼也对齐过来。
+      if (profile && !this.settings.userNickname()) {
+        this.settings.setUserNickname(profile)
+      }
       this.applySettingsFromStore()
       this.restoreCustomExtras()
       this.refreshDerived()
       this.cloudSyncError = null
       this.emit()
-      this.showMessage(buildImportedMessage(res.stats, purged), 'SUCCESS', 5000)
+      const prefix = profile ? `「${profile}」` : ''
+      this.showMessage(`${prefix}${buildImportedMessage(res.stats, purged)}`, 'SUCCESS', 5000)
       return true
     } catch (err) {
       const msg = errorMessage(err)

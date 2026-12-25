@@ -27,6 +27,7 @@ export interface SettingsActions {
   setVisualStyle(style: string): void
   setSyncLauncherIcon(enabled: boolean): void
   setWaterCupMl(ml: number): void
+  setUserNickname(name: string): void
   setDietSchoolId(id: string): void
   setEatingMethod(
     id: EatingMethodId,
@@ -47,6 +48,17 @@ function modelKey(cfg: Pick<AiSettings, 'provider' | 'baseUrl'>): string {
 }
 
 export const settingsActions: SettingsActions = {
+  setUserNickname(this: AppModel, name) {
+    const clean = name.trim().replace(/\s+/g, ' ').slice(0, 24)
+    try {
+      this.settings.setUserNickname(clean)
+      this.userNickname = clean
+      this.emit()
+    } catch {
+      this.showMessage('称呼没存上，请再试一次', 'ERROR')
+    }
+  },
+
   setThemeMode(this: AppModel, mode) {
     try {
       this.settings.setThemeMode(mode)

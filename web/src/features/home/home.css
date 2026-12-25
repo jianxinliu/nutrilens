@@ -15,6 +15,13 @@
   line-height: var(--lh-body-md);
 }
 
+.home-page {
+  background:
+    radial-gradient(ellipse 92% 32% at 88% -4%, color-mix(in srgb, var(--brand-soft) 72%, transparent), transparent 64%),
+    radial-gradient(ellipse 72% 28% at 6% 4%, color-mix(in srgb, var(--accent-soft) 56%, transparent), transparent 60%),
+    var(--canvas);
+}
+
 .home-page button,
 .history-page button,
 .home-modal-panel button {
@@ -43,13 +50,68 @@
   flex: 1;
 }
 
+.home-header__eyebrow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--space-xs);
+}
+
 .home-header__eyebrow {
-  margin: 0 0 var(--space-xs);
+  margin: 0;
   color: var(--brand);
   font-size: var(--fs-label-md);
   line-height: var(--lh-label-md);
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+
+.home-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 9px 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--brand) 24%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 88%, var(--brand-soft));
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.home-user-pill:not(.is-named) {
+  padding-left: 9px;
+}
+
+.home-user-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.home-user-pill__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.home-user-pill__name {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-header__title {
@@ -178,6 +240,17 @@
   pointer-events: none;
 }
 
+.home-bento__capture-art {
+  position: absolute;
+  z-index: -1;
+  right: -12px;
+  top: 20px;
+  width: 108px;
+  height: 108px;
+  color: #ffffff;
+  pointer-events: none;
+}
+
 .home-bento__capture-top {
   display: flex;
   align-items: flex-start;
@@ -253,14 +326,34 @@
   text-align: left;
   box-shadow: var(--shadow-soft);
   cursor: pointer;
+  isolation: isolate;
 }
 
 .home-bento__meal {
-  background: var(--accent-soft);
+  background:
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 66%),
+    var(--accent-soft);
   color: var(--text);
 }
 
+.home-bento__meal-photo {
+  position: absolute;
+  z-index: 0;
+  right: -8px;
+  bottom: -10px;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: 0.92;
+  border: 2px solid color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
 .home-bento__meal-top {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -280,10 +373,13 @@
 }
 
 .home-bento__meal-text {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  padding-right: 44px;
 }
 
 .home-bento__meal-title {
@@ -604,17 +700,87 @@
 }
 
 .home-wiki-tile {
+  position: relative;
   min-width: 0;
+  overflow: hidden;
+}
+
+.home-wiki-tile--accent {
+  background:
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--accent-soft) 92%, transparent) 0%, transparent 72%),
+    var(--surface);
+}
+
+.home-wiki-tile--info {
+  background:
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--info-soft) 92%, transparent) 0%, transparent 72%),
+    var(--surface);
+}
+
+.home-wiki-tile--brand {
+  background:
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--brand-soft) 92%, transparent) 0%, transparent 72%),
+    var(--surface);
+}
+
+.home-wiki-tile--success {
+  background:
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--success-soft) 92%, transparent) 0%, transparent 72%),
+    var(--surface);
 }
 
 .home-wiki-tile .nl-card__content {
-  align-items: flex-start;
-  gap: 2px;
-  padding: 11px 10px;
+  padding: 11px 10px 11px 12px;
 }
 
-.home-wiki-tile .nl-icon-tile {
-  margin-bottom: 6px;
+.home-wiki-tile__body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  min-height: 70px;
+}
+
+.home-wiki-tile__copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.home-wiki-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.home-wiki-badge--accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.home-wiki-badge--info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.home-wiki-badge--brand {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.home-wiki-badge--success {
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .home-wiki-title {
@@ -623,7 +789,7 @@
   color: var(--text);
   font-size: var(--fs-title-sm);
   line-height: var(--lh-title-sm);
-  font-weight: 600;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -636,6 +802,115 @@
   line-height: var(--lh-label-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.home-wiki-art {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 58px;
+  margin-right: -4px;
+}
+
+.home-wiki-art__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.home-wiki-photos {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 62px;
+  height: 58px;
+  margin-right: -2px;
+}
+
+.home-wiki-photo {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  object-fit: cover;
+  border: 2px solid var(--surface);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+  background: var(--surface-variant);
+}
+
+.home-wiki-photo--back {
+  top: 2px;
+  right: 2px;
+  transform: rotate(7deg);
+}
+
+.home-wiki-photo--front {
+  bottom: 2px;
+  left: 2px;
+  transform: rotate(-6deg);
+  z-index: 1;
+}
+
+/* ── 首页「认识一下你」弹层 ──────────────────────────────── */
+.home-profile-field,
+.home-profile-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.home-profile-field__label {
+  color: var(--text-2);
+  font-size: var(--fs-label-md);
+  font-weight: 600;
+}
+
+.home-profile-field__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-variant);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body-md);
+}
+
+.home-profile-field__input:focus {
+  border-color: var(--brand);
+  outline: none;
+  background: var(--surface);
+}
+
+.home-profile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.home-profile-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-variant);
+  color: var(--text-2);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.home-profile-chip.is-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
 }
 
 /* ── 问营养顾问 ───────────────────────────────────────────── */

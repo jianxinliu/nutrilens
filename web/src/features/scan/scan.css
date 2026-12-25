@@ -37,17 +37,25 @@
 /* ── 扫描页外壳（包装识别 / 拍餐） ─────────────────────────────── */
 .nl-scan {
   display: flex;
+  min-height: 100dvh;
   flex-direction: column;
   gap: var(--space-sm);
   padding: calc(var(--safe-top) + var(--space-xs)) var(--screen-h) calc(var(--safe-bottom) + var(--space-2xl));
   overflow-x: clip;
+  background:
+    radial-gradient(ellipse 86% 30% at 88% -6%, color-mix(in srgb, var(--brand-soft) 64%, transparent), transparent 62%),
+    var(--canvas);
 }
 .nl-scan--meal {
   --scan-accent: var(--warning);
+  background:
+    radial-gradient(ellipse 86% 30% at 88% -6%, color-mix(in srgb, var(--accent-soft) 64%, transparent), transparent 62%),
+    var(--canvas);
 }
 
 .nl-scan__body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--space-md);
   min-width: 0;
@@ -738,3 +746,69 @@ dialog.nl-lightbox::backdrop {
   border-top: 1px solid var(--border);
   box-shadow: 0 -8px 20px -12px rgba(26, 22, 19, 0.14);
 }
+
+.nl-scan__sticky-row {
+  display: grid;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.nl-scan__sticky-row--empty {
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+}
+
+.nl-scan__sticky-row--multi {
+  grid-template-columns: 48px minmax(0, 0.92fr) minmax(0, 1.28fr);
+}
+
+.nl-scan__sticky-row .nl-button {
+  min-width: 0;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.nl-scan__sticky-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line, var(--border));
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.nl-scan__sticky-icon:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.nl-draft__add {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1.5px dashed color-mix(in srgb, var(--brand) 44%, var(--line));
+  border-radius: var(--radius-md, 12px);
+  background: color-mix(in srgb, var(--brand-soft) 55%, var(--surface));
+  color: var(--brand);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.nl-draft__add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+

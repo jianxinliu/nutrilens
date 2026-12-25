@@ -17,7 +17,7 @@ import {
   RecentSection,
   WikiTiles,
 } from './HomeCards'
-import { QuickSearchSheet, WaterCupDialog } from './HomeSheets'
+import { QuickSearchSheet, UserProfileDialog, WaterCupDialog } from './HomeSheets'
 import { MealRecordMenu, ScanPickerSheet, TextRecordDialog } from './MealRecordMenu'
 import { buildHomeDaySummary, greetingFor } from './homeModel'
 import type { HomeApp } from './types'
@@ -39,6 +39,7 @@ type ActiveSheet =
   | 'text'
   | 'scan-picker'
   | 'cup'
+  | 'profile'
 
 export function HomeScreenView() {
   const app = useApp<HomeApp>()
@@ -54,7 +55,7 @@ export function HomeScreenView() {
     dietSchoolId: app.dietSchoolId,
   }
   const eatingPlan = EatingMethod.plan(eatingSchedule, mealsToday, now)
-  const greeting = greetingFor(now, app.mealStreakDays ?? 0, eatingPlan)
+  const greeting = greetingFor(now, app.mealStreakDays ?? 0, eatingPlan, app.userNickname)
   const summary = buildHomeDaySummary(
     mealsToday,
     app.waterToday ?? [],
@@ -69,7 +70,12 @@ export function HomeScreenView() {
 
   return (
     <div className="home-page">
-      <HomeHeader greeting={greeting} onQuickSearch={() => setSheet('quick-search')} />
+      <HomeHeader
+        greeting={greeting}
+        userNickname={app.userNickname}
+        onEditNickname={app.setUserNickname ? () => setSheet('profile') : undefined}
+        onQuickSearch={() => setSheet('quick-search')}
+      />
       {needsAiSetup && <NoAiNotice onConfigure={() => app.navigate(Screen.AI_SETTINGS)} />}
       <BentoActions
         waterMl={summary.waterMl}
@@ -129,6 +135,22 @@ export function HomeScreenView() {
           onSelect={(ml) => {
             app.setWaterCupMl(ml)
             closeSheet()
+          }}
+          onClose={closeSheet}
+        />
+      )}
+      {sheet === 'profile' && (
+        <UserProfileDialog
+          initialNickname={app.userNickname ?? ''}
+          onSave={(nickname, goal, health) => {
+            app.setUserNickname?.(nickname)
+            if (goal || health) {
+              const answers: Record<string, string> = {}
+              if (nickname) answers.nickname = nickname
+              if (goal) answers.goal = goal
+              if (health) answers.health = health
+              void app.saveProfileIntro?.(answers)
+            }
           }}
           onClose={closeSheet}
         />

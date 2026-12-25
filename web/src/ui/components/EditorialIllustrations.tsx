@@ -233,3 +233,96 @@ export function ConsultWelcomeIllustration() {
     </svg>
   )
 }
+
+/** 首页「添加剂」百科卡插画：烧瓶、滴管气泡与天然叶脉，暖杏色编辑风。 */
+export function WikiAdditiveArt() {
+  return (
+    <svg viewBox="0 0 76 68" className="home-wiki-art__svg" aria-hidden="true">
+      <circle cx="44" cy="38" r="24" fill="var(--accent-soft)" opacity="0.95" />
+      {/* 锥形小量瓶 */}
+      <path
+        d="M36 16 H48 M39 16 V26 L28 48 C26.6 50.8 28.6 54 31.8 54 H52.2 C55.4 54 57.4 50.8 56 48 L45 26 V16"
+        fill="var(--surface)"
+        stroke="var(--accent)"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* 瓶内琥珀液面 */}
+      <path
+        d="M33.2 39 H50.8 L54.6 47.2 C55.5 49.2 54.1 51.6 51.9 51.6 H32.1 C29.9 51.6 28.5 49.2 29.4 47.2 Z"
+        fill="var(--accent)"
+        opacity="0.28"
+      />
+      {/* 气泡与安全刻度 */}
+      <circle cx="38" cy="45" r="2.2" fill="var(--accent)" opacity="0.85" />
+      <circle cx="45" cy="43" r="1.6" fill="var(--accent)" opacity="0.65" />
+      <circle cx="42" cy="31" r="1.4" fill="var(--accent)" opacity="0.55" />
+      {/* 小叶片呼应“天然 vs 合成” */}
+      <path
+        d="M52 24 C56 17 64 15 68 18 C65 25 58 28 52 24 Z"
+        fill="var(--brand)"
+        opacity="0.82"
+      />
+      <path d="M52 24 C56 22 60 20 64 18.5" fill="none" stroke="var(--surface)" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** 首页「GB 标准」百科卡插画：国标盾牌与条款清册，清新青蓝编辑风。 */
+export function WikiStandardArt() {
+  return (
+    <svg viewBox="0 0 76 68" className="home-wiki-art__svg" aria-hidden="true">
+      <circle cx="44" cy="36" r="24" fill="var(--info-soft)" opacity="0.95" />
+      {/* 规程清册卡片 */}
+      <rect
+        x="22"
+        y="16"
+        width="34"
+        height="40"
+        rx="7"
+        fill="var(--surface)"
+        stroke="var(--info)"
+        strokeWidth="1.9"
+      />
+      <rect x="28" y="23" width="16" height="4" rx="2" fill="var(--info)" opacity="0.78" />
+      <rect x="28" y="31" width="22" height="3" rx="1.5" fill="var(--text-muted)" opacity="0.4" />
+      <rect x="28" y="38" width="18" height="3" rx="1.5" fill="var(--text-muted)" opacity="0.34" />
+      <rect x="28" y="45" width="14" height="3" rx="1.5" fill="var(--text-muted)" opacity="0.28" />
+      {/* 右下角 GB 核验盾牌 */}
+      <path
+        d="M55 31 L65 34.5 V42.5 C65 49 60.5 54 55 56 C49.5 54 45 49 45 42.5 V34.5 Z"
+        fill="var(--info)"
+        stroke="var(--surface)"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M50.8 43.2 L53.7 46.1 L59.4 40.3"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/** 首页主绿卡右上装饰线稿：取景框与植物叶片水印，低透明度不抢文案。 */
+export function CaptureCardAccent() {
+  return (
+    <svg viewBox="0 0 120 120" className="home-bento__capture-art" aria-hidden="true">
+      <path d="M22 40 V24 H38" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" opacity="0.28" />
+      <path d="M82 24 H98 V40" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" opacity="0.28" />
+      <path d="M22 80 V96 H38" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" opacity="0.28" />
+      <path d="M82 96 H98 V80" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" opacity="0.28" />
+      <rect x="36" y="38" width="48" height="44" rx="7" fill="currentColor" opacity="0.08" stroke="currentColor" strokeWidth="1.4" strokeOpacity="0.22" />
+      <line x1="44" y1="50" x2="72" y2="50" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.26" />
+      <line x1="44" y1="60" x2="76" y2="60" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.18" />
+      <line x1="44" y1="69" x2="64" y2="69" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.18" />
+      <path d="M74 28 C82 14 98 10 108 14 C104 26 92 34 74 28 Z" fill="currentColor" opacity="0.16" />
+    </svg>
+  )
+}
+

@@ -43,6 +43,7 @@ const INTRO_QUESTIONS: IntroQuestion[] = [
 ]
 
 export interface ProfileIntroCardProps {
+  initialNickname?: string
   onSave: (answers: Map<string, string>) => void
   onDismiss: () => void
   className?: string
@@ -62,18 +63,22 @@ function toggleOption(
 }
 
 /**
- * 首次进入咨询时的一次性问答：默认展开、随时可收起或跳过，选项可多选但「无忌口/无」互斥。
+ * 首次进入咨询时的一次性问答：先问怎么称呼，再收集基本画像；默认展开、随时可收起或跳过。
  */
 export function ProfileIntroCard({
+  initialNickname = '',
   onSave,
   onDismiss,
   className,
 }: ProfileIntroCardProps) {
+  const [nickname, setNickname] = useState(initialNickname)
   const [answers, setAnswers] = useState<Record<string, string[]>>({})
   const [expanded, setExpanded] = useState(true)
 
   const save = () => {
     const result = new Map<string, string>()
+    const cleanNick = nickname.trim().replace(/\s+/g, ' ').slice(0, 24)
+    if (cleanNick !== '') result.set('nickname', cleanNick)
     for (const question of INTRO_QUESTIONS) {
       const values = answers[question.key]
       if (values != null) result.set(question.key, values.join('、'))
@@ -90,7 +95,7 @@ export function ProfileIntroCard({
     >
       <h3 className="nl-profile__title">先认识一下你？</h3>
       <p className="nl-profile__desc">
-        了解一下你的情况，之后不再重复问；都可跳过，仅存本机。
+        告诉我怎么称呼你和你的习惯，之后不再重复问；称呼也会用作多用户云备份空间名。
       </p>
       <button
         type="button"
@@ -98,11 +103,22 @@ export function ProfileIntroCard({
         aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
       >
-        {expanded ? '收起' : '展开填写（5 个问题）'}
+        {expanded ? '收起' : '展开填写（称呼 + 5 个小问题）'}
       </button>
       {expanded && (
         <>
           <div className="nl-profile__questions">
+            <label className="nl-profile__question">
+              <span className="nl-profile__question-title">怎么称呼你？</span>
+              <input
+                type="text"
+                className="nl-profile__input"
+                maxLength={24}
+                value={nickname}
+                placeholder="如：小明、妈妈、Alex（也用于云端多用户备份）"
+                onChange={(e) => setNickname(e.target.value)}
+              />
+            </label>
             {INTRO_QUESTIONS.map((question) => (
               <div
                 key={question.key}

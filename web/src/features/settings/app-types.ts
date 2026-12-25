@@ -41,6 +41,7 @@ export interface SettingsApp extends AppStore {
   memoryTidySummary: string
 
   lastBackupAt: number
+  userNickname?: string
   cloudSyncToken?: string
   cloudSyncAuto?: boolean
   cloudSyncIncludeKey?: boolean
@@ -56,6 +57,7 @@ export interface SettingsApp extends AppStore {
   navigate: (screen: Screen) => void
   back: () => boolean
   openBodyMetrics: () => void
+  setUserNickname?: (name: string) => void
 
   setMemoryEnabled: (enabled: boolean) => void
   markMemoryConsentAsked: () => void
@@ -69,16 +71,24 @@ export interface SettingsApp extends AppStore {
   markBackupDelivered?: (at: number, summaryText?: string) => void
   importBackup: (file: Blob) => Promise<void>
   saveCloudSyncSettings?: (token: string, auto: boolean, includeApiKey: boolean) => void
-  testCloudSync?: (token?: string) => Promise<{
+  listCloudProfiles?: (token?: string) => Promise<Array<{
+    nickname: string
+    isDefault: boolean
+    exportedAt: number
+    totalRecords: number
+    updatedAt: number
+  }>>
+  testCloudSync?: (token?: string, profile?: string) => Promise<{
     hasSnapshot: boolean
     snapshotBytes: number
     exportedAt: number
     totalRecords: number
     imageCount: number
     historyCount: number
+    profile?: string
   } | null>
-  pushCloudBackup?: (options?: { silent?: boolean; token?: string; includeApiKey?: boolean }) => Promise<boolean>
-  pullCloudBackup?: (token?: string) => Promise<boolean>
+  pushCloudBackup?: (options?: { silent?: boolean; token?: string; profile?: string; includeApiKey?: boolean }) => Promise<boolean>
+  pullCloudBackup?: (token?: string, profile?: string) => Promise<boolean>
 
   setThemeMode: (mode: string) => void
   setFontSize: (size: string) => void

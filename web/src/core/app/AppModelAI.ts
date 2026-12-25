@@ -37,6 +37,7 @@ import { EatingMethod } from '../engine/EatingMethod'
 import { MealClock } from '../engine/MealClock'
 import { MealDigest } from '../logic/MealDigest'
 import { ConsultStarters } from '../logic/ConsultStarters'
+import { SeasonalVegetables } from '../engine/SeasonalVegetables'
 import { MealWeekStats } from '../logic/MealWeekStats'
 import { ScanSessions } from '../data/ScanSessions'
 import { DietSchoolNote } from '../logic/DietSchoolNote'
@@ -48,6 +49,7 @@ export interface AiActions extends ConsultRuntimeActions {
   resolveToolConfirm(ok: boolean): void
   resetSessionAgentState(topic: AiTopic): void
   refreshConsultStarters(force?: boolean): Promise<void>
+  shuffleConsultStarters(): Promise<void>
   generateDietSchoolSample(schoolId?: string | null): Promise<void>
   clearDietSchoolSample(): void
   generateAiInterpretation(): Promise<void>
@@ -135,6 +137,11 @@ export const aiActions: AiActions = {
     this.pendingReplays.delete(topic)
   },
 
+  async shuffleConsultStarters(this: AppModel) {
+    this.startersVariant += 1
+    await this.refreshConsultStarters(true)
+  },
+
   async refreshConsultStarters(this: AppModel, force = false) {
     this.startersJob?.abort()
     this.startersJob = null
@@ -153,6 +160,8 @@ export const aiActions: AiActions = {
         const recentTitle = this.consultSessions[0]?.title ?? null
         const now = this.now()
         const slot = ConsultStarters.slotOf(now)
+        const month = SeasonalVegetables.currentMonth(now)
+        const seasonalVegNames = SeasonalVegetables.inSeasonForMonth(month).slice(0, 4).map((v) => v.name)
         const schedule = this.eatingSchedule()
         const eatingPlan = EatingMethod.plan(schedule, this.mealsToday, now)
         const eatingEval = EatingMethod.evaluateDay(
@@ -175,13 +184,23 @@ export const aiActions: AiActions = {
           memoryTexts.join(','),
           recentTitle ?? '',
           slot,
+          month,
           this.dietSchoolId,
           eatingPlan.method.id,
           eatingPlan.targetWindowText ?? '',
           eatingPlan.windowPhase,
+          this.startersVariant,
         ].join('|')
         if (!force && fingerprint === this.startersFingerprint && this.consultStarters !== ConsultStarters.DEFAULT) return
-        const fallback = ConsultStarters.build(scanTitles, mealCount, memoryTexts, recentTitle, now, eatingPlan)
+        const fallback = ConsultStarters.build(
+          scanTitles,
+          mealCount,
+          memoryTexts,
+          recentTitle,
+          now,
+          eatingPlan,
+          this.startersVariant,
+        )
         const isDefault = this.consultStarters === ConsultStarters.DEFAULT || this.consultStarters.join('|') === ConsultStarters.DEFAULT.join('|')
         if (isDefault || force) {
           this.consultStarters = fallback
@@ -197,9 +216,19 @@ export const aiActions: AiActions = {
         const ctrl = new AbortController()
         this.startersJob = ctrl
         const text = await this.aiDeps.completeText(
-          makeAiSettings({ ...aiSettingsFields(cfg), temperature: 0.3 }),
+          makeAiSettings({ ...aiSettingsFields(cfg), temperature: 0.78 }),
           ConsultStarterAi.SYSTEM_PROMPT,
-          ConsultStarterAi.userText(scanTitles, mealCount, memoryTexts, recentTitle, slot, eatingNote, schoolTitle),
+          ConsultStarterAi.userText(
+            scanTitles,
+            mealCount,
+            memoryTexts,
+            recentTitle,
+            slot,
+            eatingNote,
+            schoolTitle,
+            seasonalVegNames,
+            this.startersVariant,
+          ),
           ConsultStarterAi.MAX_TOKENS,
           ConsultStarterAi.TIMEOUT_MS,
           AiPurpose.CONSULT_STARTERS,

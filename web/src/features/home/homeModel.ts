@@ -38,11 +38,12 @@ export interface HomeGreeting {
   title: string
 }
 
-/** 按时段与进食节律给问候，连续记录 ≥2 天时在 eyebrow 带上天数。 */
+/** 按时段、进食节律与用户称呼给问候，连续记录 ≥2 天时在 eyebrow 带上天数。 */
 export function greetingFor(
   now: number,
   streakDays = 0,
   eatingPlan?: EatingMealPlan | null,
+  userNickname?: string,
 ): HomeGreeting {
   const phase = MealClock.phaseOf(now)
   let title = GREETINGS[phase.key] ?? GREETINGS.late_night
@@ -59,7 +60,9 @@ export function greetingFor(
       title = '下午好，记得补水，留意关窗时间'
     }
   }
-  const eyebrow = streakDays >= 2 ? `食鉴 · 饮食手账 · 连续 ${streakDays} 天` : '食鉴 · 饮食手账'
+  const nick = (userNickname ?? '').trim()
+  const baseEyebrow = nick ? `食鉴 · ${nick}的饮食手账` : '食鉴 · 饮食手账'
+  const eyebrow = streakDays >= 2 ? `${baseEyebrow} · 连续 ${streakDays} 天` : baseEyebrow
   return { eyebrow, title }
 }
 

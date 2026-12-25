@@ -14,6 +14,7 @@ import { Screen, type MealJournalMeta } from '../../core/app/Navigation'
 import type { MealEntity } from '../../core/data/Entities'
 import { MealCompanion } from '../../core/engine/MealCompanion'
 import { DietQuality, DietStatus, SpecialGroup } from '../../core/engine/DietQuality'
+import { DietSchoolFit } from '../../core/engine/DietSchoolFit'
 import { EatingMethod } from '../../core/engine/EatingMethod'
 import { MealDayStats } from '../../core/logic/MealDayStats'
 import { MealItemsCodec } from '../../core/logic/MealItemsCodec'
@@ -291,7 +292,18 @@ export function MealDayScreenView() {
                   <SettingRow
                     title="饮食流派（吃什么）"
                     subtitle={`当前：${currentSchoolTitle}`}
-                    icon={<AppIcon name="leaf" size={18} />}
+                    icon={
+                      <img
+                        src={DietSchoolFit.imageUrl(app.dietSchoolId ?? 'balanced')}
+                        alt=""
+                        width={36}
+                        height={36}
+                        loading="lazy"
+                        decoding="async"
+                        className="meal-school-entry__thumb"
+                      />
+                    }
+                    iconContainer="transparent"
                     onClick={openSchool}
                     showChevron
                   />
@@ -354,7 +366,18 @@ export function MealDayScreenView() {
             <SettingRow
               title="饮食流派（吃什么）"
               subtitle={`当前：${currentSchoolTitle} · 查看 11 种常见流派与餐盘参考`}
-              icon={<AppIcon name="leaf" size={18} />}
+              icon={
+                <img
+                  src={DietSchoolFit.imageUrl(app.dietSchoolId ?? 'balanced')}
+                  alt=""
+                  width={36}
+                  height={36}
+                  loading="lazy"
+                  decoding="async"
+                  className="meal-school-entry__thumb"
+                />
+              }
+              iconContainer="transparent"
               onClick={openSchool}
               showChevron
             />

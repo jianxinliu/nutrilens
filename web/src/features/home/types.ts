@@ -25,6 +25,7 @@ export interface HomeApp extends AppStore {
   eatingCutoffMinutes?: number
   dailyNutritionTarget: { kcal: number } | null
   mealStreakDays?: number
+  userNickname?: string
   mealRecognizing: boolean
   mealTextError: string | null
   scanNeedsAiSetup?: boolean
@@ -42,6 +43,8 @@ export interface HomeApp extends AppStore {
   recognizeMealText(text: string): void
   addWaterCup(): void
   setWaterCupMl(ml: number): void
+  setUserNickname?(name: string): void
+  saveProfileIntro?(answers: Record<string, string>): void | Promise<void>
   deleteHistory(item: HistoryEntity): void
   clearHistory(): void
   logHistoryAsMeal(item: HistoryEntity): void

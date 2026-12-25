@@ -7,16 +7,22 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AppIcon } from '../../ui/components/BrandIcons'
 import {
+  CaptureCardAccent,
+  EmptyHistoryIllustration,
+  WikiAdditiveArt,
+  WikiStandardArt,
+} from '../../ui/components/EditorialIllustrations'
+import {
   AppCard,
   EditorialNoteCard,
   EmptyState,
-  IconTile,
   StatusBadge,
   StatusTone,
   severityTone,
 } from '../../ui/components/Components'
 import type { HistoryEntity } from '../../core/data/Entities'
 import { ScanSessions } from '../../core/data/ScanSessions'
+import { SeasonalVegetables } from '../../core/engine/SeasonalVegetables'
 import { PhotoThumb } from './Photos'
 import {
   WATER_GOAL_ML,
@@ -28,11 +34,45 @@ import {
   type HomeGreeting,
 } from './homeModel'
 
-export function HomeHeader({ greeting, onQuickSearch }: { greeting: HomeGreeting; onQuickSearch: () => void }) {
+export function HomeHeader({
+  greeting,
+  userNickname,
+  onEditNickname,
+  onQuickSearch,
+}: {
+  greeting: HomeGreeting
+  userNickname?: string
+  onEditNickname?: () => void
+  onQuickSearch: () => void
+}) {
+  const nick = (userNickname ?? '').trim()
+  const glyph = nick ? Array.from(nick)[0] : ''
   return (
     <header className="home-header">
       <div className="home-header__greeting">
-        <p className="home-header__eyebrow">{greeting.eyebrow}</p>
+        <div className="home-header__eyebrow-row">
+          <p className="home-header__eyebrow">{greeting.eyebrow}</p>
+          {onEditNickname && (
+            <button
+              type="button"
+              className={`home-user-pill nl-pressable ${nick ? 'is-named' : ''}`}
+              aria-label={nick ? `当前用户 ${nick}，点击修改称呼` : '设置你的称呼'}
+              onClick={onEditNickname}
+            >
+              {nick ? (
+                <>
+                  <span className="home-user-pill__avatar" aria-hidden="true">{glyph}</span>
+                  <span className="home-user-pill__name">{nick}</span>
+                </>
+              ) : (
+                <>
+                  <span className="home-user-pill__dot" aria-hidden="true" />
+                  <span>认识一下</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
         <h1 className="home-header__title">{greeting.title}</h1>
       </div>
       <button
@@ -76,6 +116,7 @@ export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater
     <section className="home-bento" aria-label="快捷记录">
       <button type="button" className="home-bento__capture nl-pressable" onClick={onPhoto}>
         <span className="home-bento__capture-glow" aria-hidden="true" />
+        <CaptureCardAccent />
         <span className="home-bento__capture-top">
           <span className="home-bento__camera" aria-hidden="true">
             <AppIcon name="camera" size={20} />
@@ -95,6 +136,15 @@ export function BentoActions({ waterMl, waterCupMl, onPhoto, onMealMenu, onWater
           aria-haspopup="dialog"
           onClick={onMealMenu}
         >
+          <img
+            src="/meals/home_cook.jpg"
+            alt=""
+            aria-hidden="true"
+            width={64}
+            height={64}
+            decoding="async"
+            className="home-bento__meal-photo"
+          />
           <span className="home-bento__meal-top">
             <AppIcon name="utensils" size={18} />
             <span className="home-bento__plus" aria-hidden="true">
@@ -252,42 +302,99 @@ export function WikiTiles({
 }: WikiTilesProps) {
   const month = seasonalMonth ?? new Date().getMonth() + 1
   const vegSub = seasonalCount ? `${month}月 ${seasonalCount} 种应季` : `${month}月应季与反季`
+  const peakVegPhotos = SeasonalVegetables.inSeasonForMonth(month)
+    .slice(0, 2)
+    .map((v) => SeasonalVegetables.imageUrl(v))
   const tiles = [
     {
       key: 'additives',
       title: '添加剂',
       subtitle: '75 条速查',
-      icon: <AppIcon name="book" size={18} />,
-      tint: 'var(--accent)',
-      container: 'var(--accent-soft)',
+      badge: '配料解码',
+      tone: 'accent',
       action: onAdditives,
+      visual: (
+        <span className="home-wiki-art" aria-hidden="true">
+          <WikiAdditiveArt />
+        </span>
+      ),
     },
     {
       key: 'standards',
       title: 'GB 标准',
-      subtitle: '对照条款',
-      icon: <AppIcon name="check" size={20} />,
-      tint: 'var(--info)',
-      container: 'var(--info-soft)',
+      subtitle: '国标对照',
+      badge: '执行标准',
+      tone: 'info',
       action: onStandards,
+      visual: (
+        <span className="home-wiki-art" aria-hidden="true">
+          <WikiStandardArt />
+        </span>
+      ),
     },
     {
       key: 'glycemic',
       title: '升糖 GI',
       subtitle: '食物升糖参考',
-      icon: <AppIcon name="leaf" size={18} />,
-      tint: 'var(--brand)',
-      container: 'var(--brand-soft)',
+      badge: '低 / 高 GI',
+      tone: 'brand',
       action: onGlycemic,
+      visual: (
+        <span className="home-wiki-photos" aria-hidden="true">
+          <img
+            src="/foods/rice_brown.jpg"
+            alt=""
+            width={44}
+            height={44}
+            loading="lazy"
+            decoding="async"
+            className="home-wiki-photo home-wiki-photo--back"
+          />
+          <img
+            src="/foods/apple.jpg"
+            alt=""
+            width={44}
+            height={44}
+            loading="lazy"
+            decoding="async"
+            className="home-wiki-photo home-wiki-photo--front"
+          />
+        </span>
+      ),
     },
     {
       key: 'seasonal',
       title: '当季蔬菜',
       subtitle: vegSub,
-      icon: <AppIcon name="sprout" size={18} />,
-      tint: 'var(--success)',
-      container: 'var(--success-soft)',
+      badge: `${month}月正当时`,
+      tone: 'success',
       action: onSeasonalVeg,
+      visual: (
+        <span className="home-wiki-photos" aria-hidden="true">
+          {peakVegPhotos[1] && (
+            <img
+              src={peakVegPhotos[1]}
+              alt=""
+              width={44}
+              height={44}
+              loading="lazy"
+              decoding="async"
+              className="home-wiki-photo home-wiki-photo--back"
+            />
+          )}
+          {peakVegPhotos[0] && (
+            <img
+              src={peakVegPhotos[0]}
+              alt=""
+              width={44}
+              height={44}
+              loading="lazy"
+              decoding="async"
+              className="home-wiki-photo home-wiki-photo--front"
+            />
+          )}
+        </span>
+      ),
     },
   ]
   return (
@@ -297,12 +404,17 @@ export function WikiTiles({
           key={tile.key}
           onClick={tile.action}
           contentPadding="12px"
-          className="home-wiki-tile"
+          className={`home-wiki-tile home-wiki-tile--${tile.tone}`}
           ariaLabel={tile.title}
         >
-          <IconTile icon={tile.icon} size={34} tint={tile.tint} container={tile.container} />
-          <span className="home-wiki-title">{tile.title}</span>
-          <span className="home-wiki-sub">{tile.subtitle}</span>
+          <div className="home-wiki-tile__body">
+            <div className="home-wiki-tile__copy">
+              <span className={`home-wiki-badge home-wiki-badge--${tile.tone}`}>{tile.badge}</span>
+              <span className="home-wiki-title">{tile.title}</span>
+              <span className="home-wiki-sub">{tile.subtitle}</span>
+            </div>
+            {tile.visual}
+          </div>
         </AppCard>
       ))}
     </div>
@@ -373,9 +485,9 @@ export function RecentSection({ items, now, onOpenAll, onOpen, onLogMeal, onDele
       {items.length === 0 ? (
         <AppCard contentPadding="8px" elevated={false} border>
           <EmptyState
-            icon={<AppIcon name="book" size={28} />}
+            illustration={<EmptyHistoryIllustration />}
             title="还没有记录"
-            subtitle="扫描标签后会保存在这里"
+            subtitle="拍下食品包装，帮你读懂配料与营养"
           />
         </AppCard>
       ) : (

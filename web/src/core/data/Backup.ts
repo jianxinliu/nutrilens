@@ -898,6 +898,10 @@ export async function importArchive(
       settings.setHistoryTags(merged)
     }
     if (has(s, 'profileIntroDone')) settings.setProfileIntroDone(optBool(s, 'profileIntroDone', false))
+    const importedNickname = optString(s, 'userNickname').trim()
+    if (importedNickname.length > 0 && settings.userNickname().trim().length === 0) {
+      settings.setUserNickname(importedNickname)
+    }
     if (has(s, 'memoryConsentAsked')) settings.setMemoryConsentAsked(optBool(s, 'memoryConsentAsked', false))
     if (has(s, 'memoryTidySummary') || has(s, 'memoryTidyAt')) {
       settings.setMemoryTidy(optNumber(s, 'memoryTidyAt', 0), optString(s, 'memoryTidySummary'))

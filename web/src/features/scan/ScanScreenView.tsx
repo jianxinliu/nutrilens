@@ -155,17 +155,17 @@ export function ScanScreenView() {
           />
 
           <div className="nl-scan__pick">
-            <PrimaryButton
-              text="拍照"
-              onClick={() => openPicker(cameraRef)}
-              enabled={!busy}
-              icon={<AppIcon name="camera" size={20} />}
-            />
             <SecondaryButton
               text="从相册选择"
               onClick={() => openPicker(galleryRef)}
               enabled={!busy}
               icon={<AppIcon name="image" size={20} />}
+            />
+            <PrimaryButton
+              text={draft.images.length > 0 ? '再拍一张' : '拍照'}
+              onClick={() => openPicker(cameraRef)}
+              enabled={!busy && draft.images.length < MAX_LABEL_IMAGES}
+              icon={<AppIcon name="camera" size={20} />}
             />
           </div>
           <p className="nl-scan__meta">一次最多识别 {MAX_LABEL_IMAGES} 张，可同时拍营养表与配料表。</p>
@@ -176,7 +176,10 @@ export function ScanScreenView() {
             images={draft.images}
             onRemove={draft.remove}
             onPreview={setPreviewIndex}
-            caption={`已选 ${draft.images.length} 张`}
+            onAddMore={() => openPicker(cameraRef)}
+            max={MAX_LABEL_IMAGES}
+            disabled={busy}
+            caption={`已选 ${draft.images.length} / ${MAX_LABEL_IMAGES} 张`}
           />
 
           {draft.images.length > 0 && (
@@ -260,16 +263,48 @@ export function ScanScreenView() {
         </button>
       </main>
 
-      {draft.images.length > 0 && (
-        <div className="nl-scan__sticky-bar">
-          <PrimaryButton
-            text={submitLabel}
-            onClick={() => submit(fineMode)}
-            enabled={canSubmit}
-            icon={<AppIcon name="scan" size={20} />}
-          />
-        </div>
-      )}
+      <div className="nl-scan__sticky-bar" aria-label="识别包装底部操作栏">
+        {draft.images.length === 0 ? (
+          <div className="nl-scan__sticky-row nl-scan__sticky-row--empty">
+            <SecondaryButton
+              text="相册"
+              onClick={() => openPicker(galleryRef)}
+              enabled={!busy}
+              icon={<AppIcon name="image" size={18} />}
+            />
+            <PrimaryButton
+              text="拍照识别"
+              onClick={() => openPicker(cameraRef)}
+              enabled={!busy}
+              icon={<AppIcon name="camera" size={20} />}
+            />
+          </div>
+        ) : (
+          <div className="nl-scan__sticky-row nl-scan__sticky-row--multi">
+            <button
+              type="button"
+              className="nl-scan__sticky-icon"
+              onClick={() => openPicker(galleryRef)}
+              disabled={busy || draft.images.length >= MAX_LABEL_IMAGES}
+              aria-label="从相册补选图片"
+            >
+              <AppIcon name="image" size={20} />
+            </button>
+            <SecondaryButton
+              text="再拍一张"
+              onClick={() => openPicker(cameraRef)}
+              enabled={!busy && draft.images.length < MAX_LABEL_IMAGES}
+              icon={<AppIcon name="camera" size={18} />}
+            />
+            <PrimaryButton
+              text={submitLabel}
+              onClick={() => submit(fineMode)}
+              enabled={canSubmit}
+              icon={<AppIcon name="scan" size={20} />}
+            />
+          </div>
+        )}
+      </div>
 
       <ImageLightbox
         open={previewIndex != null}

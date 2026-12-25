@@ -366,3 +366,87 @@ export function WaterCupDialog({ currentMl, onSelect, onClose }: WaterCupDialogP
     </Modal>
   )
 }
+
+const QUICK_GOALS = ['减脂控制体重', '控糖稳血糖', '增肌长力量', '清淡少油盐', '吃得均衡健康'] as const
+const QUICK_HEALTH = ['控糖 / 控碳水', '血压偏高', '尿酸偏高', '备孕 / 孕期', '无特殊限制'] as const
+
+export interface UserProfileDialogProps {
+  initialNickname: string
+  onSave: (nickname: string, goal?: string, health?: string) => void
+  onClose: () => void
+}
+
+/** 首页「认识一下你」弹层：设置称呼（兼作多用户云备份空间名），顺手可选目标与关注点。 */
+export function UserProfileDialog({ initialNickname, onSave, onClose }: UserProfileDialogProps) {
+  const [nickname, setNickname] = useState(initialNickname)
+  const [goal, setGoal] = useState('')
+  const [health, setHealth] = useState('')
+
+  return (
+    <Modal title={initialNickname ? '修改称呼与偏好' : '认识一下你'} variant="dialog" onClose={onClose}>
+      <p className="home-modal__message">
+        起一个称呼，首页与 AI 顾问都会这样叫你；私有云备份也会按称呼自动隔开，多人共用互不串数据。
+      </p>
+      <label className="home-profile-field">
+        <span className="home-profile-field__label">怎么称呼你？</span>
+        <input
+          type="text"
+          className="home-profile-field__input"
+          maxLength={24}
+          value={nickname}
+          placeholder="如 小明、妈妈、Kevin"
+          onChange={(e) => setNickname(e.target.value)}
+        />
+      </label>
+      <div className="home-profile-group">
+        <span className="home-profile-field__label">最近的饮食目标（可选）</span>
+        <div className="home-profile-chips">
+          {QUICK_GOALS.map((item) => {
+            const active = goal === item
+            return (
+              <button
+                key={item}
+                type="button"
+                className={`home-profile-chip nl-pressable ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => setGoal(active ? '' : item)}
+              >
+                {item}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="home-profile-group">
+        <span className="home-profile-field__label">需要特别留意（可选）</span>
+        <div className="home-profile-chips">
+          {QUICK_HEALTH.map((item) => {
+            const active = health === item
+            return (
+              <button
+                key={item}
+                type="button"
+                className={`home-profile-chip nl-pressable ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => setHealth(active ? '' : item)}
+              >
+                {item}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="home-modal__actions">
+        <SecondaryButton text="稍后再说" onClick={onClose} />
+        <PrimaryButton
+          text="保存"
+          onClick={() => {
+            onSave(nickname.trim(), goal || undefined, health || undefined)
+            onClose()
+          }}
+        />
+      </div>
+    </Modal>
+  )
+}
+

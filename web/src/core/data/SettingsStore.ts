@@ -44,6 +44,7 @@ export const SETTINGS_KEYS = {
   CLOUD_SYNC_AUTO: 'cloud_sync_auto',
   CLOUD_SYNC_INCLUDE_KEY: 'cloud_sync_include_key',
   CLOUD_LAST_SYNC_AT: 'cloud_last_sync_at',
+  USER_NICKNAME: 'user_nickname',
   BACKUP_DEDUPE_DONE: 'backup_dedupe_done',
   BACKUP_DEDUPE_VERSION: 'backup_dedupe_version',
   LAST_BACKUP_AT: 'last_backup_at',
@@ -421,6 +422,17 @@ export class SettingsStore {
     this.storage.setItem(SETTINGS_KEYS.CLOUD_LAST_SYNC_AT, String(Math.max(0, Math.trunc(at))))
   }
 
+  /** 用户称呼（用于个性化问候、AI 对话称呼及多用户云备份空间隔离）。 */
+  userNickname(): string {
+    return this.str(SETTINGS_KEYS.USER_NICKNAME, '').trim().replace(/\s+/g, ' ').slice(0, 24)
+  }
+
+  setUserNickname(name: string): void {
+    const clean = name.trim().replace(/\s+/g, ' ').slice(0, 24)
+    if (clean === '') this.storage.removeItem(SETTINGS_KEYS.USER_NICKNAME)
+    else this.storage.setItem(SETTINGS_KEYS.USER_NICKNAME, clean)
+  }
+
   // ---- 备份导出 ----
 
   /** 导出给 backup.json 的 `settings` 字段，字段名与 Android 一致。 */
@@ -453,6 +465,7 @@ export class SettingsStore {
       eatingCutoffMinutes: this.eatingCutoffMinutes(),
       historyTags: this.historyTags(),
       profileIntroDone: this.profileIntroDone(),
+      userNickname: this.userNickname(),
       memoryConsentAsked: this.memoryConsentAsked(),
       memoryTidyAt: this.memoryLastTidyAt(),
       memoryTidySummary: this.memoryTidySummary(),

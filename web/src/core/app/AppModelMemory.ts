@@ -57,6 +57,15 @@ function engineEntries(app: AppModel): MemoryEntry[] {
 
 export const memoryActions: MemoryActions = {
   saveProfileIntro(this: AppModel, answers) {
+    const nick = (answers.nickname ?? '').trim().replace(/\s+/g, ' ').slice(0, 24)
+    if (nick !== '') {
+      try {
+        this.settings.setUserNickname(nick)
+        this.userNickname = nick
+      } catch {
+        // 称呼写入失败不阻断其余画像记忆保存
+      }
+    }
     const pairs: Array<[string, string | null]> = [
       [MemoryCategory.PROFILE, answers.age?.trim() ? `年龄段 ${answers.age.trim()}` : null],
       [

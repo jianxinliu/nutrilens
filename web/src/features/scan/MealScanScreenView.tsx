@@ -156,26 +156,31 @@ export function MealScanScreenView() {
           />
 
           <div className="nl-scan__pick">
-            <PrimaryButton
-              text="拍照"
-              onClick={() => openPicker(cameraRef)}
-              enabled={!busy}
-              icon={<AppIcon name="camera" size={20} />}
-            />
             <SecondaryButton
               text="从相册选择"
               onClick={() => openPicker(galleryRef)}
               enabled={!busy}
               icon={<AppIcon name="image" size={20} />}
             />
+            <PrimaryButton
+              text={draft.images.length > 0 ? '再拍一张' : '拍照'}
+              onClick={() => openPicker(cameraRef)}
+              enabled={!busy && draft.images.length < MAX_MEAL_IMAGES}
+              icon={<AppIcon name="camera" size={20} />}
+            />
           </div>
-          <p className="nl-scan__meta">一次最多识别 {MAX_MEAL_IMAGES} 张。</p>
+          <p className="nl-scan__meta">
+            一次最多识别 {MAX_MEAL_IMAGES} 张，底部操作栏也可顺手连拍。
+          </p>
 
           <ImageDraftGrid
             images={draft.images}
             onRemove={draft.remove}
             onPreview={setPreviewIndex}
-            caption={`已选 ${draft.images.length} 张`}
+            onAddMore={() => openPicker(cameraRef)}
+            max={MAX_MEAL_IMAGES}
+            disabled={busy}
+            caption={`已选 ${draft.images.length} / ${MAX_MEAL_IMAGES} 张`}
           />
 
           <label className="nl-scan__field">
@@ -191,14 +196,6 @@ export function MealScanScreenView() {
           </label>
 
           <div className="nl-scan__actions">
-            {draft.images.length === 0 && (
-              <PrimaryButton
-                text={captureLabel}
-                onClick={submitCapture}
-                enabled={canCapture}
-                icon={<AppIcon name="check" size={20} />}
-              />
-            )}
             <SecondaryButton
               text="文字记餐"
               onClick={() => setTextOpen(true)}
@@ -297,16 +294,48 @@ export function MealScanScreenView() {
         </div>
       </ModalDialog>
 
-      {draft.images.length > 0 && (
-        <div className="nl-scan__sticky-bar">
-          <PrimaryButton
-            text={captureLabel}
-            onClick={submitCapture}
-            enabled={canCapture}
-            icon={<AppIcon name="check" size={20} />}
-          />
-        </div>
-      )}
+      <div className="nl-scan__sticky-bar" aria-label="拍餐底部操作栏">
+        {draft.images.length === 0 ? (
+          <div className="nl-scan__sticky-row nl-scan__sticky-row--empty">
+            <SecondaryButton
+              text="相册"
+              onClick={() => openPicker(galleryRef)}
+              enabled={!busy}
+              icon={<AppIcon name="image" size={18} />}
+            />
+            <PrimaryButton
+              text="拍下这一餐"
+              onClick={() => openPicker(cameraRef)}
+              enabled={!busy}
+              icon={<AppIcon name="camera" size={20} />}
+            />
+          </div>
+        ) : (
+          <div className="nl-scan__sticky-row nl-scan__sticky-row--multi">
+            <button
+              type="button"
+              className="nl-scan__sticky-icon"
+              onClick={() => openPicker(galleryRef)}
+              disabled={busy || draft.images.length >= MAX_MEAL_IMAGES}
+              aria-label="从相册补选图片"
+            >
+              <AppIcon name="image" size={20} />
+            </button>
+            <SecondaryButton
+              text="再拍一张"
+              onClick={() => openPicker(cameraRef)}
+              enabled={!busy && draft.images.length < MAX_MEAL_IMAGES}
+              icon={<AppIcon name="camera" size={18} />}
+            />
+            <PrimaryButton
+              text={captureLabel}
+              onClick={submitCapture}
+              enabled={canCapture}
+              icon={<AppIcon name="check" size={20} />}
+            />
+          </div>
+        )}
+      </div>
     </div>
   )
 }

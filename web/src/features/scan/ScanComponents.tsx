@@ -297,19 +297,28 @@ export function ScanImagePreview({ path, className }: { path: string | null; cla
   )
 }
 
-/** 待识别图片网格：可预览、逐张移除；用于包装识别与拍餐。 */
+/** 待识别图片网格：可预览、逐张移除，并支持在末尾直接点击「再拍一张」补拍。 */
 export function ImageDraftGrid({
   images,
   onRemove,
   onPreview,
+  onAddMore,
+  max,
+  addMoreLabel = '再拍一张',
+  disabled = false,
   caption,
 }: {
   images: readonly DraftImage[]
   onRemove: (id: string) => void
   onPreview: (index: number) => void
+  onAddMore?: () => void
+  max?: number
+  addMoreLabel?: string
+  disabled?: boolean
   caption?: string
 }) {
   if (images.length === 0) return null
+  const canAddMore = Boolean(onAddMore) && (max == null || images.length < max)
   return (
     <div className="nl-draft">
       {caption != null && <p className="nl-draft__caption">{caption}</p>}
@@ -334,6 +343,20 @@ export function ImageDraftGrid({
             </button>
           </li>
         ))}
+        {canAddMore && (
+          <li className="nl-draft__item">
+            <button
+              type="button"
+              className="nl-draft__add"
+              onClick={onAddMore}
+              disabled={disabled}
+              aria-label={addMoreLabel}
+            >
+              <AppIcon name="camera" size={20} />
+              <span>{addMoreLabel}</span>
+            </button>
+          </li>
+        )}
       </ul>
     </div>
   )

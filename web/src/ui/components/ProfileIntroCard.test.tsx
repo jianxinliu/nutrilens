@@ -16,7 +16,8 @@ describe('ProfileIntroCard 静态渲染', () => {
     )
     expect(html).toContain('profile-extra')
     expect(html).toContain('先认识一下你？')
-    expect(html).toContain('了解一下你的情况，之后不再重复问；都可跳过，仅存本机。')
+    expect(html).toContain('怎么称呼你？')
+    expect(html).toContain('多用户云备份空间名')
     expect(html).toContain('收起')
     expect(html).not.toContain('展开填写（5 个问题）')
     expect(html.match(/role="group"/g)?.length).toBe(5)
@@ -30,5 +31,12 @@ describe('ProfileIntroCard 静态渲染', () => {
     expect(html.match(/aria-pressed="false"/g)?.length).toBe(23)
     expect(html).toContain('记下来')
     expect(html).toContain('以后再说')
+  })
+
+  test('支持回显已有用户称呼', () => {
+    const html = renderToStaticMarkup(
+      <ProfileIntroCard initialNickname="小明" onSave={noop} onDismiss={noop} />,
+    )
+    expect(html).toContain('value="小明"')
   })
 })

@@ -211,6 +211,10 @@ export const consultRuntimeActions: ConsultRuntimeActions = {
         memoryDigest = ''
       }
     }
+    const nickname = this.userNickname.trim()
+    if (nickname !== '') {
+      systemParts.push(`【用户称呼】对方希望你称呼其为「${nickname}」。对话时可自然、亲切地用这个称呼，不必每句重复。`)
+    }
     if (memoryDigest.trim() !== '') {
       systemParts.push(`【用户记忆】\n${memoryDigest}\n（这些是用户此前提供的长期信息，回答时按其约束；不要重复追问。）`)
     }

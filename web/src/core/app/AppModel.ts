@@ -136,6 +136,7 @@ export class AppModel {
   cloudSyncing = false
   cloudSyncProgress = ''
   cloudSyncError: string | null = null
+  userNickname = ''
 
   history: HistoryEntity[] = []
   historyForDisplay: HistoryEntity[] = []
@@ -253,6 +254,7 @@ export class AppModel {
   startersJob: AbortController | null = null
   startersTimer: ReturnType<typeof setTimeout> | null = null
   startersFingerprint = ''
+  startersVariant = 0
   dietSchoolSampleJob: AbortController | null = null
   modelJob: AbortController | null = null
   modelCache = new Map<string, string[]>()
@@ -515,6 +517,7 @@ export class AppModel {
     this.cloudSyncAuto = this.safeSetting(() => this.settings.cloudSyncAuto(), false)
     this.cloudSyncIncludeKey = this.safeSetting(() => this.settings.cloudSyncIncludeKey(), true)
     this.cloudLastSyncAt = this.safeSetting(() => this.settings.cloudLastSyncAt(), 0)
+    this.userNickname = this.safeSetting(() => this.settings.userNickname(), '')
     this.dietSchoolSample = { ...this.dietSchoolSample, schoolId: this.dietSchoolId }
   }
 

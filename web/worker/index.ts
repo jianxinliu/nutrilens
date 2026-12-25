@@ -47,14 +47,70 @@ export interface Env {
   SYNC_TOKEN?: string
 }
 
-const LATEST_SNAPSHOT_KEY = 'snapshots/latest.json'
-const HISTORY_PREFIX = 'snapshots/history/'
-const IMAGE_PREFIX = 'images/'
+const LATEST_SNAPSHOT_SUFFIX = 'snapshots/latest.json'
+const HISTORY_SUFFIX = 'snapshots/history/'
+const IMAGE_SUFFIX = 'images/'
+const PROFILES_ROOT = 'profiles/'
 const MAX_HISTORY_SNAPSHOTS = 5
 const IMAGE_GC_GRACE_MS = 24 * 3_600_000
 const MAX_SNAPSHOT_BYTES = 20 * 1024 * 1024
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const SAFE_IMAGE_NAME = /^[0-9A-Za-z._-]{1,160}$/
+
+interface SyncNamespace {
+  nickname: string
+  profileKey: string | null
+  latestKey: string
+  historyPrefix: string
+  imagePrefix: string
+  metaKey: string | null
+}
+
+function normalizeProfileName(raw: string | null | undefined): string {
+  return (raw ?? '').trim().replace(/\s+/g, ' ').slice(0, 24)
+}
+
+function encodeProfileKey(nickname: string): string {
+  const bytes = new TextEncoder().encode(nickname)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]!)
+  const b64url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+  return `u_${b64url}`
+}
+
+function resolveNamespace(url: URL, request: Request): SyncNamespace {
+  const fromQuery = url.searchParams.get('profile')
+  const fromHeader = request.headers.get('x-nutrilens-profile')
+  let raw = fromQuery ?? ''
+  if (raw === '' && fromHeader) {
+    try {
+      raw = decodeURIComponent(fromHeader)
+    } catch {
+      raw = fromHeader
+    }
+  }
+  const nickname = normalizeProfileName(raw)
+  if (nickname === '') {
+    return {
+      nickname: '',
+      profileKey: null,
+      latestKey: LATEST_SNAPSHOT_SUFFIX,
+      historyPrefix: HISTORY_SUFFIX,
+      imagePrefix: IMAGE_SUFFIX,
+      metaKey: null,
+    }
+  }
+  const profileKey = encodeProfileKey(nickname)
+  const base = `${PROFILES_ROOT}${profileKey}/`
+  return {
+    nickname,
+    profileKey,
+    latestKey: `${base}${LATEST_SNAPSHOT_SUFFIX}`,
+    historyPrefix: `${base}${HISTORY_SUFFIX}`,
+    imagePrefix: `${base}${IMAGE_SUFFIX}`,
+    metaKey: `${base}meta.json`,
+  }
+}
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -136,8 +192,8 @@ async function listAllKeys(bucket: R2BucketLike, prefix: string): Promise<string
   return (await listAllObjects(bucket, prefix)).map((o) => o.key)
 }
 
-async function pruneOldHistory(bucket: R2BucketLike): Promise<number> {
-  const keys = (await listAllKeys(bucket, HISTORY_PREFIX)).sort()
+async function pruneOldHistory(bucket: R2BucketLike, historyPrefix: string): Promise<number> {
+  const keys = (await listAllKeys(bucket, historyPrefix)).sort()
   if (keys.length <= MAX_HISTORY_SNAPSHOTS) return 0
   const stale = keys.slice(0, keys.length - MAX_HISTORY_SNAPSHOTS)
   await bucket.delete(stale)
@@ -170,20 +226,24 @@ function extractReferencedImageNames(raw: string): Set<string> {
   return out
 }
 
-/** 清理已不在最新快照中引用、且上传超过宽限期的孤儿旧照片，避免云端存储无限增长。 */
-async function pruneOrphanImages(bucket: R2BucketLike, latestRaw: string, now: number): Promise<number> {
+/** 清理已不在最新快照中引用、且上传超过宽限期的孤儿旧照片（严格限定在当前用户命名空间内）。 */
+async function pruneOrphanImages(
+  bucket: R2BucketLike,
+  imagePrefix: string,
+  latestRaw: string,
+  now: number,
+): Promise<number> {
   const active = extractReferencedImageNames(latestRaw)
-  const objects = await listAllObjects(bucket, IMAGE_PREFIX)
+  const objects = await listAllObjects(bucket, imagePrefix)
   const stale: string[] = []
   for (const obj of objects) {
-    const name = obj.key.slice(IMAGE_PREFIX.length)
+    const name = obj.key.slice(imagePrefix.length)
     if (active.has(name)) continue
     const uploadedMs = obj.uploaded instanceof Date ? obj.uploaded.getTime() : 0
     if (uploadedMs > 0 && now - uploadedMs < IMAGE_GC_GRACE_MS) continue
     stale.push(obj.key)
   }
   if (stale.length === 0) return 0
-  // R2 delete 单次最多 1000 个键
   for (let i = 0; i < stale.length; i += 1000) {
     await bucket.delete(stale.slice(i, i + 1000))
   }
@@ -202,15 +262,65 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
   const bucket = env.SYNC_BUCKET!
   const path = url.pathname
 
+  // 0. 列出云端已有用户空间（含旧版默认空间）
+  if (path === '/api/sync/profiles' && request.method === 'GET') {
+    const profiles: Array<{
+      nickname: string
+      isDefault: boolean
+      exportedAt: number
+      totalRecords: number
+      updatedAt: number
+    }> = []
+
+    const legacyHead = await bucket.head(LATEST_SNAPSHOT_SUFFIX)
+    if (legacyHead) {
+      const exportedAt = Number(legacyHead.customMetadata?.exportedAt ?? '0') || 0
+      const savedAt = Number(legacyHead.customMetadata?.savedAt ?? '0') || exportedAt
+      profiles.push({
+        nickname: '',
+        isDefault: true,
+        exportedAt,
+        totalRecords: Number(legacyHead.customMetadata?.totalRecords ?? '0') || 0,
+        updatedAt: savedAt,
+      })
+    }
+
+    const objects = await listAllObjects(bucket, PROFILES_ROOT)
+    const metaKeys = objects.filter((o) => o.key.endsWith('/meta.json')).map((o) => o.key)
+    for (const key of metaKeys) {
+      try {
+        const obj = await bucket.get(key)
+        if (!obj) continue
+        const parsed = JSON.parse(await obj.text()) as Record<string, unknown>
+        const nickname = normalizeProfileName(typeof parsed.nickname === 'string' ? parsed.nickname : '')
+        if (nickname === '') continue
+        profiles.push({
+          nickname,
+          isDefault: false,
+          exportedAt: typeof parsed.exportedAt === 'number' ? parsed.exportedAt : 0,
+          totalRecords: typeof parsed.totalRecords === 'number' ? parsed.totalRecords : 0,
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+        })
+      } catch {
+        // ignore corrupted meta
+      }
+    }
+    profiles.sort((a, b) => b.updatedAt - a.updatedAt)
+    return json({ ok: true, profiles })
+  }
+
+  const ns = resolveNamespace(url, request)
+
   // 1. 状态与元信息
   if (path === '/api/sync/status' && request.method === 'GET') {
-    const head = await bucket.head(LATEST_SNAPSHOT_KEY)
-    const imageKeys = await listAllKeys(bucket, IMAGE_PREFIX)
-    const historyKeys = await listAllKeys(bucket, HISTORY_PREFIX)
+    const head = await bucket.head(ns.latestKey)
+    const imageKeys = await listAllKeys(bucket, ns.imagePrefix)
+    const historyKeys = await listAllKeys(bucket, ns.historyPrefix)
     const exportedAt = Number(head?.customMetadata?.exportedAt ?? '0') || 0
     const totalRecords = Number(head?.customMetadata?.totalRecords ?? '0') || 0
     return json({
       ok: true,
+      profile: ns.nickname,
       hasSnapshot: head !== null,
       snapshotBytes: head?.size ?? 0,
       exportedAt,
@@ -222,8 +332,11 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
 
   // 2. 下载最新快照
   if (path === '/api/sync/snapshot' && request.method === 'GET') {
-    const obj = await bucket.get(LATEST_SNAPSHOT_KEY)
-    if (!obj) return json({ error: '云端还没有备份快照' }, 404)
+    const obj = await bucket.get(ns.latestKey)
+    if (!obj) {
+      const label = ns.nickname ? `「${ns.nickname}」的云端空间还没有备份快照` : '云端还没有备份快照'
+      return json({ error: label }, 404)
+    }
     const text = await obj.text()
     return new Response(text, {
       status: 200,
@@ -234,7 +347,7 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
     })
   }
 
-  // 3. 上传快照（含防空覆盖护栏 + 自动保留最近 10 份历史快照）
+  // 3. 上传快照（含防空覆盖护栏 + 自动保留最近 5 份历史快照 + 按用户隔离）
   if (path === '/api/sync/snapshot' && request.method === 'PUT') {
     const text = await request.text()
     const bytes = new TextEncoder().encode(text).byteLength
@@ -245,7 +358,7 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
     if (!summary) return json({ error: '不是有效的 NutriLens 备份 JSON' }, 400)
 
     const force = url.searchParams.get('force') === '1'
-    const existing = await bucket.head(LATEST_SNAPSHOT_KEY)
+    const existing = await bucket.head(ns.latestKey)
     const existingRecords = Number(existing?.customMetadata?.totalRecords ?? '0') || 0
     if (!force && existingRecords >= 3 && summary.totalRecords === 0) {
       return json(
@@ -259,19 +372,34 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
       exportedAt: String(summary.exportedAt || now),
       totalRecords: String(summary.totalRecords),
       savedAt: String(now),
+      ...(ns.nickname ? { nickname: ns.nickname } : {}),
     }
-    await bucket.put(LATEST_SNAPSHOT_KEY, text, {
+    await bucket.put(ns.latestKey, text, {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
       customMetadata: meta,
     })
-    await bucket.put(`${HISTORY_PREFIX}${historyTimestamp(now)}-${now}.json`, text, {
+    await bucket.put(`${ns.historyPrefix}${historyTimestamp(now)}-${now}.json`, text, {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
       customMetadata: meta,
     })
-    const prunedSnapshots = await pruneOldHistory(bucket).catch(() => 0)
-    const prunedImages = await pruneOrphanImages(bucket, text, now).catch(() => 0)
+    if (ns.metaKey) {
+      await bucket.put(
+        ns.metaKey,
+        JSON.stringify({
+          nickname: ns.nickname,
+          profileKey: ns.profileKey,
+          exportedAt: summary.exportedAt || now,
+          totalRecords: summary.totalRecords,
+          updatedAt: now,
+        }),
+        { httpMetadata: { contentType: 'application/json; charset=utf-8' } },
+      )
+    }
+    const prunedSnapshots = await pruneOldHistory(bucket, ns.historyPrefix).catch(() => 0)
+    const prunedImages = await pruneOrphanImages(bucket, ns.imagePrefix, text, now).catch(() => 0)
     return json({
       ok: true,
+      profile: ns.nickname,
       exportedAt: summary.exportedAt || now,
       totalRecords: summary.totalRecords,
       prunedSnapshots,
@@ -291,7 +419,7 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
     const wanted = body.names
       .filter((n): n is string => typeof n === 'string' && isSafeImageName(n))
       .slice(0, 5000)
-    const existing = new Set((await listAllKeys(bucket, IMAGE_PREFIX)).map((k) => k.slice(IMAGE_PREFIX.length)))
+    const existing = new Set((await listAllKeys(bucket, ns.imagePrefix)).map((k) => k.slice(ns.imagePrefix.length)))
     const missing = wanted.filter((name) => !existing.has(name))
     return json({ missing, existingCount: existing.size })
   }
@@ -300,7 +428,7 @@ async function handleSync(request: Request, env: Env, url: URL): Promise<Respons
   if (path.startsWith('/api/sync/images/')) {
     const rawName = decodeURIComponent(path.slice('/api/sync/images/'.length))
     if (!isSafeImageName(rawName)) return json({ error: '非法图片文件名' }, 400)
-    const key = `${IMAGE_PREFIX}${rawName}`
+    const key = `${ns.imagePrefix}${rawName}`
 
     if (request.method === 'PUT') {
       const buf = await request.arrayBuffer()

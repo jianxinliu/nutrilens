@@ -350,6 +350,15 @@ export function MealDayScreenView() {
             onOpenGlycemic={openGlycemic}
           />
           <WeekReportSummaryCard report={report} fresh={fresh} onOpen={openWeek} />
+          <AppCard className="meal-school-entry">
+            <SettingRow
+              title="饮食流派（吃什么）"
+              subtitle={`当前：${currentSchoolTitle} · 查看 11 种常见流派与餐盘参考`}
+              icon={<AppIcon name="leaf" size={18} />}
+              onClick={openSchool}
+              showChevron
+            />
+          </AppCard>
           {eatingMethodId === 'none' && (
             <AppCard className="meal-school-entry">
               <SettingRow

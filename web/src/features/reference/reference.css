@@ -411,6 +411,20 @@
   backdrop-filter: blur(8px);
 }
 
+.ref-gi-toggle {
+  gap: 11px;
+}
+
+.ref-gi-thumb {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #f5f1ea;
+  object-fit: cover;
+}
+
 .ref-gi-value {
   display: flex;
   flex: none;

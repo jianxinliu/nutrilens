@@ -21,6 +21,7 @@ import {
   foodNamesLine,
   hasWeekContent,
   localDaysAgo,
+  mealFallbackImageUrl,
   mealGapText,
   mealKcalText,
   mealProteinText,
@@ -325,5 +326,34 @@ describe('确认页克数与保存条件', () => {
     expect(canSaveDraft(foods, false)).toBe(true)
     expect(canSaveDraft(foods, true)).toBe(false)
     expect(canSaveDraft([makeFood('  ', '主食')], false)).toBe(false)
+  })
+})
+
+describe('文字记餐默认兜底图', () => {
+  const sampleMeal = (mealType: string, items: Array<[string, string]>) => ({
+    mealType,
+    itemsJson: MealItemsCodec.encode(items.map(([name, cat]) => makeFood(name, cat)), ''),
+  })
+
+  it('按食物类型与餐次映射到 8 张现有暖底兜底图', () => {
+    const mealAssets = new Set(Object.keys(import.meta.glob('/public/meals/*.jpg')))
+    expect(mealAssets.size).toBe(8)
+
+    const cases: Array<[ReturnType<typeof sampleMeal>, string]> = [
+      [sampleMeal('午餐', [['牛油果鸡胸沙拉', '蔬菜']]), '/meals/salad_light.jpg'],
+      [sampleMeal('午餐', [['红烧牛肉面', '主食']]), '/meals/noodles.jpg'],
+      [sampleMeal('早餐', [['小米粥', '主食']]), '/meals/soup_porridge.jpg'],
+      [sampleMeal('晚餐', [['三鲜水饺', '主食']]), '/meals/fast_meal.jpg'],
+      [sampleMeal('加餐', [['冰美式咖啡', '饮品']]), '/meals/drink.jpg'],
+      [sampleMeal('加餐', [['苹果', '水果'], ['核桃', '坚果']]), '/meals/fruit_snack.jpg'],
+      [sampleMeal('早餐', [['全麦面包', '主食'], ['水煮蛋', '蛋白质']]), '/meals/breakfast.jpg'],
+      [sampleMeal('晚餐', [['米饭', '主食'], ['清炒菠菜', '蔬菜'], ['红烧排骨', '蛋白质']]), '/meals/home_cook.jpg'],
+    ]
+
+    for (const [m, expected] of cases) {
+      const url = mealFallbackImageUrl(m)
+      expect(url).toBe(expected)
+      expect(mealAssets.has(`/public${url}`), `缺少餐食兜底图：/public${url}`).toBe(true)
+    }
   })
 })

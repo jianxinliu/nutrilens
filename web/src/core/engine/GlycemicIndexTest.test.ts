@@ -148,4 +148,17 @@ describe('GlycemicAdviceTest', () => {
     }
     expect(GlycemicIndex.find('肠粉')).toBeNull()
   })
+
+  test('所有内置升糖食物及 AI 补充兜底均有对应缩略图文件', () => {
+    const foodAssets = new Set(Object.keys(import.meta.glob('/public/foods/*.jpg')))
+    const vegAssets = new Set(Object.keys(import.meta.glob('/public/vegetables/*.jpg')))
+    const allAssets = new Set([...foodAssets, ...vegAssets])
+    for (const food of GlycemicIndex.entries) {
+      const url = GlycemicIndex.imageUrl(food)
+      expect(allAssets.has(`/public${url}`), `缺少 GI 食物图片：/public${url} (${food.id})`).toBe(true)
+    }
+    const customUrl = GlycemicIndex.imageUrl('ai_custom_unknown')
+    expect(customUrl).toBe('/foods/custom_default.jpg')
+    expect(allAssets.has(`/public${customUrl}`)).toBe(true)
+  })
 })

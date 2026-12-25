@@ -314,6 +314,7 @@ export function quickSearch(raw: string, now: number = Date.now()): QuickSearchR
       title: `升糖 · ${food.name}`,
       subtitle: `GI ${GlycemicIndex.formatGi(food.gi)} · ${food.category}`,
       query: food.name,
+      imageUrl: GlycemicIndex.imageUrl(food),
     })
   }
   return { hits, empty: hits.length === 0 }

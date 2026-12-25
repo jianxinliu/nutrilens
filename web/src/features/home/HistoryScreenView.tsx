@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { AppIcon } from '../../ui/components/BrandIcons'
+import { EmptyHistoryIllustration } from '../../ui/components/EditorialIllustrations'
 import {
   AppCard,
   EmptyState,
@@ -162,7 +163,7 @@ export function HistoryScreenView() {
       {history.length === 0 ? (
         <AppCard contentPadding="16px" elevated={false} border className="history-empty">
           <EmptyState
-            icon={<AppIcon name="book" size={28} />}
+            illustration={<EmptyHistoryIllustration />}
             title="还没有记录"
             subtitle="扫描标签后会保存在这里"
           />

@@ -274,11 +274,20 @@ function GlycemicRow({
     <AppCard className="ref-card" contentPadding="0">
       <button
         type="button"
-        className="ref-toggle"
+        className="ref-toggle ref-gi-toggle"
         aria-expanded={expanded}
         aria-controls={detailId}
         onClick={onToggle}
       >
+        <img
+          src={GlycemicIndex.imageUrl(food)}
+          alt=""
+          width={46}
+          height={46}
+          loading="lazy"
+          decoding="async"
+          className="ref-gi-thumb"
+        />
         <span className="ref-toggle__main">
           <span className="ref-row-title">{food.name}</span>
           {food.source.trim() !== '' && <span className="ref-ai-tag">AI 补充</span>}

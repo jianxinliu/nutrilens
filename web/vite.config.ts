@@ -31,8 +31,8 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // iOS 启动图、示例图与蔬菜缩略图不进入离线预缓存，避免安装体积无谓膨胀；走运行时 CacheFirst。
-        globIgnores: ['splash/**', 'samples/**', 'vegetables/**'],
+        // iOS 启动图、示例图与百科/餐食缩略图不进入离线预缓存，避免安装体积无谓膨胀；走运行时 CacheFirst。
+        globIgnores: ['splash/**', 'samples/**', 'vegetables/**', 'foods/**', 'schools/**', 'meals/**'],
         runtimeCaching: [
           {
             urlPattern: /\/samples\/.+\.(?:jpg|jpeg|png|webp)$/i,
@@ -43,11 +43,11 @@ export default defineConfig({
             }
           },
           {
-            urlPattern: /\/vegetables\/.+\.(?:jpg|jpeg|png|webp)$/i,
+            urlPattern: /\/(?:vegetables|foods|schools|meals)\/.+\.(?:jpg|jpeg|png|webp)$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'nutrilens-vegetables',
-              expiration: { maxEntries: 64, maxAgeSeconds: 30 * 24 * 3600 }
+              cacheName: 'nutrilens-food-media',
+              expiration: { maxEntries: 180, maxAgeSeconds: 30 * 24 * 3600 }
             }
           }
         ],

@@ -25,6 +25,7 @@ import {
   formatClock,
   hasWeekContent,
   mealFoods,
+  mealFallbackImageUrl,
   mealGapText,
   mealJournal,
   mealKcalText,
@@ -70,13 +71,21 @@ export function useMealImageUrl(path: string | null | undefined): string | null 
 
 export interface MealPhotoProps {
   path: string | null | undefined
+  fallbackSrc?: string
   className?: string
   alt?: string
 }
 
-export function MealPhoto({ path, className = '', alt = '' }: MealPhotoProps) {
+export function MealPhoto({ path, fallbackSrc, className = '', alt = '' }: MealPhotoProps) {
   const url = useMealImageUrl(path)
   if (!url) {
+    if (fallbackSrc) {
+      return (
+        <span className={`meal-photo meal-photo--fallback ${className}`} aria-hidden={alt === '' ? true : undefined}>
+          <img src={fallbackSrc} alt={alt} loading="lazy" decoding="async" />
+        </span>
+      )
+    }
     return (
       <span className={`meal-photo meal-photo--placeholder ${className}`} aria-hidden="true">
         <AppIcon name="image" size={20} />
@@ -364,7 +373,11 @@ export function MealTimeline({ items, onOpenMeal }: MealTimelineProps) {
                 onClick={() => onOpenMeal(meal)}
                 aria-label={`查看${meal.mealType}详情：${names}`}
               >
-                <MealPhoto path={primaryImage} className="meal-timeline__photo" />
+                <MealPhoto
+                  path={primaryImage}
+                  fallbackSrc={mealFallbackImageUrl(meal)}
+                  className="meal-timeline__photo"
+                />
                 <span className="meal-timeline__content">
                   <span className="meal-timeline__meta">
                     {meal.mealType}

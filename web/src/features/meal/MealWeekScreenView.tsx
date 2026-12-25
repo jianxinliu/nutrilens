@@ -16,7 +16,7 @@ import { MealItemsCodec } from '../../core/logic/MealItemsCodec'
 import { MealWeekStats, type DayDetail, type DaySegmentRecorded } from '../../core/logic/MealWeekStats'
 import { ImagePaths } from '../../core/data/ImagePaths'
 import type { MealEntity } from '../../core/data/Entities'
-import { dietStatusLabel, mealKcalText } from './mealModel'
+import { dietStatusLabel, mealFallbackImageUrl, mealKcalText } from './mealModel'
 import { DietDimensionRow, DietStatusDot } from './DietPlate'
 import { MealDetailSheet } from './MealDetailSheet'
 import {
@@ -115,9 +115,12 @@ function WeekMealRow({
         onClick={() => onOpen(meal)}
         aria-label={`查看${meal.mealType}`}
       >
-        {photoPath !== null && photoPath !== '' && (
-          <MealPhoto path={photoPath} className="meal-week-meal__thumb" alt={`${meal.mealType}照片`} />
-        )}
+        <MealPhoto
+          path={photoPath}
+          fallbackSrc={mealFallbackImageUrl(meal)}
+          className="meal-week-meal__thumb"
+          alt=""
+        />
         <span className="meal-week-meal__info">
           <span className="meal-week-meal__title">
             <strong>{meal.mealType}</strong>

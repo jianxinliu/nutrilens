@@ -9,7 +9,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AiTopic, Screen } from '../../core/app/Navigation'
 import type { AiMessage } from '../../core/ai/AiModels'
 import { useApp, useAppState } from '../../ui/app/AppContext'
-import { AppIcon, BrandLeafLensIcon } from '../../ui/components/BrandIcons'
+import { AppIcon } from '../../ui/components/BrandIcons'
+import { ConsultWelcomeIllustration } from '../../ui/components/EditorialIllustrations'
 import { AppCard, AppTopBar, AskQuestionCard, PrimaryButton, ProfileIntroCard } from '../../ui/components'
 import type { ConsultApp } from './ConsultApp'
 import { ConsultComposer } from './ConsultComposer'
@@ -200,8 +201,8 @@ export function AiAdvisorScreenView() {
       ) : isEmpty ? (
         <div className="consult-empty">
           <div className="consult-empty__inner">
-            <div className="consult-orb consult-orb--hero" aria-hidden="true">
-              <BrandLeafLensIcon selected size={26} />
+            <div className="consult-empty__illus">
+              <ConsultWelcomeIllustration />
             </div>
             <h2 className="consult-empty__title">随时聊聊怎么吃</h2>
             <p className="consult-empty__sub">结合你的记录与记忆</p>

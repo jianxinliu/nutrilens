@@ -9,6 +9,7 @@ import './meal.css'
 import { useApp, useAppState } from '../../ui/app/AppContext'
 import { AppCard, EmptyState, PrimaryButton, SecondaryButton, SectionHeader, SettingRow } from '../../ui/components'
 import { AppIcon } from '../../ui/components/BrandIcons'
+import { EmptyMealIllustration } from '../../ui/components/EditorialIllustrations'
 import { Screen, type MealJournalMeta } from '../../core/app/Navigation'
 import type { MealEntity } from '../../core/data/Entities'
 import { MealCompanion } from '../../core/engine/MealCompanion'
@@ -320,7 +321,7 @@ export function MealDayScreenView() {
           </header>
           <AppCard className="meal-empty">
             <EmptyState
-              icon={<AppIcon name="utensils" size={28} />}
+              illustration={<EmptyMealIllustration />}
               title="今天还没有餐食记录"
               subtitle="先记下第一餐，再来看今天的膳食结构。"
               action={

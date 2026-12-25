@@ -376,20 +376,27 @@ export function AppTopBar({ title, subtitle, onBack, actions, className }: AppTo
 }
 
 export interface EmptyStateProps {
-  icon: ReactNode
+  icon?: ReactNode
+  illustration?: ReactNode
   title: string
   subtitle?: string | null
   action?: ReactNode
   className?: string
 }
 
-/** 空状态：柔和圆底图标 + 标题 + 说明 + 可选操作。 */
-export function EmptyState({ icon, title, subtitle, action, className }: EmptyStateProps) {
+/** 空状态：柔和圆底图标或编辑风插画 + 标题 + 说明 + 可选操作。 */
+export function EmptyState({ icon, illustration, title, subtitle, action, className }: EmptyStateProps) {
   return (
     <div className={cx('nl-empty-state', className)}>
-      <span className="nl-empty-state__icon" aria-hidden="true">
-        {icon}
-      </span>
+      {illustration != null ? (
+        <div className="nl-empty-state__illustration" aria-hidden="true">
+          {illustration}
+        </div>
+      ) : (
+        <span className="nl-empty-state__icon" aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <p className="nl-empty-state__title">{title}</p>
       {subtitle != null && <p className="nl-empty-state__subtitle">{subtitle}</p>}
       {action != null && <div className="nl-empty-state__action">{action}</div>}

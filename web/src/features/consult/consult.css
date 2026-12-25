@@ -219,8 +219,15 @@ html.nl-keyboard-open .consult-screen--tab {
   text-align: center;
 }
 
+.consult-empty__illus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+}
+
 .consult-empty__title {
-  margin: 14px 0 4px;
+  margin: 10px 0 4px;
   font-family: var(--font-serif);
   font-size: 23px;
   font-weight: 600;

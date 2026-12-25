@@ -2745,6 +2745,47 @@
   box-shadow: inset 3px 0 0 var(--brand);
 }
 
+.meal-school-row__thumb {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 10px);
+  background: #f5f1ea;
+  object-fit: cover;
+}
+
+.meal-school__hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  margin-bottom: 12px;
+}
+
+.meal-school__hero-img {
+  width: 104px;
+  height: 104px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 14px);
+  background: #f5f1ea;
+  object-fit: cover;
+  box-shadow: var(--shadow-soft);
+}
+
+.meal-school__hero-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.meal-photo--fallback {
+  border: 1px solid var(--border);
+  background: #f5f1ea;
+}
+
 .meal-school-row__dot {
   display: inline-flex;
   width: 22px;

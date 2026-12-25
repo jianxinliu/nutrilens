@@ -363,6 +363,29 @@ export const GlycemicIndex = {
   formatGi(gi: number): string {
     return gi % 1.0 === 0.0 ? String(gi) : gi.toFixed(1)
   },
+
+  /** 返回食物本地实拍缩略图路径：9 项复用蔬菜图库，67 项走 /foods/，AI 补充条目走通用兜底图。 */
+  imageUrl(foodOrId: GlycemicFood | string): string {
+    const id = typeof foodOrId === 'string' ? foodOrId : foodOrId.id
+    const vegId = GI_VEG_IMAGE_REUSE[id]
+    if (vegId !== undefined) return `/vegetables/${vegId}.jpg`
+    if (BUILTIN_IDS.has(id)) return `/foods/${id}.jpg`
+    return '/foods/custom_default.jpg'
+  },
+}
+
+const BUILTIN_IDS = new Set(entries.map((f) => f.id))
+
+const GI_VEG_IMAGE_REUSE: Record<string, string> = {
+  corn_sweet: 'sweet_corn',
+  potato_steamed: 'potato',
+  sweet_potato_red: 'sweet_potato',
+  green_beans: 'green_beans',
+  pumpkin: 'pumpkin',
+  carrot: 'carrot',
+  yam: 'yam',
+  taro: 'taro',
+  spinach: 'spinach',
 }
 
 /**

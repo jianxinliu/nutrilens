@@ -14,6 +14,7 @@ import {
   SecondaryButton,
 } from '../../ui/components/Components'
 import { AppIcon } from '../../ui/components/BrandIcons'
+import { ScanClarityGuide } from '../../ui/components/EditorialIllustrations'
 import { Screen } from '../../core/app/Navigation'
 import { AppMessageTone } from '../../core/logic/AppMessage'
 import { LABEL_SAMPLES } from '../../core/logic/LabelSamples'
@@ -167,7 +168,9 @@ export function ScanScreenView() {
               icon={<AppIcon name="image" size={20} />}
             />
           </div>
-          <p className="nl-scan__meta">一次最多识别 {MAX_LABEL_IMAGES} 张。</p>
+          <p className="nl-scan__meta">一次最多识别 {MAX_LABEL_IMAGES} 张，可同时拍营养表与配料表。</p>
+
+          {draft.images.length === 0 && <ScanClarityGuide />}
 
           <ImageDraftGrid
             images={draft.images}

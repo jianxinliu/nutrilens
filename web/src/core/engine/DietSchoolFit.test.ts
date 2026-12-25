@@ -145,4 +145,16 @@ describe('DietSchoolFitTest', () => {
     const note = DietSchoolFit.localizationNote('mediterranean')
     expect(note.includes('菜籽油') || note.includes('茶油')).toBe(true)
   })
+
+  test('all selectable diet schools and balanced fallback have meal plate images', () => {
+    const schoolAssets = new Set(Object.keys(import.meta.glob('/public/schools/*.jpg')))
+    for (const s of DietSchoolFit.schools()) {
+      const url = DietSchoolFit.imageUrl(s.id)
+      expect(url).toBe(`/schools/${s.id}.jpg`)
+      expect(schoolAssets.has(`/public${url}`), `缺少饮食流派图：/public${url}`).toBe(true)
+    }
+    const fallbackUrl = DietSchoolFit.imageUrl('unknown_school')
+    expect(fallbackUrl).toBe('/schools/balanced.jpg')
+    expect(schoolAssets.has(`/public${fallbackUrl}`)).toBe(true)
+  })
 })

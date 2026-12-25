@@ -26,3 +26,9 @@
   Cache-Control: public, max-age=2592000
 /vegetables/*
   Cache-Control: public, max-age=2592000
+/foods/*
+  Cache-Control: public, max-age=2592000
+/schools/*
+  Cache-Control: public, max-age=2592000
+/meals/*
+  Cache-Control: public, max-age=2592000

@@ -708,4 +708,10 @@ export const DietSchoolFit = {
 
   /** 介绍页可展示的本土化说明。 */
   localizationNote,
+
+  /** 返回该饮食流派的典型一餐俯拍餐盘图路径。 */
+  imageUrl(schoolId: string): string {
+    if (RULE_IDS.has(schoolId)) return `/schools/${schoolId}.jpg`
+    return '/schools/balanced.jpg'
+  },
 }

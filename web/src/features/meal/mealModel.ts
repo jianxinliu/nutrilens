@@ -456,3 +456,36 @@ export function parseGramsInput(raw: string): number | null {
 export function canSaveDraft(foods: readonly Pick<MealFoodEntry, 'name'>[], saving: boolean): boolean {
   return !saving && draftHasNamedFood(foods)
 }
+
+/** 文字记餐（未拍实景照）的暖底餐食兜底图：按食物关键词与餐次挑最贴近的 8 种常见餐型之一。 */
+export function mealFallbackImageUrl(meal: Pick<MealEntity, 'mealType' | 'itemsJson'>): string {
+  const foods = MealItemsCodec.decode(meal.itemsJson).foods
+  const text = foods.map((f) => `${f.name} ${f.category}`).join(' ')
+  const hasAny = (re: RegExp): boolean => re.test(text)
+
+  if (hasAny(/沙拉|轻食|牛油果|鸡胸|波奇|生菜拌|羽衣甘蓝/)) return '/meals/salad_light.jpg'
+  if (hasAny(/面条|拉面|牛肉面|汤面|拌面|炸酱面|热干面|挂面|米粉|河粉|米线|螺蛳粉|粉丝|乌冬|意面|荞麦面/)) {
+    return '/meals/noodles.jpg'
+  }
+  if (hasAny(/粥|小米粥|燕麦粥|汤|银耳|糊|胡辣汤|豆腐脑/)) return '/meals/soup_porridge.jpg'
+  if (hasAny(/饺子|水饺|煎饺|包子|小笼包|馄饨|抄手|烧麦|锅贴|生煎|便当|盒饭|汉堡|三明治|披萨/)) {
+    return '/meals/fast_meal.jpg'
+  }
+  if (
+    foods.length > 0 &&
+    foods.every((f) => /饮料|饮品|咖啡|拿铁|美式|奶茶|茶|豆浆|牛奶|酸奶|果汁|可乐|雪碧|气泡水/.test(`${f.name} ${f.category}`))
+  ) {
+    return '/meals/drink.jpg'
+  }
+  if (
+    foods.length > 0 &&
+    foods.every((f) => /水果|坚果|苹果|香蕉|橙|柑|梨|葡萄|草莓|蓝莓|猕猴桃|西瓜|桃|芒|杏仁|核桃|腰果|开心果|零食|加餐/.test(`${f.name} ${f.category}`))
+  ) {
+    return '/meals/fruit_snack.jpg'
+  }
+  if (meal.mealType === '早餐' || hasAny(/吐司|面包|鸡蛋|荷包蛋|水煮蛋|油条|煎饼|麦片|燕麦/)) {
+    return '/meals/breakfast.jpg'
+  }
+  if (meal.mealType === '加餐') return '/meals/fruit_snack.jpg'
+  return '/meals/home_cook.jpg'
+}

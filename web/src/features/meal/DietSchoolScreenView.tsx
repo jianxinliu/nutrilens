@@ -69,6 +69,15 @@ function SchoolRow({
       <span className="meal-school-row__dot" aria-hidden="true">
         {selected && <span className="meal-school-row__dot-core" />}
       </span>
+      <img
+        src={DietSchoolFit.imageUrl(school.id)}
+        alt=""
+        width={48}
+        height={48}
+        loading="lazy"
+        decoding="async"
+        className="meal-school-row__thumb"
+      />
       <span className="meal-school-row__body">
         <span className="meal-school-row__title">{school.title}</span>
         <span className="meal-school-row__summary">{school.summary}</span>
@@ -171,8 +180,21 @@ export function DietSchoolScreenView() {
 
         <SectionHeader title="模式说明" />
         <AppCard className="meal-school__intro">
-          <h2 className="meal-school__intro-title">{focus.title}</h2>
-          <p className="meal-school__intro-summary">{focus.summary}</p>
+          <div className="meal-school__hero">
+            <img
+              src={DietSchoolFit.imageUrl(focus.id)}
+              alt={`${focus.title}典型一餐参考`}
+              width={104}
+              height={104}
+              decoding="async"
+              className="meal-school__hero-img"
+            />
+            <div className="meal-school__hero-text">
+              <span className="meal-eyebrow">典型一餐参考</span>
+              <h2 className="meal-school__intro-title">{focus.title}</h2>
+              <p className="meal-school__intro-summary">{focus.summary}</p>
+            </div>
+          </div>
           <BulletList title="怎么做" items={focus.principles} />
           <BulletList title="更适合" items={focus.whoFits} />
           <BulletList title="需注意" items={focus.risks} tone="warn" />
